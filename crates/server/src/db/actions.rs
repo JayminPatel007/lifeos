@@ -3,7 +3,6 @@ use domain::{Action, ActionId, ActionRepository, ActionState, Priority, Title};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-/// The `ActionRepository` over the `actions` table.
 pub struct PgActions {
     pool: PgPool,
 }

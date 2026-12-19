@@ -8,8 +8,6 @@ use uuid::Uuid;
 use crate::app::focus::{FocusError, FocusZone};
 use crate::db::actions::PgActions;
 
-/// Parses requests into domain values, calls `FocusZone`, and maps the
-/// results back to proto messages and status codes.
 pub struct Focus {
     zone: FocusZone<PgActions>,
 }
