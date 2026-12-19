@@ -1,3 +1,5 @@
+name: lifeos-ppv
+
 services:
   postgres:
     image: postgres:17
