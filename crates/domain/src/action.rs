@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 
-use crate::{ActionId, Title};
+use crate::{ActionId, ProjectId, Title};
 
 /// Declared in Focus Zone sort order, so the derived `Ord` is that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -21,6 +21,13 @@ pub enum ActionState {
     Done { completed_on: NaiveDate },
 }
 
+/// What an Action belongs to. It belongs to at most one thing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ActionLink {
+    None,
+    Project(ProjectId),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ActionError {
     #[error("a done Action cannot be rescheduled")]
@@ -34,11 +41,18 @@ pub struct Action {
     do_date: NaiveDate,
     priority: Priority,
     state: ActionState,
+    link: ActionLink,
 }
 
 impl Action {
-    pub fn create(id: ActionId, title: Title, do_date: NaiveDate, priority: Priority) -> Self {
-        Self::restore(id, title, do_date, priority, ActionState::Open)
+    pub fn create(
+        id: ActionId,
+        title: Title,
+        do_date: NaiveDate,
+        priority: Priority,
+        link: ActionLink,
+    ) -> Self {
+        Self::restore(id, title, do_date, priority, ActionState::Open, link)
     }
 
     /// Rebuilds a stored Action. Every combination of valid fields is a valid
@@ -49,6 +63,7 @@ impl Action {
         do_date: NaiveDate,
         priority: Priority,
         state: ActionState,
+        link: ActionLink,
     ) -> Self {
         Self {
             id,
@@ -56,6 +71,7 @@ impl Action {
             do_date,
             priority,
             state,
+            link,
         }
     }
 
@@ -79,14 +95,19 @@ impl Action {
         self.state
     }
 
-    /// True when `other` carries the id, title, Do Date and priority that
-    /// created `self`, so a create of `other` is a retry of that create.
+    pub fn link(&self) -> ActionLink {
+        self.link
+    }
+
+    /// True when `other` carries the id, title, Do Date, priority and link
+    /// that created `self`, so a create of `other` is a retry of that create.
     /// The state is not compared: a retry after completion still matches.
     pub fn matches_creation(&self, other: &Action) -> bool {
         self.id == other.id
             && self.title == other.title
             && self.do_date == other.do_date
             && self.priority == other.priority
+            && self.link == other.link
     }
 
     pub fn reschedule(&mut self, to: NaiveDate) -> Result<(), ActionError> {
@@ -107,5 +128,10 @@ impl Action {
 
     pub fn reopen(&mut self) {
         self.state = ActionState::Open;
+    }
+
+    /// Sets or clears what the Action belongs to, open or done.
+    pub fn link_to(&mut self, link: ActionLink) {
+        self.link = link;
     }
 }

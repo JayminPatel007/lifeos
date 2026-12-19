@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use chrono::{Days, NaiveDate};
-use domain::{Action, ActionId, FocusView, Priority, Timing, Title};
+use domain::{Action, ActionId, ActionLink, FocusView, Priority, Timing, Title};
 use egui::accesskit::Role;
 use egui::{
     Align, Color32, ComboBox, Context, Id, Key, Layout, RichText, ScrollArea, Sense, Stroke,
@@ -272,7 +272,13 @@ impl FocusZone {
         match Title::parse(&self.draft.title) {
             Err(e) => self.draft.error = Some(e.to_string()),
             Ok(title) => {
-                let action = Action::create(ActionId::new(), title, today, self.draft.priority);
+                let action = Action::create(
+                    ActionId::new(),
+                    title,
+                    today,
+                    self.draft.priority,
+                    ActionLink::None,
+                );
                 self.saving.push(action.clone());
                 worker.send(Command::CreateAction(action));
                 self.draft.title.clear();

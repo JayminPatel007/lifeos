@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use domain::{Action, ActionId, ActionRepository, ActionState, Priority, Title};
+use domain::{Action, ActionId, ActionLink, ActionRepository, ActionState, Priority, Title};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -94,7 +94,14 @@ fn parse_row((id, title, do_date, priority, completed_on): ActionRow) -> Result<
         None => ActionState::Open,
         Some(completed_on) => ActionState::Done { completed_on },
     };
-    Ok(Action::restore(id.into(), title, do_date, priority, state))
+    Ok(Action::restore(
+        id.into(),
+        title,
+        do_date,
+        priority,
+        state,
+        ActionLink::None,
+    ))
 }
 
 fn completed_on(state: ActionState) -> Option<NaiveDate> {
