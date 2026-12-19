@@ -2,8 +2,8 @@ use chrono::NaiveDate;
 use domain::{
     AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
     LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
-    PillarsError, PillarsRepository, Project, ProjectId, ProjectRepository, Routine, RoutineId,
-    RoutineRepository, RoutineStatus, Title,
+    PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
+    ProjectStatus, Routine, RoutineId, RoutineRepository, RoutineStatus, Title,
 };
 use uuid::Uuid;
 
@@ -24,10 +24,14 @@ pub enum AlignmentError {
     AspirationNotFound(LifeAspirationId),
     #[error("no Goal has id {}", Uuid::from(*.0))]
     GoalNotFound(GoalId),
+    #[error("no Project has id {}", Uuid::from(*.0))]
+    ProjectNotFound(ProjectId),
     #[error("no Routine has id {}", Uuid::from(*.0))]
     RoutineNotFound(RoutineId),
     #[error(transparent)]
     Goal(#[from] GoalError),
+    #[error(transparent)]
+    Project(#[from] ProjectError),
     #[error(transparent)]
     Pillars(#[from] PillarsError),
     #[error("the Pillars changed since version {0}")]
@@ -147,24 +151,66 @@ where
         }
     }
 
+    /// Checks the change like `set_goal_status`, against the stored status
+    /// at save time.
+    pub async fn set_project_status(
+        &self,
+        id: ProjectId,
+        to: ProjectStatus,
+    ) -> Result<Project, AlignmentError> {
+        loop {
+            let mut project = self
+                .projects
+                .get(id)
+                .await
+                .map_err(storage)?
+                .ok_or(AlignmentError::ProjectNotFound(id))?;
+            let loaded = project.status();
+            project.change_status(to)?;
+            if loaded == to {
+                return Ok(project);
+            }
+            if self
+                .projects
+                .save_status(&project, loaded)
+                .await
+                .map_err(storage)?
+            {
+                return Ok(project);
+            }
+        }
+    }
+
+    pub async fn active_projects(&self) -> Result<Vec<Project>, AlignmentError> {
+        self.projects.list_active().await.map_err(storage)
+    }
+
     pub async fn list_aspirations(&self) -> Result<Vec<LifeAspiration>, AlignmentError> {
         self.aspirations.list().await.map_err(storage)
     }
 
-    /// Reads the aspiration and its Goals, Projects and Routines at the same
-    /// time, so the reads cost one database round trip, not four.
+    /// Reads the aspiration, its Goals, Projects and Routines, and the
+    /// open-Action counts at the same time, so the reads cost one database
+    /// round trip, not five.
     pub async fn dashboard(
         &self,
         id: LifeAspirationId,
     ) -> Result<AspirationDashboard, AlignmentError> {
-        let (aspiration, goals, projects, routines) = tokio::try_join!(
+        let (aspiration, goals, projects, routines, open_actions) = tokio::try_join!(
             async { self.aspirations.get(id).await.map_err(storage) },
             async { self.goals.list_for_aspiration(id).await.map_err(storage) },
             async { self.projects.list_for_aspiration(id).await.map_err(storage) },
             async { self.routines.list_for_aspiration(id).await.map_err(storage) },
+            async { self.projects.open_action_counts(id).await.map_err(storage) },
         )?;
         let aspiration = aspiration.ok_or(AlignmentError::AspirationNotFound(id))?;
-        Ok(AspirationDashboard::build(aspiration, goals, projects).with_routines(routines))
+        Ok(AspirationDashboard::build(
+            aspiration,
+            goals,
+            projects,
+            routines,
+            &open_actions,
+        ))
     }
 
     /// Idempotent on `id`, like `create_aspiration`. The Goal must be stored.

@@ -6,10 +6,13 @@ use std::net::SocketAddr;
 
 use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Activity, CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest,
-    GetAspirationDashboardRequest, GetAspirationDashboardResponse, Goal, GoalStatus,
-    LifeAspiration, ListAspirationsRequest, Project, ProjectStatus, SetGoalStatusRequest,
+    Activity, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest,
+    CreateGoalRequest, CreateProjectRequest, GetAspirationDashboardRequest,
+    GetAspirationDashboardResponse, Goal, GoalStatus, LifeAspiration, ListActiveProjectsRequest,
+    ListAspirationsRequest, Priority, Project, ProjectStatus, SetGoalStatusRequest,
+    SetProjectStatusRequest,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -488,6 +491,150 @@ async fn bad_fields_are_invalid_argument_naming_the_field() {
     );
 }
 
+#[tokio::test]
+async fn an_active_project_counts_its_open_actions_and_shows_when_it_has_none() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let mut focus = FocusServiceClient::connect(format!("http://{}", server.addr))
+        .await
+        .expect("connect to server");
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let wealth = create_aspiration(&mut alignment, aspiration("Wealth")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    let save = create_goal(&mut alignment, goal(&wealth, "Save 10%", "2027-01-31")).await;
+    let shoes = create_project(
+        &mut alignment,
+        project(&run, "Buy running shoes", "2027-02-01"),
+    )
+    .await;
+    let plan = create_project(
+        &mut alignment,
+        project(&run, "Couch-to-10K plan", "2027-05-01"),
+    )
+    .await;
+    let watch = create_project(&mut alignment, project(&run, "Buy a watch", "2027-06-01")).await;
+    let budget = create_project(&mut alignment, project(&save, "Budget", "2027-01-15")).await;
+    for p in [&shoes, &plan, &budget] {
+        set_project_status(&mut alignment, p, ProjectStatus::Active).await;
+    }
+
+    let order = create_action(&mut focus, "Order running shoes", Some(&shoes)).await;
+    create_action(&mut focus, "Try them on", Some(&shoes)).await;
+    let done = create_action(&mut focus, "Print the plan", Some(&plan)).await;
+    complete_action(&mut focus, &done).await;
+    create_action(&mut focus, "Compare watches", Some(&watch)).await;
+    create_action(&mut focus, "List expenses", Some(&budget)).await;
+    create_action(&mut focus, "Stretch", None).await;
+
+    let view = dashboard(&mut alignment, &health).await;
+    assert_eq!(
+        project_health(&view),
+        [("Buy running shoes", 2), ("Couch-to-10K plan", 0)],
+        "only Active Projects have a health, done Actions do not count, \
+         and other aspirations' Actions are left out"
+    );
+
+    complete_action(&mut focus, &order).await;
+    let view = dashboard(&mut alignment, &health).await;
+    assert_eq!(
+        project_health(&view),
+        [("Buy running shoes", 1), ("Couch-to-10K plan", 0)]
+    );
+}
+
+#[tokio::test]
+async fn a_project_status_change_follows_the_allowed_changes_and_lands_once() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    let shoes = create_project(
+        &mut alignment,
+        project(&run, "Buy running shoes", "2027-02-01"),
+    )
+    .await;
+    let request = |status: ProjectStatus| SetProjectStatusRequest {
+        project_id: shoes.id.clone(),
+        status: status.into(),
+    };
+
+    let status = alignment
+        .set_project_status(request(ProjectStatus::Completed))
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::FailedPrecondition, "{status:?}");
+
+    let active = set_project_status(&mut alignment, &shoes, ProjectStatus::Active).await;
+    let again = set_project_status(&mut alignment, &shoes, ProjectStatus::Active).await;
+    assert_eq!(active.status(), ProjectStatus::Active);
+    assert_eq!(again, active, "repeating the change changes nothing");
+
+    let status = alignment
+        .set_project_status(request(ProjectStatus::Unspecified))
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::InvalidArgument, "{status:?}");
+    assert!(status.message().starts_with("status: "), "{status:?}");
+
+    let status = alignment
+        .set_project_status(SetProjectStatusRequest {
+            project_id: Uuid::now_v7().to_string(),
+            ..request(ProjectStatus::Active)
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::NotFound, "{status:?}");
+    assert!(status.message().starts_with("project_id: "), "{status:?}");
+}
+
+#[tokio::test]
+async fn list_active_projects_returns_the_active_projects_of_every_aspiration_by_title() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let wealth = create_aspiration(&mut alignment, aspiration("Wealth")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    let save = create_goal(&mut alignment, goal(&wealth, "Save 10%", "2027-01-31")).await;
+    let shoes = create_project(
+        &mut alignment,
+        project(&run, "buy running shoes", "2027-02-01"),
+    )
+    .await;
+    let plan = create_project(
+        &mut alignment,
+        project(&run, "Couch-to-10K plan", "2027-05-01"),
+    )
+    .await;
+    let budget = create_project(&mut alignment, project(&save, "Budget", "2027-01-15")).await;
+    let paused = create_project(&mut alignment, project(&save, "Audit", "2027-01-15")).await;
+    create_project(
+        &mut alignment,
+        project(&save, "Annual review", "2027-12-31"),
+    )
+    .await;
+    let mut active = Vec::new();
+    for p in [&plan, &shoes, &budget, &paused] {
+        active.push(set_project_status(&mut alignment, p, ProjectStatus::Active).await);
+    }
+    set_project_status(&mut alignment, &paused, ProjectStatus::OnHold).await;
+
+    let listed = alignment
+        .list_active_projects(ListActiveProjectsRequest {})
+        .await
+        .expect("ListActiveProjects succeeds")
+        .into_inner()
+        .projects;
+
+    assert_eq!(
+        listed,
+        [active[2].clone(), active[1].clone(), active[0].clone()],
+        "Budget, buy running shoes, Couch-to-10K plan: by title, case ignored"
+    );
+}
+
 fn aspiration(title: &str) -> CreateAspirationRequest {
     CreateAspirationRequest {
         id: Uuid::now_v7().to_string(),
@@ -563,6 +710,71 @@ async fn set_goal_status(alignment: &mut Client, goal: &Goal, to: GoalStatus) ->
         .into_inner()
         .goal
         .expect("SetGoalStatus returns the Goal")
+}
+
+async fn set_project_status(
+    alignment: &mut Client,
+    project: &Project,
+    to: ProjectStatus,
+) -> Project {
+    alignment
+        .set_project_status(SetProjectStatusRequest {
+            project_id: project.id.clone(),
+            status: to.into(),
+        })
+        .await
+        .expect("SetProjectStatus succeeds")
+        .into_inner()
+        .project
+        .expect("SetProjectStatus returns the Project")
+}
+
+/// Creates an Action for 2027-01-11 and returns its id.
+async fn create_action(
+    focus: &mut FocusServiceClient<Channel>,
+    title: &str,
+    project: Option<&Project>,
+) -> String {
+    let id = Uuid::now_v7().to_string();
+    focus
+        .create_action(CreateActionRequest {
+            id: id.clone(),
+            title: title.into(),
+            do_date: "2027-01-11".into(),
+            priority: Priority::P2.into(),
+            project_id: project.map(|p| p.id.clone()),
+        })
+        .await
+        .expect("CreateAction succeeds");
+    id
+}
+
+async fn complete_action(focus: &mut FocusServiceClient<Channel>, id: &str) {
+    focus
+        .complete_action(CompleteActionRequest {
+            id: id.into(),
+            on: "2027-01-11".into(),
+        })
+        .await
+        .expect("CompleteAction succeeds");
+}
+
+/// Each Project that has a health, by title, with its open-Action count,
+/// in dashboard order.
+fn project_health(view: &GetAspirationDashboardResponse) -> Vec<(&str, u32)> {
+    view.goals
+        .iter()
+        .flat_map(|row| {
+            row.project_health.iter().map(|h| {
+                let project = row
+                    .projects
+                    .iter()
+                    .find(|p| p.id == h.project_id)
+                    .expect("each health names a Project of its Goal");
+                (project.title.as_str(), h.open_actions)
+            })
+        })
+        .collect()
 }
 
 async fn list_aspirations(alignment: &mut Client) -> Vec<LifeAspiration> {

@@ -2,32 +2,63 @@
 //! fraction of its egui counterpart a frame, which matters on long lists.
 
 use egui::accesskit::Role;
+use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align2, Color32, FontId, Response, RichText, Sense, Stroke, StrokeKind, TextStyle,
-    TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText, vec2,
+    Align, Align2, Color32, FontId, FontSelection, Response, RichText, Sense, Stroke, StrokeKind,
+    TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText, vec2,
 };
 
 /// Softer than egui's pure red, and readable on both themes.
 pub const ERROR_COLOR: Color32 = Color32::from_rgb(235, 87, 80);
 pub const PILL_SIZE: Vec2 = vec2(76.0, 20.0);
+/// The size of the weak note after a title.
+const NOTE_SIZE: f32 = 13.0;
+/// The space between a title and its note.
+const NOTE_GAP: f32 = 10.0;
 
 /// A row's title in `width`, elided with "…" when it does not fit, with the
 /// full title on hover. It lays out like `Label::truncate` but paints itself,
 /// because a `Label` needs a nested layout to sit left of the row's controls.
 /// `role` is what a screen reader calls it, such as a heading.
 pub fn title_label(ui: &mut Ui, text: RichText, width: f32, role: Role) {
+    text_in_width(ui, text.into(), width, role, str::to_owned);
+}
+
+/// Like `title_label`, with `note`, such as the name of the row's Project,
+/// after the title in smaller weak text. The two are elided as one. A
+/// screen reader hears "<title>, <note>".
+pub fn title_with_note(ui: &mut Ui, title: RichText, note: &str, width: f32, role: Role) {
+    let mut job = LayoutJob::default();
+    title.append_to(&mut job, ui.style(), FontSelection::Default, Align::Center);
+    let title_end = job.text.len();
+    let format = TextFormat {
+        font_id: FontId::proportional(NOTE_SIZE),
+        color: ui.visuals().weak_text_color(),
+        valign: Align::Center,
+        ..TextFormat::default()
+    };
+    job.append(note, NOTE_GAP, format);
+    text_in_width(ui, job.into(), width, role, |text| {
+        format!("{}, {}", &text[..title_end], &text[title_end..])
+    });
+}
+
+/// Paints `text` on one line in `width`, elided when it does not fit, and
+/// names it `name(<laid out text>)` for screen readers and the hover text.
+fn text_in_width(
+    ui: &mut Ui,
+    text: WidgetText,
+    width: f32,
+    role: Role,
+    name: impl Fn(&str) -> String,
+) {
     let width = width.max(0.0);
-    let galley = WidgetText::from(text).into_galley(
-        ui,
-        Some(TextWrapMode::Truncate),
-        width,
-        TextStyle::Body,
-    );
+    let galley = text.into_galley(ui, Some(TextWrapMode::Truncate), width, TextStyle::Body);
     let (rect, response) = ui.allocate_exact_size(vec2(width, galley.size().y), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(role, true, galley.text()));
+    response.widget_info(|| WidgetInfo::labeled(role, true, name(galley.text())));
     if ui.is_rect_visible(rect) {
         let response = if galley.elided {
-            response.on_hover_text(galley.text())
+            response.on_hover_text(name(galley.text()))
         } else {
             response
         };

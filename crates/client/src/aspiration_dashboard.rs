@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use domain::{
-    Activity, AspirationDashboard, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
-    Project, ProjectId, ProjectStatus, Title,
+    Activity, AspirationDashboard, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration,
+    LifeAspirationId, Project, ProjectHealth, ProjectId, ProjectStatus, Title,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -148,12 +148,17 @@ impl Dashboard {
     pub fn dashboard_loaded(&mut self, result: Result<AspirationDashboard, String>) {
         self.view = match result {
             Ok(dashboard) => {
-                let goal_listed = |id: GoalId| dashboard.goals.iter().any(|(g, _)| g.id() == id);
+                let goal_listed = |id: GoalId| {
+                    dashboard
+                        .goals
+                        .iter()
+                        .any(|section| section.goal.id() == id)
+                };
                 let project_listed = |project: &Project| {
                     dashboard
                         .goals
                         .iter()
-                        .any(|(_, projects)| projects.iter().any(|p| p.id() == project.id()))
+                        .any(|section| section.projects.iter().any(|(p, _)| p.id() == project.id()))
                 };
                 self.saving_goals.retain(|g| !goal_listed(g.id()));
                 self.saving_projects.retain(|p| !project_listed(p));
@@ -176,7 +181,7 @@ impl Dashboard {
         }
     }
 
-    fn reload(&self, worker: &Worker) {
+    pub fn reload(&self, worker: &Worker) {
         worker.send(Command::GetAspirationDashboard(self.id()));
     }
 
@@ -319,7 +324,7 @@ impl Dashboard {
     }
 
     fn goals(&mut self, ui: &mut Ui) -> Option<Event> {
-        let goals: &[(Goal, Vec<Project>)] = match &self.view {
+        let goals: &[GoalSection] = match &self.view {
             View::Loaded(dashboard) => &dashboard.goals,
             View::Loading | View::Failed(_) => &[],
         };
@@ -335,14 +340,14 @@ impl Dashboard {
         let mut asked = None;
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            for (goal, projects) in goals {
+            for GoalSection { goal, projects, .. } in goals {
                 ui.add_space(SECTION_GAP);
                 let form_open = form.as_ref().is_some_and(|(id, _)| *id == goal.id());
                 if let Some(event) = goal_row(ui, goal, changes.get(&goal.id()), form_open) {
                     asked = Some(event);
                 }
-                for project in projects {
-                    project_row(ui, project);
+                for (project, health) in projects {
+                    project_row(ui, project, *health);
                 }
                 let saving = saving_projects.iter().filter(|p| p.goal() == goal.id());
                 let mut saving_any = false;
@@ -535,10 +540,11 @@ fn saving_goal_row(ui: &mut Ui, goal: &Goal) {
 
 /// A Project under its Goal. Its title reads as a list item, so a screen
 /// reader hears the Goal's Projects as a list under the Goal's heading.
-fn project_row(ui: &mut Ui, project: &Project) {
+fn project_row(ui: &mut Ui, project: &Project, health: ProjectHealth) {
     let (text, color) = project_status_look(project.status());
     indented_row(ui, PROJECT_ROW_HEIGHT, |ui| {
         target_text(ui, project.target());
+        health_text(ui, health);
         title_width_label(ui, RichText::new(project.title().as_str()), Role::ListItem);
         ui.add_space(TITLE_GAP);
         pill(ui, text, color, PillStyle::Filled);
@@ -636,6 +642,30 @@ fn title_width_label(ui: &mut Ui, text: RichText, role: Role) {
     let fixed =
         PROJECT_INDENT + ROW_PADDING + PILL_SIZE.x + TITLE_GAP + 2.0 * ui.spacing().item_spacing.x;
     title_label(ui, text.size(14.5), ui.available_width() - fixed, role);
+}
+
+/// "2 open Actions", or "No next Action" in the warning color, a gentle
+/// hint that an Active Project is stalled. Nothing for a Project that is
+/// not Active.
+fn health_text(ui: &mut Ui, health: ProjectHealth) {
+    let (text, color) = match health {
+        ProjectHealth::NotActive => return,
+        ProjectHealth::OpenActions(n) if n.get() == 1 => {
+            ("1 open Action".to_owned(), ui.visuals().weak_text_color())
+        }
+        ProjectHealth::OpenActions(n) => {
+            (format!("{n} open Actions"), ui.visuals().weak_text_color())
+        }
+        ProjectHealth::NoNextAction => ("No next Action".to_owned(), ui.visuals().warn_fg_color),
+    };
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text, FontId::proportional(13.0), color);
+    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, galley.text()));
+    if ui.is_rect_visible(rect) {
+        ui.painter().galley(rect.min, galley, color);
+    }
 }
 
 /// "Target 30 Jun 2027", right-aligned in a fixed width so the targets of

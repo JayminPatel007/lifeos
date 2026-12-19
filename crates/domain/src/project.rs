@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+
 use chrono::NaiveDate;
 
 use crate::{GoalId, ProjectId, Title};
@@ -22,6 +24,16 @@ impl ProjectStatus {
                 | (OnHold | Completed, Active)
         )
     }
+}
+
+/// Whether an Active Project has a next Action. PPV Pro calls an Active
+/// Project with no open Actions stalled. It is a hint and blocks nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProjectHealth {
+    /// Planned, On hold or Completed. Only an Active Project needs a next Action.
+    NotActive,
+    OpenActions(NonZeroU32),
+    NoNextAction,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -91,6 +103,15 @@ impl Project {
             && self.goal == other.goal
             && self.title == other.title
             && self.target == other.target
+    }
+
+    /// `open_actions` counts the Actions linked to this Project that are not done.
+    pub fn health(&self, open_actions: u32) -> ProjectHealth {
+        match (self.status, NonZeroU32::new(open_actions)) {
+            (ProjectStatus::Active, Some(n)) => ProjectHealth::OpenActions(n),
+            (ProjectStatus::Active, None) => ProjectHealth::NoNextAction,
+            _ => ProjectHealth::NotActive,
+        }
     }
 
     /// Moving to the current status succeeds and changes nothing, so a retry lands once.

@@ -1,15 +1,19 @@
 use std::collections::HashMap;
 
 use chrono::{Days, NaiveDate};
-use domain::{Action, ActionId, ActionLink, FocusView, Priority, Timing, Title};
+use domain::{
+    Action, ActionId, ActionLink, FocusView, LinkTitles, Priority, Project, ProjectId, Timing,
+    Title,
+};
 use egui::accesskit::Role;
 use egui::{
-    Align, Color32, ComboBox, Context, Id, Key, Layout, RichText, ScrollArea, Sense, Stroke,
+    Align, Color32, ComboBox, Context, Id, Key, Layout, Popup, RichText, ScrollArea, Sense, Stroke,
     StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, vec2,
 };
 
 use crate::widgets::{
     ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, title_label,
+    title_with_note,
 };
 use crate::worker::{Command, Worker};
 
@@ -27,9 +31,14 @@ const PRIORITIES: [Priority; 8] = [
 const DEFAULT_PRIORITY: Priority = Priority::P2;
 const ROW_HEIGHT: f32 = 34.0;
 const PRIORITY_MENU_WIDTH: f32 = 100.0;
+const PROJECT_MENU_WIDTH: f32 = 150.0;
 /// What the form row keeps free beside the New Action field for the
-/// Priority label, the Priority menu, and the Add button.
-const FORM_CONTROLS_WIDTH: f32 = 220.0;
+/// Priority and Project labels and menus, and the Add button.
+const FORM_CONTROLS_WIDTH: f32 = 430.0;
+/// The narrowest a row's Link menu gets, so short project names still
+/// make a comfortable target.
+const LINK_MENU_MIN_WIDTH: f32 = 160.0;
+const NO_PROJECT: &str = "No project";
 /// The side of a row's completion checkbox.
 const CHECK_BOX_SIZE: f32 = 16.0;
 /// Extra space between the checkbox and the priority pill.
@@ -49,18 +58,21 @@ pub struct FocusZone {
     /// Rows that are changing their Action. A row without an entry is at
     /// rest and shows its controls.
     changes: HashMap<ActionId, Change>,
+    /// The Active Projects by title, for the Project and Link menus.
+    projects: Vec<Project>,
 }
 
 /// What the user is typing into the New Action form.
 struct Draft {
     title: String,
     priority: Priority,
+    project: Option<ProjectId>,
     error: Option<String>,
 }
 
 enum List {
     Loading,
-    Loaded(FocusView),
+    Loaded(FocusView, LinkTitles),
     Failed(String),
 }
 
@@ -83,6 +95,7 @@ enum Request {
     Move,
     Complete,
     Reopen,
+    Link,
 }
 
 impl Change {
@@ -100,6 +113,7 @@ impl Request {
             Request::Move => "Moving…",
             Request::Complete => "Completing…",
             Request::Reopen => "Reopening…",
+            Request::Link => "Linking…",
         }
     }
 }
@@ -124,22 +138,48 @@ enum RowEvent {
     CancelMoveTo,
     Complete,
     Reopen,
+    /// Link the Action to this Project, or unlink it.
+    Link(Option<ProjectId>),
 }
 
 impl FocusZone {
-    /// Asks the server for today's list right away.
+    /// Asks the server for today's list and the Active Projects right away.
     pub fn new(worker: &Worker, today: NaiveDate) -> Self {
-        worker.send(Command::ListFocus { today });
-        FocusZone {
+        let zone = FocusZone {
             draft: Draft {
                 title: String::new(),
                 priority: DEFAULT_PRIORITY,
+                project: None,
                 error: None,
             },
             list: List::Loading,
             saving: Vec::new(),
             changes: HashMap::new(),
+            projects: Vec::new(),
+        };
+        zone.reload(worker, today);
+        zone
+    }
+
+    /// Asks again for what another zone may have changed: a Project made
+    /// Active, or an Action's Project. The current list shows until the new
+    /// one arrives.
+    pub fn reload(&self, worker: &Worker, today: NaiveDate) {
+        worker.send(Command::ListFocus { today });
+        worker.send(Command::ListActiveProjects);
+    }
+
+    /// Keeps the menus as they were when the Projects cannot be read.
+    pub fn projects_listed(&mut self, result: Result<Vec<Project>, String>) {
+        let Ok(projects) = result else {
+            return;
+        };
+        if let Some(chosen) = self.draft.project
+            && !projects.iter().any(|p| p.id() == chosen)
+        {
+            self.draft.project = None;
         }
+        self.projects = projects;
     }
 
     pub fn action_created(
@@ -159,13 +199,17 @@ impl FocusZone {
                 if self.draft.title.is_empty() {
                     self.draft.title = failed.title().as_str().to_owned();
                     self.draft.priority = failed.priority();
+                    self.draft.project = match failed.link() {
+                        ActionLink::None | ActionLink::Routine(_) => None,
+                        ActionLink::Project(id) => Some(id),
+                    };
                 }
                 self.draft.error = Some(message);
             }
         }
     }
 
-    /// The server's answer to a row's reschedule, completion, or reopen.
+    /// The server's answer to a row's reschedule, completion, reopen, or link.
     pub fn action_changed(
         &mut self,
         id: ActionId,
@@ -187,9 +231,9 @@ impl FocusZone {
         }
     }
 
-    pub fn focus_listed(&mut self, result: Result<FocusView, String>) {
+    pub fn focus_listed(&mut self, result: Result<(FocusView, LinkTitles), String>) {
         self.list = match result {
-            Ok(view) => {
+            Ok((view, titles)) => {
                 let open = |id: ActionId| view.open.iter().any(|(a, _)| a.id() == id);
                 let listed =
                     |id: ActionId| open(id) || view.completed_today.iter().any(|a| a.id() == id);
@@ -198,16 +242,17 @@ impl FocusZone {
                 // every change the server stored.
                 self.changes
                     .retain(|id, c| !matches!(c, Change::Stored(_)) && listed(*id));
-                List::Loaded(view)
+                List::Loaded(view, titles)
             }
             Err(message) => List::Failed(message),
         };
     }
 
-    /// Retries a list that failed, such as one sent before the server was up.
+    /// Retries a list that failed, such as one sent before the server was
+    /// up, and the Projects with it.
     pub fn reload_if_failed(&self, worker: &Worker, today: NaiveDate) {
         if let List::Failed(_) = self.list {
-            worker.send(Command::ListFocus { today });
+            self.reload(worker, today);
         }
     }
 
@@ -250,6 +295,28 @@ impl FocusZone {
                     })
                     .response
                     .labelled_by(label.id);
+                let label = ui.label("Project");
+                let chosen = self
+                    .draft
+                    .project
+                    .and_then(|id| project_title(&self.projects, id))
+                    .unwrap_or(NO_PROJECT);
+                ComboBox::from_id_salt("project")
+                    .selected_text(chosen)
+                    .width(PROJECT_MENU_WIDTH)
+                    .truncate()
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.draft.project, None, NO_PROJECT);
+                        for project in &self.projects {
+                            ui.selectable_value(
+                                &mut self.draft.project,
+                                Some(project.id()),
+                                project.title().as_str(),
+                            );
+                        }
+                    })
+                    .response
+                    .labelled_by(label.id);
                 let clicked = ui.button("Add").clicked();
                 if entered || clicked {
                     // Ready for the next Action.
@@ -272,13 +339,12 @@ impl FocusZone {
         match Title::parse(&self.draft.title) {
             Err(e) => self.draft.error = Some(e.to_string()),
             Ok(title) => {
-                let action = Action::create(
-                    ActionId::new(),
-                    title,
-                    today,
-                    self.draft.priority,
-                    ActionLink::None,
-                );
+                let link = match self.draft.project {
+                    None => ActionLink::None,
+                    Some(id) => ActionLink::Project(id),
+                };
+                let action =
+                    Action::create(ActionId::new(), title, today, self.draft.priority, link);
                 self.saving.push(action.clone());
                 worker.send(Command::CreateAction(action));
                 self.draft.title.clear();
@@ -288,19 +354,20 @@ impl FocusZone {
     }
 
     fn rows(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
-        let (open, completed): (&[(Action, Timing)], &[Action]) = match &self.list {
-            List::Loading => (&[], &[]),
-            List::Loaded(view) => (&view.open, &view.completed_today),
+        let no_titles = LinkTitles::new();
+        let (open, completed, titles) = match &self.list {
+            List::Loading => (&[][..], &[][..], &no_titles),
+            List::Loaded(view, titles) => (&view.open[..], &view.completed_today[..], titles),
             List::Failed(message) => {
                 ui.label(
                     RichText::new(format!("Could not load today's Actions. {message}"))
                         .color(ERROR_COLOR),
                 );
-                (&[], &[])
+                (&[][..], &[][..], &no_titles)
             }
         };
         let active = open.len() + self.saving.len();
-        if active == 0 && matches!(self.list, List::Loaded(_)) {
+        if active == 0 && matches!(self.list, List::Loaded(..)) {
             ui.add_space(8.0);
             let text = if completed.is_empty() {
                 "Nothing planned for today."
@@ -320,7 +387,7 @@ impl FocusZone {
         if total == 0 {
             return;
         }
-        let (saving, changes) = (&self.saving, &mut self.changes);
+        let (saving, changes, projects) = (&self.saving, &mut self.changes, &self.projects[..]);
         let mut asked = None;
         ScrollArea::vertical()
             .auto_shrink(false)
@@ -343,7 +410,19 @@ impl FocusZone {
                         let change = changes.get(&action.id());
                         (action, RowState::Done { change })
                     };
-                    if let Some(event) = row(ui, action, state) {
+                    // A saving row has no list titles yet, so it names its
+                    // Project from the menu it was chosen in.
+                    let project = match (&state, action.link()) {
+                        (_, ActionLink::None) => None,
+                        (RowState::Saving, ActionLink::Project(id)) => project_title(projects, id),
+                        (_, link) => titles.get(&link).map(Title::as_str),
+                    };
+                    let row_view = RowView {
+                        action,
+                        project,
+                        projects,
+                    };
+                    if let Some(event) = row(ui, row_view, state) {
                         asked = Some((action.id(), event));
                     }
                 }
@@ -401,14 +480,25 @@ impl FocusZone {
             }
             RowEvent::Complete => (Request::Complete, Command::CompleteAction { id, on: today }),
             RowEvent::Reopen => (Request::Reopen, Command::ReopenAction(id)),
+            RowEvent::Link(project) => (Request::Link, Command::LinkAction { id, project }),
         };
         self.changes.insert(id, Change::Sent(request));
         worker.send(command);
     }
 }
 
+/// What one row shows besides its state.
+struct RowView<'a> {
+    action: &'a Action,
+    /// The title of the Project the Action links to.
+    project: Option<&'a str>,
+    /// The Active Projects the Link menu offers.
+    projects: &'a [Project],
+}
+
 /// Lays out one row and returns what the user asked of it this frame.
-fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
+fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> {
+    let action = view.action;
     let mut asked = None;
     let size = vec2(ui.available_width(), ROW_HEIGHT);
     let title = action.title().as_str();
@@ -438,7 +528,7 @@ fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
                 }
                 RowState::Open { timing, change } => {
                     let pending = change.as_deref().and_then(Change::pending);
-                    asked = move_controls(ui, action, change);
+                    asked = controls(ui, &view, change);
                     if timing == Timing::Backlog {
                         ui.add_space(4.0);
                         let color = ui.visuals().warn_fg_color;
@@ -485,12 +575,13 @@ fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
             };
             let gap = ui.spacing().item_spacing.x;
             let fixed = CHECK_BOX_SIZE + CHECK_GAP + PILL_SIZE.x + TITLE_GAP + 2.0 * gap;
-            title_label(
-                ui,
-                title_text.size(15.0),
-                ui.available_width() - fixed,
-                Role::Label,
-            );
+            let width = ui.available_width() - fixed;
+            match view.project {
+                None => title_label(ui, title_text.size(15.0), width, Role::Label),
+                Some(project) => {
+                    title_with_note(ui, title_text.size(15.0), project, width, Role::Label);
+                }
+            }
             ui.add_space(TITLE_GAP);
             let priority = action.priority();
             pill(
@@ -582,9 +673,11 @@ fn completed_heading(ui: &mut Ui, count: usize) {
     });
 }
 
-/// The row's controls for moving its Action, laid out right to left. Each
-/// one is named after the Action so a screen reader can tell rows apart.
-fn move_controls(ui: &mut Ui, action: &Action, change: Option<&mut Change>) -> Option<RowEvent> {
+/// The row's controls for linking and moving its Action, laid out right to
+/// left. Each one is named after the Action so a screen reader can tell rows
+/// apart.
+fn controls(ui: &mut Ui, view: &RowView<'_>, change: Option<&mut Change>) -> Option<RowEvent> {
+    let action = view.action;
     let title = action.title().as_str();
     match change {
         Some(Change::Sent(request) | Change::Stored(request)) => {
@@ -624,6 +717,7 @@ fn move_controls(ui: &mut Ui, action: &Action, change: Option<&mut Change>) -> O
             }
         }
         Some(Change::Failed(_)) | None => {
+            let link = link_menu(ui, view);
             let move_to =
                 row_button(ui, "Move to…", || format!("Move {title} to a date")).clicked();
             let tomorrow =
@@ -631,7 +725,9 @@ fn move_controls(ui: &mut Ui, action: &Action, change: Option<&mut Change>) -> O
             if let Some(Change::Failed(message)) = change {
                 ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
             }
-            if tomorrow {
+            if link.is_some() {
+                link
+            } else if tomorrow {
                 Some(RowEvent::Tomorrow)
             } else if move_to {
                 Some(RowEvent::OpenMoveTo)
@@ -640,6 +736,39 @@ fn move_controls(ui: &mut Ui, action: &Action, change: Option<&mut Change>) -> O
             }
         }
     }
+}
+
+/// **Link…** and the menu it opens: "No project", then each Active Project,
+/// with the Action's own marked. Hidden while there is nothing to link to.
+/// Returns a change of Project the user chose.
+fn link_menu(ui: &mut Ui, view: &RowView<'_>) -> Option<RowEvent> {
+    let current = match view.action.link() {
+        ActionLink::None | ActionLink::Routine(_) if view.projects.is_empty() => return None,
+        ActionLink::None | ActionLink::Routine(_) => None,
+        ActionLink::Project(id) => Some(id),
+    };
+    let title = view.action.title().as_str();
+    let button = row_button(ui, "Link…", || format!("Link {title} to a project"));
+    // Only a row whose menu is open pays for the popup.
+    if !button.clicked() && !Popup::is_id_open(ui.ctx(), Popup::default_response_id(&button)) {
+        return None;
+    }
+    let mut chosen = current;
+    Popup::menu(&button).show(|ui| {
+        ui.set_min_width(LINK_MENU_MIN_WIDTH);
+        ui.selectable_value(&mut chosen, None, NO_PROJECT);
+        for project in view.projects {
+            ui.selectable_value(&mut chosen, Some(project.id()), project.title().as_str());
+        }
+    });
+    (chosen != current).then_some(RowEvent::Link(chosen))
+}
+
+fn project_title(projects: &[Project], id: ProjectId) -> Option<&str> {
+    projects
+        .iter()
+        .find(|p| p.id() == id)
+        .map(|p| p.title().as_str())
 }
 
 fn move_field_id(id: ActionId) -> Id {
