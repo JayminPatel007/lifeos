@@ -6,8 +6,10 @@ publish.workspace = true
 
 [dependencies]
 chrono = { workspace = true, features = ["clock"] }
+domain.workspace = true
 eframe.workspace = true
 egui.workspace = true
 proto.workspace = true
 tokio.workspace = true
 tonic.workspace = true
+uuid.workspace = true
