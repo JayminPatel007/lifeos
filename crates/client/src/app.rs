@@ -2,6 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::alignment_zone::AlignmentZone;
+use crate::aspiration_dashboard::Item;
 use crate::clock::Clock;
 use crate::focus_zone::FocusZone;
 use crate::nav::{self, Zone};
@@ -98,9 +99,22 @@ impl App {
                 }
                 Reply::Pillars(result) => self.alignment_zone.pillars_loaded(result),
                 Reply::PillarsSaved(result) => self.alignment_zone.pillars_saved(result),
-                Reply::GoalStatusSet(id, result) => {
+                Reply::RoutineCreated(id, result) => {
                     self.alignment_zone
-                        .goal_status_set(id, result, &self.worker);
+                        .routine_created(id, result, &self.worker);
+                }
+                Reply::StatusSet(item, result) => {
+                    self.alignment_zone
+                        .change_answered(item, result, &self.worker);
+                }
+                Reply::RoutineAddedToday(id, result) => {
+                    // Asks for the list before the dashboard, so the Routine
+                    // reads "Added for today" once the dashboard arrives.
+                    if result.is_ok() {
+                        self.focus_zone.reload(&self.worker, self.clock.today());
+                    }
+                    self.alignment_zone
+                        .change_answered(Item::Routine(id), result, &self.worker);
                 }
             }
         }
@@ -145,7 +159,11 @@ impl eframe::App for App {
             .frame(egui::Frame::central_panel(ui.style()).inner_margin(20))
             .show(ui, |ui| match self.zone {
                 Zone::Focus => self.focus_zone.ui(ui, &self.worker, self.clock.today()),
-                Zone::Alignment => self.alignment_zone.ui(ui, &self.worker),
+                Zone::Alignment => {
+                    let routine_actions = self.focus_zone.routine_actions();
+                    self.alignment_zone
+                        .ui(ui, &self.worker, self.clock.today(), routine_actions);
+                }
             });
     }
 }

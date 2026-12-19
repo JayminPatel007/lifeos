@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use domain::{
-    Activity, AspirationDashboard, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration,
-    LifeAspirationId, Project, ProjectHealth, ProjectId, ProjectStatus, Title,
+    ActionId, Activity, AspirationDashboard, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration,
+    LifeAspirationId, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Routine,
+    RoutineId, RoutineStatus, Title,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -11,14 +12,16 @@ use egui::{
     Response, RichText, ScrollArea, Sense, Stroke, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
 };
 
+use crate::focus_zone::RoutineActions;
 use crate::widgets::{
     ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, title_label,
 };
 use crate::worker::{Command, Worker};
 
 const GOAL_ROW_HEIGHT: f32 = 40.0;
+/// The height of a Project or Routine row.
 const PROJECT_ROW_HEIGHT: f32 = 30.0;
-/// How far a Goal's Projects sit to the right of the Goal.
+/// How far a Goal's Projects and Routines sit to the right of the Goal.
 const PROJECT_INDENT: f32 = 28.0;
 /// Space inside a row at either end.
 const ROW_PADDING: f32 = 10.0;
@@ -36,9 +39,12 @@ const GOAL_FORM_CONTROLS_WIDTH: f32 = 225.0;
 const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
 const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
 const IDLE_COLOR: Color32 = Color32::from_rgb(140, 140, 140);
+const ON_HOLD_COLOR: Color32 = Color32::from_rgb(230, 145, 56);
+/// The priority of the Action that **Add today** makes, the Focus Zone's default.
+const ROUTINE_PRIORITY: Priority = Priority::P2;
 
-/// One aspiration with its Goals and each Goal's Projects, as the server
-/// last sent them, with the forms that add to them.
+/// One aspiration with its Goals and each Goal's Projects and Routines, as
+/// the server last sent them, with the forms that add to them.
 pub struct Dashboard {
     /// The aspiration as the list showed it. The heading uses it until the
     /// dashboard arrives.
@@ -47,13 +53,64 @@ pub struct Dashboard {
     goal_draft: Draft,
     /// Goals sent to the server that no dashboard from it contains yet.
     saving_goals: Vec<Goal>,
-    /// The Add project form, open under one Goal at a time.
-    project_form: Option<(GoalId, Draft)>,
+    /// The Add project or Add routine form, open under one Goal at a time.
+    child_form: Option<ChildForm>,
     /// Projects sent to the server that no dashboard from it contains yet.
     saving_projects: Vec<Project>,
-    /// Goals whose status is changing. A Goal without an entry is at rest
-    /// and shows its status controls.
-    changes: HashMap<GoalId, Change>,
+    /// Routines sent to the server that no dashboard from it contains yet.
+    saving_routines: Vec<Routine>,
+    /// Rows that are changing. A row without an entry is at rest and shows
+    /// its controls.
+    changes: HashMap<Item, Change>,
+}
+
+/// A row of the tree that the user can change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Item {
+    Goal(GoalId),
+    Project(ProjectId),
+    Routine(RoutineId),
+}
+
+/// A status a row asked for.
+#[derive(Clone, Copy)]
+enum StatusChange {
+    Goal(GoalId, GoalStatus),
+    Project(ProjectId, ProjectStatus),
+    Routine(RoutineId, RoutineStatus),
+}
+
+impl StatusChange {
+    fn item(self) -> Item {
+        match self {
+            StatusChange::Goal(id, _) => Item::Goal(id),
+            StatusChange::Project(id, _) => Item::Project(id),
+            StatusChange::Routine(id, _) => Item::Routine(id),
+        }
+    }
+
+    fn command(self) -> Command {
+        match self {
+            StatusChange::Goal(id, to) => Command::SetGoalStatus { id, to },
+            StatusChange::Project(id, to) => Command::SetProjectStatus { id, to },
+            StatusChange::Routine(id, to) => Command::SetRoutineStatus { id, to },
+        }
+    }
+}
+
+/// What an inline form under a Goal adds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Child {
+    Project,
+    Routine,
+}
+
+/// The Add project or Add routine form under one Goal.
+struct ChildForm {
+    goal: GoalId,
+    child: Child,
+    /// A Routine has no target, so its form leaves `draft.target` empty.
+    draft: Draft,
 }
 
 enum View {
@@ -62,7 +119,7 @@ enum View {
     Failed(String),
 }
 
-/// What the user is typing into an Add goal or Add project form.
+/// What the user is typing into an Add goal, Add project or Add routine form.
 #[derive(Default)]
 struct Draft {
     title: String,
@@ -70,24 +127,43 @@ struct Draft {
     error: Option<String>,
 }
 
-/// Where a Goal's status change is.
+/// Where a row's change is. A row changes one thing at a time.
 enum Change {
-    Sent,
-    /// The server stored it. The Goal stays pending until the dashboard
-    /// that shows it arrives.
-    Stored,
+    Sent(Request),
+    /// The server stored it. The row stays pending until the dashboard that
+    /// shows it arrives.
+    Stored(Request),
     /// The server refused it or could not be reached.
     Failed(String),
+}
+
+/// What a row asked the server to do.
+#[derive(Clone, Copy)]
+enum Request {
+    Status,
+    /// Make today's Action from a Routine.
+    AddToday,
+}
+
+impl Request {
+    fn pending_text(self) -> &'static str {
+        match self {
+            Request::Status => "Updating…",
+            Request::AddToday => "Adding…",
+        }
+    }
 }
 
 /// What the user asked of the dashboard this frame.
 enum Event {
     Back,
     AddGoal,
-    SetStatus(GoalId, GoalStatus),
-    OpenProjectForm(GoalId),
-    CloseProjectForm,
-    AddProject,
+    SetStatus(StatusChange),
+    AddToday(RoutineId),
+    OpenForm(GoalId, Child),
+    CloseForm,
+    /// Submits the open Add project or Add routine form.
+    AddChild,
 }
 
 impl Draft {
@@ -111,16 +187,25 @@ impl Draft {
         }
     }
 
+    /// Like `parse`, for a form with no target.
+    fn parse_title(&mut self) -> Option<Title> {
+        Title::parse(&self.title)
+            .map_err(|e| self.error = Some(e.to_string()))
+            .ok()
+    }
+
     fn clear(&mut self) {
         *self = Draft::default();
     }
 
     /// Puts a create the server refused back into the form, unless the user
     /// has started typing the next one.
-    fn refused(&mut self, title: &Title, target: NaiveDate, message: String) {
+    fn refused(&mut self, title: &Title, target: Option<NaiveDate>, message: String) {
         if self.title.is_empty() {
             self.title = title.as_str().to_owned();
-            self.target = target.format("%Y-%m-%d").to_string();
+            self.target = target
+                .map(|t| t.format("%Y-%m-%d").to_string())
+                .unwrap_or_default();
         }
         self.error = Some(message);
     }
@@ -135,8 +220,9 @@ impl Dashboard {
             view: View::Loading,
             goal_draft: Draft::default(),
             saving_goals: Vec::new(),
-            project_form: None,
+            child_form: None,
             saving_projects: Vec::new(),
+            saving_routines: Vec::new(),
             changes: HashMap::new(),
         }
     }
@@ -148,24 +234,23 @@ impl Dashboard {
     pub fn dashboard_loaded(&mut self, result: Result<AspirationDashboard, String>) {
         self.view = match result {
             Ok(dashboard) => {
-                let goal_listed = |id: GoalId| {
-                    dashboard
-                        .goals
-                        .iter()
-                        .any(|section| section.goal.id() == id)
+                let listed = |item: Item| {
+                    dashboard.goals.iter().any(|section| match item {
+                        Item::Goal(id) => section.goal.id() == id,
+                        Item::Project(id) => section.projects.iter().any(|(p, _)| p.id() == id),
+                        Item::Routine(id) => section.routines.iter().any(|r| r.id() == id),
+                    })
                 };
-                let project_listed = |project: &Project| {
-                    dashboard
-                        .goals
-                        .iter()
-                        .any(|section| section.projects.iter().any(|(p, _)| p.id() == project.id()))
-                };
-                self.saving_goals.retain(|g| !goal_listed(g.id()));
-                self.saving_projects.retain(|p| !project_listed(p));
+                self.saving_goals.retain(|g| !listed(Item::Goal(g.id())));
+                self.saving_projects
+                    .retain(|p| !listed(Item::Project(p.id())));
+                self.saving_routines
+                    .retain(|r| !listed(Item::Routine(r.id())));
                 // The worker answers in order, so this dashboard already
-                // shows every change the server stored.
+                // shows every change the server stored, and the Focus Zone
+                // already lists the Action an **Add today** stored.
                 self.changes
-                    .retain(|id, c| !matches!(c, Change::Stored) && goal_listed(*id));
+                    .retain(|item, c| !matches!(c, Change::Stored(_)) && listed(*item));
                 self.aspiration = dashboard.aspiration.clone();
                 View::Loaded(dashboard)
             }
@@ -194,7 +279,7 @@ impl Dashboard {
                 };
                 let failed = self.saving_goals.remove(at);
                 self.goal_draft
-                    .refused(failed.title(), failed.target(), message);
+                    .refused(failed.title(), Some(failed.target()), message);
             }
         }
     }
@@ -207,33 +292,71 @@ impl Dashboard {
                     return;
                 };
                 let failed = self.saving_projects.remove(at);
-                // Reopens the form under the Project's Goal if the user
-                // closed it or moved it to another Goal meanwhile.
-                let draft = match &mut self.project_form {
-                    Some((goal, draft)) if *goal == failed.goal() => draft,
-                    form => &mut form.insert((failed.goal(), Draft::default())).1,
-                };
-                draft.refused(failed.title(), failed.target(), message);
+                self.form_for(failed.goal(), Child::Project).refused(
+                    failed.title(),
+                    Some(failed.target()),
+                    message,
+                );
             }
         }
     }
 
-    pub fn goal_status_set(&mut self, id: GoalId, result: Result<(), String>, worker: &Worker) {
+    pub fn routine_created(&mut self, id: RoutineId, result: Result<(), String>, worker: &Worker) {
+        match result {
+            Ok(()) => self.reload(worker),
+            Err(message) => {
+                let Some(at) = self.saving_routines.iter().position(|r| r.id() == id) else {
+                    return;
+                };
+                let failed = self.saving_routines.remove(at);
+                self.form_for(failed.goal(), Child::Routine)
+                    .refused(failed.title(), None, message);
+            }
+        }
+    }
+
+    /// The draft of the `child` form under `goal`. Reopens that form if the
+    /// user closed it or opened another meanwhile.
+    fn form_for(&mut self, goal: GoalId, child: Child) -> &mut Draft {
+        let open = |f: &ChildForm| f.goal == goal && f.child == child;
+        if !self.child_form.as_ref().is_some_and(open) {
+            self.child_form = None;
+        }
+        &mut self
+            .child_form
+            .get_or_insert_with(|| ChildForm {
+                goal,
+                child,
+                draft: Draft::default(),
+            })
+            .draft
+    }
+
+    /// The server's answer to a row's status change or **Add today**.
+    pub fn change_answered(&mut self, item: Item, result: Result<(), String>, worker: &Worker) {
         match result {
             Ok(()) => {
-                if let Some(change @ Change::Sent) = self.changes.get_mut(&id) {
-                    *change = Change::Stored;
+                if let Some(Change::Sent(request)) = self.changes.get(&item) {
+                    let request = *request;
+                    self.changes.insert(item, Change::Stored(request));
                 }
                 self.reload(worker);
             }
             Err(message) => {
-                self.changes.insert(id, Change::Failed(message));
+                self.changes.insert(item, Change::Failed(message));
             }
         }
     }
 
-    /// Returns true when the user asked to go back to the list.
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker) -> bool {
+    /// Returns true when the user asked to go back to the list. `routine_actions`
+    /// tells which Routines already have an Action on `today`.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        today: NaiveDate,
+        routine_actions: &RoutineActions,
+    ) -> bool {
         let mut asked = None;
         if back_link(ui).clicked() {
             asked = Some(Event::Back);
@@ -246,12 +369,12 @@ impl Dashboard {
         }
         ui.add_space(8.0);
         ui.separator();
-        if let Some(event) = self.goals(ui) {
+        if let Some(event) = self.goals(ui, today, routine_actions) {
             asked = Some(event);
         }
         match asked {
             Some(Event::Back) => return true,
-            Some(event) => self.handle(ui, event, worker),
+            Some(event) => self.handle(ui, event, worker, today),
             None => {}
         }
         false
@@ -323,7 +446,12 @@ impl Dashboard {
         submitted.then_some(Event::AddGoal)
     }
 
-    fn goals(&mut self, ui: &mut Ui) -> Option<Event> {
+    fn goals(
+        &mut self,
+        ui: &mut Ui,
+        today: NaiveDate,
+        routine_actions: &RoutineActions,
+    ) -> Option<Event> {
         let goals: &[GoalSection] = match &self.view {
             View::Loaded(dashboard) => &dashboard.goals,
             View::Loading | View::Failed(_) => &[],
@@ -335,19 +463,33 @@ impl Dashboard {
             }
             return None;
         }
-        let (form, saving_projects, changes) =
-            (&mut self.project_form, &self.saving_projects, &self.changes);
+        let (form, saving_projects, saving_routines, changes) = (
+            &mut self.child_form,
+            &self.saving_projects,
+            &self.saving_routines,
+            &self.changes,
+        );
         let mut asked = None;
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            for GoalSection { goal, projects, .. } in goals {
+            for GoalSection {
+                goal,
+                projects,
+                routines,
+            } in goals
+            {
                 ui.add_space(SECTION_GAP);
-                let form_open = form.as_ref().is_some_and(|(id, _)| *id == goal.id());
-                if let Some(event) = goal_row(ui, goal, changes.get(&goal.id()), form_open) {
+                let mut form = form.as_mut().filter(|f| f.goal == goal.id());
+                let open = form.as_ref().map(|f| f.child);
+                let change = changes.get(&Item::Goal(goal.id()));
+                if let Some(event) = goal_row(ui, goal, change, open) {
                     asked = Some(event);
                 }
                 for (project, health) in projects {
-                    project_row(ui, project, *health);
+                    let change = changes.get(&Item::Project(project.id()));
+                    if let Some(event) = project_row(ui, project, *health, change) {
+                        asked = Some(event);
+                    }
                 }
                 let saving = saving_projects.iter().filter(|p| p.goal() == goal.id());
                 let mut saving_any = false;
@@ -355,14 +497,40 @@ impl Dashboard {
                     saving_any = true;
                     saving_project_row(ui, project);
                 }
-                match form {
-                    Some((id, draft)) if *id == goal.id() => {
-                        if let Some(event) = project_form(ui, goal, draft) {
+                match form.as_deref_mut() {
+                    Some(ChildForm {
+                        child: Child::Project,
+                        draft,
+                        ..
+                    }) => {
+                        if let Some(event) = child_form(ui, goal, Child::Project, draft) {
                             asked = Some(event);
                         }
                     }
                     _ if projects.is_empty() && !saving_any => no_projects_row(ui),
                     _ => {}
+                }
+                for routine in routines {
+                    let row = RoutineRow {
+                        routine,
+                        change: changes.get(&Item::Routine(routine.id())),
+                        added_today: routine_actions.has(routine.id(), today),
+                    };
+                    if let Some(event) = routine_row(ui, row) {
+                        asked = Some(event);
+                    }
+                }
+                for routine in saving_routines.iter().filter(|r| r.goal() == goal.id()) {
+                    saving_routine_row(ui, routine);
+                }
+                if let Some(ChildForm {
+                    child: Child::Routine,
+                    draft,
+                    ..
+                }) = form
+                    && let Some(event) = child_form(ui, goal, Child::Routine, draft)
+                {
+                    asked = Some(event);
                 }
             }
             for goal in &self.saving_goals {
@@ -374,7 +542,7 @@ impl Dashboard {
         asked
     }
 
-    fn handle(&mut self, ui: &Ui, event: Event, worker: &Worker) {
+    fn handle(&mut self, ui: &Ui, event: Event, worker: &Worker, today: NaiveDate) {
         match event {
             Event::Back => {}
             Event::AddGoal => {
@@ -388,28 +556,57 @@ impl Dashboard {
                 // Ready for the next Goal.
                 ui.memory_mut(|m| m.request_focus(Id::unique("new_goal")));
             }
-            Event::SetStatus(id, to) => {
-                self.changes.insert(id, Change::Sent);
-                worker.send(Command::SetGoalStatus { id, to });
+            Event::SetStatus(change) => {
+                self.changes
+                    .insert(change.item(), Change::Sent(Request::Status));
+                worker.send(change.command());
             }
-            Event::OpenProjectForm(goal) => {
-                self.project_form = Some((goal, Draft::default()));
-                ui.memory_mut(|m| m.request_focus(project_title_id(goal)));
+            Event::AddToday(routine) => {
+                self.changes
+                    .insert(Item::Routine(routine), Change::Sent(Request::AddToday));
+                worker.send(Command::AddRoutineToday {
+                    routine,
+                    action: ActionId::new(),
+                    today,
+                    priority: ROUTINE_PRIORITY,
+                });
             }
-            Event::CloseProjectForm => self.project_form = None,
-            Event::AddProject => {
-                let Some((goal, draft)) = &mut self.project_form else {
+            Event::OpenForm(goal, child) => {
+                self.child_form = Some(ChildForm {
+                    goal,
+                    child,
+                    draft: Draft::default(),
+                });
+                ui.memory_mut(|m| m.request_focus(child_title_id(goal, child)));
+            }
+            Event::CloseForm => self.child_form = None,
+            Event::AddChild => {
+                let Some(ChildForm { goal, child, draft }) = &mut self.child_form else {
                     return;
                 };
-                let Some((title, target)) = draft.parse() else {
-                    return;
-                };
-                let project = Project::create(ProjectId::new(), *goal, title, target);
-                self.saving_projects.push(project.clone());
-                worker.send(Command::CreateProject(project));
+                let goal = *goal;
+                match child {
+                    Child::Project => {
+                        let Some((title, target)) = draft.parse() else {
+                            return;
+                        };
+                        let project = Project::create(ProjectId::new(), goal, title, target);
+                        self.saving_projects.push(project.clone());
+                        worker.send(Command::CreateProject(project));
+                    }
+                    Child::Routine => {
+                        let Some(title) = draft.parse_title() else {
+                            return;
+                        };
+                        let routine = Routine::create(RoutineId::new(), goal, title);
+                        self.saving_routines.push(routine.clone());
+                        worker.send(Command::CreateRoutine(routine));
+                    }
+                }
                 draft.clear();
-                // Ready for the next Project under the same Goal.
-                ui.memory_mut(|m| m.request_focus(project_title_id(*goal)));
+                // Ready for the next one under the same Goal.
+                let id = child_title_id(goal, *child);
+                ui.memory_mut(|m| m.request_focus(id));
             }
         }
     }
@@ -467,8 +664,14 @@ fn no_active_goal_prompt(ui: &mut Ui) {
 }
 
 /// A Goal's heading row: its status, title, status controls, Add project,
-/// and target. Returns what the user asked of it this frame.
-fn goal_row(ui: &mut Ui, goal: &Goal, change: Option<&Change>, form_open: bool) -> Option<Event> {
+/// Add routine, and target. `open` is the form open under the Goal, whose
+/// button hides. Returns what the user asked of it this frame.
+fn goal_row(
+    ui: &mut Ui,
+    goal: &Goal,
+    change: Option<&Change>,
+    open: Option<Child>,
+) -> Option<Event> {
     let size = vec2(ui.available_width(), GOAL_ROW_HEIGHT);
     let rect = Rect::from_min_size(ui.cursor().min, size);
     if ui.is_rect_visible(rect) {
@@ -481,27 +684,23 @@ fn goal_row(ui: &mut Ui, goal: &Goal, change: Option<&Change>, form_open: bool) 
         ui.set_min_size(size);
         ui.add_space(ROW_PADDING);
         target_text(ui, goal.target());
-        if !form_open
-            && row_button(ui, "Add project", || format!("Add project to {title}")).clicked()
-        {
-            asked = Some(Event::OpenProjectForm(goal.id()));
+        // Right to left, so Add project ends up left of Add routine.
+        for child in [Child::Routine, Child::Project] {
+            if open == Some(child) {
+                continue;
+            }
+            let (text, noun) = match child {
+                Child::Project => ("Add project", "project"),
+                Child::Routine => ("Add routine", "routine"),
+            };
+            if row_button(ui, text, || format!("Add {noun} to {title}")).clicked() {
+                asked = Some(Event::OpenForm(goal.id(), child));
+            }
         }
         ui.add_space(8.0);
-        match change {
-            Some(Change::Sent | Change::Stored) => pending_label(ui, "Updating…"),
-            Some(Change::Failed(_)) | None => {
-                let next: Vec<GoalStatus> = goal.status().allowed_next().collect();
-                // Right to left, so the first allowed status ends up leftmost.
-                for to in next.into_iter().rev() {
-                    let verb = status_verb(to);
-                    if row_button(ui, verb, || format!("{verb} {title}")).clicked() {
-                        asked = Some(Event::SetStatus(goal.id(), to));
-                    }
-                }
-                if let Some(Change::Failed(message)) = change {
-                    ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
-                }
-            }
+        let next = goal.status().allowed_next();
+        if let Some(to) = status_controls(ui, title, change, next, goal_verb) {
+            asked = Some(Event::SetStatus(StatusChange::Goal(goal.id(), to)));
         }
         let fixed = ROW_PADDING + PILL_SIZE.x + TITLE_GAP + 2.0 * ui.spacing().item_spacing.x;
         title_label(
@@ -538,16 +737,136 @@ fn saving_goal_row(ui: &mut Ui, goal: &Goal) {
     });
 }
 
-/// A Project under its Goal. Its title reads as a list item, so a screen
-/// reader hears the Goal's Projects as a list under the Goal's heading.
-fn project_row(ui: &mut Ui, project: &Project, health: ProjectHealth) {
+/// A row's status buttons, one for each status in `next`, or what its
+/// change is doing. Laid out right to left, so the first status ends up
+/// leftmost. Each button is named "<verb> <title>". Returns the status the
+/// user chose.
+fn status_controls<S>(
+    ui: &mut Ui,
+    title: &str,
+    change: Option<&Change>,
+    next: impl DoubleEndedIterator<Item = S>,
+    verb: fn(S) -> &'static str,
+) -> Option<S>
+where
+    S: Copy,
+{
+    if let Some(Change::Sent(request) | Change::Stored(request)) = change {
+        pending_label(ui, request.pending_text());
+        return None;
+    }
+    let mut chosen = None;
+    for to in next.rev() {
+        let verb = verb(to);
+        if row_button(ui, verb, || format!("{verb} {title}")).clicked() {
+            chosen = Some(to);
+        }
+    }
+    if let Some(Change::Failed(message)) = change {
+        ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
+    }
+    chosen
+}
+
+/// A Project under its Goal, with its status buttons. Its title reads as a
+/// list item, so a screen reader hears the Goal's Projects and Routines as
+/// a list under the Goal's heading.
+fn project_row(
+    ui: &mut Ui,
+    project: &Project,
+    health: ProjectHealth,
+    change: Option<&Change>,
+) -> Option<Event> {
     let (text, color) = project_status_look(project.status());
+    let title = project.title().as_str();
+    let mut asked = None;
     indented_row(ui, PROJECT_ROW_HEIGHT, |ui| {
         target_text(ui, project.target());
+        ui.add_space(8.0);
+        let next = project.status().allowed_next();
+        if let Some(to) = status_controls(ui, title, change, next, project_verb) {
+            asked = Some(Event::SetStatus(StatusChange::Project(project.id(), to)));
+        }
+        ui.add_space(8.0);
         health_text(ui, health);
-        title_width_label(ui, RichText::new(project.title().as_str()), Role::ListItem);
+        title_width_label(ui, RichText::new(title), Role::ListItem);
         ui.add_space(TITLE_GAP);
         pill(ui, text, color, PillStyle::Filled);
+    });
+    asked
+}
+
+/// What one Routine row shows.
+struct RoutineRow<'a> {
+    routine: &'a Routine,
+    change: Option<&'a Change>,
+    /// The Routine has an Action on today's date.
+    added_today: bool,
+}
+
+/// A Routine under its Goal's Projects: **Add today**, or "Added for today"
+/// once today's Action exists, and **Pause** or **Resume**. A Paused Routine
+/// makes no Actions, so it shows only **Resume**. The column where a Project
+/// shows its target reads "Routine".
+fn routine_row(ui: &mut Ui, row: RoutineRow<'_>) -> Option<Event> {
+    let RoutineRow {
+        routine,
+        change,
+        added_today,
+    } = row;
+    let (text, color) = routine_status_look(routine.status());
+    let title = routine.title().as_str();
+    let mut asked = None;
+    indented_row(ui, PROJECT_ROW_HEIGHT, |ui| {
+        column_text(ui, "Routine");
+        ui.add_space(8.0);
+        match change {
+            Some(Change::Sent(request) | Change::Stored(request)) => {
+                pending_label(ui, request.pending_text());
+            }
+            Some(Change::Failed(_)) | None => {
+                let (verb, to) = match routine.status() {
+                    RoutineStatus::Active => ("Pause", RoutineStatus::Paused),
+                    RoutineStatus::Paused => ("Resume", RoutineStatus::Active),
+                };
+                if row_button(ui, verb, || format!("{verb} {title}")).clicked() {
+                    asked = Some(Event::SetStatus(StatusChange::Routine(routine.id(), to)));
+                }
+                match (routine.status(), added_today) {
+                    (RoutineStatus::Paused, _) => {}
+                    // In the Active color, so it reads as done and not as
+                    // a button.
+                    (RoutineStatus::Active, true) => note_text(ui, "Added for today", ACTIVE_COLOR),
+                    (RoutineStatus::Active, false) => {
+                        if row_button(ui, "Add today", || format!("Add {title} today")).clicked() {
+                            asked = Some(Event::AddToday(routine.id()));
+                        }
+                    }
+                }
+                if let Some(Change::Failed(message)) = change {
+                    ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
+                }
+            }
+        }
+        title_width_label(ui, RichText::new(title), Role::ListItem);
+        ui.add_space(TITLE_GAP);
+        pill(ui, text, color, PillStyle::Filled);
+    });
+    asked
+}
+
+fn saving_routine_row(ui: &mut Ui, routine: &Routine) {
+    let (text, color) = routine_status_look(routine.status());
+    indented_row(ui, PROJECT_ROW_HEIGHT, |ui| {
+        column_text(ui, "Routine");
+        pending_label(ui, "Saving…");
+        title_width_label(
+            ui,
+            RichText::new(routine.title().as_str()).weak(),
+            Role::Label,
+        );
+        ui.add_space(TITLE_GAP);
+        pill(ui, text, color.gamma_multiply(0.5), PillStyle::Filled);
     });
 }
 
@@ -575,9 +894,14 @@ fn no_projects_row(ui: &mut Ui) {
     });
 }
 
-/// The Add project form, in a row under the Goal's Projects.
-fn project_form(ui: &mut Ui, goal: &Goal, draft: &mut Draft) -> Option<Event> {
+/// The Add project form in a row under the Goal's Projects, or the Add
+/// routine form, which has no target, under its Routines.
+fn child_form(ui: &mut Ui, goal: &Goal, child: Child, draft: &mut Draft) -> Option<Event> {
     let title = goal.title().as_str();
+    let (noun, upper) = match child {
+        Child::Project => ("project", "Project"),
+        Child::Routine => ("routine", "Routine"),
+    };
     let mut asked = None;
     let size = vec2(ui.available_width(), PROJECT_ROW_HEIGHT + 4.0);
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
@@ -585,19 +909,20 @@ fn project_form(ui: &mut Ui, goal: &Goal, draft: &mut Draft) -> Option<Event> {
         ui.add_space(ROW_PADDING);
         let close = ui
             .button("Close")
-            .accessible_name(format!("Close adding a project to {title}"))
+            .accessible_name(format!("Close adding a {noun} to {title}"))
             .clicked();
         let add = ui
             .button("Add")
-            .accessible_name(format!("Add the project to {title}"))
+            .accessible_name(format!("Add the {noun} to {title}"))
             .clicked();
-        let target = ui
-            .add(
+        let target = (child == Child::Project).then(|| {
+            ui.add(
                 TextEdit::singleline(&mut draft.target)
                     .hint_text("YYYY-MM-DD")
                     .desired_width(DATE_FIELD_WIDTH),
             )
-            .accessible_name(format!("Project target for {title}"));
+            .accessible_name(format!("Project target for {title}"))
+        });
         if let Some(error) = &draft.error {
             ui.label(RichText::new(error.as_str()).color(ERROR_COLOR));
         }
@@ -606,20 +931,21 @@ fn project_form(ui: &mut Ui, goal: &Goal, draft: &mut Draft) -> Option<Event> {
         let name = ui
             .add(
                 TextEdit::singleline(&mut draft.title)
-                    .id(project_title_id(goal.id()))
-                    .hint_text("New project")
+                    .id(child_title_id(goal.id(), child))
+                    .hint_text(format!("New {noun}"))
                     .desired_width(field_width),
             )
-            .accessible_name(format!("Project title for {title}"));
-        if name.changed() || target.changed() {
+            .accessible_name(format!("{upper} title for {title}"));
+        let fields = [Some(&name), target.as_ref()];
+        if fields.iter().flatten().any(|f| f.changed()) {
             draft.error = None;
         }
-        let entered =
-            (name.lost_focus() || target.lost_focus()) && ui.input(|i| i.key_pressed(Key::Enter));
+        let entered = fields.iter().flatten().any(|f| f.lost_focus())
+            && ui.input(|i| i.key_pressed(Key::Enter));
         if close {
-            asked = Some(Event::CloseProjectForm);
+            asked = Some(Event::CloseForm);
         } else if add || entered {
-            asked = Some(Event::AddProject);
+            asked = Some(Event::AddChild);
         }
     });
     asked
@@ -636,7 +962,7 @@ fn indented_row(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
     });
 }
 
-/// A Project's title in whatever width the row leaves beside its pill and
+/// A Project's or Routine's title in whatever width the row leaves beside its pill and
 /// the indent.
 fn title_width_label(ui: &mut Ui, text: RichText, role: Role) {
     let fixed =
@@ -658,9 +984,14 @@ fn health_text(ui: &mut Ui, health: ProjectHealth) {
         }
         ProjectHealth::NoNextAction => ("No next Action".to_owned(), ui.visuals().warn_fg_color),
     };
+    note_text(ui, text, color);
+}
+
+/// Small text that reads as a label, such as a Project's health.
+fn note_text(ui: &mut Ui, text: impl Into<String>, color: Color32) {
     let galley = ui
         .painter()
-        .layout_no_wrap(text, FontId::proportional(13.0), color);
+        .layout_no_wrap(text.into(), FontId::proportional(13.0), color);
     let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, galley.text()));
     if ui.is_rect_visible(rect) {
@@ -671,33 +1002,52 @@ fn health_text(ui: &mut Ui, health: ProjectHealth) {
 /// "Target 30 Jun 2027", right-aligned in a fixed width so the targets of
 /// every row line up.
 fn target_text(ui: &mut Ui, target: NaiveDate) {
-    let text = format!("Target {}", target.format("%-d %b %Y"));
+    column_text(ui, &format!("Target {}", target.format("%-d %b %Y")));
+}
+
+/// Weak text right-aligned in the column where rows show their target.
+fn column_text(ui: &mut Ui, text: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(TARGET_WIDTH, PILL_SIZE.y), Sense::hover());
     if ui.is_rect_visible(rect) {
         ui.painter().text(
             rect.right_center(),
             Align2::RIGHT_CENTER,
-            &text,
+            text,
             FontId::proportional(13.0),
             ui.visuals().weak_text_color(),
         );
     }
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &text));
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
 }
 
-fn project_title_id(goal: GoalId) -> Id {
-    Id::unique(("new_project", goal))
+fn child_title_id(goal: GoalId, child: Child) -> Id {
+    match child {
+        Child::Project => Id::unique(("new_project", goal)),
+        Child::Routine => Id::unique(("new_routine", goal)),
+    }
 }
 
 /// The button that moves a Goal to `to`. A screen reader hears it before
 /// the Goal's title.
-fn status_verb(to: GoalStatus) -> &'static str {
+fn goal_verb(to: GoalStatus) -> &'static str {
     match to {
         GoalStatus::Active => "Activate",
         GoalStatus::Completed => "Complete",
         GoalStatus::Dropped => "Drop",
         // No Goal returns to NotStarted, so no button offers it.
         GoalStatus::NotStarted => "Reset",
+    }
+}
+
+/// The button that moves a Project to `to`. Like a Goal's, the verb names
+/// the status it leads to, whatever the Project's status is now.
+fn project_verb(to: ProjectStatus) -> &'static str {
+    match to {
+        ProjectStatus::Active => "Activate",
+        ProjectStatus::OnHold => "Hold",
+        ProjectStatus::Completed => "Complete",
+        // No Project returns to Planned, so no button offers it.
+        ProjectStatus::Planned => "Plan",
     }
 }
 
@@ -714,7 +1064,14 @@ fn project_status_look(status: ProjectStatus) -> (&'static str, Color32) {
     match status {
         ProjectStatus::Planned => ("Planned", Color32::from_rgb(130, 150, 175)),
         ProjectStatus::Active => ("Active", ACTIVE_COLOR),
-        ProjectStatus::OnHold => ("On hold", Color32::from_rgb(230, 145, 56)),
+        ProjectStatus::OnHold => ("On hold", ON_HOLD_COLOR),
         ProjectStatus::Completed => ("Completed", COMPLETED_COLOR),
+    }
+}
+
+fn routine_status_look(status: RoutineStatus) -> (&'static str, Color32) {
+    match status {
+        RoutineStatus::Active => ("Active", ACTIVE_COLOR),
+        RoutineStatus::Paused => ("Paused", ON_HOLD_COLOR),
     }
 }

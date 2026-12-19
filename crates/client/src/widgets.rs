@@ -1,11 +1,13 @@
 //! Small widgets that paint themselves, shared by the zones. Each costs a
 //! fraction of its egui counterpart a frame, which matters on long lists.
 
+use std::sync::Arc;
+
 use egui::accesskit::Role;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align, Align2, Color32, FontId, FontSelection, Response, RichText, Sense, Stroke, StrokeKind,
-    TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText, vec2,
+    Align, Align2, Color32, FontId, FontSelection, Galley, Response, RichText, Sense, Stroke,
+    StrokeKind, TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText, vec2,
 };
 
 /// Softer than egui's pure red, and readable on both themes.
@@ -72,12 +74,8 @@ fn text_in_width(
 /// itself, like `pill`, because `egui::Button` costs about 1.4 µs a frame
 /// and every visible row has two. `name` is what a screen reader says.
 pub fn row_button(ui: &mut Ui, text: &str, name: impl Fn() -> String) -> Response {
-    let font = TextStyle::Button.resolve(ui.style());
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
-    let size = galley.size() + 2.0 * ui.spacing().button_padding;
-    let size = vec2(size.x, size.y.max(ui.spacing().interact_size.y));
+    let galley = row_button_galley(ui, text);
+    let size = row_button_size(ui, galley.size());
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name()));
     if ui.is_rect_visible(rect) {
@@ -98,6 +96,24 @@ pub fn row_button(ui: &mut Ui, text: &str, name: impl Fn() -> String) -> Respons
         ui.painter().galley(top_left, galley, color);
     }
     response
+}
+
+/// The space a `row_button` showing `text` takes, left empty, so the
+/// controls after it line up with the rows that show the button.
+pub fn row_button_space(ui: &mut Ui, text: &str) {
+    let size = row_button_size(ui, row_button_galley(ui, text).size());
+    ui.allocate_exact_size(size, Sense::hover());
+}
+
+fn row_button_galley(ui: &Ui, text: &str) -> Arc<Galley> {
+    let font = TextStyle::Button.resolve(ui.style());
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
+}
+
+fn row_button_size(ui: &Ui, text: Vec2) -> Vec2 {
+    let size = text + 2.0 * ui.spacing().button_padding;
+    vec2(size.x, size.y.max(ui.spacing().interact_size.y))
 }
 
 pub fn pending_label(ui: &mut Ui, text: &str) {
