@@ -5,8 +5,8 @@ use chrono::NaiveDate;
 
 use crate::{Action, ActionId, ActionLink, ActionState, Priority, Title};
 
-/// The title of each Project that listed Actions link to. The server reads
-/// them beside the Actions, so an `Action` keeps only the id.
+/// The title of each Project and Routine that listed Actions link to. The
+/// server reads them beside the Actions, so an `Action` keeps only the id.
 pub type LinkTitles = HashMap<ActionLink, Title>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
