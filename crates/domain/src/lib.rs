@@ -1,6 +1,7 @@
 mod action;
 mod aspiration;
 mod focus;
+mod goal;
 mod ids;
 mod repository;
 mod title;
@@ -8,6 +9,7 @@ mod title;
 pub use action::{Action, ActionError, ActionState, Priority};
 pub use aspiration::{Activity, LifeAspiration};
 pub use focus::{FocusView, Timing, timing};
+pub use goal::{Goal, GoalError, GoalStatus};
 pub use ids::{ActionId, GoalId, LifeAspirationId, ProjectId};
 pub use repository::ActionRepository;
 pub use title::{Title, TitleError};
