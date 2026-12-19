@@ -1,0 +1,321 @@
+# LifeOS build plan
+
+LifeOS is a Rust desktop app modeled on August Bradley's PPV Pro. A `server` process owns a Postgres database that runs in Docker. An egui `client` process talks to the server over gRPC with tonic. The model of PPV Pro comes from `docs/research/ppv-pro.md`.
+
+This plan covers three phases in detail:
+
+- Phase 0 builds the workspace and the end-to-end test rig.
+- Phase 1 is slice 1, the Focus Zone. It is the daily dashboard where you create, schedule, and complete today's Actions.
+- Phase 2 is slice 2, the Life Aspiration dashboard. It shows one aspiration with its Goals, and each Goal with its Projects.
+
+Phases 3 to 6 are an outline only. Each gets its own detailed plan after the phase before it lands.
+
+## How a slice is done
+
+A slice is done only when all of these are true:
+
+1. Its scripted end-to-end scenario passes on `scripts/e2e.sh <scenario>`.
+2. The scenario ran against the real stack. That means the `server` binary as its own process, Postgres in Docker, real gRPC, and the `client` crate's real `App` type.
+3. The screenshots that the scenario wrote to `artifacts/e2e/<scenario>/` were shown to you in chat.
+4. You reviewed the interaction. Every PR that changes an interaction waits for your review before merge.
+
+### What "drives the real app" means here
+
+The scenario uses `egui_kittest` 0.38. It builds the client's `App` with `Harness::builder().build_eframe(...)`. Then it finds widgets by their accessibility labels, clicks them, types text, and renders PNG screenshots with `wgpu`. The only part that is not the shipped binary is the window host. `client/src/main.rs` calls `eframe::run_native` with the same `App`, and the test calls `build_eframe` instead.
+
+A throwaway prototype in `/tmp/ppv-proto` confirmed that this works on this Mac. The test typed a title, clicked **Add task**, and waited for a background thread to deliver the task, which is the same path a gRPC reply takes. Then it checked the box and saved a screenshot. It passed in 0.35 seconds after a 31-second first build. One finding: a text field must get `focus()` before `type_text` reaches it.
+
+Open decision (D1): add a binary smoke check per slice? The check would launch the real `client` binary, wait for its window, and save it with `screencapture -l`. That proves the shipped window opens and shows the same data. It needs Screen Recording permission for the terminal, and it does not click anything. Recommendation: add it at the end of each slice, not each PR.
+
+## Decisions already made
+
+| Topic | Decision | Source |
+| --- | --- | --- |
+| Slice 2 | A Life Aspiration dashboard, because PPV Pro has no Pillar dashboard | You, at checkpoint 1 |
+| Completing an Action | A Done state plus a completion date. The Focus Zone shows backlog, today, and future labels. | You, at checkpoint 1 |
+| Phase order | Cycles, then the Knowledge Zone, then Notables. The AI Layer and specialty pipelines are out of scope. | You, at checkpoint 1 |
+| UI word for a task | "Action", which is the PPV Pro term | `docs/research/ppv-pro.md` |
+| Focus Zone sort order | Urgent, Scheduled, Priority 1, Priority 2, Priority 3, Priority 4, Quick, then Reminder. Inside one priority, older Do Dates come first. | LifeOS decision. Bradley names only the top row. |
+| What "today" means | The client sends its local calendar date in each Focus Zone request. The server never reads a clock for "today". | LifeOS decision. It keeps the server free of time zones and lets a test fix the date. |
+| Goal and Project dates | Each needs a target date, because Bradley calls both "time bound" | `docs/research/ppv-pro.md` |
+| GPR | Goal, Project, and Routine are separate aggregates in the domain. One Notion database is a Notion constraint, not a domain rule. | LifeOS decision |
+| Proto compiler | `protox`, a protobuf compiler written in Rust, feeds `tonic-prost-build`. No `protoc` install is needed. | Rust-only constraint. `protoc` is not installed. |
+
+## Prerequisites
+
+- Start Docker Desktop. The Docker daemon was not running on 2026-12-19.
+- Put `~/.cargo/bin` on `PATH`. Rust 1.100.1 is installed there, but the shell does not find `cargo` by default.
+
+## Workspace layout
+
+```
+lifeos-ppv/
+	Cargo.toml                 workspace
+	compose.yaml               postgres:17 service with a healthcheck
+	proto/lifeos/v1/*.proto    the gRPC contract
+	crates/domain/             pure domain model. No tonic, sqlx, egui, or tokio.
+	crates/proto/              generated tonic code (build.rs with protox)
+	crates/server/             binary. Application services, sqlx repositories, tonic services, migrations.
+	crates/client/             lib and binary. The eframe App, plus a gRPC worker on a tokio thread.
+	crates/e2e/                end-to-end scenarios. Boots Postgres and the server, drives the client App.
+	scripts/e2e.sh             one command per scenario
+	artifacts/e2e/             screenshots (git-ignored)
+	GLOSSARY.md                the PPV Pro terms used in code
+```
+
+Dependencies point inward. `server` and `client` depend on `domain` and `proto`. `domain` depends on nothing in the workspace.
+
+The client UI thread never blocks on the network. `App` sends commands over a channel to a worker thread that owns a tokio runtime and the tonic client. The worker sends results back and calls `ctx.request_repaint()`. The prototype used this same pattern.
+
+## Data shape for slices 1 and 2
+
+```rust
+// crates/domain. Every id is a UUIDv7 that the client creates, so a retried create lands once.
+struct ActionId(Uuid); struct GoalId(Uuid); struct ProjectId(Uuid); struct LifeAspirationId(Uuid);
+struct Title(String);            // trimmed, 1 to 200 characters. Parsed once at the boundary.
+
+enum Priority { Urgent, Scheduled, P1, P2, P3, P4, Quick, Reminder }   // derives Ord as the sort order
+enum ActionState { Open, Done { completed_on: NaiveDate } }
+struct Action { id: ActionId, title: Title, do_date: NaiveDate, priority: Priority,
+                project: Option<ProjectId>, state: ActionState }
+impl Action {
+	fn create(id, title, do_date, priority) -> Action
+	fn reschedule(&mut self, to: NaiveDate) -> Result<(), ActionError>   // a Done Action cannot be rescheduled
+	fn complete(&mut self, on: NaiveDate)                                // completing twice keeps the first date
+	fn reopen(&mut self)
+}
+enum Timing { Backlog, Today, Future }                                  // derived. Never stored.
+fn timing(do_date: NaiveDate, today: NaiveDate) -> Timing
+
+struct FocusView { open: Vec<(Action, Timing)>, completed_today: Vec<Action> }  // the Focus Zone query result
+
+enum Activity { Active, Inactive }
+struct LifeAspiration { id, title: Title, why: String, activity: Activity }
+enum GoalStatus { NotStarted, Active, Completed, Dropped }
+struct Goal { id: GoalId, aspiration: LifeAspirationId, title: Title, target: NaiveDate, status: GoalStatus }
+enum ProjectStatus { Planned, Active, OnHold, Completed }
+struct Project { id: ProjectId, goal: GoalId, title: Title, target: NaiveDate, status: ProjectStatus }
+
+struct AspirationDashboard { aspiration: LifeAspiration, goals: Vec<(Goal, Vec<Project>)>,
+                             needs_active_goal: bool }   // true when Active and no Goal is Active
+```
+
+The Goal and Project status values are a LifeOS decision. The transcripts do not list them.
+
+Each aggregate root (`Action`, `LifeAspiration`, `Goal`, `Project`) has one repository trait in `domain` and one sqlx implementation in `server`. Aggregates reference each other by id. Domain events wait until a consumer needs one. Phase 4's weekly roll-ups are the first likely consumer. The gRPC handlers parse proto messages into domain types once, then call application services that load an aggregate, call one method, and save it.
+
+## Pull requests in landing order
+
+| PR | Change | Depends on | Review-gated |
+| --- | --- | --- | --- |
+| P0.1 | Workspace, Docker Postgres, migrations runner, `GLOSSARY.md` | none | no |
+| P0.2 | Proto crate, server with `SystemService.Ping` | P0.1 | no |
+| P0.3 | Client shell, gRPC worker, e2e rig, `connected` scenario | P0.2 | yes |
+| P1.1 | `Action` aggregate and `FocusView` logic in `domain` | P0.1 | no |
+| P1.2 | `actions` table, `FocusService.CreateAction` and `ListFocus` | P0.2, P1.1 | no |
+| P1.3 | Focus Zone UI to create and list Actions | P0.3, P1.2 | yes |
+| P1.4 | Reschedule an Action, with backlog and future labels | P1.3 | yes |
+| P1.5 | Complete and reopen an Action. Full `focus_zone` scenario. | P1.4 | yes |
+| P2.1 | `LifeAspiration`, `Goal`, and `Project` aggregates in `domain` | P0.1 | no |
+| P2.2 | Tables and `AlignmentService` | P0.2, P2.1 | no |
+| P2.3 | Life Aspiration dashboard UI. Full `aspiration_dashboard` scenario. | P1.5, P2.2 | yes |
+
+Dependency graph:
+
+```
+P0.1 ─┬─ P0.2 ─┬─ P0.3 ─────────────┐
+      │        ├─ P1.2 ─ P1.3 ─ P1.4 ─ P1.5 ─┐
+      ├─ P1.1 ─┘                              ├─ P2.3
+      └─ P2.1 ─ P2.2 (also needs P0.2) ───────┘
+```
+
+P1.1 and P2.1 touch only `crates/domain` in separate modules, so either can land while the P0 chain is in progress. Every other PR waits for the PRs listed in its row.
+
+Each PR is one branch from `main` in a local git repo with no remote. A PR merges into `main` after its boxes are checked and, for a review-gated PR, after you approve the screenshots.
+
+## Phase 0: workspace and test rig
+
+### P0.1 Workspace, Docker Postgres, and migrations
+
+- [ ] Depends on: nothing.
+- [ ] Files: `Cargo.toml`, `compose.yaml`, `crates/*/Cargo.toml` with empty `lib.rs` or `main.rs`, `crates/server/migrations/0001_init.sql`, `GLOSSARY.md`, `.gitignore`, `rust-toolchain.toml`.
+- [ ] Change: a workspace that builds. `docker compose up -d --wait` starts `postgres:17` with a healthcheck. `server migrate` applies the migrations with `sqlx::migrate!`.
+- [ ] Result you see: `cargo build --workspace` succeeds. Running `server migrate` twice prints the applied version and changes nothing the second time.
+- [ ] Unit: `cargo test --workspace` passes, with no tests yet.
+- [ ] Live: `docker compose up -d --wait && cargo run -p server -- migrate && cargo run -p server -- migrate` exits 0 both times. `psql -c '\dt'` lists `_sqlx_migrations`.
+- [ ] Perf: n/a. No runtime path exists yet.
+
+### P0.2 Proto crate and server Ping
+
+- [ ] Depends on: P0.1.
+- [ ] Files: `proto/lifeos/v1/system.proto`, `crates/proto/{build.rs,src/lib.rs}`, `crates/server/src/{main.rs,config.rs,grpc/system.rs}`.
+- [ ] Change: `crates/proto/build.rs` compiles the protos with `protox` and `tonic-prost-build`. `server serve --addr <addr>` runs migrations, then serves `SystemService.Ping`, which returns the server version and whether Postgres answers `SELECT 1`. The config comes from `DATABASE_URL` and `--addr`, and the server parses both at startup.
+- [ ] Result you see: `server serve` logs `listening on 127.0.0.1:50051`.
+- [ ] Unit: none. The server has no logic yet.
+- [ ] Live: `crates/server/tests/ping.rs` starts the server binary on a free port against the Docker database and calls `Ping` with a tonic client. Pass: `db_ok == true`.
+- [ ] Perf: n/a. Ping is not on a user path.
+
+### P0.3 Client shell and the e2e rig
+
+- [ ] Depends on: P0.2.
+- [ ] Files: `crates/client/src/{lib.rs,main.rs,app.rs,worker.rs,clock.rs}`, `crates/e2e/{Cargo.toml,src/lib.rs,tests/connected.rs}`, `scripts/e2e.sh`.
+- [ ] Change, client: `client::App` shows a status line, **Connected to server vX** or **Server unreachable**. `App::new` takes the server address and a `Clock`. `main.rs` passes `SystemClock`. A test passes `FixedClock`.
+- [ ] Change, rig: `crates/e2e/src/lib.rs` exposes a `Stack` type. `Stack::start()` waits for Docker Postgres and creates a fresh database named `lifeos_e2e_<uuid>`. It starts the `server` binary on a free port and returns the address. `Drop` kills the server and drops the database. It also exposes `shot(harness, scenario, name)`, which writes `artifacts/e2e/<scenario>/<nn>-<name>.png`.
+- [ ] Change, script: `scripts/e2e.sh <scenario>` runs `docker compose up -d --wait`, builds the server, runs `cargo test -p e2e --test <scenario>`, and prints the screenshot paths.
+- [ ] Result you see: `01-connected.png` shows the status line **Connected to server**.
+- [ ] Unit: none.
+- [ ] Live: `scripts/e2e.sh connected` passes. A second case stops the server and expects **Server unreachable** within 2 seconds. Running the scenario twice in a row passes both times, because each run uses a fresh database.
+- [ ] Perf: n/a.
+- [ ] Review: you see both screenshots before merge.
+
+## Phase 1: Focus Zone (slice 1)
+
+The Focus Zone is the first screen. It shows today's open Actions, any backlog, and a **Completed today** list. You add an Action with a title and a priority. Its Do Date defaults to today. You push an Action to tomorrow or to a date you type. You check an Action to complete it.
+
+### P1.1 Action aggregate and Focus Zone logic
+
+- [ ] Depends on: P0.1.
+- [ ] Files: `crates/domain/src/{lib.rs,ids.rs,title.rs,action.rs,focus.rs}`.
+- [ ] Change: the `Action`, `Priority`, `ActionState`, `Timing`, and `FocusView` types from the data shape. `FocusView::build(actions, today)` filters and sorts.
+- [ ] Result you see: the domain tests pass.
+- [ ] Unit: `cargo test -p domain` covers these cases:
+  - A title made only of spaces fails to parse, and a 201-character title fails.
+  - A Do Date one day before `today` is `Backlog`. A Do Date equal to `today` is `Today`. A later one is `Future`.
+  - `FocusView` leaves out future Actions. It includes backlog Actions, sorted Urgent before P1 and an older Do Date before a newer one at the same priority.
+  - Rescheduling a Done Action returns `ActionError::AlreadyDone`.
+  - Completing twice keeps the first `completed_on`.
+  - A Done Action appears in `completed_today` only when `completed_on == today`.
+- [ ] Live: n/a. This PR has no runtime entry point. P1.3 covers it live.
+- [ ] Perf: n/a. Pure functions over an in-memory list. P1.2 measures the query.
+
+### P1.2 Actions table and FocusService
+
+- [ ] Depends on: P0.2, P1.1.
+- [ ] Files: `crates/server/migrations/0002_actions.sql`, `proto/lifeos/v1/focus.proto`, `crates/server/src/{app/focus.rs,db/actions.rs,grpc/focus.rs}`, `crates/server/tests/focus.rs`.
+- [ ] Change: `CreateAction(id, title, do_date, priority)` and `ListFocus(today)`. A create with an existing id and the same fields returns the stored Action. A create with an existing id and different fields returns `ALREADY_EXISTS`. A bad title returns `INVALID_ARGUMENT` with the field name.
+- [ ] Result you see: the integration tests pass against the Docker database.
+- [ ] Unit: covered by P1.1.
+- [ ] Live: `crates/server/tests/focus.rs` starts the server binary and works only through the gRPC client. Pass conditions:
+  - It creates Actions dated yesterday, today, and tomorrow. `ListFocus(today)` returns yesterday's Action as backlog first, then today's, and leaves out tomorrow's.
+  - Sending the same create twice stores one row.
+  - After a server restart, `ListFocus` returns the same Actions.
+- [ ] Perf: the metric is server-side `ListFocus` latency, p95 over 200 calls, with 1,000 Actions seeded through `CreateAction`. The probe is `cargo test -p server --release --test focus_perf -- --nocapture`. This PR measures the first baseline, because no trunk baseline exists. It fails if p95 is over 50 ms.
+
+### P1.3 Focus Zone UI to create and list Actions
+
+- [ ] Depends on: P0.3, P1.2.
+- [ ] Files: `crates/client/src/{app.rs,worker.rs,focus_zone.rs}`, `crates/e2e/tests/focus_zone.rs`.
+- [ ] Change: the Focus Zone screen.
+  - It has a **New Action** text field, a **Priority** dropdown that defaults to P2, and an **Add** button. Pressing Enter in the field also adds.
+  - Rows show a checkbox, the title, a priority chip, and a backlog marker when the Do Date is before today.
+  - While a request is in flight, the row shows as pending. A failed request shows the server's message under the field and keeps the typed text.
+- [ ] Result you see: you add three Actions, and they appear sorted by priority.
+- [ ] Unit: `FocusView` sorting is covered by P1.1. The client keeps no logic of its own beyond view state.
+- [ ] Live: `scripts/e2e.sh focus_zone`, the part `create`, with `FixedClock` at 2027-01-11. Pass conditions:
+  - Type "Draft LifeOS plan" with P1 and click **Add**. Type "Buy coffee" with Quick and click **Add**. Type "Call bank" with Urgent and click **Add**.
+  - The rows read, top to bottom, "Call bank", "Draft LifeOS plan", and "Buy coffee".
+  - Typing only spaces and clicking **Add** shows "Title is required" and adds nothing.
+  - Screenshots `01-empty.png`, `02-three-actions.png`, and `03-title-error.png`.
+- [ ] Perf: the metric is the Focus Zone frame time with 200 open Actions, measured as the median `harness.step()` time over 100 frames. The probe is in the e2e test, printed. This PR measures the first baseline. It fails if the median is over 8 ms, which is half of a 60 Hz frame.
+- [ ] Review: you see the three screenshots before merge.
+
+### P1.4 Reschedule an Action
+
+- [ ] Depends on: P1.3.
+- [ ] Files: `proto/lifeos/v1/focus.proto`, `crates/server/src/{app/focus.rs,db/actions.rs,grpc/focus.rs}`, `crates/server/tests/focus.rs`, `crates/client/src/focus_zone.rs`, `crates/e2e/tests/focus_zone.rs`.
+- [ ] Change: `RescheduleAction(id, to)`. Each row gets a **Tomorrow** button and a **Move to** date field in `YYYY-MM-DD` format. A rescheduled Action leaves today's list until its date arrives.
+- [ ] Result you see: "Buy coffee" moves to tomorrow and disappears. An Action seeded for yesterday shows as backlog until you move it.
+- [ ] Unit: P1.1 covers rescheduling a Done Action. Add a test that rescheduling to the same date changes nothing.
+- [ ] Live: in `scripts/e2e.sh focus_zone`, the part `schedule`. Pass conditions:
+  - Click **Tomorrow** on "Buy coffee". It leaves the list.
+  - Move the `FixedClock` to 2027-01-12 and rebuild the `App` against the same server. "Buy coffee" is back as `Today`.
+  - An Action created with Do Date 2027-01-10 shows the backlog marker. After **Move to** 2027-01-11, the marker is gone.
+  - Typing "2027-13-40" in **Move to** shows "Not a date" and changes nothing.
+  - Screenshots `04-backlog.png`, `05-moved-tomorrow.png`, `06-next-day.png`, and `07-date-error.png`.
+- [ ] Perf: re-run both P1.2 and P1.3 probes. Each fails if it is more than 20% over its baseline.
+- [ ] Review: you see the screenshots before merge.
+
+### P1.5 Complete and reopen an Action
+
+- [ ] Depends on: P1.4.
+- [ ] Files: `proto/lifeos/v1/focus.proto`, `crates/server/src/{app/focus.rs,db/actions.rs,grpc/focus.rs}`, `crates/server/tests/focus.rs`, `crates/client/src/focus_zone.rs`, `crates/e2e/tests/focus_zone.rs`.
+- [ ] Change: `CompleteAction(id, on)` and `ReopenAction(id)`. Checking a row moves the Action into **Completed today**. Unchecking it there moves it back.
+- [ ] Result you see: the whole slice 1 loop works. You add Actions, push one, complete one, and they all survive a restart.
+- [ ] Unit: P1.1 covers completing twice. Add a test that reopening an Open Action changes nothing.
+- [ ] Live: the full `scripts/e2e.sh focus_zone` scenario runs the `create`, `schedule`, and `complete` parts in one run. Pass conditions:
+  - Check "Call bank". It appears under **Completed today**, and the open list has two rows.
+  - Sending `CompleteAction` twice through the gRPC client stores one completion.
+  - Restart the server process and rebuild the `App`. The open list and **Completed today** match the screenshot from before the restart.
+  - Screenshots `08-completed.png` and `09-after-restart.png`.
+- [ ] Perf: re-run the P1.2 and P1.3 probes against the same budgets.
+- [ ] Review: you see all nine `focus_zone` screenshots. Slice 1 is done when you approve them.
+
+## Phase 2: Life Aspiration dashboard (slice 2)
+
+The Alignment Zone lists your Life Aspirations. Opening one shows its dashboard, which lists the aspiration's Goals and each Goal's Projects. You add Goals and Projects from that dashboard. An Active aspiration without an Active Goal shows a prompt, because PPV Pro says each active aspiration needs one.
+
+### P2.1 LifeAspiration, Goal, and Project aggregates
+
+- [ ] Depends on: P0.1.
+- [ ] Files: `crates/domain/src/{aspiration.rs,goal.rs,project.rs,alignment.rs}`.
+- [ ] Change: the types from the data shape. `AspirationDashboard::build(aspiration, goals, projects)` groups Projects under their Goal and sets `needs_active_goal`.
+- [ ] Result you see: the domain tests pass.
+- [ ] Unit: `cargo test -p domain` covers these cases:
+  - Goal and Project status changes follow only the allowed transitions. A Completed Goal cannot become NotStarted.
+  - `needs_active_goal` is true for an Active aspiration with only NotStarted Goals. It is false for an Inactive aspiration.
+  - Projects are grouped under the right Goal, and Goals are ordered by target date.
+- [ ] Live: n/a. P2.3 covers it.
+- [ ] Perf: n/a. Pure functions.
+
+### P2.2 Tables and AlignmentService
+
+- [ ] Depends on: P0.2, P2.1.
+- [ ] Files: `crates/server/migrations/0003_alignment.sql`, `proto/lifeos/v1/alignment.proto`, `crates/server/src/{app/alignment.rs,db/alignment.rs,grpc/alignment.rs}`, `crates/server/tests/alignment.rs`.
+- [ ] Change: `CreateAspiration`, `CreateGoal`, `CreateProject`, `SetGoalStatus`, `ListAspirations`, and `GetAspirationDashboard`. The create calls are idempotent on their client-generated ids, the same way as `CreateAction`. Foreign keys reject a Goal whose aspiration does not exist.
+- [ ] Result you see: the integration tests pass.
+- [ ] Unit: covered by P2.1.
+- [ ] Live: `crates/server/tests/alignment.rs` starts the server binary and works only through the gRPC client. Pass conditions:
+  - It creates one aspiration with two Goals, and gives one Goal two Projects. `GetAspirationDashboard` returns that tree.
+  - A Goal for an unknown aspiration returns `NOT_FOUND`.
+  - The tree survives a server restart.
+- [ ] Perf: the metric is server-side `GetAspirationDashboard` latency, p95 over 200 calls, for an aspiration with 20 Goals and 100 Projects. This PR measures the first baseline. It fails if p95 is over 50 ms.
+
+### P2.3 Life Aspiration dashboard UI
+
+- [ ] Depends on: P1.5, P2.2.
+- [ ] Files: `crates/client/src/{app.rs,worker.rs,nav.rs,alignment_zone.rs,aspiration_dashboard.rs}`, `crates/e2e/tests/aspiration_dashboard.rs`.
+- [ ] Change, navigation: a top bar with **Focus Zone** and **Alignment Zone**.
+- [ ] Change, Alignment Zone: it lists aspirations, with **New aspiration** for adding one.
+- [ ] Change, aspiration dashboard:
+  - It shows the title, the "why" text, and Active or Inactive.
+  - Each Goal is a section with its target date and status. The Goal's Projects are listed inside its section.
+  - **Add goal** and **Add project** forms each take a title and a target date.
+  - The prompt "This aspiration has no active goal" appears when `needs_active_goal` is true.
+- [ ] Result you see: you build the aspiration "Health that lasts", with a Goal and two Projects, through the UI only.
+- [ ] Unit: covered by P2.1.
+- [ ] Live: `scripts/e2e.sh aspiration_dashboard`. Pass conditions:
+  - Create "Health that lasts". The no-active-goal prompt shows.
+  - Add the Goal "Run a 10K" with target 2027-06-30 and set it to Active. The prompt disappears.
+  - Add the Projects "Couch-to-10K plan" and "Buy running shoes" under "Run a 10K".
+  - Switch to **Focus Zone** and back. The tree is unchanged.
+  - Restart the server and rebuild the `App`. The tree is unchanged.
+  - Screenshots `01-alignment-empty.png`, `02-aspiration-no-goal.png`, `03-goal-active.png`, `04-projects.png`, and `05-after-restart.png`.
+- [ ] Perf: the metric is dashboard frame time, the median `harness.step()` over 100 frames, with 20 Goals and 100 Projects. It fails if the median is over 8 ms. Also re-run the Focus Zone probes.
+- [ ] Review: you see all five screenshots. Slice 2 is done when you approve them.
+
+## Later phases (outline)
+
+Each phase below gets its own detailed plan, with the same boxes, after the phase before it lands.
+
+- **Phase 3: Actions in the hierarchy.** Link an Action to a Project. Add Routines under Goals. A Routine creates an Action on today's date when you click **Add today**. Pillars and Purpose appear at the top of the Alignment Zone.
+- **Phase 4: Cycles.** Daily entries with a reflection and tracked values. A weekly review that rolls up its days. DuoCycles of eight weeks with one to three priorities. The annual review comes later in this phase or the next.
+- **Phase 5: Knowledge Zone.** Topics, NeuroBits with the stages plan, viewing, and completed, and People. Actions and Goals link to Topics.
+- **Phase 6: Notables.** A **Notable** button on Actions, Goals, Projects, NeuroBits, and People. A yearly Remembrance view.
+
+Out of scope: the AI Layer, specialty pipelines, sync with other devices, and authentication. The server listens on `127.0.0.1` only.
+
+## What stays unproven after phase 2
+
+- The shipped `client` binary window is never clicked by a script. Decision D1 covers a screenshot-only check.
+- The status values for Goals and Projects, the Focus Zone sort order, and the default priority of P2 are LifeOS decisions. Bradley's public videos do not settle them.
+- The perf budgets are local numbers on one Mac. No other hardware is measured.
