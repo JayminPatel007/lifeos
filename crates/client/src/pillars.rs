@@ -17,8 +17,6 @@ const PILL_HEIGHT: f32 = 24.0;
 const PILL_PADDING: f32 = 12.0;
 /// A long Pillar is cut short with "…" past this width, and shows in full on hover.
 const PILL_MAX_TEXT_WIDTH: f32 = 220.0;
-/// What the summary keeps free right of the Purpose for Edit.
-const EDIT_BUTTON_WIDTH: f32 = 50.0;
 /// The form's "Purpose" and "Pillars" labels, left of the fields.
 const FORM_LABEL_WIDTH: f32 = 64.0;
 const COLUMN_GAP: f32 = 16.0;
@@ -156,33 +154,29 @@ impl Pillars {
     }
 
     fn handle(&mut self, ui: &Ui, event: Event, worker: &Worker) {
-        if let Event::Edit = event {
-            if let Stored::Loaded(stored) = &self.stored {
-                self.form = Some(Form::fill(&stored.set));
-                ui.memory_mut(|m| m.request_focus(purpose_id()));
+        match (event, &mut self.form) {
+            (Event::Edit, None) => {
+                if let Stored::Loaded(stored) = &self.stored {
+                    self.form = Some(Form::fill(&stored.set));
+                    ui.memory_mut(|m| m.request_focus(purpose_id()));
+                }
             }
-            return;
-        }
-        let Some(form) = &mut self.form else {
-            return;
-        };
-        match event {
-            Event::Edit => {}
-            Event::AddPillar => {
+            (Event::AddPillar, Some(form)) => {
                 form.pillars.push(Field::default());
                 let index = form.pillars.len() - 1;
                 ui.memory_mut(|m| m.request_focus(pillar_id(index)));
             }
-            Event::Remove(index) => {
+            (Event::Remove(index), Some(form)) => {
                 form.pillars.remove(index);
                 form.edited();
             }
-            Event::Save => form.submit(worker),
-            Event::Cancel => self.form = None,
-            Event::Reload => {
+            (Event::Save, Some(form)) => form.submit(worker),
+            (Event::Cancel, Some(_)) => self.form = None,
+            (Event::Reload, Some(form)) => {
                 form.status = Status::Reloading;
                 worker.send(Command::GetPillars);
             }
+            _ => {}
         }
     }
 }
@@ -209,7 +203,7 @@ fn summary(ui: &mut Ui, stored: &Stored) -> Option<Event> {
         Layout::right_to_left(Align::Center),
         |ui| {
             edit = row_button(ui, "Edit", || "Edit Pillars and Purpose".to_owned()).clicked();
-            let width = ui.available_width() - EDIT_BUTTON_WIDTH;
+            let width = ui.available_width();
             let purpose = stored.set.purpose();
             if purpose.is_empty() {
                 title_label(
@@ -404,25 +398,32 @@ impl Form {
         (asked, entered)
     }
 
-    /// The stale-save or refusal message, with Reload after a stale save.
+    /// The stale-save or refusal message under the fields, with Reload
+    /// after a stale save.
     fn message(&self, ui: &mut Ui) -> Option<Event> {
         let mut asked = None;
-        match &self.status {
-            Status::Editing | Status::Saving => {}
-            Status::Refused(message) => {
-                ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
-            }
-            Status::Stale | Status::Reloading => {
-                ui.horizontal(|ui| {
+        if let Status::Editing | Status::Saving = self.status {
+            return None;
+        }
+        ui.horizontal(|ui| {
+            ui.add_space(FORM_LABEL_WIDTH + ui.spacing().item_spacing.x);
+            match &self.status {
+                Status::Editing | Status::Saving => {}
+                Status::Refused(message) => {
+                    ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
+                }
+                Status::Stale => {
                     ui.label(RichText::new(STALE).color(ui.visuals().warn_fg_color));
-                    if let Status::Reloading = self.status {
-                        pending_label(ui, "Loading…");
-                    } else if ui.button("Reload").clicked() {
+                    if ui.button("Reload").clicked() {
                         asked = Some(Event::Reload);
                     }
-                });
+                }
+                Status::Reloading => {
+                    ui.label(RichText::new(STALE).color(ui.visuals().warn_fg_color));
+                    pending_label(ui, "Loading…");
+                }
             }
-        }
+        });
         asked
     }
 
