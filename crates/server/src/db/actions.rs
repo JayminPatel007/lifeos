@@ -1,11 +1,16 @@
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState, ActionUpdate,
-    LinkTitles, Priority, ProjectId, RoutineId, Title,
+    DailyEntry, DailyEntrySave, LinkTitles, Priority, ProjectId, RoutineId, Title,
 };
-use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
+use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
+
+use crate::db::cycles::store_entry;
+
+/// The foreign key from a star to its Action and Do Date.
+const STAR_ON_DAY: &str = "daily_entry_stars_action_on_day";
 
 pub struct PgActions {
     pool: PgPool,
@@ -92,36 +97,44 @@ impl ActionRepository for PgActions {
     }
 
     async fn update(&self, action: &Action, loaded: &Action) -> Result<ActionUpdate, DbError> {
-        let (project, routine) = link_columns(action.link());
-        let (loaded_project, loaded_routine) = link_columns(loaded.link());
-        let result = sqlx::query(
-            "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
-             project_id = $6, routine_id = $7 \
-             WHERE id = $1 \
-             AND (title, do_date, priority, completed_on, project_id, routine_id) \
-             IS NOT DISTINCT FROM ($8, $9, $10, $11, $12, $13)",
+        update_row(&self.pool, action, loaded).await
+    }
+
+    async fn get_many(&self, ids: &[ActionId]) -> Result<Vec<Action>, DbError> {
+        let ids: Vec<Uuid> = ids.iter().copied().map(Uuid::from).collect();
+        let rows: Vec<ActionRow> = sqlx::query_as(
+            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
+             FROM actions WHERE id = ANY($1)",
         )
-        .bind(Uuid::from(action.id()))
-        .bind(action.title().as_str())
-        .bind(action.do_date())
-        .bind(priority_column(action.priority()))
-        .bind(completed_on(action.state()))
-        .bind(project)
-        .bind(routine)
-        .bind(loaded.title().as_str())
-        .bind(loaded.do_date())
-        .bind(priority_column(loaded.priority()))
-        .bind(completed_on(loaded.state()))
-        .bind(loaded_project)
-        .bind(loaded_routine)
-        .execute(&self.pool)
-        .await;
-        Ok(match written(result)? {
-            Written::Rows(1) => ActionUpdate::Stored,
-            Written::Rows(_) => ActionUpdate::Stale,
-            Written::LinkMissing => ActionUpdate::LinkMissing,
-            Written::RoutineDayTaken => ActionUpdate::RoutineDayTaken,
-        })
+        .bind(&ids)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_row).collect()
+    }
+
+    /// The left day's entry is written first, so its star is gone before
+    /// the Action's Do Date changes under the star foreign key.
+    async fn update_moved(
+        &self,
+        action: &Action,
+        loaded: &Action,
+        left_day: &DailyEntry,
+        left_day_loaded: i64,
+    ) -> Result<ActionUpdate, DbError> {
+        let mut tx = self.pool.begin().await?;
+        if left_day.version() != left_day_loaded {
+            match store_entry(&mut tx, left_day, left_day_loaded).await? {
+                DailyEntrySave::Stored => {}
+                DailyEntrySave::Stale | DailyEntrySave::ActionOffDay => {
+                    return Ok(ActionUpdate::Stale);
+                }
+            }
+        }
+        let updated = update_row(&mut *tx, action, loaded).await?;
+        if updated == ActionUpdate::Stored {
+            tx.commit().await?;
+        }
+        Ok(updated)
     }
 
     async fn focus_candidates(
@@ -173,6 +186,44 @@ impl ActionRepository for PgActions {
     }
 }
 
+/// Stores `action` over the row that still holds `loaded`.
+async fn update_row(
+    executor: impl PgExecutor<'_>,
+    action: &Action,
+    loaded: &Action,
+) -> Result<ActionUpdate, DbError> {
+    let (project, routine) = link_columns(action.link());
+    let (loaded_project, loaded_routine) = link_columns(loaded.link());
+    let result = sqlx::query(
+        "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
+         project_id = $6, routine_id = $7 \
+         WHERE id = $1 \
+         AND (title, do_date, priority, completed_on, project_id, routine_id) \
+         IS NOT DISTINCT FROM ($8, $9, $10, $11, $12, $13)",
+    )
+    .bind(Uuid::from(action.id()))
+    .bind(action.title().as_str())
+    .bind(action.do_date())
+    .bind(priority_column(action.priority()))
+    .bind(completed_on(action.state()))
+    .bind(project)
+    .bind(routine)
+    .bind(loaded.title().as_str())
+    .bind(loaded.do_date())
+    .bind(priority_column(loaded.priority()))
+    .bind(completed_on(loaded.state()))
+    .bind(loaded_project)
+    .bind(loaded_routine)
+    .execute(executor)
+    .await;
+    Ok(match written(result)? {
+        Written::Rows(1) => ActionUpdate::Stored,
+        Written::Rows(_) => ActionUpdate::Stale,
+        Written::LinkMissing => ActionUpdate::LinkMissing,
+        Written::RoutineDayTaken => ActionUpdate::RoutineDayTaken,
+    })
+}
+
 /// How an INSERT or UPDATE of one Action ended.
 enum Written {
     Rows(u64),
@@ -186,6 +237,11 @@ enum Written {
 fn written(result: Result<PgQueryResult, sqlx::Error>) -> Result<Written, DbError> {
     match result {
         Ok(done) => Ok(Written::Rows(done.rows_affected())),
+        // A star still names the Action on the Do Date it is leaving, so the
+        // daily entry changed since it was loaded: the write is stale.
+        Err(sqlx::Error::Database(e)) if e.constraint() == Some(STAR_ON_DAY) => {
+            Ok(Written::Rows(0))
+        }
         Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(Written::LinkMissing),
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(Written::RoutineDayTaken),
         Err(e) => Err(e.into()),

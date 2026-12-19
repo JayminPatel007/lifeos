@@ -1,4 +1,5 @@
 mod alignment;
+mod cycles;
 mod focus;
 mod system;
 
@@ -8,6 +9,7 @@ use std::net::SocketAddr;
 
 use chrono::NaiveDate;
 use proto::lifeos::v1::alignment_service_server::AlignmentServiceServer;
+use proto::lifeos::v1::cycle_service_server::CycleServiceServer;
 use proto::lifeos::v1::focus_service_server::FocusServiceServer;
 use proto::lifeos::v1::system_service_server::SystemServiceServer;
 use sqlx::PgPool;
@@ -18,9 +20,11 @@ use tonic::transport::server::TcpIncoming;
 use uuid::Uuid;
 
 use crate::app::alignment::AlignmentZone;
+use crate::app::cycles::CyclesZone;
 use crate::app::focus::FocusZone;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
+use crate::db::cycles::PgDailyEntries;
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
 /// service until SIGINT or SIGTERM.
@@ -33,6 +37,7 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
         .add_service(FocusServiceServer::new(focus::Focus::new(FocusZone::new(
             PgActions::new(pool.clone()),
             PgRoutines::new(pool.clone()),
+            PgDailyEntries::new(pool.clone()),
         ))))
         .add_service(AlignmentServiceServer::new(alignment::Alignment::new(
             AlignmentZone::new(
@@ -40,8 +45,11 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgGoals::new(pool.clone()),
                 PgProjects::new(pool.clone()),
                 PgPillars::new(pool.clone()),
-                PgRoutines::new(pool),
+                PgRoutines::new(pool.clone()),
             ),
+        )))
+        .add_service(CycleServiceServer::new(cycles::Cycles::new(
+            CyclesZone::new(PgActions::new(pool.clone()), PgDailyEntries::new(pool)),
         )))
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await?;

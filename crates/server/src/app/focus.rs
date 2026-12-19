@@ -1,7 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
     Action, ActionError, ActionId, ActionInsert, ActionLink, ActionRepository, ActionUpdate,
-    FocusView, LinkTitles, Priority, ProjectId, RoutineError, RoutineId, RoutineRepository, Title,
+    DailyEntryRepository, FocusView, LinkTitles, Priority, ProjectId, RoutineError, RoutineId,
+    RoutineRepository, Title,
 };
 
 /// How many times a change reloads an Action that another request changed
@@ -9,9 +10,10 @@ use domain::{
 const SAVE_ATTEMPTS: usize = 3;
 
 /// The Focus Zone use cases. Callers pass already-parsed domain values.
-pub struct FocusZone<A, R> {
+pub struct FocusZone<A, R, E> {
     actions: A,
     routines: R,
+    entries: E,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,9 +36,13 @@ pub enum FocusError {
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<A: ActionRepository, R: RoutineRepository> FocusZone<A, R> {
-    pub fn new(actions: A, routines: R) -> Self {
-        FocusZone { actions, routines }
+impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZone<A, R, E> {
+    pub fn new(actions: A, routines: R, entries: E) -> Self {
+        FocusZone {
+            actions,
+            routines,
+            entries,
+        }
     }
 
     /// Idempotent on `id`. A retry with the same fields returns the stored
@@ -98,8 +104,9 @@ impl<A: ActionRepository, R: RoutineRepository> FocusZone<A, R> {
         }
     }
 
-    /// Moves the Action's Do Date. A reschedule that races a completion
-    /// fails as `AlreadyDone`.
+    /// Moves the Action's Do Date, and removes its star from the daily entry
+    /// of the day it left. A reschedule that races a completion fails as
+    /// `AlreadyDone`.
     pub async fn reschedule_action(
         &self,
         id: ActionId,
@@ -138,6 +145,8 @@ impl<A: ActionRepository, R: RoutineRepository> FocusZone<A, R> {
     /// Loads the Action, applies `change`, and stores it if nothing changed
     /// it in between. When something did, it starts over from the new
     /// Action, so a change never undoes a write that landed after its load.
+    /// A change that moves the Action to another day also unstars it on the
+    /// day it left, in the same write.
     async fn change(
         &self,
         id: ActionId,
@@ -152,12 +161,17 @@ impl<A: ActionRepository, R: RoutineRepository> FocusZone<A, R> {
                 .ok_or(FocusError::NotFound(id))?;
             let loaded = action.clone();
             change(&mut action)?;
-            match self
-                .actions
-                .update(&action, &loaded)
-                .await
-                .map_err(storage)?
-            {
+            let updated = if action.do_date() == loaded.do_date() {
+                self.actions.update(&action, &loaded).await
+            } else {
+                let mut left_day = self.entries.get(loaded.do_date()).await.map_err(storage)?;
+                let left_day_loaded = left_day.version();
+                left_day.unstar_if_moved(&action);
+                self.actions
+                    .update_moved(&action, &loaded, &left_day, left_day_loaded)
+                    .await
+            };
+            match updated.map_err(storage)? {
                 ActionUpdate::Stored => return Ok(action),
                 ActionUpdate::LinkMissing => return Err(link_missing(action.link())),
                 ActionUpdate::RoutineDayTaken => {
@@ -201,7 +215,7 @@ mod tests {
     use std::convert::Infallible;
     use std::sync::Mutex;
 
-    use domain::{ActionState, LifeAspirationId, Routine};
+    use domain::{ActionState, DailyEntry, DailyEntrySave, LifeAspirationId, Routine};
 
     use super::*;
 
@@ -277,6 +291,21 @@ mod tests {
             Ok(ActionUpdate::Stored)
         }
 
+        async fn get_many(&self, _: &[ActionId]) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change loads one Action")
+        }
+
+        /// No Action under test is starred, so only the Action is compared.
+        async fn update_moved(
+            &self,
+            action: &Action,
+            loaded: &Action,
+            _: &DailyEntry,
+            _: i64,
+        ) -> Result<ActionUpdate, Infallible> {
+            self.update(action, loaded).await
+        }
+
         async fn focus_candidates(
             &self,
             _: NaiveDate,
@@ -319,6 +348,21 @@ mod tests {
         }
     }
 
+    /// Every day is empty, as for Actions that were never starred.
+    struct EmptyDays;
+
+    impl DailyEntryRepository for EmptyDays {
+        type Error = Infallible;
+
+        async fn get(&self, date: NaiveDate) -> Result<DailyEntry, Infallible> {
+            Ok(DailyEntry::empty(date))
+        }
+
+        async fn save(&self, _: &DailyEntry, _: i64) -> Result<DailyEntrySave, Infallible> {
+            unreachable!("a change stores a daily entry only with its Action")
+        }
+    }
+
     fn coffee() -> Action {
         Action::create(
             ActionId::new(),
@@ -335,6 +379,7 @@ mod tests {
         let zone = FocusZone::new(
             OneAction::racing(action.clone(), |a| a.complete(date(11))),
             NoRoutines,
+            EmptyDays,
         );
 
         let result = zone.reschedule_action(action.id(), date(12)).await;
@@ -357,7 +402,7 @@ mod tests {
     async fn rescheduling_a_done_action_fails_as_already_done() {
         let mut action = coffee();
         action.complete(date(11));
-        let zone = FocusZone::new(OneAction::new(action.clone()), NoRoutines);
+        let zone = FocusZone::new(OneAction::new(action.clone()), NoRoutines, EmptyDays);
 
         let result = zone.reschedule_action(action.id(), date(12)).await;
 
@@ -373,6 +418,7 @@ mod tests {
         let zone = FocusZone::new(
             OneAction::racing(action.clone(), |a| a.complete(date(11))),
             NoRoutines,
+            EmptyDays,
         );
 
         let completed = zone.complete_action(action.id(), date(12)).await.unwrap();
@@ -390,6 +436,7 @@ mod tests {
         let zone = FocusZone::new(
             OneAction::racing(action.clone(), |a| a.reschedule(date(12)).unwrap()),
             NoRoutines,
+            EmptyDays,
         );
         let project = ActionLink::Project(ProjectId::new());
 
