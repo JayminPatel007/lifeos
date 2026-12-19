@@ -1,8 +1,10 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::alignment_zone::AlignmentZone;
 use crate::clock::Clock;
 use crate::focus_zone::FocusZone;
+use crate::nav::{self, Zone};
 use crate::worker::{Command, Reply, ServerAddr, Worker};
 
 /// The main window's size, which also fits the Focus Zone's list.
@@ -30,7 +32,10 @@ pub struct App {
     connection: Connection,
     heartbeat: Heartbeat,
     clock: Arc<dyn Clock>,
+    /// The zone on screen. Each zone keeps its state while the other shows.
+    zone: Zone,
     focus_zone: FocusZone,
+    alignment_zone: AlignmentZone,
 }
 
 impl App {
@@ -41,12 +46,15 @@ impl App {
     ) -> Self {
         let worker = Worker::spawn(server, cc.egui_ctx.clone());
         let focus_zone = FocusZone::new(&worker, clock.today());
+        let alignment_zone = AlignmentZone::new(&worker);
         App {
             worker,
             connection: Connection::Connecting,
             heartbeat: Heartbeat::Due(Instant::now()),
             clock,
+            zone: Zone::Focus,
             focus_zone,
+            alignment_zone,
         }
     }
 
@@ -58,6 +66,7 @@ impl App {
                         Some(server_version) => {
                             self.focus_zone
                                 .reload_if_failed(&self.worker, self.clock.today());
+                            self.alignment_zone.reload_if_failed(&self.worker);
                             Connection::Connected { server_version }
                         }
                         None => Connection::Unreachable,
@@ -73,6 +82,23 @@ impl App {
                         .action_changed(id, result, &self.worker, self.clock.today());
                 }
                 Reply::Focus(result) => self.focus_zone.focus_listed(result),
+                Reply::AspirationCreated(id, result) => {
+                    self.alignment_zone
+                        .aspiration_created(id, result, &self.worker);
+                }
+                Reply::Aspirations(result) => self.alignment_zone.aspirations_listed(result),
+                Reply::Dashboard(id, result) => self.alignment_zone.dashboard_loaded(id, result),
+                Reply::GoalCreated(id, result) => {
+                    self.alignment_zone.goal_created(id, result, &self.worker);
+                }
+                Reply::ProjectCreated(id, result) => {
+                    self.alignment_zone
+                        .project_created(id, result, &self.worker);
+                }
+                Reply::GoalStatusSet(id, result) => {
+                    self.alignment_zone
+                        .goal_status_set(id, result, &self.worker);
+                }
             }
         }
     }
@@ -95,13 +121,19 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.receive_replies();
         self.ping_when_due(ui.ctx());
+        egui::Panel::top("zones")
+            .frame(
+                egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 0)),
+            )
+            .show(ui, |ui| nav::tabs(ui, &mut self.zone));
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.label(status_text(&self.connection));
         });
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(ui.style()).inner_margin(20))
-            .show(ui, |ui| {
-                self.focus_zone.ui(ui, &self.worker, self.clock.today());
+            .show(ui, |ui| match self.zone {
+                Zone::Focus => self.focus_zone.ui(ui, &self.worker, self.clock.today()),
+                Zone::Alignment => self.alignment_zone.ui(ui, &self.worker),
             });
     }
 }
