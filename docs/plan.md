@@ -408,8 +408,8 @@ P3.1 and P3.3 are independent and can be built at the same time. P3.5 needs P3.3
   - Seed the "Health that lasts" tree through `AlignmentApi`. Create the Action "Order running shoes" linked to "Buy running shoes" from the Focus Zone. The row shows the project name. Screenshot `04-action-with-project.png`.
   - In the dashboard, "Buy running shoes" shows "1 open Action" and "Couch-to-10K plan" shows "No next Action". Screenshot `05-project-health.png`.
   - Complete "Order running shoes" in the Focus Zone, then return. "Buy running shoes" shows "No next Action".
-- [ ] Perf: the Focus Zone frame probe with half of the rows linked. It fails over 76.8 microseconds, which is 20% over the 64 microsecond baseline. Measured on 2026-12-20: 78 to 79.5 microseconds against 66 on main in alternating runs, a miss of about 2% from one more button and the project name per visible row. Open for your decision in the P3.4 review. Re-run the dashboard frame probe and the GetAspirationDashboard probe against their P2 baselines plus 20%.
-- [ ] Review: you see the two screenshots before merge.
+- [x] Perf: the Focus Zone frame probe with half of the rows linked. It fails over 76.8 microseconds, which is 20% over the 64 microsecond baseline. Measured on 2026-12-20: 78 to 79.5 microseconds against 66 on main in alternating runs, a miss of about 2% from one more button and the project name per visible row. Accepted when you merged #17. The Focus Zone baseline is now 78 microseconds, so its gate is 93.6. Re-run the dashboard frame probe and the GetAspirationDashboard probe against their P2 baselines plus 20%.
+- [x] Review: you see the two screenshots before merge.
 
 ### P3.5 Routines on the server
 
@@ -429,6 +429,7 @@ P3.1 and P3.3 are independent and can be built at the same time. P3.5 needs P3.3
 
 - [ ] Depends on: P3.4, P3.5.
 - [ ] Files: `crates/client/src/{aspiration_dashboard.rs,focus_zone.rs,worker.rs}`, `crates/e2e/tests/hierarchy.rs`.
+- [ ] Change: each Project row gets status buttons from the domain's allowed transitions (Activate, Hold, Complete), like Goal rows, so a Project can become Active in the app.
 - [ ] Change: each Goal section lists its Routines below its Projects. Each Routine row has a status pill, **Add today**, and **Pause** or **Resume**. **Add routine** works like **Add project**. Focus Zone rows show the routine name like a project name. After **Add today**, the button reads "Added for today" until the date changes.
 - [ ] Live: the full `scripts/e2e.sh hierarchy` scenario runs `pillars`, `projects`, and `routines` in one test. The `routines` part passes these conditions:
   - Add the Routine "Morning run" to "Run a 10K". Screenshot `06-routine.png`.
