@@ -174,19 +174,19 @@ The Focus Zone is the first screen. It shows today's open Actions, any backlog, 
 
 ### P1.1 Action aggregate and Focus Zone logic
 
-- [ ] Depends on: P0.1.
-- [ ] Files: `crates/domain/src/{lib.rs,ids.rs,title.rs,action.rs,focus.rs}`.
-- [ ] Change: the `Action`, `Priority`, `ActionState`, `Timing`, and `FocusView` types from the data shape. `FocusView::build(actions, today)` filters and sorts.
-- [ ] Result you see: the domain tests pass.
-- [ ] Unit: `cargo test -p domain` covers these cases:
+- [x] Depends on: P0.1.
+- [x] Files: `crates/domain/src/{lib.rs,ids.rs,title.rs,action.rs,focus.rs}`.
+- [x] Change: the `Action`, `Priority`, `ActionState`, `Timing`, and `FocusView` types from the data shape. `FocusView::build(actions, today)` filters and sorts.
+- [x] Result you see: the domain tests pass.
+- [x] Unit: `cargo test -p domain` covers these cases:
   - A title made only of spaces fails to parse, and a 201-character title fails.
   - A Do Date one day before `today` is `Backlog`. A Do Date equal to `today` is `Today`. A later one is `Future`.
   - `FocusView` leaves out future Actions. It includes backlog Actions, sorted Urgent before P1 and an older Do Date before a newer one at the same priority.
   - Rescheduling a Done Action returns `ActionError::AlreadyDone`.
   - Completing twice keeps the first `completed_on`.
   - A Done Action appears in `completed_today` only when `completed_on == today`.
-- [ ] Live: n/a. This PR has no runtime entry point. P1.3 covers it live.
-- [ ] Perf: n/a. Pure functions over an in-memory list. P1.2 measures the query.
+- [x] Live: n/a. This PR has no runtime entry point. P1.3 covers it live.
+- [x] Perf: n/a. Pure functions over an in-memory list. P1.2 measures the query.
 
 ### P1.2 Actions table and FocusService
 
