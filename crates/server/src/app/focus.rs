@@ -95,3 +95,106 @@ impl<R: ActionRepository> FocusZone<R> {
 fn storage(e: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> FocusError {
     FocusError::Storage(e.into())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::convert::Infallible;
+    use std::sync::Mutex;
+
+    use domain::ActionState;
+
+    use super::*;
+
+    fn date(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2027, 1, d).unwrap()
+    }
+
+    /// One stored Action. `complete_on` completes it after the first load,
+    /// as a request that lands between this one's load and its save would.
+    struct OneAction {
+        stored: Mutex<Action>,
+        complete_on: Mutex<Option<NaiveDate>>,
+    }
+
+    impl OneAction {
+        fn new(action: Action, complete_on: Option<NaiveDate>) -> Self {
+            OneAction {
+                stored: Mutex::new(action),
+                complete_on: Mutex::new(complete_on),
+            }
+        }
+    }
+
+    impl ActionRepository for OneAction {
+        type Error = Infallible;
+
+        async fn get(&self, id: ActionId) -> Result<Option<Action>, Infallible> {
+            let stored = self.stored.lock().unwrap().clone();
+            if let Some(on) = self.complete_on.lock().unwrap().take() {
+                self.stored.lock().unwrap().complete(on);
+            }
+            Ok(Some(stored).filter(|a| a.id() == id))
+        }
+
+        async fn insert(&self, _: &Action) -> Result<bool, Infallible> {
+            unreachable!("rescheduling never inserts")
+        }
+
+        async fn update(&self, action: &Action, loaded: ActionState) -> Result<bool, Infallible> {
+            let mut stored = self.stored.lock().unwrap();
+            if stored.state() != loaded {
+                return Ok(false);
+            }
+            *stored = action.clone();
+            Ok(true)
+        }
+
+        async fn focus_candidates(&self, _: NaiveDate) -> Result<Vec<Action>, Infallible> {
+            unreachable!("rescheduling never lists")
+        }
+    }
+
+    fn coffee() -> Action {
+        Action::create(
+            ActionId::new(),
+            Title::parse("Buy coffee").unwrap(),
+            date(11),
+            Priority::Quick,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_reschedule_that_races_a_completion_fails_and_keeps_it_done() {
+        let action = coffee();
+        let zone = FocusZone::new(OneAction::new(action.clone(), Some(date(11))));
+
+        let result = zone.reschedule_action(action.id(), date(12)).await;
+
+        assert!(matches!(
+            result,
+            Err(FocusError::Action(ActionError::AlreadyDone))
+        ));
+        let stored = zone.actions.stored.lock().unwrap().clone();
+        assert_eq!(stored.do_date(), date(11));
+        assert_eq!(
+            stored.state(),
+            ActionState::Done {
+                completed_on: date(11)
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn rescheduling_a_done_action_fails_as_already_done() {
+        let mut action = coffee();
+        action.complete(date(11));
+        let zone = FocusZone::new(OneAction::new(action.clone(), None));
+
+        let result = zone.reschedule_action(action.id(), date(12)).await;
+
+        assert!(matches!(
+            result,
+            Err(FocusError::Action(ActionError::AlreadyDone))
+        ));
+    }
+}
