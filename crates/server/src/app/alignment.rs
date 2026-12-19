@@ -151,27 +151,19 @@ where
         self.aspirations.list().await.map_err(storage)
     }
 
+    /// Reads the aspiration and its Goals, Projects and Routines at the same
+    /// time, so the reads cost one database round trip, not four.
     pub async fn dashboard(
         &self,
         id: LifeAspirationId,
     ) -> Result<AspirationDashboard, AlignmentError> {
-        let aspiration = self
-            .aspirations
-            .get(id)
-            .await
-            .map_err(storage)?
-            .ok_or(AlignmentError::AspirationNotFound(id))?;
-        let goals = self.goals.list_for_aspiration(id).await.map_err(storage)?;
-        let projects = self
-            .projects
-            .list_for_aspiration(id)
-            .await
-            .map_err(storage)?;
-        let routines = self
-            .routines
-            .list_for_aspiration(id)
-            .await
-            .map_err(storage)?;
+        let (aspiration, goals, projects, routines) = tokio::try_join!(
+            async { self.aspirations.get(id).await.map_err(storage) },
+            async { self.goals.list_for_aspiration(id).await.map_err(storage) },
+            async { self.projects.list_for_aspiration(id).await.map_err(storage) },
+            async { self.routines.list_for_aspiration(id).await.map_err(storage) },
+        )?;
+        let aspiration = aspiration.ok_or(AlignmentError::AspirationNotFound(id))?;
         Ok(AspirationDashboard::build(aspiration, goals, projects).with_routines(routines))
     }
 
