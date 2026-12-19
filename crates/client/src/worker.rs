@@ -45,6 +45,11 @@ pub enum Command {
     Ping,
     /// Stores a new open Action.
     CreateAction(Action),
+    /// Moves an Action's Do Date to `to`.
+    RescheduleAction {
+        id: ActionId,
+        to: NaiveDate,
+    },
     ListFocus {
         today: NaiveDate,
     },
@@ -55,6 +60,7 @@ pub enum Reply {
     /// The server's version, or `None` when the call failed.
     Ping(Option<String>),
     ActionCreated(ActionId, Result<(), String>),
+    ActionRescheduled(ActionId, Result<(), String>),
     Focus(Result<FocusView, String>),
 }
 
@@ -114,6 +120,14 @@ fn run(
                 let result = runtime.block_on(focus.create_action(create_request(&action)));
                 Reply::ActionCreated(action.id(), result.map(drop).map_err(user_message))
             }
+            Command::RescheduleAction { id, to } => {
+                let request = pb::RescheduleActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    to: format_date(to),
+                };
+                let result = runtime.block_on(focus.reschedule_action(request));
+                Reply::ActionRescheduled(id, result.map(drop).map_err(user_message))
+            }
             Command::ListFocus { today } => {
                 let request = pb::ListFocusRequest {
                     today: format_date(today),
@@ -145,7 +159,9 @@ fn connect_lazy(server: ServerAddr) -> Channel {
 /// as a refused connection or a timeout, reads as unreachable.
 fn user_message(status: Status) -> String {
     match status.code() {
-        Code::InvalidArgument | Code::AlreadyExists => status.message().to_owned(),
+        Code::InvalidArgument | Code::AlreadyExists | Code::NotFound | Code::FailedPrecondition => {
+            status.message().to_owned()
+        }
         Code::Internal => "The server hit an error. Try again.".to_owned(),
         _ => "Could not reach the server. Try again.".to_owned(),
     }
