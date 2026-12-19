@@ -76,7 +76,9 @@ fn focus_zone_median_frame_with_200_actions_is_within_budget() {
                 let routine = alignment.create_routine(&goal, &title);
                 api.add_routine_today(&routine, TODAY, priority);
             }
-            _ => api.create_action(&title, TODAY, priority),
+            _ => {
+                api.create_action(&title, TODAY, priority);
+            }
         }
     }
 

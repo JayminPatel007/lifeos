@@ -2,20 +2,21 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{Days, NaiveDate};
 use domain::{
-    Action, ActionId, ActionLink, FocusView, LinkTitles, Priority, Project, ProjectId, RoutineId,
-    Timing, Title,
+    Action, ActionId, ActionLink, DailyEntry, FocusView, LinkTitles, Priority, Project, ProjectId,
+    RoutineId, Timing, Title,
 };
 use egui::accesskit::Role;
 use egui::{
-    Align, Color32, ComboBox, Context, Id, Key, Layout, Popup, RichText, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, vec2,
+    Align, Color32, ComboBox, Context, Frame, Id, Key, Layout, Margin, Panel, Popup, RichText,
+    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, vec2,
 };
 
+use crate::daily_entry::{STAR_SIZE, Star, TodayEntry, star_button};
 use crate::widgets::{
     ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, row_button_space,
     title_label, title_with_note,
 };
-use crate::worker::{Command, Worker};
+use crate::worker::{Command, SaveError, Worker};
 
 /// In Focus Zone sort order, which is also the order of the Priority menu.
 const PRIORITIES: [Priority; 8] = [
@@ -43,13 +44,16 @@ const NO_PROJECT: &str = "No project";
 const CHECK_BOX_SIZE: f32 = 16.0;
 /// Extra space between the checkbox and the priority pill.
 const CHECK_GAP: f32 = 4.0;
+/// Extra space between the star and the priority pill.
+const STAR_GAP: f32 = 2.0;
 /// Extra space between the priority pill and the title.
 const TITLE_GAP: f32 = 6.0;
 /// Fits "YYYY-MM-DD" in the row's Move to field.
 const DATE_FIELD_WIDTH: f32 = 96.0;
 
-/// The daily dashboard: a form that creates an Action for today, then today's
-/// open Actions and the ones completed today, as the server last listed them.
+/// The daily dashboard: what would make today a success, a form that creates
+/// an Action for today, then today's open Actions and the ones completed
+/// today, as the server last listed them, and the end-of-day reflection.
 pub struct FocusZone {
     draft: Draft,
     list: List,
@@ -61,6 +65,8 @@ pub struct FocusZone {
     /// The Active Projects by title, for the Project and Link menus.
     projects: Vec<Project>,
     routine_actions: RoutineActions,
+    /// Today's daily entry: the stars, the strip, and the reflection.
+    entry: TodayEntry,
 }
 
 /// The Do Dates of the listed Actions that belong to a Routine. A Routine
@@ -167,10 +173,12 @@ enum RowEvent {
     Reopen,
     /// Link the Action to this Project, or unlink it.
     Link(Option<ProjectId>),
+    ToggleStar,
 }
 
 impl FocusZone {
-    /// Asks the server for today's list and the Active Projects right away.
+    /// Asks the server for today's list, the Active Projects, and today's
+    /// daily entry right away.
     pub fn new(worker: &Worker, today: NaiveDate) -> Self {
         let zone = FocusZone {
             draft: Draft {
@@ -184,17 +192,31 @@ impl FocusZone {
             changes: HashMap::new(),
             projects: Vec::new(),
             routine_actions: RoutineActions::default(),
+            entry: TodayEntry::new(worker, today),
         };
-        zone.reload(worker, today);
+        zone.list(worker, today);
         zone
     }
 
-    /// Asks again for what another zone may have changed: a Project made
-    /// Active, or an Action's Project. The current list shows until the new
-    /// one arrives.
-    pub fn reload(&self, worker: &Worker, today: NaiveDate) {
+    /// Asks again for what another zone or client may have changed: a
+    /// Project made Active, an Action's Project, or today's entry. The
+    /// current list shows until the new one arrives.
+    pub fn reload(&mut self, worker: &Worker, today: NaiveDate) {
+        self.list(worker, today);
+        self.entry.reload(worker, today);
+    }
+
+    fn list(&self, worker: &Worker, today: NaiveDate) {
         worker.send(Command::ListFocus { today });
         worker.send(Command::ListActiveProjects);
+    }
+
+    pub fn daily_entry_loaded(&mut self, result: Result<DailyEntry, String>, worker: &Worker) {
+        self.entry.loaded(result, worker);
+    }
+
+    pub fn daily_entry_saved(&mut self, result: Result<DailyEntry, SaveError>, worker: &Worker) {
+        self.entry.saved(result, worker);
     }
 
     /// Keeps the menus as they were when the Projects cannot be read.
@@ -237,7 +259,9 @@ impl FocusZone {
         }
     }
 
-    /// The server's answer to a row's reschedule, completion, reopen, or link.
+    /// The server's answer to a row's reschedule, completion, reopen, or
+    /// link. A reschedule takes the Action's star away on the server, so
+    /// today's entry is read again with the list.
     pub fn action_changed(
         &mut self,
         id: ActionId,
@@ -250,6 +274,9 @@ impl FocusZone {
                 if let Some(Change::Sent(request)) = self.changes.get(&id) {
                     let request = *request;
                     self.changes.insert(id, Change::Stored(request));
+                    if request == Request::Move {
+                        self.entry.reload(worker, today);
+                    }
                 }
                 worker.send(Command::ListFocus { today });
             }
@@ -287,17 +314,32 @@ impl FocusZone {
     /// up, and the Projects with it.
     pub fn reload_if_failed(&self, worker: &Worker, today: NaiveDate) {
         if let List::Failed(_) = self.list {
-            self.reload(worker, today);
+            self.list(worker, today);
         }
+        self.entry.reload_if_failed(worker);
     }
 
     pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
         ui.label(RichText::new("Focus Zone").size(26.0).strong());
         ui.label(RichText::new(today.format("%A, %-d %B %Y").to_string()).weak());
-        ui.add_space(14.0);
+        ui.add_space(10.0);
+        let view = match &self.list {
+            List::Loaded(view, _) => Some(view),
+            List::Loading | List::Failed(_) => None,
+        };
+        self.entry.strip(ui, view);
+        ui.add_space(12.0);
         self.form(ui, worker, today);
         ui.add_space(10.0);
         ui.separator();
+        Panel::bottom("end_of_day")
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(Frame::new().inner_margin(Margin {
+                top: 8,
+                ..Margin::ZERO
+            }))
+            .show(ui, |ui| self.entry.end_of_day(ui, worker));
         self.rows(ui, worker, today);
     }
 
@@ -422,7 +464,12 @@ impl FocusZone {
         if total == 0 {
             return;
         }
-        let (saving, changes, projects) = (&self.saving, &mut self.changes, &self.projects[..]);
+        let (saving, changes, projects, entry) = (
+            &self.saving,
+            &mut self.changes,
+            &self.projects[..],
+            &self.entry,
+        );
         let mut asked = None;
         ScrollArea::vertical()
             .auto_shrink(false)
@@ -462,10 +509,15 @@ impl FocusZone {
                         }),
                         (_, link) => titles.get(&link).map(Title::as_str),
                     };
+                    let star = match state {
+                        RowState::Saving => Star::None,
+                        RowState::Open { .. } | RowState::Done { .. } => entry.star(action),
+                    };
                     let row_view = RowView {
                         action,
                         project,
                         projects,
+                        star,
                     };
                     if let Some(event) = row(ui, row_view, state) {
                         asked = Some((action.id(), event));
@@ -526,6 +578,15 @@ impl FocusZone {
             RowEvent::Complete => (Request::Complete, Command::CompleteAction { id, on: today }),
             RowEvent::Reopen => (Request::Reopen, Command::ReopenAction(id)),
             RowEvent::Link(project) => (Request::Link, Command::LinkAction { id, project }),
+            RowEvent::ToggleStar => {
+                if let List::Loaded(view, _) = &self.list {
+                    let open = view.open.iter().map(|(action, _)| action);
+                    if let Some(action) = open.chain(&view.completed_today).find(|a| a.id() == id) {
+                        self.entry.toggle_star(action, worker);
+                    }
+                }
+                return;
+            }
         };
         self.changes.insert(id, Change::Sent(request));
         worker.send(command);
@@ -539,6 +600,7 @@ struct RowView<'a> {
     project: Option<&'a str>,
     /// The Active Projects the Link menu offers.
     projects: &'a [Project],
+    star: Star,
 }
 
 /// Lays out one row and returns what the user asked of it this frame.
@@ -619,7 +681,13 @@ fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> 
                 }
             };
             let gap = ui.spacing().item_spacing.x;
-            let fixed = CHECK_BOX_SIZE + CHECK_GAP + PILL_SIZE.x + TITLE_GAP + 2.0 * gap;
+            let fixed = CHECK_BOX_SIZE
+                + CHECK_GAP
+                + STAR_SIZE
+                + STAR_GAP
+                + PILL_SIZE.x
+                + TITLE_GAP
+                + 3.0 * gap;
             let width = ui.available_width() - fixed;
             match view.project {
                 None => title_label(ui, title_text.size(15.0), width, Role::Label),
@@ -635,6 +703,16 @@ fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> 
                 priority_color(priority).gamma_multiply(pill_strength),
                 PillStyle::Filled,
             );
+            ui.add_space(STAR_GAP);
+            match view.star {
+                // Keeps the pills of all rows in line.
+                Star::None => ui.add_space(STAR_SIZE + gap),
+                Star::Off | Star::On => {
+                    if star_button(ui, view.star == Star::On, title, pill_strength) {
+                        asked = Some(RowEvent::ToggleStar);
+                    }
+                }
+            }
             ui.add_space(CHECK_GAP);
             if let Some(event) = check_box(ui, check, title) {
                 asked = Some(event);

@@ -7,13 +7,14 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, FocusView, Goal,
-    GoalId, GoalSection, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles, PillarText,
-    PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Routine,
-    RoutineId, RoutineStatus, Timing, Title,
+    Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, DailyEntry,
+    FocusView, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles,
+    PillarText, PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus,
+    Routine, RoutineId, RoutineStatus, Timing, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use tonic::transport::{Channel, Endpoint};
@@ -21,7 +22,7 @@ use tonic::{Code, Status};
 use uuid::Uuid;
 
 use crate::aspiration_dashboard::Item;
-use crate::pillars::{SaveError, StoredPillars};
+use crate::pillars::StoredPillars;
 
 /// Bounds every call so a dead server reads as unreachable well inside two seconds.
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
@@ -109,6 +110,23 @@ pub enum Command {
         set: PillarsAndPurpose,
         expected_version: i64,
     },
+    GetDailyEntry {
+        date: NaiveDate,
+    },
+    /// Replaces the stored success Actions and reflection of `entry`'s date
+    /// with `entry`'s, if the stored version is still `expected_version`.
+    SaveDailyEntry {
+        entry: DailyEntry,
+        expected_version: i64,
+    },
+}
+
+/// Why a save that carries the version it read did not store.
+pub enum SaveError {
+    /// Someone saved since the version was read, so the server kept theirs.
+    Stale,
+    /// The server refused the save or could not be reached. A message for the user.
+    Refused(String),
 }
 
 /// An `Err` holds a message to show the user.
@@ -133,6 +151,8 @@ pub enum Reply {
     Dashboard(LifeAspirationId, Result<AspirationDashboard, String>),
     Pillars(Result<StoredPillars, String>),
     PillarsSaved(Result<StoredPillars, SaveError>),
+    DailyEntry(Result<DailyEntry, String>),
+    DailyEntrySaved(Result<DailyEntry, SaveError>),
 }
 
 /// A thread that owns a tokio runtime and the gRPC client. The UI hands it
@@ -181,7 +201,8 @@ fn run(
     let channel = runtime.block_on(async { connect_lazy(server) });
     let mut system = SystemServiceClient::new(channel.clone());
     let mut focus = FocusServiceClient::new(channel.clone());
-    let mut alignment = AlignmentServiceClient::new(channel);
+    let mut alignment = AlignmentServiceClient::new(channel.clone());
+    let mut cycles = CycleServiceClient::new(channel);
     for command in commands {
         let reply = match command {
             Command::Ping => Reply::Ping(runtime.block_on(async {
@@ -384,6 +405,39 @@ fn run(
                         .map_err(SaveError::Refused),
                 })
             }
+            Command::GetDailyEntry { date } => {
+                let request = pb::GetDailyEntryRequest {
+                    date: format_date(date),
+                };
+                let result = runtime.block_on(cycles.get_daily_entry(request));
+                Reply::DailyEntry(
+                    result
+                        .map_err(user_message)
+                        .and_then(|response| parse_daily_entry(response.into_inner().daily_entry)),
+                )
+            }
+            Command::SaveDailyEntry {
+                entry,
+                expected_version,
+            } => {
+                let request = pb::SaveDailyEntryRequest {
+                    date: format_date(entry.date()),
+                    success_ids: entry
+                        .success()
+                        .iter()
+                        .map(|id| Uuid::from(*id).to_string())
+                        .collect(),
+                    reflection: entry.reflection().to_owned(),
+                    expected_version,
+                };
+                let result = runtime.block_on(cycles.save_daily_entry(request));
+                Reply::DailyEntrySaved(match result {
+                    Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                    Err(status) => Err(SaveError::Refused(user_message(status))),
+                    Ok(response) => parse_daily_entry(response.into_inner().daily_entry)
+                        .map_err(SaveError::Refused),
+                })
+            }
         };
         if replies.send(reply).is_err() {
             return;
@@ -565,6 +619,21 @@ fn parse_pillars(set: Option<pb::PillarsAndPurpose>) -> Result<StoredPillars, St
         set: stored,
         needs_more_pillars: set.needs_more_pillars,
     })
+}
+
+fn parse_daily_entry(entry: Option<pb::DailyEntry>) -> Result<DailyEntry, String> {
+    let unreadable =
+        |e: String| format!("The server sent a daily entry the client cannot read: {e}");
+    let entry = entry.ok_or_else(|| unreadable("no daily entry".to_owned()))?;
+    let date = parse_date(&entry.date).map_err(unreadable)?;
+    let success = entry
+        .success_ids
+        .iter()
+        .map(|id| parse_uuid(id).map(ActionId::from))
+        .collect::<Result<_, _>>()
+        .map_err(unreadable)?;
+    DailyEntry::restore(date, success, &entry.reflection, entry.version)
+        .map_err(|e| unreadable(e.to_string()))
 }
 
 fn parse_aspiration(aspiration: pb::LifeAspiration) -> Result<LifeAspiration, String> {

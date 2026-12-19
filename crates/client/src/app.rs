@@ -99,6 +99,12 @@ impl App {
                 }
                 Reply::Pillars(result) => self.alignment_zone.pillars_loaded(result),
                 Reply::PillarsSaved(result) => self.alignment_zone.pillars_saved(result),
+                Reply::DailyEntry(result) => {
+                    self.focus_zone.daily_entry_loaded(result, &self.worker);
+                }
+                Reply::DailyEntrySaved(result) => {
+                    self.focus_zone.daily_entry_saved(result, &self.worker);
+                }
                 Reply::RoutineCreated(id, result) => {
                     self.alignment_zone
                         .routine_created(id, result, &self.worker);

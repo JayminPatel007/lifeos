@@ -16,14 +16,16 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Action, AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest,
     CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest,
-    GetAspirationDashboardRequest, GetAspirationDashboardResponse, GetPillarsRequest, GoalStatus,
-    LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse, PillarsAndPurpose,
-    Priority, ProjectStatus, RoutineStatus, SetGoalStatusRequest, SetPillarsRequest,
-    SetProjectStatusRequest, SetRoutineStatusRequest,
+    DailyEntry, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
+    GetDailyEntryRequest, GetPillarsRequest, GoalStatus, LifeAspiration, ListAspirationsRequest,
+    ListFocusRequest, ListFocusResponse, PillarsAndPurpose, Priority, ProjectStatus, RoutineStatus,
+    SaveDailyEntryRequest, SetGoalStatusRequest, SetPillarsRequest, SetProjectStatusRequest,
+    SetRoutineStatusRequest,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -100,6 +102,16 @@ impl Stack {
         AlignmentApi { runtime, client }
     }
 
+    /// A gRPC client for seeding and checking daily entries behind the
+    /// UI's back.
+    pub fn cycle_api(&self) -> CycleApi {
+        let runtime = blocking_runtime();
+        let client = runtime
+            .block_on(CycleServiceClient::connect(self.url()))
+            .expect("connect to the server");
+        CycleApi { runtime, client }
+    }
+
     fn url(&self) -> String {
         format!("http://{}", self.addr)
     }
@@ -120,20 +132,23 @@ pub struct FocusApi {
 }
 
 impl FocusApi {
-    pub fn create_action(&mut self, title: &str, do_date: &str, priority: Priority) {
-        self.create_linked_action(title, do_date, priority, None);
+    /// Returns the new Action's id.
+    pub fn create_action(&mut self, title: &str, do_date: &str, priority: Priority) -> String {
+        self.create_linked_action(title, do_date, priority, None)
     }
 
     /// Creates an Action that belongs to the Project `project_id`, if any.
+    /// Returns its id.
     pub fn create_linked_action(
         &mut self,
         title: &str,
         do_date: &str,
         priority: Priority,
         project_id: Option<&str>,
-    ) {
+    ) -> String {
+        let id = Uuid::now_v7().to_string();
         let request = CreateActionRequest {
-            id: Uuid::now_v7().to_string(),
+            id: id.clone(),
             title: title.to_owned(),
             do_date: do_date.to_owned(),
             priority: priority.into(),
@@ -142,6 +157,7 @@ impl FocusApi {
         self.runtime
             .block_on(self.client.create_action(request))
             .unwrap_or_else(|e| panic!("create {title:?}: {e}"));
+        id
     }
 
     /// Completes the Action and returns it as the server stored it.
@@ -198,6 +214,49 @@ impl FocusApi {
             .into_iter()
             .map(|row| row.action.expect("an open row has an Action").title)
             .collect()
+    }
+}
+
+/// A blocking `CycleService` client. Dates are `YYYY-MM-DD` strings and ids
+/// are UUID strings, as on the wire.
+pub struct CycleApi {
+    runtime: tokio::runtime::Runtime,
+    client: CycleServiceClient<Channel>,
+}
+
+impl CycleApi {
+    pub fn daily_entry(&mut self, date: &str) -> DailyEntry {
+        let request = GetDailyEntryRequest {
+            date: date.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.get_daily_entry(request))
+            .unwrap_or_else(|e| panic!("get the daily entry of {date}: {e}"))
+            .into_inner()
+            .daily_entry
+            .expect("GetDailyEntry returns the entry")
+    }
+
+    /// Saves over whatever the server holds now, as another client would.
+    /// Returns the stored entry.
+    pub fn save_daily_entry(
+        &mut self,
+        date: &str,
+        success_ids: &[String],
+        reflection: &str,
+    ) -> DailyEntry {
+        let request = SaveDailyEntryRequest {
+            date: date.to_owned(),
+            success_ids: success_ids.to_vec(),
+            reflection: reflection.to_owned(),
+            expected_version: self.daily_entry(date).version,
+        };
+        self.runtime
+            .block_on(self.client.save_daily_entry(request))
+            .unwrap_or_else(|e| panic!("save the daily entry of {date}: {e}"))
+            .into_inner()
+            .daily_entry
+            .expect("SaveDailyEntry returns the entry")
     }
 }
 

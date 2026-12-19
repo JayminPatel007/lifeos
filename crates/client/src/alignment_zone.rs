@@ -10,9 +10,9 @@ use egui::{
 
 use crate::aspiration_dashboard::{Dashboard, Item, activity_pill};
 use crate::focus_zone::RoutineActions;
-use crate::pillars::{Pillars, SaveError, StoredPillars};
+use crate::pillars::{Pillars, StoredPillars};
 use crate::widgets::{ERROR_COLOR, PillStyle, pill, title_label};
-use crate::worker::{Command, Worker};
+use crate::worker::{Command, SaveError, Worker};
 
 const ROW_HEIGHT: f32 = 56.0;
 /// Space inside a row at either end.
