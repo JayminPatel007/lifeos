@@ -399,6 +399,7 @@ fn parse_dashboard(
         aspiration,
         goals,
         needs_active_goal: response.needs_active_goal,
+        routines: Default::default(),
     })
 }
 

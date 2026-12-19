@@ -2,16 +2,18 @@ use chrono::NaiveDate;
 use domain::{
     AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
     LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
-    PillarsError, PillarsRepository, Project, ProjectId, ProjectRepository, Title,
+    PillarsError, PillarsRepository, Project, ProjectId, ProjectRepository, Routine, RoutineId,
+    RoutineRepository, RoutineStatus, Title,
 };
 use uuid::Uuid;
 
 /// The Alignment Zone use cases. Callers pass already-parsed domain values.
-pub struct AlignmentZone<A, G, P, L> {
+pub struct AlignmentZone<A, G, P, L, R> {
     aspirations: A,
     goals: G,
     projects: P,
     pillars: L,
+    routines: R,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -22,6 +24,8 @@ pub enum AlignmentError {
     AspirationNotFound(LifeAspirationId),
     #[error("no Goal has id {}", Uuid::from(*.0))]
     GoalNotFound(GoalId),
+    #[error("no Routine has id {}", Uuid::from(*.0))]
+    RoutineNotFound(RoutineId),
     #[error(transparent)]
     Goal(#[from] GoalError),
     #[error(transparent)]
@@ -32,19 +36,21 @@ pub enum AlignmentError {
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<A, G, P, L> AlignmentZone<A, G, P, L>
+impl<A, G, P, L, R> AlignmentZone<A, G, P, L, R>
 where
     A: LifeAspirationRepository,
     G: GoalRepository,
     P: ProjectRepository,
     L: PillarsRepository,
+    R: RoutineRepository,
 {
-    pub fn new(aspirations: A, goals: G, projects: P, pillars: L) -> Self {
+    pub fn new(aspirations: A, goals: G, projects: P, pillars: L, routines: R) -> Self {
         AlignmentZone {
             aspirations,
             goals,
             projects,
             pillars,
+            routines,
         }
     }
 
@@ -161,7 +167,53 @@ where
             .list_for_aspiration(id)
             .await
             .map_err(storage)?;
-        Ok(AspirationDashboard::build(aspiration, goals, projects))
+        let routines = self
+            .routines
+            .list_for_aspiration(id)
+            .await
+            .map_err(storage)?;
+        Ok(AspirationDashboard::build(aspiration, goals, projects).with_routines(routines))
+    }
+
+    /// Idempotent on `id`, like `create_aspiration`. The Goal must be stored.
+    pub async fn create_routine(
+        &self,
+        id: RoutineId,
+        goal: GoalId,
+        title: Title,
+    ) -> Result<Routine, AlignmentError> {
+        let routine = Routine::create(id, goal, title);
+        match self.routines.insert(&routine).await.map_err(storage)? {
+            ChildInsert::Stored => Ok(routine),
+            ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
+            ChildInsert::IdTaken => {
+                let stored = self.routines.get(id).await.map_err(storage)?;
+                retried("Routine", id.into(), stored, |s| {
+                    s.matches_creation(&routine)
+                })
+            }
+        }
+    }
+
+    /// Pauses or resumes. Either works from either status, so the last
+    /// write wins and a retry lands once.
+    pub async fn set_routine_status(
+        &self,
+        id: RoutineId,
+        to: RoutineStatus,
+    ) -> Result<Routine, AlignmentError> {
+        let mut routine = self
+            .routines
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::RoutineNotFound(id))?;
+        match to {
+            RoutineStatus::Active => routine.resume(),
+            RoutineStatus::Paused => routine.pause(),
+        }
+        self.routines.save_status(&routine).await.map_err(storage)?;
+        Ok(routine)
     }
 
     pub async fn pillars(&self) -> Result<PillarsAndPurpose, AlignmentError> {

@@ -1,6 +1,6 @@
 use domain::{
     Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, PillarText,
-    PillarsAndPurpose, ProjectId, ProjectStatus, Title,
+    PillarsAndPurpose, ProjectId, ProjectStatus, RoutineId, RoutineStatus, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -9,9 +9,9 @@ use uuid::Uuid;
 
 use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::alignment::{AlignmentError, AlignmentZone};
-use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects};
+use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 
-type Zone = AlignmentZone<PgAspirations, PgGoals, PgProjects, PgPillars>;
+type Zone = AlignmentZone<PgAspirations, PgGoals, PgProjects, PgPillars, PgRoutines>;
 
 pub struct Alignment {
     zone: Zone,
@@ -150,6 +150,41 @@ impl AlignmentService for Alignment {
             pillars_and_purpose: Some(pillars_to_proto(&set)),
         }))
     }
+
+    async fn create_routine(
+        &self,
+        request: Request<pb::CreateRoutineRequest>,
+    ) -> Result<Response<pb::CreateRoutineResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("id", &req.id)?;
+        let goal = parse_uuid("goal_id", &req.goal_id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let routine = self
+            .zone
+            .create_routine(RoutineId::from(id), goal.into(), title)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::CreateRoutineResponse {
+            routine: Some(routine_to_proto(&routine)),
+        }))
+    }
+
+    async fn set_routine_status(
+        &self,
+        request: Request<pb::SetRoutineStatusRequest>,
+    ) -> Result<Response<pb::SetRoutineStatusResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("routine_id", &req.routine_id)?;
+        let to = parse_routine_status(req.status)?;
+        let routine = self
+            .zone
+            .set_routine_status(id.into(), to)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetRoutineStatusResponse {
+            routine: Some(routine_to_proto(&routine)),
+        }))
+    }
 }
 
 fn status(e: AlignmentError) -> Status {
@@ -157,6 +192,7 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::AlreadyExists { .. } => Status::already_exists(format!("id: {e}")),
         AlignmentError::AspirationNotFound(_) => Status::not_found(format!("aspiration_id: {e}")),
         AlignmentError::GoalNotFound(_) => Status::not_found(format!("goal_id: {e}")),
+        AlignmentError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         AlignmentError::Goal(_) => Status::failed_precondition(e.to_string()),
         AlignmentError::Pillars(_) => invalid("pillars", e),
         AlignmentError::StalePillars(_) => Status::aborted(format!("expected_version: {e}")),
@@ -242,6 +278,11 @@ fn dashboard_to_proto(dashboard: &AspirationDashboard) -> pb::GetAspirationDashb
             .map(|(goal, projects)| pb::DashboardGoal {
                 goal: Some(goal_to_proto(goal)),
                 projects: projects.iter().map(project_to_proto).collect(),
+                routines: dashboard
+                    .routines_of(goal.id())
+                    .iter()
+                    .map(routine_to_proto)
+                    .collect(),
             })
             .collect(),
         needs_active_goal: dashboard.needs_active_goal,
@@ -258,5 +299,30 @@ fn pillars_to_proto(set: &PillarsAndPurpose) -> pb::PillarsAndPurpose {
             .collect(),
         version: set.version(),
         needs_more_pillars: set.needs_more_pillars(),
+    }
+}
+
+fn parse_routine_status(raw: i32) -> Result<RoutineStatus, Status> {
+    let status = pb::RoutineStatus::try_from(raw)
+        .map_err(|_| invalid("status", format!("{raw} is not a known RoutineStatus")))?;
+    Ok(match status {
+        pb::RoutineStatus::Unspecified => {
+            return Err(invalid("status", "RoutineStatus is required"));
+        }
+        pb::RoutineStatus::Active => RoutineStatus::Active,
+        pb::RoutineStatus::Paused => RoutineStatus::Paused,
+    })
+}
+
+fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
+    pb::Routine {
+        id: Uuid::from(routine.id()).to_string(),
+        goal_id: Uuid::from(routine.goal()).to_string(),
+        title: routine.title().as_str().to_owned(),
+        status: match routine.status() {
+            RoutineStatus::Active => pb::RoutineStatus::Active,
+            RoutineStatus::Paused => pb::RoutineStatus::Paused,
+        }
+        .into(),
     }
 }

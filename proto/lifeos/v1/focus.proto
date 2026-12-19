@@ -14,12 +14,13 @@ service FocusService {
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
   // Links an open or done Action to `project_id`, or unlinks it when
-  // `project_id` is unset. Repeating a link succeeds and changes nothing. An
+  // `project_id` is unset. Either replaces a link to a Routine. Repeating a link succeeds and changes nothing. An
   // unknown id or `project_id` fails with NOT_FOUND.
   rpc LinkAction(LinkActionRequest) returns (LinkActionResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
-  // has succeeds and changes nothing. An unknown id fails with NOT_FOUND, and a
-  // done Action fails with FAILED_PRECONDITION.
+  // has succeeds and changes nothing. An unknown id fails with NOT_FOUND. A
+  // done Action, or a Routine's Action moved to a day when the Routine has
+  // another Action, fails with FAILED_PRECONDITION.
   rpc RescheduleAction(RescheduleActionRequest) returns (RescheduleActionResponse);
   // Marks an Action done on `on`, the client's local date. Completing a done
   // Action succeeds and keeps its first completion date. An unknown id fails
@@ -28,6 +29,13 @@ service FocusService {
   // Makes a done Action open again with the Do Date it had. Reopening an open
   // Action succeeds and changes nothing. An unknown id fails with NOT_FOUND.
   rpc ReopenAction(ReopenActionRequest) returns (ReopenActionResponse);
+  // Stores today's open Action for an Active Routine, with the Routine's
+  // title and `priority`, due `today`. A Routine has at most one Action per
+  // day: once it has one on `today`, this returns that Action as stored,
+  // whatever `action_id` and `priority` say. A Paused Routine fails with
+  // FAILED_PRECONDITION. An unknown `routine_id` fails with NOT_FOUND. An
+  // `action_id` taken by another Action fails with ALREADY_EXISTS.
+  rpc AddRoutineToday(AddRoutineTodayRequest) returns (AddRoutineTodayResponse);
 }
 
 // In Focus Zone sort order. The server rejects UNSPECIFIED.
@@ -61,6 +69,9 @@ message Action {
   optional string completed_on = 5;
   // Set when the Action belongs to a Project.
   optional string project_id = 6;
+  // Set when the Action belongs to a Routine. At most one of `project_id`
+  // and `routine_id` is set.
+  optional string routine_id = 7;
 }
 
 message CreateActionRequest {
@@ -93,6 +104,9 @@ message ListFocusResponse {
   // The title of each Project that a listed Action belongs to, keyed by
   // project id.
   map<string, string> project_titles = 3;
+  // The title of each Routine that a listed Action belongs to, keyed by
+  // routine id.
+  map<string, string> routine_titles = 4;
 }
 
 message RescheduleActionRequest {
@@ -128,5 +142,18 @@ message LinkActionRequest {
 }
 
 message LinkActionResponse {
+  Action action = 1;
+}
+
+message AddRoutineTodayRequest {
+  string routine_id = 1;
+  // The id for the new Action.
+  string action_id = 2;
+  // The client's local date.
+  string today = 3;
+  Priority priority = 4;
+}
+
+message AddRoutineTodayResponse {
   Action action = 1;
 }

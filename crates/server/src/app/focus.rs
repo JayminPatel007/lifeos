@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use domain::{
     Action, ActionError, ActionId, ActionInsert, ActionLink, ActionRepository, ActionUpdate,
-    FocusView, LinkTitles, Priority, ProjectId, Title,
+    FocusView, LinkTitles, Priority, ProjectId, RoutineError, RoutineId, RoutineRepository, Title,
 };
 
 /// How many times a change reloads an Action that another request changed
@@ -9,8 +9,9 @@ use domain::{
 const SAVE_ATTEMPTS: usize = 3;
 
 /// The Focus Zone use cases. Callers pass already-parsed domain values.
-pub struct FocusZone<R> {
-    actions: R,
+pub struct FocusZone<A, R> {
+    actions: A,
+    routines: R,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -21,15 +22,21 @@ pub enum FocusError {
     NotFound(ActionId),
     #[error("no Project with id {}", uuid::Uuid::from(*.0))]
     ProjectNotFound(ProjectId),
+    #[error("no Routine with id {}", uuid::Uuid::from(*.0))]
+    RoutineNotFound(RoutineId),
     #[error(transparent)]
     Action(#[from] ActionError),
+    #[error(transparent)]
+    Routine(#[from] RoutineError),
+    #[error("the Routine already has an Action on {0}")]
+    RoutineDayTaken(NaiveDate),
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<R: ActionRepository> FocusZone<R> {
-    pub fn new(actions: R) -> Self {
-        FocusZone { actions }
+impl<A: ActionRepository, R: RoutineRepository> FocusZone<A, R> {
+    pub fn new(actions: A, routines: R) -> Self {
+        FocusZone { actions, routines }
     }
 
     /// Idempotent on `id`. A retry with the same fields returns the stored
@@ -46,6 +53,7 @@ impl<R: ActionRepository> FocusZone<R> {
         match self.actions.insert(&action).await.map_err(storage)? {
             ActionInsert::Stored => return Ok(action),
             ActionInsert::LinkMissing => return Err(link_missing(link)),
+            ActionInsert::RoutineDayTaken => return Err(FocusError::RoutineDayTaken(do_date)),
             ActionInsert::IdTaken => {}
         }
         let stored = self
@@ -58,6 +66,35 @@ impl<R: ActionRepository> FocusZone<R> {
             Ok(stored)
         } else {
             Err(FocusError::AlreadyExists(id))
+        }
+    }
+
+    /// Stores today's Action for the Routine. Once the Routine has an Action
+    /// on `today`, returns that one as stored, whatever `id` and `priority`
+    /// say, so a retry or a double click lands once.
+    pub async fn add_routine_today(
+        &self,
+        routine: RoutineId,
+        id: ActionId,
+        today: NaiveDate,
+        priority: Priority,
+    ) -> Result<Action, FocusError> {
+        let action = self
+            .routines
+            .get(routine)
+            .await
+            .map_err(storage)?
+            .ok_or(FocusError::RoutineNotFound(routine))?
+            .action_for(id, today, priority)?;
+        match self.actions.insert(&action).await.map_err(storage)? {
+            ActionInsert::Stored => Ok(action),
+            ActionInsert::LinkMissing => Err(FocusError::RoutineNotFound(routine)),
+            ActionInsert::IdTaken | ActionInsert::RoutineDayTaken => self
+                .actions
+                .routine_action_on(routine, today)
+                .await
+                .map_err(storage)?
+                .ok_or(FocusError::AlreadyExists(id)),
         }
     }
 
@@ -123,13 +160,16 @@ impl<R: ActionRepository> FocusZone<R> {
             {
                 ActionUpdate::Stored => return Ok(action),
                 ActionUpdate::LinkMissing => return Err(link_missing(action.link())),
+                ActionUpdate::RoutineDayTaken => {
+                    return Err(FocusError::RoutineDayTaken(action.do_date()));
+                }
                 ActionUpdate::Stale => {}
             }
         }
         Err(storage("the Action kept changing while it was saved"))
     }
 
-    /// The Focus Zone, and the title of each Project its Actions link to.
+    /// The Focus Zone, and the title of each Project and Routine its Actions link to.
     pub async fn list_focus(
         &self,
         today: NaiveDate,
@@ -143,10 +183,11 @@ impl<R: ActionRepository> FocusZone<R> {
     }
 }
 
-/// The error for a write that named a Project that is not stored.
+/// The error for a write that named a Project or Routine that is not stored.
 fn link_missing(link: ActionLink) -> FocusError {
     match link {
         ActionLink::Project(project) => FocusError::ProjectNotFound(project),
+        ActionLink::Routine(routine) => FocusError::RoutineNotFound(routine),
         ActionLink::None => storage("an Action with no link was refused for its link"),
     }
 }
@@ -160,7 +201,7 @@ mod tests {
     use std::convert::Infallible;
     use std::sync::Mutex;
 
-    use domain::ActionState;
+    use domain::{ActionState, LifeAspirationId, Routine};
 
     use super::*;
 
@@ -242,6 +283,40 @@ mod tests {
         ) -> Result<(Vec<Action>, LinkTitles), Infallible> {
             unreachable!("a change never lists")
         }
+
+        async fn routine_action_on(
+            &self,
+            _: RoutineId,
+            _: NaiveDate,
+        ) -> Result<Option<Action>, Infallible> {
+            unreachable!("a change never adds a Routine's Action")
+        }
+    }
+
+    /// The changes under test never touch a Routine.
+    struct NoRoutines;
+
+    impl RoutineRepository for NoRoutines {
+        type Error = Infallible;
+
+        async fn get(&self, _: RoutineId) -> Result<Option<Routine>, Infallible> {
+            unreachable!()
+        }
+
+        async fn insert(&self, _: &Routine) -> Result<domain::ChildInsert, Infallible> {
+            unreachable!()
+        }
+
+        async fn save_status(&self, _: &Routine) -> Result<(), Infallible> {
+            unreachable!()
+        }
+
+        async fn list_for_aspiration(
+            &self,
+            _: LifeAspirationId,
+        ) -> Result<Vec<Routine>, Infallible> {
+            unreachable!()
+        }
     }
 
     fn coffee() -> Action {
@@ -257,7 +332,10 @@ mod tests {
     #[tokio::test]
     async fn a_reschedule_that_races_a_completion_fails_and_keeps_it_done() {
         let action = coffee();
-        let zone = FocusZone::new(OneAction::racing(action.clone(), |a| a.complete(date(11))));
+        let zone = FocusZone::new(
+            OneAction::racing(action.clone(), |a| a.complete(date(11))),
+            NoRoutines,
+        );
 
         let result = zone.reschedule_action(action.id(), date(12)).await;
 
@@ -279,7 +357,7 @@ mod tests {
     async fn rescheduling_a_done_action_fails_as_already_done() {
         let mut action = coffee();
         action.complete(date(11));
-        let zone = FocusZone::new(OneAction::new(action.clone()));
+        let zone = FocusZone::new(OneAction::new(action.clone()), NoRoutines);
 
         let result = zone.reschedule_action(action.id(), date(12)).await;
 
@@ -292,7 +370,10 @@ mod tests {
     #[tokio::test]
     async fn a_completion_that_races_another_keeps_the_first_date() {
         let action = coffee();
-        let zone = FocusZone::new(OneAction::racing(action.clone(), |a| a.complete(date(11))));
+        let zone = FocusZone::new(
+            OneAction::racing(action.clone(), |a| a.complete(date(11))),
+            NoRoutines,
+        );
 
         let completed = zone.complete_action(action.id(), date(12)).await.unwrap();
 
@@ -306,9 +387,10 @@ mod tests {
     #[tokio::test]
     async fn a_link_that_races_a_reschedule_keeps_both() {
         let action = coffee();
-        let zone = FocusZone::new(OneAction::racing(action.clone(), |a| {
-            a.reschedule(date(12)).unwrap()
-        }));
+        let zone = FocusZone::new(
+            OneAction::racing(action.clone(), |a| a.reschedule(date(12)).unwrap()),
+            NoRoutines,
+        );
         let project = ActionLink::Project(ProjectId::new());
 
         let linked = zone.link_action(action.id(), project).await.unwrap();

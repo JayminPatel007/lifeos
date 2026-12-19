@@ -2,7 +2,8 @@ use chrono::NaiveDate;
 use domain::{
     Activity, ChildInsert, Goal, GoalId, GoalRepository, GoalStatus, LifeAspiration,
     LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose, PillarsRepository,
-    Project, ProjectId, ProjectRepository, ProjectStatus, Title,
+    Project, ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId, RoutineRepository,
+    RoutineStatus, Title,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
@@ -231,6 +232,69 @@ impl PillarsRepository for PgPillars {
     }
 }
 
+pub struct PgRoutines {
+    pool: PgPool,
+}
+
+impl PgRoutines {
+    pub fn new(pool: PgPool) -> Self {
+        PgRoutines { pool }
+    }
+}
+
+/// A Routine's row: id, goal id, title, status.
+type RoutineRow = (Uuid, Uuid, String, String);
+
+impl RoutineRepository for PgRoutines {
+    type Error = DbError;
+
+    async fn get(&self, id: RoutineId) -> Result<Option<Routine>, DbError> {
+        let row: Option<RoutineRow> =
+            sqlx::query_as("SELECT id, goal_id, title, status FROM routines WHERE id = $1")
+                .bind(Uuid::from(id))
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(parse_routine).transpose()
+    }
+
+    async fn insert(&self, routine: &Routine) -> Result<ChildInsert, DbError> {
+        let result = sqlx::query(
+            "INSERT INTO routines (id, goal_id, title, status) \
+             VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(Uuid::from(routine.id()))
+        .bind(Uuid::from(routine.goal()))
+        .bind(routine.title().as_str())
+        .bind(routine_status_column(routine.status()))
+        .execute(&self.pool)
+        .await;
+        child_insert(result)
+    }
+
+    async fn save_status(&self, routine: &Routine) -> Result<(), DbError> {
+        sqlx::query("UPDATE routines SET status = $2 WHERE id = $1")
+            .bind(Uuid::from(routine.id()))
+            .bind(routine_status_column(routine.status()))
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    async fn list_for_aspiration(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> Result<Vec<Routine>, DbError> {
+        let rows: Vec<RoutineRow> = sqlx::query_as(
+            "SELECT r.id, r.goal_id, r.title, r.status \
+             FROM routines r JOIN goals g ON g.id = r.goal_id WHERE g.aspiration_id = $1",
+        )
+        .bind(Uuid::from(aspiration))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_routine).collect()
+    }
+}
+
 /// `ON CONFLICT (id) DO NOTHING` skips the row before its foreign key is
 /// checked, so a taken id wins over a missing parent.
 fn child_insert(result: Result<PgQueryResult, sqlx::Error>) -> Result<ChildInsert, DbError> {
@@ -297,6 +361,14 @@ fn parse_project((id, goal, title, target, status): ChildRow) -> Result<Project,
     ))
 }
 
+fn parse_routine((id, goal, title, status): RoutineRow) -> Result<Routine, DbError> {
+    const KIND: &str = "Routine";
+    let title = parse_title(KIND, id, &title)?;
+    let status =
+        parse_routine_status(&status).ok_or_else(|| bad_word(KIND, id, "status", &status))?;
+    Ok(Routine::restore(id.into(), goal.into(), title, status))
+}
+
 /// The words the migration's CHECK on `activity` allows.
 fn activity_column(activity: Activity) -> &'static str {
     match activity {
@@ -349,6 +421,22 @@ fn parse_project_status(column: &str) -> Option<ProjectStatus> {
         "active" => ProjectStatus::Active,
         "on_hold" => ProjectStatus::OnHold,
         "completed" => ProjectStatus::Completed,
+        _ => return None,
+    })
+}
+
+/// The words the migration's CHECK on `routines.status` allows.
+fn routine_status_column(status: RoutineStatus) -> &'static str {
+    match status {
+        RoutineStatus::Active => "active",
+        RoutineStatus::Paused => "paused",
+    }
+}
+
+fn parse_routine_status(column: &str) -> Option<RoutineStatus> {
+    Some(match column {
+        "active" => RoutineStatus::Active,
+        "paused" => RoutineStatus::Paused,
         _ => return None,
     })
 }
