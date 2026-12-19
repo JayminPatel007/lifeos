@@ -45,8 +45,14 @@ impl DuoCycleRepository for PgDuoCycles {
         parse_cycle(rows)
     }
 
+    /// Creates take turns. Two inserts whose days overlap can each wait on
+    /// the other's exclusion check, and Postgres then aborts one with a
+    /// deadlock. In turn, each insert sees every earlier create committed.
     async fn insert(&self, cycle: &DuoCycle) -> Result<DuoCycleInsert, DbError> {
         let mut tx = self.pool.begin().await?;
+        sqlx::query("LOCK TABLE duo_cycles IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *tx)
+            .await?;
         let result = sqlx::query(
             "INSERT INTO duo_cycles (id, start_date, version) VALUES ($1, $2, $3) \
              ON CONFLICT (id) DO NOTHING",

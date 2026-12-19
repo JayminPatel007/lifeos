@@ -1,7 +1,6 @@
 -- A DuoCycle covers the 56 days from its Monday start. The exclusion
--- constraint refuses a row whose days overlap a stored row's, so of two
--- racing creates the second waits for the first and then fails. Its GiST
--- index also finds the cycle that holds a day.
+-- constraint refuses a row whose days overlap a stored row's, however the
+-- inserts interleave. Its GiST index also finds the cycle that holds a day.
 CREATE TABLE duo_cycles (
     id uuid PRIMARY KEY,
     start_date date NOT NULL CHECK (extract(isodow FROM start_date) = 1),
