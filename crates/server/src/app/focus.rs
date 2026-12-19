@@ -1,5 +1,9 @@
 use chrono::NaiveDate;
-use domain::{Action, ActionId, ActionRepository, FocusView, Priority, Title};
+use domain::{Action, ActionError, ActionId, ActionRepository, FocusView, Priority, Title};
+
+/// How many times a change reloads an Action whose state another request
+/// changed after the load.
+const SAVE_ATTEMPTS: usize = 3;
 
 /// The Focus Zone use cases. Callers pass already-parsed domain values.
 pub struct FocusZone<R> {
@@ -10,6 +14,10 @@ pub struct FocusZone<R> {
 pub enum FocusError {
     #[error("an Action with id {} already exists with different fields", uuid::Uuid::from(*.0))]
     AlreadyExists(ActionId),
+    #[error("no Action with id {}", uuid::Uuid::from(*.0))]
+    NotFound(ActionId),
+    #[error(transparent)]
+    Action(#[from] ActionError),
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
@@ -43,6 +51,35 @@ impl<R: ActionRepository> FocusZone<R> {
         } else {
             Err(FocusError::AlreadyExists(id))
         }
+    }
+
+    /// Loads the Action, moves its Do Date, and stores it if nothing changed
+    /// its state in between. When something did, it starts over from the new
+    /// state, so a reschedule that races a completion fails as `AlreadyDone`.
+    pub async fn reschedule_action(
+        &self,
+        id: ActionId,
+        to: NaiveDate,
+    ) -> Result<Action, FocusError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let mut action = self
+                .actions
+                .get(id)
+                .await
+                .map_err(storage)?
+                .ok_or(FocusError::NotFound(id))?;
+            let loaded = action.state();
+            action.reschedule(to)?;
+            if self
+                .actions
+                .update(&action, loaded)
+                .await
+                .map_err(storage)?
+            {
+                return Ok(action);
+            }
+        }
+        Err(storage("the Action kept changing while it was rescheduled"))
     }
 
     pub async fn list_focus(&self, today: NaiveDate) -> Result<FocusView, FocusError> {

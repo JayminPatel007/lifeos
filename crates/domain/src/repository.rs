@@ -3,7 +3,7 @@ use std::future::Future;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, Project,
+    Action, ActionId, ActionState, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, Project,
     ProjectId,
 };
 
@@ -18,6 +18,16 @@ pub trait ActionRepository {
     /// Stores a new Action. Returns `false` and changes nothing when an
     /// Action with the same id is already stored.
     fn insert(&self, action: &Action) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Stores `action` over the stored Action with its id, if the stored
+    /// state is still `loaded`, the state `action` was loaded with. Returns
+    /// `false` and changes nothing when the Action is gone or its state
+    /// changed since, so a concurrent completion is never undone.
+    fn update(
+        &self,
+        action: &Action,
+        loaded: ActionState,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
     /// Every Action that `FocusView::build` could show for `today`: open ones
     /// with a Do Date on or before `today`, and ones completed on `today`.

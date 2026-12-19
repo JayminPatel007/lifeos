@@ -41,10 +41,6 @@ impl ActionRepository for PgActions {
     }
 
     async fn insert(&self, action: &Action) -> Result<bool, DbError> {
-        let completed_on = match action.state() {
-            ActionState::Open => None,
-            ActionState::Done { completed_on } => Some(completed_on),
-        };
         let result = sqlx::query(
             "INSERT INTO actions (id, title, do_date, priority, completed_on) \
              VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING",
@@ -53,7 +49,23 @@ impl ActionRepository for PgActions {
         .bind(action.title().as_str())
         .bind(action.do_date())
         .bind(priority_column(action.priority()))
-        .bind(completed_on)
+        .bind(completed_on(action.state()))
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn update(&self, action: &Action, loaded: ActionState) -> Result<bool, DbError> {
+        let result = sqlx::query(
+            "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5 \
+             WHERE id = $1 AND completed_on IS NOT DISTINCT FROM $6",
+        )
+        .bind(Uuid::from(action.id()))
+        .bind(action.title().as_str())
+        .bind(action.do_date())
+        .bind(priority_column(action.priority()))
+        .bind(completed_on(action.state()))
+        .bind(completed_on(loaded))
         .execute(&self.pool)
         .await?;
         Ok(result.rows_affected() == 1)
@@ -83,6 +95,13 @@ fn parse_row((id, title, do_date, priority, completed_on): ActionRow) -> Result<
         Some(completed_on) => ActionState::Done { completed_on },
     };
     Ok(Action::restore(id.into(), title, do_date, priority, state))
+}
+
+fn completed_on(state: ActionState) -> Option<NaiveDate> {
+    match state {
+        ActionState::Open => None,
+        ActionState::Done { completed_on } => Some(completed_on),
+    }
 }
 
 /// The words the migration's CHECK on `priority` allows.

@@ -12,6 +12,10 @@ service FocusService {
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
+  // Moves an open Action's Do Date to `to`. Moving it to the date it already
+  // has succeeds and changes nothing. An unknown id fails with NOT_FOUND, and a
+  // done Action fails with FAILED_PRECONDITION.
+  rpc RescheduleAction(RescheduleActionRequest) returns (RescheduleActionResponse);
 }
 
 // In Focus Zone sort order. The server rejects UNSPECIFIED.
@@ -70,4 +74,13 @@ message ListFocusResponse {
   repeated FocusAction open = 1;
   // Actions completed on `today`, in the same order.
   repeated Action completed_today = 2;
+}
+
+message RescheduleActionRequest {
+  string id = 1;
+  string to = 2;
+}
+
+message RescheduleActionResponse {
+  Action action = 1;
 }
