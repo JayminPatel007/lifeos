@@ -5,6 +5,7 @@ use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
 use super::duo_cycles::DuoCycleRpcs;
+use super::weekly_reviews::WeeklyReviewRpcs;
 use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::cycles::{CyclesError, CyclesZone};
 use crate::db::actions::PgActions;
@@ -15,11 +16,12 @@ type Zone = CyclesZone<PgActions, PgDailyEntries>;
 pub struct Cycles {
     zone: Zone,
     duo: DuoCycleRpcs,
+    weekly: WeeklyReviewRpcs,
 }
 
 impl Cycles {
-    pub fn new(zone: Zone, duo: DuoCycleRpcs) -> Self {
-        Cycles { zone, duo }
+    pub fn new(zone: Zone, duo: DuoCycleRpcs, weekly: WeeklyReviewRpcs) -> Self {
+        Cycles { zone, duo, weekly }
     }
 }
 
@@ -80,6 +82,26 @@ impl CycleService for Cycles {
     ) -> Result<Response<pb::CurrentDuoCycleResponse>, Status> {
         self.duo
             .current(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn get_weekly_review(
+        &self,
+        request: Request<pb::GetWeeklyReviewRequest>,
+    ) -> Result<Response<pb::GetWeeklyReviewResponse>, Status> {
+        self.weekly
+            .get(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn save_weekly_review(
+        &self,
+        request: Request<pb::SaveWeeklyReviewRequest>,
+    ) -> Result<Response<pb::SaveWeeklyReviewResponse>, Status> {
+        self.weekly
+            .save(request.into_inner())
             .await
             .map(Response::new)
     }

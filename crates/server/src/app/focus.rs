@@ -215,7 +215,7 @@ mod tests {
     use std::convert::Infallible;
     use std::sync::Mutex;
 
-    use domain::{ActionState, DailyEntry, DailyEntrySave, LifeAspirationId, Routine};
+    use domain::{ActionState, DailyEntry, DailyEntrySave, LifeAspirationId, Routine, WeekStart};
 
     use super::*;
 
@@ -320,6 +320,10 @@ mod tests {
         ) -> Result<Option<Action>, Infallible> {
             unreachable!("a change never adds a Routine's Action")
         }
+
+        async fn completed_or_starred_in(&self, _: WeekStart) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change never rolls up a week")
+        }
     }
 
     /// The changes under test never touch a Routine.
@@ -356,6 +360,10 @@ mod tests {
 
         async fn get(&self, date: NaiveDate) -> Result<DailyEntry, Infallible> {
             Ok(DailyEntry::empty(date))
+        }
+
+        async fn in_week(&self, _: WeekStart) -> Result<Vec<DailyEntry>, Infallible> {
+            unreachable!("a change never rolls up a week")
         }
 
         async fn save(&self, _: &DailyEntry, _: i64) -> Result<DailyEntrySave, Infallible> {

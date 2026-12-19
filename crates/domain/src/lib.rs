@@ -28,6 +28,7 @@ pub use repository::{
     ActionInsert, ActionRepository, ActionUpdate, ChildInsert, DailyEntryRepository,
     DailyEntrySave, DuoCycleInsert, DuoCycleRepository, DuoCycleSave, GoalRepository,
     LifeAspirationRepository, PillarsRepository, ProjectRepository, RoutineRepository,
+    WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use title::{Title, TitleError};

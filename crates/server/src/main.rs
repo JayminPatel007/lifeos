@@ -3,6 +3,7 @@ mod app {
     pub mod cycles;
     pub mod duo_cycles;
     pub mod focus;
+    pub mod weekly_reviews;
 }
 mod config;
 mod db {
@@ -10,6 +11,7 @@ mod db {
     pub mod alignment;
     pub mod cycles;
     pub mod duo_cycles;
+    pub mod weekly_reviews;
 }
 mod grpc;
 mod migrate;
