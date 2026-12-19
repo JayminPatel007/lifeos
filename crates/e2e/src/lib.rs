@@ -20,8 +20,8 @@ use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Action, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
     CreateProjectRequest, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
-    GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
-    Priority, SetGoalStatusRequest,
+    GetPillarsRequest, GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest,
+    ListFocusResponse, PillarsAndPurpose, Priority, SetGoalStatusRequest, SetPillarsRequest,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -234,6 +234,31 @@ impl AlignmentApi {
             .unwrap_or_else(|e| panic!("list aspirations: {e}"))
             .into_inner()
             .aspirations
+    }
+
+    pub fn pillars(&mut self) -> PillarsAndPurpose {
+        self.runtime
+            .block_on(self.client.get_pillars(GetPillarsRequest {}))
+            .unwrap_or_else(|e| panic!("get Pillars: {e}"))
+            .into_inner()
+            .pillars_and_purpose
+            .expect("GetPillars returns the set")
+    }
+
+    /// Saves over whatever the server holds now, as another client would.
+    /// Returns the stored set.
+    pub fn set_pillars(&mut self, purpose: &str, pillars: &[&str]) -> PillarsAndPurpose {
+        let request = SetPillarsRequest {
+            purpose: purpose.to_owned(),
+            pillars: pillars.iter().map(|p| (*p).to_owned()).collect(),
+            expected_version: self.pillars().version,
+        };
+        self.runtime
+            .block_on(self.client.set_pillars(request))
+            .unwrap_or_else(|e| panic!("set Pillars {pillars:?}: {e}"))
+            .into_inner()
+            .pillars_and_purpose
+            .expect("SetPillars returns the set")
     }
 
     pub fn dashboard(&mut self, aspiration_id: &str) -> GetAspirationDashboardResponse {
