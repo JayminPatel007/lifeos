@@ -2,7 +2,8 @@ syntax = "proto3";
 
 package lifeos.v1;
 
-// The Alignment Zone: Life Aspirations, their Goals, and each Goal's Projects.
+// The Alignment Zone: Pillars and Purpose, Life Aspirations, their Goals,
+// and each Goal's Projects.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-06-30".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -23,6 +24,14 @@ service AlignmentService {
   rpc ListAspirations(ListAspirationsRequest) returns (ListAspirationsResponse);
   // One aspiration with its Goals and each Goal's Projects.
   rpc GetAspirationDashboard(GetAspirationDashboardRequest) returns (GetAspirationDashboardResponse);
+  // The app's one Purpose and Pillars. A new install has an empty Purpose,
+  // no Pillars, and version 0.
+  rpc GetPillars(GetPillarsRequest) returns (GetPillarsResponse);
+  // Replaces the Purpose and the Pillars together. ABORTED when
+  // expected_version is not the stored version, and nothing changes.
+  // A save that changes something adds 1 to the version. A save equal to
+  // the stored set succeeds, changes nothing, and keeps the version.
+  rpc SetPillars(SetPillarsRequest) returns (SetPillarsResponse);
 }
 
 enum Activity {
@@ -135,4 +144,34 @@ message GetAspirationDashboardResponse {
   repeated DashboardGoal goals = 2;
   // True when the aspiration is Active and none of its Goals is Active.
   bool needs_active_goal = 3;
+}
+
+message PillarsAndPurpose {
+  string purpose = 1;
+  // In the order they were saved.
+  repeated string pillars = 2;
+  // The version to send as expected_version on the next save.
+  int64 version = 3;
+  // True with fewer than 2 Pillars. PPV Pro suggests two to six.
+  bool needs_more_pillars = 4;
+}
+
+message GetPillarsRequest {}
+
+message GetPillarsResponse {
+  PillarsAndPurpose pillars_and_purpose = 1;
+}
+
+message SetPillarsRequest {
+  // Free text. The server trims it. It may be empty.
+  string purpose = 1;
+  // 0 to 6 Pillars. The server trims each one. Each must be 1 to 60
+  // characters, and no two may match when case is ignored.
+  repeated string pillars = 2;
+  // The version you read.
+  int64 expected_version = 3;
+}
+
+message SetPillarsResponse {
+  PillarsAndPurpose pillars_and_purpose = 1;
 }

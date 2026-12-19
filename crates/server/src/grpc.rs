@@ -20,7 +20,7 @@ use uuid::Uuid;
 use crate::app::alignment::AlignmentZone;
 use crate::app::focus::FocusZone;
 use crate::db::actions::PgActions;
-use crate::db::alignment::{PgAspirations, PgGoals, PgProjects};
+use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects};
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
 /// service until SIGINT or SIGTERM.
@@ -37,7 +37,8 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
             AlignmentZone::new(
                 PgAspirations::new(pool.clone()),
                 PgGoals::new(pool.clone()),
-                PgProjects::new(pool),
+                PgProjects::new(pool.clone()),
+                PgPillars::new(pool),
             ),
         )))
         .serve_with_incoming_shutdown(incoming, shutdown)

@@ -1,6 +1,6 @@
 use domain::{
-    Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, ProjectId, ProjectStatus,
-    Title,
+    Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, PillarText,
+    PillarsAndPurpose, ProjectId, ProjectStatus, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -9,14 +9,16 @@ use uuid::Uuid;
 
 use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::alignment::{AlignmentError, AlignmentZone};
-use crate::db::alignment::{PgAspirations, PgGoals, PgProjects};
+use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects};
+
+type Zone = AlignmentZone<PgAspirations, PgGoals, PgProjects, PgPillars>;
 
 pub struct Alignment {
-    zone: AlignmentZone<PgAspirations, PgGoals, PgProjects>,
+    zone: Zone,
 }
 
 impl Alignment {
-    pub fn new(zone: AlignmentZone<PgAspirations, PgGoals, PgProjects>) -> Self {
+    pub fn new(zone: Zone) -> Self {
         Alignment { zone }
     }
 }
@@ -117,6 +119,37 @@ impl AlignmentService for Alignment {
             .map_err(status)?;
         Ok(Response::new(dashboard_to_proto(&dashboard)))
     }
+
+    async fn get_pillars(
+        &self,
+        _request: Request<pb::GetPillarsRequest>,
+    ) -> Result<Response<pb::GetPillarsResponse>, Status> {
+        let set = self.zone.pillars().await.map_err(status)?;
+        Ok(Response::new(pb::GetPillarsResponse {
+            pillars_and_purpose: Some(pillars_to_proto(&set)),
+        }))
+    }
+
+    async fn set_pillars(
+        &self,
+        request: Request<pb::SetPillarsRequest>,
+    ) -> Result<Response<pb::SetPillarsResponse>, Status> {
+        let req = request.into_inner();
+        let pillars = req
+            .pillars
+            .iter()
+            .map(|p| PillarText::parse(p))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| invalid("pillars", e))?;
+        let set = self
+            .zone
+            .set_pillars(&req.purpose, pillars, req.expected_version)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetPillarsResponse {
+            pillars_and_purpose: Some(pillars_to_proto(&set)),
+        }))
+    }
 }
 
 fn status(e: AlignmentError) -> Status {
@@ -125,6 +158,8 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::AspirationNotFound(_) => Status::not_found(format!("aspiration_id: {e}")),
         AlignmentError::GoalNotFound(_) => Status::not_found(format!("goal_id: {e}")),
         AlignmentError::Goal(_) => Status::failed_precondition(e.to_string()),
+        AlignmentError::Pillars(_) => invalid("pillars", e),
+        AlignmentError::StalePillars(_) => Status::aborted(format!("expected_version: {e}")),
         AlignmentError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")
@@ -210,5 +245,18 @@ fn dashboard_to_proto(dashboard: &AspirationDashboard) -> pb::GetAspirationDashb
             })
             .collect(),
         needs_active_goal: dashboard.needs_active_goal,
+    }
+}
+
+fn pillars_to_proto(set: &PillarsAndPurpose) -> pb::PillarsAndPurpose {
+    pb::PillarsAndPurpose {
+        purpose: set.purpose().to_owned(),
+        pillars: set
+            .pillars()
+            .iter()
+            .map(|p| p.as_str().to_owned())
+            .collect(),
+        version: set.version(),
+        needs_more_pillars: set.needs_more_pillars(),
     }
 }

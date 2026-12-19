@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
     Activity, ChildInsert, Goal, GoalId, GoalRepository, GoalStatus, LifeAspiration,
-    LifeAspirationId, LifeAspirationRepository, Project, ProjectId, ProjectRepository,
-    ProjectStatus, Title,
+    LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose, PillarsRepository,
+    Project, ProjectId, ProjectRepository, ProjectStatus, Title,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
@@ -20,6 +20,10 @@ pub struct PgProjects {
     pool: PgPool,
 }
 
+pub struct PgPillars {
+    pool: PgPool,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {
     #[error(transparent)]
@@ -31,6 +35,8 @@ pub enum DbError {
         field: &'static str,
         reason: String,
     },
+    #[error("the stored Pillars and Purpose are bad: {0}")]
+    BadPillars(String),
 }
 
 type AspirationRow = (Uuid, String, String, String);
@@ -52,6 +58,12 @@ impl PgGoals {
 impl PgProjects {
     pub fn new(pool: PgPool) -> Self {
         PgProjects { pool }
+    }
+}
+
+impl PgPillars {
+    pub fn new(pool: PgPool) -> Self {
+        PgPillars { pool }
     }
 }
 
@@ -182,6 +194,40 @@ impl ProjectRepository for PgProjects {
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(parse_project).collect()
+    }
+}
+
+impl PillarsRepository for PgPillars {
+    type Error = DbError;
+
+    /// The migration seeds the one row, so it is always there.
+    async fn get(&self) -> Result<PillarsAndPurpose, DbError> {
+        let (purpose, pillars, version): (String, Vec<String>, i64) =
+            sqlx::query_as("SELECT purpose, pillars, version FROM pillars_and_purpose")
+                .fetch_one(&self.pool)
+                .await?;
+        let bad = |e: &dyn std::fmt::Display| DbError::BadPillars(e.to_string());
+        let pillars = pillars
+            .iter()
+            .map(|p| PillarText::parse(p))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| bad(&e))?;
+        PillarsAndPurpose::restore(&purpose, pillars, version).map_err(|e| bad(&e))
+    }
+
+    async fn save(&self, set: &PillarsAndPurpose, loaded: i64) -> Result<bool, DbError> {
+        let pillars: Vec<&str> = set.pillars().iter().map(PillarText::as_str).collect();
+        let result = sqlx::query(
+            "UPDATE pillars_and_purpose SET purpose = $1, pillars = $2, version = $3 \
+             WHERE version = $4",
+        )
+        .bind(set.purpose())
+        .bind(&pillars)
+        .bind(set.version())
+        .bind(loaded)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
     }
 }
 
