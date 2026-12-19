@@ -1,5 +1,6 @@
 mod alignment;
 mod cycles;
+mod duo_cycles;
 mod focus;
 mod system;
 
@@ -21,10 +22,12 @@ use uuid::Uuid;
 
 use crate::app::alignment::AlignmentZone;
 use crate::app::cycles::CyclesZone;
+use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 use crate::db::cycles::PgDailyEntries;
+use crate::db::duo_cycles::PgDuoCycles;
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
 /// service until SIGINT or SIGTERM.
@@ -49,7 +52,11 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
             ),
         )))
         .add_service(CycleServiceServer::new(cycles::Cycles::new(
-            CyclesZone::new(PgActions::new(pool.clone()), PgDailyEntries::new(pool)),
+            CyclesZone::new(
+                PgActions::new(pool.clone()),
+                PgDailyEntries::new(pool.clone()),
+            ),
+            duo_cycles::DuoCycleRpcs::new(DuoCycles::new(PgDuoCycles::new(pool))),
         )))
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await?;
