@@ -8,9 +8,9 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use client::{App, FixedClock, WINDOW_SIZE};
 use e2e::{Stack, choose, shot, wait_for_label, wait_until};
-use egui::accesskit::Role;
+use egui::accesskit::{Role, Toggled};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use proto::lifeos::v1::Priority;
 
 const SCENARIO: &str = "focus_zone";
@@ -21,12 +21,13 @@ const WAIT: Duration = Duration::from_secs(10);
 
 #[test]
 fn focus_zone() {
-    let stack = Stack::start();
+    let mut stack = Stack::start();
     let mut harness = open_app(&stack, TODAY);
 
     create(&mut harness, &stack);
     drop(harness);
     schedule(&stack);
+    complete(&mut stack);
 }
 
 /// A fresh client `App` against the stack's server, with its clock fixed on
@@ -158,6 +159,125 @@ fn schedule(stack: &Stack) {
     assert_eq!(api.open_titles(TOMORROW), next_day_rows, "nothing moved");
     assert_eq!(api.open_titles(TODAY), today_rows, "nothing moved");
     shot(&mut harness, SCENARIO, "date-error");
+}
+
+/// Part `complete`: checking a row completes its Action, a repeated
+/// completion keeps the first date, both lists survive a server restart, and
+/// unchecking reopens. It runs on the day `schedule` ended on.
+fn complete(stack: &mut Stack) {
+    let mut api = stack.focus_api();
+    let mut harness = open_app(stack, TOMORROW);
+    let all = [
+        "Call bank",
+        "Draft LifeOS plan",
+        "Renew passport",
+        "Buy coffee",
+    ];
+    wait_for_lists(&mut harness, &Lists::settled(&all, &[]));
+    assert!(
+        harness.query_by_label("Completed today").is_none(),
+        "Completed today hides while it is empty"
+    );
+
+    harness.get_by_label("Complete Call bank").click();
+    let open = ["Draft LifeOS plan", "Renew passport", "Buy coffee"];
+    wait_for_lists(&mut harness, &Lists::settled(&open, &["Call bank"]));
+    let view = api.list_focus(TOMORROW);
+    assert_eq!(api.open_titles(TOMORROW), open, "the server agrees");
+    let [bank] = view.completed_today.as_slice() else {
+        panic!("the server has one completion: {view:?}");
+    };
+    assert_eq!(bank.title, "Call bank");
+    assert_eq!(bank.completed_on.as_deref(), Some(TOMORROW));
+    shot(&mut harness, SCENARIO, "completed");
+
+    let again = api.complete_action(&bank.id, TOMORROW);
+    let a_day_later = api.complete_action(&bank.id, "2027-01-13");
+    assert_eq!(again, *bank, "a repeated completion changes nothing");
+    assert_eq!(a_day_later, *bank, "the first completion date stays");
+    assert_eq!(
+        api.list_focus(TOMORROW).completed_today,
+        std::slice::from_ref(bank),
+        "the server stores one completion"
+    );
+
+    let before = Lists::read(&harness);
+    drop(harness);
+    stack.restart_server();
+    let mut harness = open_app(stack, TOMORROW);
+    wait_for_lists(&mut harness, &before);
+    shot(&mut harness, SCENARIO, "after-restart");
+
+    harness.get_by_label("Complete Call bank").click();
+    wait_for_lists(&mut harness, &Lists::settled(&all, &[]));
+    assert!(
+        harness.query_by_label("Completed today").is_none(),
+        "Completed today hides once it is empty again"
+    );
+    assert_eq!(
+        stack.focus_api().open_titles(TOMORROW),
+        all,
+        "the server agrees"
+    );
+    shot(&mut harness, SCENARIO, "reopened");
+}
+
+/// The rows the Focus Zone shows, read from their checkboxes.
+#[derive(Debug, PartialEq)]
+struct Lists {
+    /// Top to bottom, each title with whether its checkbox is checked.
+    open: Vec<(String, bool)>,
+    /// The rows under **Completed today**, the same way.
+    done: Vec<(String, bool)>,
+}
+
+impl Lists {
+    /// Open rows unchecked and completed rows checked, as a settled Focus
+    /// Zone shows them.
+    fn settled(open: &[&str], done: &[&str]) -> Self {
+        let rows =
+            |titles: &[&str], checked| titles.iter().map(|t| ((*t).to_owned(), checked)).collect();
+        Lists {
+            open: rows(open, false),
+            done: rows(done, true),
+        }
+    }
+
+    fn read(harness: &Harness<'_, App>) -> Self {
+        let heading = harness
+            .query_by_label("Completed today")
+            .map_or(f32::INFINITY, |h| h.rect().bottom());
+        let mut boxes: Vec<_> = harness
+            .query_all_by_role(Role::CheckBox)
+            .map(|b| {
+                let node = b.accesskit_node();
+                let label = node.label().unwrap_or_default();
+                let title = label
+                    .strip_prefix("Complete ")
+                    .unwrap_or_else(|| panic!("checkbox {label:?} is named Complete <title>"))
+                    .to_owned();
+                let checked = node.toggled() == Some(Toggled::True);
+                (b.rect().top(), (title, checked))
+            })
+            .collect();
+        boxes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let (done, open): (Vec<_>, Vec<_>) = boxes.into_iter().partition(|b| b.0 >= heading);
+        let rows = |boxes: Vec<(f32, (String, bool))>| boxes.into_iter().map(|b| b.1).collect();
+        Lists {
+            open: rows(open),
+            done: rows(done),
+        }
+    }
+}
+
+/// Waits until no row is pending and the Focus Zone shows `lists`.
+fn wait_for_lists(harness: &mut Harness<'_, App>, lists: &Lists) {
+    wait_until(harness, &format!("{lists:?}"), WAIT, |h| {
+        let settled = ["Saving…", "Moving…", "Completing…", "Reopening…"]
+            .iter()
+            .all(|pending| h.query_by_label(pending).is_none());
+        settled && Lists::read(h) == *lists
+    });
 }
 
 /// Clicks **Move to** on the row `title` and waits for its date field.
