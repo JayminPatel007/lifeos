@@ -1,5 +1,5 @@
-//! GetAspirationDashboard latency for an aspiration with 20 Goals and 100
-//! Projects. Run it with
+//! GetAspirationDashboard latency for an aspiration with 20 Goals, 100
+//! Projects and 20 Routines. Run it with
 //! `cargo test -p server --release --test alignment_perf -- --ignored --nocapture`.
 //!
 //! Latency is client-observed over loopback, so it upper-bounds the server's
@@ -16,20 +16,22 @@ use prost::Message;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use proto::lifeos::v1::{
-    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest,
+    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest,
     GetAspirationDashboardRequest, PingRequest,
 };
 use uuid::Uuid;
 
 const GOALS: usize = 20;
 const PROJECTS_PER_GOAL: usize = 5;
+const ROUTINES_PER_GOAL: usize = 1;
 const CALLS: usize = 200;
 const WARMUP: usize = 20;
-const P95_BUDGET: Duration = Duration::from_millis(50);
+/// 20% over the 2.1 ms p95 that P2.2 measured with no Routines.
+const P95_BUDGET: Duration = Duration::from_micros(2_520);
 
 #[tokio::test]
 #[ignore = "perf probe; run with --release --ignored --nocapture"]
-async fn dashboard_p95_with_20_goals_and_100_projects_is_within_budget() {
+async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budget() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
     let url = format!("http://{}", server.addr);
@@ -73,6 +75,16 @@ async fn dashboard_p95_with_20_goals_and_100_projects_is_within_budget() {
                 .await
                 .expect("seed CreateProject");
         }
+        for r in 0..ROUTINES_PER_GOAL {
+            alignment
+                .create_routine(CreateRoutineRequest {
+                    id: Uuid::now_v7().to_string(),
+                    goal_id: goal_id.clone(),
+                    title: format!("Seeded Routine {g}.{r}"),
+                })
+                .await
+                .expect("seed CreateRoutine");
+        }
     }
 
     let get = |id: &str| GetAspirationDashboardRequest {
@@ -104,6 +116,7 @@ async fn dashboard_p95_with_20_goals_and_100_projects_is_within_budget() {
         let goals = &view.get_ref().goals;
         assert_eq!(goals.len(), GOALS);
         assert!(goals.iter().all(|g| g.projects.len() == PROJECTS_PER_GOAL));
+        assert!(goals.iter().all(|g| g.routines.len() == ROUTINES_PER_GOAL));
         full_bytes = view.get_ref().encoded_len();
 
         if round >= WARMUP {
@@ -114,18 +127,20 @@ async fn dashboard_p95_with_20_goals_and_100_projects_is_within_budget() {
     }
 
     println!(
-        "GetAspirationDashboard over loopback, client-observed: {GOALS} Goals and {} \
-         Projects returned ({full_bytes} bytes), {CALLS} calls after {WARMUP} warmup",
-        GOALS * PROJECTS_PER_GOAL
+        "GetAspirationDashboard over loopback, client-observed: {GOALS} Goals, {} \
+         Projects and {} Routines returned ({full_bytes} bytes), {CALLS} calls after \
+         {WARMUP} warmup",
+        GOALS * PROJECTS_PER_GOAL,
+        GOALS * ROUTINES_PER_GOAL
     );
     let full = Summary::of(full);
-    println!("  Dashboard, 20 Goals + 100 Projects: {full}");
+    println!("  Dashboard, 20 Goals + 100 Projects + 20 Routines: {full}");
     println!(
-        "  Dashboard, 0 Goals:                 {}",
+        "  Dashboard, 0 Goals:                                {}",
         Summary::of(empty)
     );
     println!(
-        "  Ping (SELECT 1):                    {}",
+        "  Ping (SELECT 1):                                   {}",
         Summary::of(ping)
     );
     assert!(
