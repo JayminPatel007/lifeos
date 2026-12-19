@@ -1,0 +1,178 @@
+use chrono::NaiveDate;
+use domain::{
+    AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
+    LifeAspiration, LifeAspirationId, LifeAspirationRepository, Project, ProjectId,
+    ProjectRepository, Title,
+};
+use uuid::Uuid;
+
+/// The Alignment Zone use cases. Callers pass already-parsed domain values.
+pub struct AlignmentZone<A, G, P> {
+    aspirations: A,
+    goals: G,
+    projects: P,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AlignmentError {
+    #[error("a {kind} with id {id} already exists with different fields")]
+    AlreadyExists { kind: &'static str, id: Uuid },
+    #[error("no Life Aspiration has id {}", Uuid::from(*.0))]
+    AspirationNotFound(LifeAspirationId),
+    #[error("no Goal has id {}", Uuid::from(*.0))]
+    GoalNotFound(GoalId),
+    #[error(transparent)]
+    Goal(#[from] GoalError),
+    #[error("storage failed: {0}")]
+    Storage(Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl<A, G, P> AlignmentZone<A, G, P>
+where
+    A: LifeAspirationRepository,
+    G: GoalRepository,
+    P: ProjectRepository,
+{
+    pub fn new(aspirations: A, goals: G, projects: P) -> Self {
+        AlignmentZone {
+            aspirations,
+            goals,
+            projects,
+        }
+    }
+
+    /// Idempotent on `id`. A retry with the same fields returns the stored
+    /// aspiration, whatever its activity is now.
+    pub async fn create_aspiration(
+        &self,
+        id: LifeAspirationId,
+        title: Title,
+        why: &str,
+    ) -> Result<LifeAspiration, AlignmentError> {
+        let aspiration = LifeAspiration::create(id, title, why);
+        if self
+            .aspirations
+            .insert(&aspiration)
+            .await
+            .map_err(storage)?
+        {
+            return Ok(aspiration);
+        }
+        let stored = self.aspirations.get(id).await.map_err(storage)?;
+        retried("Life Aspiration", id.into(), stored, |s| {
+            s.matches_creation(&aspiration)
+        })
+    }
+
+    /// Idempotent on `id`, like `create_aspiration`. The aspiration must be stored.
+    pub async fn create_goal(
+        &self,
+        id: GoalId,
+        aspiration: LifeAspirationId,
+        title: Title,
+        target: NaiveDate,
+    ) -> Result<Goal, AlignmentError> {
+        let goal = Goal::create(id, aspiration, title, target);
+        match self.goals.insert(&goal).await.map_err(storage)? {
+            ChildInsert::Stored => Ok(goal),
+            ChildInsert::ParentMissing => Err(AlignmentError::AspirationNotFound(aspiration)),
+            ChildInsert::IdTaken => {
+                let stored = self.goals.get(id).await.map_err(storage)?;
+                retried("Goal", id.into(), stored, |s| s.matches_creation(&goal))
+            }
+        }
+    }
+
+    /// Idempotent on `id`, like `create_aspiration`. The Goal must be stored.
+    pub async fn create_project(
+        &self,
+        id: ProjectId,
+        goal: GoalId,
+        title: Title,
+        target: NaiveDate,
+    ) -> Result<Project, AlignmentError> {
+        let project = Project::create(id, goal, title, target);
+        match self.projects.insert(&project).await.map_err(storage)? {
+            ChildInsert::Stored => Ok(project),
+            ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
+            ChildInsert::IdTaken => {
+                let stored = self.projects.get(id).await.map_err(storage)?;
+                retried("Project", id.into(), stored, |s| {
+                    s.matches_creation(&project)
+                })
+            }
+        }
+    }
+
+    /// Checks the change against the status the Goal has when it is saved:
+    /// if another write lands between the load and the save, it loads again.
+    pub async fn set_goal_status(
+        &self,
+        id: GoalId,
+        to: GoalStatus,
+    ) -> Result<Goal, AlignmentError> {
+        loop {
+            let mut goal = self
+                .goals
+                .get(id)
+                .await
+                .map_err(storage)?
+                .ok_or(AlignmentError::GoalNotFound(id))?;
+            let loaded = goal.status();
+            goal.change_status(to)?;
+            if loaded == to
+                || self
+                    .goals
+                    .save_status(&goal, loaded)
+                    .await
+                    .map_err(storage)?
+            {
+                return Ok(goal);
+            }
+        }
+    }
+
+    pub async fn list_aspirations(&self) -> Result<Vec<LifeAspiration>, AlignmentError> {
+        self.aspirations.list().await.map_err(storage)
+    }
+
+    pub async fn dashboard(
+        &self,
+        id: LifeAspirationId,
+    ) -> Result<AspirationDashboard, AlignmentError> {
+        let aspiration = self
+            .aspirations
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::AspirationNotFound(id))?;
+        let goals = self.goals.list_for_aspiration(id).await.map_err(storage)?;
+        let projects = self
+            .projects
+            .list_for_aspiration(id)
+            .await
+            .map_err(storage)?;
+        Ok(AspirationDashboard::build(aspiration, goals, projects))
+    }
+}
+
+/// Settles a create whose id was taken: the stored record if the create is
+/// a retry of the one that stored it, otherwise `AlreadyExists`.
+fn retried<T>(
+    kind: &'static str,
+    id: Uuid,
+    stored: Option<T>,
+    is_retry: impl FnOnce(&T) -> bool,
+) -> Result<T, AlignmentError> {
+    match stored {
+        Some(stored) if is_retry(&stored) => Ok(stored),
+        Some(_) => Err(AlignmentError::AlreadyExists { kind, id }),
+        None => Err(storage(format!(
+            "the {kind} that blocked the insert is gone"
+        ))),
+    }
+}
+
+fn storage(e: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> AlignmentError {
+    AlignmentError::Storage(e.into())
+}

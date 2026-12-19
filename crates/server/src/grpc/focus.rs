@@ -1,10 +1,10 @@
-use chrono::NaiveDate;
 use domain::{ActionId, ActionState, Priority, Timing, Title};
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::focus_service_server::FocusService;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
+use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::focus::{FocusError, FocusZone};
 use crate::db::actions::PgActions;
 
@@ -25,8 +25,7 @@ impl FocusService for Focus {
         request: Request<pb::CreateActionRequest>,
     ) -> Result<Response<pb::CreateActionResponse>, Status> {
         let req = request.into_inner();
-        let id = Uuid::parse_str(&req.id)
-            .map_err(|_| invalid("id", format!("{:?} is not a UUID", req.id)))?;
+        let id = parse_uuid("id", &req.id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let do_date = parse_date("do_date", &req.do_date)?;
         let priority = parse_priority(req.priority)?;
@@ -60,11 +59,6 @@ impl FocusService for Focus {
     }
 }
 
-/// `INVALID_ARGUMENT` whose message starts with the request field's name.
-fn invalid(field: &str, reason: impl std::fmt::Display) -> Status {
-    Status::invalid_argument(format!("{field}: {reason}"))
-}
-
 fn status(e: FocusError) -> Status {
     match e {
         FocusError::AlreadyExists(_) => Status::already_exists(format!("id: {e}")),
@@ -73,23 +67,6 @@ fn status(e: FocusError) -> Status {
             Status::internal("internal error")
         }
     }
-}
-
-/// Accepts exactly `YYYY-MM-DD`, the form the server writes.
-fn parse_date(field: &str, raw: &str) -> Result<NaiveDate, Status> {
-    let shaped = raw.len() == 10
-        && raw.bytes().enumerate().all(|(i, b)| match i {
-            4 | 7 => b == b'-',
-            _ => b.is_ascii_digit(),
-        });
-    shaped
-        .then(|| NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok())
-        .flatten()
-        .ok_or_else(|| invalid(field, format!("{raw:?} is not a date in YYYY-MM-DD form")))
-}
-
-fn format_date(date: NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
 }
 
 fn parse_priority(raw: i32) -> Result<Priority, Status> {

@@ -1,0 +1,600 @@
+//! AlignmentService through the real `server` binary and the gRPC client only.
+
+mod common;
+
+use std::net::SocketAddr;
+
+use common::{ServerProcess, TestDatabase};
+use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::{
+    Activity, CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest,
+    GetAspirationDashboardRequest, GetAspirationDashboardResponse, Goal, GoalStatus,
+    LifeAspiration, ListAspirationsRequest, Project, ProjectStatus, SetGoalStatusRequest,
+};
+use tonic::Code;
+use tonic::transport::Channel;
+use uuid::Uuid;
+
+type Client = AlignmentServiceClient<Channel>;
+
+#[tokio::test]
+async fn the_dashboard_shows_the_tree_in_target_order_and_asks_for_an_active_goal() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let other = create_aspiration(&mut alignment, aspiration("Wealth")).await;
+
+    // Created in an order that is neither target order nor its reverse.
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    create_goal(&mut alignment, goal(&health, "Sleep 8 hours", "2027-03-31")).await;
+    create_goal(&mut alignment, goal(&other, "Save 10%", "2027-01-31")).await;
+    create_project(
+        &mut alignment,
+        project(&run, "Couch-to-10K plan", "2027-05-01"),
+    )
+    .await;
+    create_project(
+        &mut alignment,
+        project(&run, "Buy running shoes", "2027-02-01"),
+    )
+    .await;
+
+    let before = dashboard(&mut alignment, &health).await;
+
+    assert_eq!(before.aspiration.as_ref(), Some(&health));
+    assert_eq!(
+        tree(&before),
+        [
+            ("Sleep 8 hours", GoalStatus::NotStarted, vec![]),
+            (
+                "Run a 10K",
+                GoalStatus::NotStarted,
+                vec!["Buy running shoes", "Couch-to-10K plan"]
+            ),
+        ]
+    );
+    assert!(before.needs_active_goal);
+
+    let active = set_goal_status(&mut alignment, &run, GoalStatus::Active).await;
+    assert_eq!(active.status(), GoalStatus::Active);
+    let after = dashboard(&mut alignment, &health).await;
+
+    assert_eq!(
+        tree(&after),
+        [
+            ("Sleep 8 hours", GoalStatus::NotStarted, vec![]),
+            (
+                "Run a 10K",
+                GoalStatus::Active,
+                vec!["Buy running shoes", "Couch-to-10K plan"]
+            ),
+        ]
+    );
+    assert!(!after.needs_active_goal);
+}
+
+#[tokio::test]
+async fn list_aspirations_returns_every_aspiration_oldest_first() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let mut created = Vec::new();
+    for title in ["Wealth", "Health that lasts", "Family first"] {
+        created.push(create_aspiration(&mut alignment, aspiration(title)).await);
+    }
+
+    let listed = list_aspirations(&mut alignment).await;
+
+    assert_eq!(listed, created);
+    assert_eq!(
+        created[1],
+        LifeAspiration {
+            id: created[1].id.clone(),
+            title: "Health that lasts".into(),
+            why: "To keep up with my kids".into(),
+            activity: Activity::Active.into(),
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_parent_that_is_not_stored_is_not_found() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    let unknown = Uuid::now_v7().to_string();
+
+    let status = alignment
+        .create_goal(CreateGoalRequest {
+            aspiration_id: unknown.clone(),
+            ..goal(&health, "Swim a mile", "2027-06-30")
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::NotFound, "{status:?}");
+    assert!(
+        status.message().starts_with("aspiration_id: "),
+        "{status:?}"
+    );
+
+    let status = alignment
+        .create_project(CreateProjectRequest {
+            goal_id: unknown.clone(),
+            ..project(&run, "Buy goggles", "2027-02-01")
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::NotFound, "{status:?}");
+    assert!(status.message().starts_with("goal_id: "), "{status:?}");
+
+    let status = alignment
+        .set_goal_status(SetGoalStatusRequest {
+            goal_id: unknown.clone(),
+            status: GoalStatus::Active.into(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::NotFound, "{status:?}");
+
+    let status = alignment
+        .get_aspiration_dashboard(GetAspirationDashboardRequest {
+            aspiration_id: unknown,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::NotFound, "{status:?}");
+
+    assert_eq!(
+        tree(&dashboard(&mut alignment, &health).await),
+        [("Run a 10K", GoalStatus::NotStarted, vec![])]
+    );
+}
+
+#[tokio::test]
+async fn a_status_change_the_goal_does_not_allow_is_failed_precondition() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+
+    let status = alignment
+        .set_goal_status(SetGoalStatusRequest {
+            goal_id: run.id.clone(),
+            status: GoalStatus::Completed.into(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::FailedPrecondition, "{status:?}");
+
+    set_goal_status(&mut alignment, &run, GoalStatus::Active).await;
+    set_goal_status(&mut alignment, &run, GoalStatus::Completed).await;
+    let status = alignment
+        .set_goal_status(SetGoalStatusRequest {
+            goal_id: run.id.clone(),
+            status: GoalStatus::NotStarted.into(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::FailedPrecondition, "{status:?}");
+
+    assert_eq!(
+        tree(&dashboard(&mut alignment, &health).await),
+        [("Run a 10K", GoalStatus::Completed, vec![])]
+    );
+}
+
+#[tokio::test]
+async fn retried_creates_and_status_changes_land_once() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health_req = aspiration("Health that lasts");
+    let health = create_aspiration(&mut alignment, health_req.clone()).await;
+    let run_req = goal(&health, "Run a 10K", "2027-06-30");
+    let run = create_goal(&mut alignment, run_req.clone()).await;
+    let shoes_req = project(&run, "Buy running shoes", "2027-02-01");
+    let shoes = create_project(&mut alignment, shoes_req.clone()).await;
+    let active = set_goal_status(&mut alignment, &run, GoalStatus::Active).await;
+
+    assert_eq!(create_aspiration(&mut alignment, health_req).await, health);
+    // A retry after the status change returns the stored, Active Goal.
+    assert_eq!(create_goal(&mut alignment, run_req).await, active);
+    assert_eq!(create_project(&mut alignment, shoes_req).await, shoes);
+    assert_eq!(
+        set_goal_status(&mut alignment, &run, GoalStatus::Active).await,
+        active
+    );
+
+    assert_eq!(
+        list_aspirations(&mut alignment).await,
+        std::slice::from_ref(&health)
+    );
+    assert_eq!(
+        tree(&dashboard(&mut alignment, &health).await),
+        [("Run a 10K", GoalStatus::Active, vec!["Buy running shoes"])]
+    );
+}
+
+#[tokio::test]
+async fn a_create_with_a_stored_id_and_different_fields_is_already_exists() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health_req = aspiration("Health that lasts");
+    let health = create_aspiration(&mut alignment, health_req.clone()).await;
+    let wealth = create_aspiration(&mut alignment, aspiration("Wealth")).await;
+    let run_req = goal(&health, "Run a 10K", "2027-06-30");
+    let run = create_goal(&mut alignment, run_req.clone()).await;
+    let save = create_goal(&mut alignment, goal(&wealth, "Save 10%", "2027-01-31")).await;
+    let shoes_req = project(&run, "Buy running shoes", "2027-02-01");
+    create_project(&mut alignment, shoes_req.clone()).await;
+
+    for conflicting in [
+        CreateAspirationRequest {
+            title: "Health".into(),
+            ..health_req.clone()
+        },
+        CreateAspirationRequest {
+            why: "To feel good".into(),
+            ..health_req.clone()
+        },
+    ] {
+        let status = alignment
+            .create_aspiration(conflicting.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(status.code(), Code::AlreadyExists, "{conflicting:?}");
+    }
+    for conflicting in [
+        CreateGoalRequest {
+            title: "Run a 5K".into(),
+            ..run_req.clone()
+        },
+        CreateGoalRequest {
+            target: "2027-07-01".into(),
+            ..run_req.clone()
+        },
+        CreateGoalRequest {
+            aspiration_id: wealth.id.clone(),
+            ..run_req.clone()
+        },
+        // The taken id decides before the missing aspiration does.
+        CreateGoalRequest {
+            aspiration_id: Uuid::now_v7().to_string(),
+            ..run_req.clone()
+        },
+    ] {
+        let status = alignment
+            .create_goal(conflicting.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(status.code(), Code::AlreadyExists, "{conflicting:?}");
+    }
+    for conflicting in [
+        CreateProjectRequest {
+            title: "Buy trail shoes".into(),
+            ..shoes_req.clone()
+        },
+        CreateProjectRequest {
+            target: "2027-02-02".into(),
+            ..shoes_req.clone()
+        },
+        CreateProjectRequest {
+            goal_id: save.id.clone(),
+            ..shoes_req.clone()
+        },
+    ] {
+        let status = alignment
+            .create_project(conflicting.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(status.code(), Code::AlreadyExists, "{conflicting:?}");
+    }
+
+    assert_eq!(
+        list_aspirations(&mut alignment).await,
+        [health.clone(), wealth.clone()]
+    );
+    assert_eq!(
+        tree(&dashboard(&mut alignment, &health).await),
+        [(
+            "Run a 10K",
+            GoalStatus::NotStarted,
+            vec!["Buy running shoes"]
+        )]
+    );
+    assert_eq!(
+        tree(&dashboard(&mut alignment, &wealth).await),
+        [("Save 10%", GoalStatus::NotStarted, vec![])]
+    );
+}
+
+#[tokio::test]
+async fn the_tree_survives_a_server_restart() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    create_goal(&mut alignment, goal(&health, "Sleep 8 hours", "2027-03-31")).await;
+    create_project(
+        &mut alignment,
+        project(&run, "Couch-to-10K plan", "2027-05-01"),
+    )
+    .await;
+    create_project(
+        &mut alignment,
+        project(&run, "Buy running shoes", "2027-02-01"),
+    )
+    .await;
+    set_goal_status(&mut alignment, &run, GoalStatus::Active).await;
+    let listed_before = list_aspirations(&mut alignment).await;
+    let before = dashboard(&mut alignment, &health).await;
+    drop(server);
+
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+
+    assert_eq!(before.goals.len(), 2);
+    assert_eq!(dashboard(&mut alignment, &health).await, before);
+    assert_eq!(list_aspirations(&mut alignment).await, listed_before);
+}
+
+#[tokio::test]
+async fn bad_fields_are_invalid_argument_naming_the_field() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health_req = aspiration("Health that lasts");
+    let health = create_aspiration(&mut alignment, health_req.clone()).await;
+    let run_req = goal(&health, "Run a 10K", "2027-06-30");
+    let run = create_goal(&mut alignment, run_req.clone()).await;
+    let shoes_req = project(&run, "Buy running shoes", "2027-02-01");
+    let fresh = || Uuid::now_v7().to_string();
+
+    let mut results = vec![
+        (
+            "title: Title is required",
+            alignment
+                .create_aspiration(CreateAspirationRequest {
+                    id: fresh(),
+                    title: "  ".into(),
+                    ..health_req.clone()
+                })
+                .await
+                .map(drop),
+        ),
+        (
+            "id: ",
+            alignment
+                .create_aspiration(CreateAspirationRequest {
+                    id: "not-a-uuid".into(),
+                    ..health_req.clone()
+                })
+                .await
+                .map(drop),
+        ),
+    ];
+    for (start, req) in [
+        (
+            "id: ",
+            CreateGoalRequest {
+                id: "".into(),
+                ..run_req.clone()
+            },
+        ),
+        (
+            "aspiration_id: ",
+            CreateGoalRequest {
+                id: fresh(),
+                aspiration_id: "nope".into(),
+                ..run_req.clone()
+            },
+        ),
+        (
+            "title: ",
+            CreateGoalRequest {
+                id: fresh(),
+                title: "x".repeat(201),
+                ..run_req.clone()
+            },
+        ),
+        (
+            "target: ",
+            CreateGoalRequest {
+                id: fresh(),
+                target: "2027-02-30".into(),
+                ..run_req.clone()
+            },
+        ),
+    ] {
+        results.push((start, alignment.create_goal(req).await.map(drop)));
+    }
+    for (start, req) in [
+        (
+            "goal_id: ",
+            CreateProjectRequest {
+                id: fresh(),
+                goal_id: "nope".into(),
+                ..shoes_req.clone()
+            },
+        ),
+        (
+            "target: ",
+            CreateProjectRequest {
+                id: fresh(),
+                target: "2027-2-1".into(),
+                ..shoes_req.clone()
+            },
+        ),
+    ] {
+        results.push((start, alignment.create_project(req).await.map(drop)));
+    }
+    for (start, req) in [
+        (
+            "status: ",
+            SetGoalStatusRequest {
+                goal_id: run.id.clone(),
+                status: GoalStatus::Unspecified.into(),
+            },
+        ),
+        (
+            "status: ",
+            SetGoalStatusRequest {
+                goal_id: run.id.clone(),
+                status: 99,
+            },
+        ),
+        (
+            "goal_id: ",
+            SetGoalStatusRequest {
+                goal_id: "nope".into(),
+                status: GoalStatus::Active.into(),
+            },
+        ),
+    ] {
+        results.push((start, alignment.set_goal_status(req).await.map(drop)));
+    }
+    results.push((
+        "aspiration_id: ",
+        alignment
+            .get_aspiration_dashboard(GetAspirationDashboardRequest {
+                aspiration_id: "nope".into(),
+            })
+            .await
+            .map(drop),
+    ));
+
+    for (message_start, result) in results {
+        let status = result.expect_err(message_start);
+        assert_eq!(status.code(), Code::InvalidArgument, "{status:?}");
+        assert!(
+            status.message().starts_with(message_start),
+            "{:?} does not start with {message_start:?}",
+            status.message()
+        );
+    }
+    assert_eq!(
+        list_aspirations(&mut alignment).await,
+        std::slice::from_ref(&health)
+    );
+    assert_eq!(
+        tree(&dashboard(&mut alignment, &health).await),
+        [("Run a 10K", GoalStatus::NotStarted, vec![])]
+    );
+}
+
+fn aspiration(title: &str) -> CreateAspirationRequest {
+    CreateAspirationRequest {
+        id: Uuid::now_v7().to_string(),
+        title: title.into(),
+        why: "To keep up with my kids".into(),
+    }
+}
+
+fn goal(of: &LifeAspiration, title: &str, target: &str) -> CreateGoalRequest {
+    CreateGoalRequest {
+        id: Uuid::now_v7().to_string(),
+        aspiration_id: of.id.clone(),
+        title: title.into(),
+        target: target.into(),
+    }
+}
+
+fn project(of: &Goal, title: &str, target: &str) -> CreateProjectRequest {
+    CreateProjectRequest {
+        id: Uuid::now_v7().to_string(),
+        goal_id: of.id.clone(),
+        title: title.into(),
+        target: target.into(),
+    }
+}
+
+async fn connect(addr: SocketAddr) -> Client {
+    AlignmentServiceClient::connect(format!("http://{addr}"))
+        .await
+        .expect("connect to server")
+}
+
+async fn create_aspiration(alignment: &mut Client, req: CreateAspirationRequest) -> LifeAspiration {
+    alignment
+        .create_aspiration(req)
+        .await
+        .expect("CreateAspiration succeeds")
+        .into_inner()
+        .aspiration
+        .expect("CreateAspiration returns the aspiration")
+}
+
+async fn create_goal(alignment: &mut Client, req: CreateGoalRequest) -> Goal {
+    alignment
+        .create_goal(req)
+        .await
+        .expect("CreateGoal succeeds")
+        .into_inner()
+        .goal
+        .expect("CreateGoal returns the Goal")
+}
+
+async fn create_project(alignment: &mut Client, req: CreateProjectRequest) -> Project {
+    let project = alignment
+        .create_project(req)
+        .await
+        .expect("CreateProject succeeds")
+        .into_inner()
+        .project
+        .expect("CreateProject returns the Project");
+    assert_eq!(project.status(), ProjectStatus::Planned);
+    project
+}
+
+async fn set_goal_status(alignment: &mut Client, goal: &Goal, to: GoalStatus) -> Goal {
+    alignment
+        .set_goal_status(SetGoalStatusRequest {
+            goal_id: goal.id.clone(),
+            status: to.into(),
+        })
+        .await
+        .expect("SetGoalStatus succeeds")
+        .into_inner()
+        .goal
+        .expect("SetGoalStatus returns the Goal")
+}
+
+async fn list_aspirations(alignment: &mut Client) -> Vec<LifeAspiration> {
+    alignment
+        .list_aspirations(ListAspirationsRequest {})
+        .await
+        .expect("ListAspirations succeeds")
+        .into_inner()
+        .aspirations
+}
+
+async fn dashboard(
+    alignment: &mut Client,
+    aspiration: &LifeAspiration,
+) -> GetAspirationDashboardResponse {
+    alignment
+        .get_aspiration_dashboard(GetAspirationDashboardRequest {
+            aspiration_id: aspiration.id.clone(),
+        })
+        .await
+        .expect("GetAspirationDashboard succeeds")
+        .into_inner()
+}
+
+/// Each Goal's title and status with its Projects' titles, in dashboard order.
+fn tree(view: &GetAspirationDashboardResponse) -> Vec<(&str, GoalStatus, Vec<&str>)> {
+    view.goals
+        .iter()
+        .map(|row| {
+            let goal = row.goal.as_ref().expect("each dashboard row has a Goal");
+            let projects = row.projects.iter().map(|p| p.title.as_str()).collect();
+            (goal.title.as_str(), goal.status(), projects)
+        })
+        .collect()
+}

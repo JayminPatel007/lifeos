@@ -1,0 +1,308 @@
+use chrono::NaiveDate;
+use domain::{
+    Activity, ChildInsert, Goal, GoalId, GoalRepository, GoalStatus, LifeAspiration,
+    LifeAspirationId, LifeAspirationRepository, Project, ProjectId, ProjectRepository,
+    ProjectStatus, Title,
+};
+use sqlx::PgPool;
+use sqlx::postgres::PgQueryResult;
+use uuid::Uuid;
+
+pub struct PgAspirations {
+    pool: PgPool,
+}
+
+pub struct PgGoals {
+    pool: PgPool,
+}
+
+pub struct PgProjects {
+    pool: PgPool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbError {
+    #[error(transparent)]
+    Sqlx(#[from] sqlx::Error),
+    #[error("stored {kind} {id} has a bad {field}: {reason}")]
+    BadRow {
+        kind: &'static str,
+        id: Uuid,
+        field: &'static str,
+        reason: String,
+    },
+}
+
+type AspirationRow = (Uuid, String, String, String);
+/// A Goal's or a Project's row: id, parent id, title, target, status.
+type ChildRow = (Uuid, Uuid, String, NaiveDate, String);
+
+impl PgAspirations {
+    pub fn new(pool: PgPool) -> Self {
+        PgAspirations { pool }
+    }
+}
+
+impl PgGoals {
+    pub fn new(pool: PgPool) -> Self {
+        PgGoals { pool }
+    }
+}
+
+impl PgProjects {
+    pub fn new(pool: PgPool) -> Self {
+        PgProjects { pool }
+    }
+}
+
+impl LifeAspirationRepository for PgAspirations {
+    type Error = DbError;
+
+    async fn get(&self, id: LifeAspirationId) -> Result<Option<LifeAspiration>, DbError> {
+        let row: Option<AspirationRow> =
+            sqlx::query_as("SELECT id, title, why, activity FROM life_aspirations WHERE id = $1")
+                .bind(Uuid::from(id))
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(parse_aspiration).transpose()
+    }
+
+    async fn insert(&self, aspiration: &LifeAspiration) -> Result<bool, DbError> {
+        let result = sqlx::query(
+            "INSERT INTO life_aspirations (id, title, why, activity) \
+             VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(Uuid::from(aspiration.id()))
+        .bind(aspiration.title().as_str())
+        .bind(aspiration.why())
+        .bind(activity_column(aspiration.activity()))
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn list(&self) -> Result<Vec<LifeAspiration>, DbError> {
+        let rows: Vec<AspirationRow> = sqlx::query_as(
+            "SELECT id, title, why, activity FROM life_aspirations ORDER BY created_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_aspiration).collect()
+    }
+}
+
+impl GoalRepository for PgGoals {
+    type Error = DbError;
+
+    async fn get(&self, id: GoalId) -> Result<Option<Goal>, DbError> {
+        let row: Option<ChildRow> = sqlx::query_as(
+            "SELECT id, aspiration_id, title, target, status FROM goals WHERE id = $1",
+        )
+        .bind(Uuid::from(id))
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(parse_goal).transpose()
+    }
+
+    async fn insert(&self, goal: &Goal) -> Result<ChildInsert, DbError> {
+        let result = sqlx::query(
+            "INSERT INTO goals (id, aspiration_id, title, target, status) \
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(Uuid::from(goal.id()))
+        .bind(Uuid::from(goal.aspiration()))
+        .bind(goal.title().as_str())
+        .bind(goal.target())
+        .bind(goal_status_column(goal.status()))
+        .execute(&self.pool)
+        .await;
+        child_insert(result)
+    }
+
+    async fn save_status(&self, goal: &Goal, loaded: GoalStatus) -> Result<bool, DbError> {
+        let result = sqlx::query("UPDATE goals SET status = $2 WHERE id = $1 AND status = $3")
+            .bind(Uuid::from(goal.id()))
+            .bind(goal_status_column(goal.status()))
+            .bind(goal_status_column(loaded))
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
+    async fn list_for_aspiration(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> Result<Vec<Goal>, DbError> {
+        let rows: Vec<ChildRow> = sqlx::query_as(
+            "SELECT id, aspiration_id, title, target, status FROM goals WHERE aspiration_id = $1",
+        )
+        .bind(Uuid::from(aspiration))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_goal).collect()
+    }
+}
+
+impl ProjectRepository for PgProjects {
+    type Error = DbError;
+
+    async fn get(&self, id: ProjectId) -> Result<Option<Project>, DbError> {
+        let row: Option<ChildRow> =
+            sqlx::query_as("SELECT id, goal_id, title, target, status FROM projects WHERE id = $1")
+                .bind(Uuid::from(id))
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(parse_project).transpose()
+    }
+
+    async fn insert(&self, project: &Project) -> Result<ChildInsert, DbError> {
+        let result = sqlx::query(
+            "INSERT INTO projects (id, goal_id, title, target, status) \
+             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(Uuid::from(project.id()))
+        .bind(Uuid::from(project.goal()))
+        .bind(project.title().as_str())
+        .bind(project.target())
+        .bind(project_status_column(project.status()))
+        .execute(&self.pool)
+        .await;
+        child_insert(result)
+    }
+
+    async fn list_for_aspiration(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> Result<Vec<Project>, DbError> {
+        let rows: Vec<ChildRow> = sqlx::query_as(
+            "SELECT p.id, p.goal_id, p.title, p.target, p.status \
+             FROM projects p JOIN goals g ON g.id = p.goal_id WHERE g.aspiration_id = $1",
+        )
+        .bind(Uuid::from(aspiration))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_project).collect()
+    }
+}
+
+/// `ON CONFLICT (id) DO NOTHING` skips the row before its foreign key is
+/// checked, so a taken id wins over a missing parent.
+fn child_insert(result: Result<PgQueryResult, sqlx::Error>) -> Result<ChildInsert, DbError> {
+    match result {
+        Ok(done) if done.rows_affected() == 1 => Ok(ChildInsert::Stored),
+        Ok(_) => Ok(ChildInsert::IdTaken),
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => {
+            Ok(ChildInsert::ParentMissing)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn parse_title(kind: &'static str, id: Uuid, title: &str) -> Result<Title, DbError> {
+    Title::parse(title).map_err(|e| DbError::BadRow {
+        kind,
+        id,
+        field: "title",
+        reason: e.to_string(),
+    })
+}
+
+fn bad_word(kind: &'static str, id: Uuid, field: &'static str, word: &str) -> DbError {
+    DbError::BadRow {
+        kind,
+        id,
+        field,
+        reason: format!("{word:?}"),
+    }
+}
+
+fn parse_aspiration((id, title, why, activity): AspirationRow) -> Result<LifeAspiration, DbError> {
+    const KIND: &str = "Life Aspiration";
+    let title = parse_title(KIND, id, &title)?;
+    let activity =
+        parse_activity(&activity).ok_or_else(|| bad_word(KIND, id, "activity", &activity))?;
+    Ok(LifeAspiration::restore(id.into(), title, &why, activity))
+}
+
+fn parse_goal((id, aspiration, title, target, status): ChildRow) -> Result<Goal, DbError> {
+    const KIND: &str = "Goal";
+    let title = parse_title(KIND, id, &title)?;
+    let status = parse_goal_status(&status).ok_or_else(|| bad_word(KIND, id, "status", &status))?;
+    Ok(Goal::restore(
+        id.into(),
+        aspiration.into(),
+        title,
+        target,
+        status,
+    ))
+}
+
+fn parse_project((id, goal, title, target, status): ChildRow) -> Result<Project, DbError> {
+    const KIND: &str = "Project";
+    let title = parse_title(KIND, id, &title)?;
+    let status =
+        parse_project_status(&status).ok_or_else(|| bad_word(KIND, id, "status", &status))?;
+    Ok(Project::restore(
+        id.into(),
+        goal.into(),
+        title,
+        target,
+        status,
+    ))
+}
+
+/// The words the migration's CHECK on `activity` allows.
+fn activity_column(activity: Activity) -> &'static str {
+    match activity {
+        Activity::Active => "active",
+        Activity::Inactive => "inactive",
+    }
+}
+
+fn parse_activity(column: &str) -> Option<Activity> {
+    Some(match column {
+        "active" => Activity::Active,
+        "inactive" => Activity::Inactive,
+        _ => return None,
+    })
+}
+
+/// The words the migration's CHECK on `goals.status` allows.
+fn goal_status_column(status: GoalStatus) -> &'static str {
+    match status {
+        GoalStatus::NotStarted => "not_started",
+        GoalStatus::Active => "active",
+        GoalStatus::Completed => "completed",
+        GoalStatus::Dropped => "dropped",
+    }
+}
+
+fn parse_goal_status(column: &str) -> Option<GoalStatus> {
+    Some(match column {
+        "not_started" => GoalStatus::NotStarted,
+        "active" => GoalStatus::Active,
+        "completed" => GoalStatus::Completed,
+        "dropped" => GoalStatus::Dropped,
+        _ => return None,
+    })
+}
+
+/// The words the migration's CHECK on `projects.status` allows.
+fn project_status_column(status: ProjectStatus) -> &'static str {
+    match status {
+        ProjectStatus::Planned => "planned",
+        ProjectStatus::Active => "active",
+        ProjectStatus::OnHold => "on_hold",
+        ProjectStatus::Completed => "completed",
+    }
+}
+
+fn parse_project_status(column: &str) -> Option<ProjectStatus> {
+    Some(match column {
+        "planned" => ProjectStatus::Planned,
+        "active" => ProjectStatus::Active,
+        "on_hold" => ProjectStatus::OnHold,
+        "completed" => ProjectStatus::Completed,
+        _ => return None,
+    })
+}
