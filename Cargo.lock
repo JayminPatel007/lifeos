@@ -3773,6 +3773,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "domain",
+ "prost",
  "proto",
  "sqlx",
  "thiserror 2.0.21",
