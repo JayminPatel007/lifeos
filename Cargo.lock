@@ -977,6 +977,10 @@ dependencies = [
 [[package]]
 name = "domain"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "uuid",
+]
 
 [[package]]
 name = "dotenvy"
