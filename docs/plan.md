@@ -282,25 +282,25 @@ The Alignment Zone lists your Life Aspirations. Opening one shows its dashboard,
 
 ### P2.3 Life Aspiration dashboard UI
 
-- [ ] Depends on: P1.5, P2.2.
-- [ ] Files: `crates/client/src/{app.rs,worker.rs,nav.rs,alignment_zone.rs,aspiration_dashboard.rs}`, `crates/e2e/tests/aspiration_dashboard.rs`.
-- [ ] Change, navigation: a top bar with **Focus Zone** and **Alignment Zone**.
-- [ ] Change, Alignment Zone: it lists aspirations, with **New aspiration** for adding one.
-- [ ] Change, aspiration dashboard:
+- [x] Depends on: P1.5, P2.2.
+- [x] Files: `crates/client/src/{app.rs,worker.rs,nav.rs,alignment_zone.rs,aspiration_dashboard.rs}`, `crates/e2e/tests/aspiration_dashboard.rs`.
+- [x] Change, navigation: a top bar with **Focus Zone** and **Alignment Zone**.
+- [x] Change, Alignment Zone: it lists aspirations, with **New aspiration** for adding one.
+- [x] Change, aspiration dashboard:
   - It shows the title, the "why" text, and Active or Inactive.
   - Each Goal is a section with its target date and status. The Goal's Projects are listed inside its section.
   - **Add goal** and **Add project** forms each take a title and a target date.
   - The prompt "This aspiration has no active goal" appears when `needs_active_goal` is true.
-- [ ] Result you see: you build the aspiration "Health that lasts", with a Goal and two Projects, through the UI only.
-- [ ] Unit: covered by P2.1.
-- [ ] Live: `scripts/e2e.sh aspiration_dashboard`. Pass conditions:
+- [x] Result you see: you build the aspiration "Health that lasts", with a Goal and two Projects, through the UI only.
+- [x] Unit: covered by P2.1.
+- [x] Live: `scripts/e2e.sh aspiration_dashboard`. Pass conditions:
   - Create "Health that lasts". The no-active-goal prompt shows.
   - Add the Goal "Run a 10K" with target 2027-06-30 and set it to Active. The prompt disappears.
   - Add the Projects "Couch-to-10K plan" and "Buy running shoes" under "Run a 10K".
   - Switch to **Focus Zone** and back. The tree is unchanged.
   - Restart the server and rebuild the `App`. The tree is unchanged.
   - Screenshots `01-alignment-empty.png`, `02-aspiration-no-goal.png`, `03-goal-active.png`, `04-projects.png`, and `05-after-restart.png`.
-- [ ] Perf: the metric is dashboard frame time, the median `harness.step()` over 100 frames, with 20 Goals and 100 Projects. It fails if the median is over 8 ms. Also re-run the Focus Zone probes.
+- [x] Perf: the metric is dashboard frame time, the median `harness.step()` over 100 frames, with 20 Goals and 100 Projects. It fails if the median is over 8 ms. Also re-run the Focus Zone probes. Measured on 2026-12-19: dashboard median 382 to 385 microseconds with all 120 rows laid out, Focus Zone median 66 microseconds.
 - [ ] Review: you see all five screenshots. Slice 2 is done when you approve them.
 
 ## Later phases (outline)
