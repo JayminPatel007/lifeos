@@ -7,7 +7,8 @@ use std::net::SocketAddr;
 use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, CreateActionRequest, ListFocusRequest, ListFocusResponse, Priority, Timing,
+    Action, CreateActionRequest, ListFocusRequest, ListFocusResponse, Priority,
+    RescheduleActionRequest, Timing,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -213,6 +214,124 @@ async fn a_bad_today_is_invalid_argument_naming_the_field() {
     }
 }
 
+#[tokio::test]
+async fn a_rescheduled_action_leaves_today_and_shows_on_its_new_day() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let coffee = create(&mut focus, request("Buy coffee", TODAY, Priority::Quick)).await;
+    create(&mut focus, request("Call bank", TODAY, Priority::Urgent)).await;
+
+    let moved = reschedule(&mut focus, &coffee.id, TOMORROW).await;
+
+    assert_eq!(
+        moved,
+        Action {
+            do_date: TOMORROW.into(),
+            ..coffee
+        }
+    );
+    assert_eq!(
+        open_rows(&list(&mut focus, TODAY).await),
+        [("Call bank".to_owned(), Timing::Today)]
+    );
+    assert_eq!(
+        open_rows(&list(&mut focus, TOMORROW).await),
+        [
+            ("Call bank".to_owned(), Timing::Backlog),
+            ("Buy coffee".to_owned(), Timing::Today),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn rescheduling_a_backlog_action_to_today_clears_its_backlog_timing() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let receipts = create(
+        &mut focus,
+        request("File receipts", YESTERDAY, Priority::P2),
+    )
+    .await;
+
+    reschedule(&mut focus, &receipts.id, TODAY).await;
+
+    assert_eq!(
+        open_rows(&list(&mut focus, TODAY).await),
+        [("File receipts".to_owned(), Timing::Today)]
+    );
+}
+
+#[tokio::test]
+async fn repeating_a_reschedule_succeeds_and_changes_nothing() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let coffee = create(&mut focus, request("Buy coffee", TODAY, Priority::Quick)).await;
+
+    let first = reschedule(&mut focus, &coffee.id, TOMORROW).await;
+    let second = reschedule(&mut focus, &coffee.id, TOMORROW).await;
+
+    assert_eq!(second, first);
+    assert_eq!(
+        open_rows(&list(&mut focus, TOMORROW).await),
+        [("Buy coffee".to_owned(), Timing::Today)]
+    );
+}
+
+#[tokio::test]
+async fn rescheduling_an_unknown_id_is_not_found() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+
+    let status = focus
+        .reschedule_action(RescheduleActionRequest {
+            id: Uuid::now_v7().to_string(),
+            to: TOMORROW.into(),
+        })
+        .await
+        .unwrap_err();
+
+    assert_eq!(status.code(), Code::NotFound, "{status:?}");
+}
+
+#[tokio::test]
+async fn bad_reschedule_fields_are_invalid_argument_naming_the_field() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let coffee = create(&mut focus, request("Buy coffee", TODAY, Priority::Quick)).await;
+
+    let cases = [
+        (coffee.id.as_str(), "2027-13-40", "to: "),
+        (coffee.id.as_str(), "", "to: "),
+        (coffee.id.as_str(), "2027-1-12", "to: "),
+        ("not-a-uuid", TOMORROW, "id: "),
+    ];
+    for (id, to, message_start) in cases {
+        let status = focus
+            .reschedule_action(RescheduleActionRequest {
+                id: id.into(),
+                to: to.into(),
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(status.code(), Code::InvalidArgument, "{id:?} {to:?}");
+        assert!(
+            status.message().starts_with(message_start),
+            "{:?} does not start with {message_start:?}",
+            status.message()
+        );
+    }
+
+    assert_eq!(
+        open_rows(&list(&mut focus, TODAY).await),
+        [("Buy coffee".to_owned(), Timing::Today)]
+    );
+}
+
 fn request(title: &str, do_date: &str, priority: Priority) -> CreateActionRequest {
     CreateActionRequest {
         id: Uuid::now_v7().to_string(),
@@ -236,6 +355,19 @@ async fn create(focus: &mut FocusServiceClient<Channel>, req: CreateActionReques
         .into_inner()
         .action
         .expect("CreateAction returns the Action")
+}
+
+async fn reschedule(focus: &mut FocusServiceClient<Channel>, id: &str, to: &str) -> Action {
+    focus
+        .reschedule_action(RescheduleActionRequest {
+            id: id.into(),
+            to: to.into(),
+        })
+        .await
+        .expect("RescheduleAction succeeds")
+        .into_inner()
+        .action
+        .expect("RescheduleAction returns the Action")
 }
 
 async fn list(focus: &mut FocusServiceClient<Channel>, today: &str) -> ListFocusResponse {

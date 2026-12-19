@@ -25,13 +25,13 @@ impl FocusService for Focus {
         request: Request<pb::CreateActionRequest>,
     ) -> Result<Response<pb::CreateActionResponse>, Status> {
         let req = request.into_inner();
-        let id = parse_uuid("id", &req.id)?;
+        let id = parse_id(&req.id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let do_date = parse_date("do_date", &req.do_date)?;
         let priority = parse_priority(req.priority)?;
         let action = self
             .zone
-            .create_action(ActionId::from(id), title, do_date, priority)
+            .create_action(id, title, do_date, priority)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateActionResponse {
@@ -57,16 +57,35 @@ impl FocusService for Focus {
             completed_today: view.completed_today.iter().map(to_proto).collect(),
         }))
     }
+
+    async fn reschedule_action(
+        &self,
+        request: Request<pb::RescheduleActionRequest>,
+    ) -> Result<Response<pb::RescheduleActionResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let to = parse_date("to", &req.to)?;
+        let action = self.zone.reschedule_action(id, to).await.map_err(status)?;
+        Ok(Response::new(pb::RescheduleActionResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
 }
 
 fn status(e: FocusError) -> Status {
     match e {
         FocusError::AlreadyExists(_) => Status::already_exists(format!("id: {e}")),
+        FocusError::NotFound(_) => Status::not_found(format!("id: {e}")),
+        FocusError::Action(_) => Status::failed_precondition(e.to_string()),
         FocusError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")
         }
     }
+}
+
+fn parse_id(raw: &str) -> Result<ActionId, Status> {
+    parse_uuid("id", raw).map(ActionId::from)
 }
 
 fn parse_priority(raw: i32) -> Result<Priority, Status> {
