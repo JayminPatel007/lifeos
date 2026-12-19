@@ -34,7 +34,7 @@ const PRIORITY_MENU_WIDTH: f32 = 100.0;
 const PROJECT_MENU_WIDTH: f32 = 150.0;
 /// What the form row keeps free beside the New Action field for the
 /// Priority and Project labels and menus, and the Add button.
-const FORM_CONTROLS_WIDTH: f32 = 430.0;
+const FORM_CONTROLS_WIDTH: f32 = 413.0;
 /// The narrowest a row's Link menu gets, so short project names still
 /// make a comfortable target.
 const LINK_MENU_MIN_WIDTH: f32 = 160.0;
