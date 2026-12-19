@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+chrono = "0.4.46"
+sqlx = { version = "0.9.1", features = ["postgres", "runtime-tokio", "migrate", "uuid", "chrono"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread"] }
+uuid = { version = "1.29.3", features = ["v7"] }
