@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionState, Activity, AspirationDashboard, FocusView, Goal, GoalId,
-    GoalStatus, LifeAspiration, LifeAspirationId, Priority, Project, ProjectId, ProjectStatus,
-    Timing, Title,
+    Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, FocusView, Goal,
+    GoalId, GoalStatus, LifeAspiration, LifeAspirationId, Priority, Project, ProjectId,
+    ProjectStatus, Timing, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -331,6 +331,7 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         do_date,
         priority,
         state,
+        ActionLink::None,
     ))
 }
 

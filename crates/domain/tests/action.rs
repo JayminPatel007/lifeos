@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use domain::{Action, ActionError, ActionId, ActionState, Priority, Title};
+use domain::{Action, ActionError, ActionId, ActionLink, ActionState, Priority, ProjectId, Title};
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -11,28 +11,41 @@ fn open_action(do_date: NaiveDate) -> Action {
         Title::parse("Buy coffee").unwrap(),
         do_date,
         Priority::Quick,
+        ActionLink::None,
     )
 }
 
 /// Every field a caller can read, so a test can assert that nothing changed.
-fn fields(a: &Action) -> (ActionId, Title, NaiveDate, Priority, ActionState) {
+fn fields(
+    a: &Action,
+) -> (
+    ActionId,
+    Title,
+    NaiveDate,
+    Priority,
+    ActionState,
+    ActionLink,
+) {
     (
         a.id(),
         a.title().clone(),
         a.do_date(),
         a.priority(),
         a.state(),
+        a.link(),
     )
 }
 
 #[test]
 fn a_created_action_is_open_with_the_given_fields() {
     let id = ActionId::new();
+    let link = ActionLink::Project(ProjectId::new());
     let a = Action::create(
         id,
         Title::parse("Call bank").unwrap(),
         date(2027, 1, 11),
         Priority::Urgent,
+        link,
     );
     assert_eq!(
         fields(&a),
@@ -41,7 +54,8 @@ fn a_created_action_is_open_with_the_given_fields() {
             Title::parse("Call bank").unwrap(),
             date(2027, 1, 11),
             Priority::Urgent,
-            ActionState::Open
+            ActionState::Open,
+            link
         )
     );
 }
@@ -52,12 +66,14 @@ fn a_restored_action_keeps_its_stored_fields() {
     let done = ActionState::Done {
         completed_on: date(2027, 1, 9),
     };
+    let link = ActionLink::Project(ProjectId::new());
     let a = Action::restore(
         id,
         Title::parse("Call bank").unwrap(),
         date(2027, 1, 11),
         Priority::P3,
         done,
+        link,
     );
     assert_eq!(
         fields(&a),
@@ -66,7 +82,8 @@ fn a_restored_action_keeps_its_stored_fields() {
             Title::parse("Call bank").unwrap(),
             date(2027, 1, 11),
             Priority::P3,
-            done
+            done,
+            link
         )
     );
 }
@@ -179,15 +196,71 @@ fn a_create_with_the_same_fields_matches_even_after_completion() {
 #[test]
 fn a_create_that_differs_in_any_creation_field_does_not_match() {
     let stored = open_action(date(2027, 1, 11));
-    let with = |title: &str, do_date, priority| {
-        Action::create(stored.id(), Title::parse(title).unwrap(), do_date, priority)
+    let with = |title: &str, do_date, priority, link| {
+        Action::create(
+            stored.id(),
+            Title::parse(title).unwrap(),
+            do_date,
+            priority,
+            link,
+        )
     };
+    let none = ActionLink::None;
     for other in [
-        with("Buy tea", date(2027, 1, 11), Priority::Quick),
-        with("Buy coffee", date(2027, 1, 12), Priority::Quick),
-        with("Buy coffee", date(2027, 1, 11), Priority::P1),
+        with("Buy tea", date(2027, 1, 11), Priority::Quick, none),
+        with("Buy coffee", date(2027, 1, 12), Priority::Quick, none),
+        with("Buy coffee", date(2027, 1, 11), Priority::P1, none),
+        with(
+            "Buy coffee",
+            date(2027, 1, 11),
+            Priority::Quick,
+            ActionLink::Project(ProjectId::new()),
+        ),
         open_action(date(2027, 1, 11)),
     ] {
         assert!(!stored.matches_creation(&other), "{other:?}");
     }
+}
+
+#[test]
+fn a_create_with_the_same_project_matches() {
+    let project = ActionLink::Project(ProjectId::new());
+    let mut stored = open_action(date(2027, 1, 11));
+    stored.link_to(project);
+    let retry = stored.clone();
+    assert!(stored.matches_creation(&retry));
+}
+
+#[test]
+fn linking_an_open_action_sets_and_clears_its_project() {
+    let mut a = open_action(date(2027, 1, 11));
+    let project = ActionLink::Project(ProjectId::new());
+
+    a.link_to(project);
+    assert_eq!(a.link(), project);
+    assert_eq!(a.state(), ActionState::Open);
+
+    a.link_to(ActionLink::None);
+    assert_eq!(a.link(), ActionLink::None);
+}
+
+#[test]
+fn linking_a_done_action_changes_only_its_link() {
+    let mut a = open_action(date(2027, 1, 11));
+    a.complete(date(2027, 1, 11));
+    let project = ActionLink::Project(ProjectId::new());
+    let (id, title, do_date, priority, state, _) = fields(&a);
+
+    a.link_to(project);
+
+    assert_eq!(fields(&a), (id, title, do_date, priority, state, project));
+}
+
+#[test]
+fn linking_to_the_current_link_changes_nothing() {
+    let mut a = open_action(date(2027, 1, 11));
+    a.link_to(ActionLink::Project(ProjectId::new()));
+    let before = fields(&a);
+    a.link_to(a.link());
+    assert_eq!(fields(&a), before);
 }

@@ -1,5 +1,7 @@
 use chrono::NaiveDate;
-use domain::{Action, ActionError, ActionId, ActionRepository, FocusView, Priority, Title};
+use domain::{
+    Action, ActionError, ActionId, ActionLink, ActionRepository, FocusView, Priority, Title,
+};
 
 /// How many times a change reloads an Action whose state another request
 /// changed after the load.
@@ -36,7 +38,7 @@ impl<R: ActionRepository> FocusZone<R> {
         do_date: NaiveDate,
         priority: Priority,
     ) -> Result<Action, FocusError> {
-        let action = Action::create(id, title, do_date, priority);
+        let action = Action::create(id, title, do_date, priority, ActionLink::None);
         if self.actions.insert(&action).await.map_err(storage)? {
             return Ok(action);
         }
@@ -188,6 +190,7 @@ mod tests {
             Title::parse("Buy coffee").unwrap(),
             date(11),
             Priority::Quick,
+            ActionLink::None,
         )
     }
 

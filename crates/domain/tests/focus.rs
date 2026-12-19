@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use domain::{Action, ActionId, FocusView, Priority, Timing, Title, timing};
+use domain::{Action, ActionId, ActionLink, FocusView, Priority, Timing, Title, timing};
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -23,6 +23,7 @@ fn action(title: &str, do_date: NaiveDate, priority: Priority) -> Action {
         Title::parse(title).unwrap(),
         do_date,
         priority,
+        ActionLink::None,
     )
 }
 
