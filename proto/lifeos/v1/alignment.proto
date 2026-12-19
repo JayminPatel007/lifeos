@@ -1,0 +1,138 @@
+syntax = "proto3";
+
+package lifeos.v1;
+
+// The Alignment Zone: Life Aspirations, their Goals, and each Goal's Projects.
+//
+// Every date is a string in YYYY-MM-DD form, such as "2027-06-30".
+// Every id is a UUID string that the client creates, so a retried create lands once.
+// A create retried with the same id and fields returns the stored record,
+// whatever its status is now. The same id with different fields fails with
+// ALREADY_EXISTS.
+service AlignmentService {
+  // Stores a new Active aspiration.
+  rpc CreateAspiration(CreateAspirationRequest) returns (CreateAspirationResponse);
+  // Stores a NotStarted Goal. NOT_FOUND when the aspiration is not stored.
+  rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
+  // Stores a Planned Project. NOT_FOUND when the Goal is not stored.
+  rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
+  // Changes a Goal's status. A change the Goal does not allow fails with
+  // FAILED_PRECONDITION. Setting the current status succeeds and changes nothing.
+  rpc SetGoalStatus(SetGoalStatusRequest) returns (SetGoalStatusResponse);
+  // Every aspiration, oldest first.
+  rpc ListAspirations(ListAspirationsRequest) returns (ListAspirationsResponse);
+  // One aspiration with its Goals and each Goal's Projects.
+  rpc GetAspirationDashboard(GetAspirationDashboardRequest) returns (GetAspirationDashboardResponse);
+}
+
+enum Activity {
+  ACTIVITY_UNSPECIFIED = 0;
+  ACTIVITY_ACTIVE = 1;
+  ACTIVITY_INACTIVE = 2;
+}
+
+// The server rejects UNSPECIFIED.
+enum GoalStatus {
+  GOAL_STATUS_UNSPECIFIED = 0;
+  GOAL_STATUS_NOT_STARTED = 1;
+  GOAL_STATUS_ACTIVE = 2;
+  GOAL_STATUS_COMPLETED = 3;
+  GOAL_STATUS_DROPPED = 4;
+}
+
+enum ProjectStatus {
+  PROJECT_STATUS_UNSPECIFIED = 0;
+  PROJECT_STATUS_PLANNED = 1;
+  PROJECT_STATUS_ACTIVE = 2;
+  PROJECT_STATUS_ON_HOLD = 3;
+  PROJECT_STATUS_COMPLETED = 4;
+}
+
+message LifeAspiration {
+  string id = 1;
+  string title = 2;
+  string why = 3;
+  Activity activity = 4;
+}
+
+message Goal {
+  string id = 1;
+  string aspiration_id = 2;
+  string title = 3;
+  string target = 4;
+  GoalStatus status = 5;
+}
+
+message Project {
+  string id = 1;
+  string goal_id = 2;
+  string title = 3;
+  string target = 4;
+  ProjectStatus status = 5;
+}
+
+message CreateAspirationRequest {
+  string id = 1;
+  string title = 2;
+  // Free text. The server trims it. It may be empty.
+  string why = 3;
+}
+
+message CreateAspirationResponse {
+  LifeAspiration aspiration = 1;
+}
+
+message CreateGoalRequest {
+  string id = 1;
+  string aspiration_id = 2;
+  string title = 3;
+  string target = 4;
+}
+
+message CreateGoalResponse {
+  Goal goal = 1;
+}
+
+message CreateProjectRequest {
+  string id = 1;
+  string goal_id = 2;
+  string title = 3;
+  string target = 4;
+}
+
+message CreateProjectResponse {
+  Project project = 1;
+}
+
+message SetGoalStatusRequest {
+  string goal_id = 1;
+  GoalStatus status = 2;
+}
+
+message SetGoalStatusResponse {
+  Goal goal = 1;
+}
+
+message ListAspirationsRequest {}
+
+message ListAspirationsResponse {
+  repeated LifeAspiration aspirations = 1;
+}
+
+message GetAspirationDashboardRequest {
+  string aspiration_id = 1;
+}
+
+message DashboardGoal {
+  Goal goal = 1;
+  // By target date, then creation order.
+  repeated Project projects = 2;
+}
+
+message GetAspirationDashboardResponse {
+  LifeAspiration aspiration = 1;
+  // By target date, then creation order.
+  repeated DashboardGoal goals = 2;
+  // True when the aspiration is Active and none of its Goals is Active.
+  bool needs_active_goal = 3;
+}
