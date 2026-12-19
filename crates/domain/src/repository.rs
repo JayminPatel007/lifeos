@@ -3,9 +3,29 @@ use std::future::Future;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, ActionState, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
+    Action, ActionId, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles,
     PillarsAndPurpose, Project, ProjectId,
 };
+
+/// What happened when a new Action was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionInsert {
+    Stored,
+    /// An Action with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// The Project the Action links to is not stored. Nothing changed.
+    LinkMissing,
+}
+
+/// What happened when a changed Action was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionUpdate {
+    Stored,
+    /// The Action is gone or changed since it was loaded. Nothing changed.
+    Stale,
+    /// The Project the Action links to is not stored. Nothing changed.
+    LinkMissing,
+}
 
 /// Loads and stores whole `Action` aggregates. The server implements it over
 /// Postgres. The futures are `Send` so a multi-threaded runtime can hold them.
@@ -15,26 +35,29 @@ pub trait ActionRepository {
     fn get(&self, id: ActionId)
     -> impl Future<Output = Result<Option<Action>, Self::Error>> + Send;
 
-    /// Stores a new Action. Returns `false` and changes nothing when an
-    /// Action with the same id is already stored.
-    fn insert(&self, action: &Action) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    /// Stores a new Action. Changes nothing when its id is taken or its
+    /// Project is not stored.
+    fn insert(
+        &self,
+        action: &Action,
+    ) -> impl Future<Output = Result<ActionInsert, Self::Error>> + Send;
 
     /// Stores `action` over the stored Action with its id, if the stored
-    /// state is still `loaded`, the state `action` was loaded with. Returns
-    /// `false` and changes nothing when the Action is gone or its state
-    /// changed since, so a concurrent completion is never undone.
+    /// Action is still `loaded`, the one `action` was changed from. Returns
+    /// `Stale` when another write landed since, so that write is never undone.
     fn update(
         &self,
         action: &Action,
-        loaded: ActionState,
-    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+        loaded: &Action,
+    ) -> impl Future<Output = Result<ActionUpdate, Self::Error>> + Send;
 
     /// Every Action that `FocusView::build` could show for `today`: open ones
     /// with a Do Date on or before `today`, and ones completed on `today`.
+    /// Beside them, the title of each Project those Actions link to.
     fn focus_candidates(
         &self,
         today: NaiveDate,
-    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<(Vec<Action>, LinkTitles), Self::Error>> + Send;
 }
 
 /// What happened when a Goal or Project was offered for storage.

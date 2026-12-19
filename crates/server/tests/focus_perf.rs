@@ -59,6 +59,7 @@ async fn list_focus_p95_with_1000_actions_is_within_budget() {
                     .format("%Y-%m-%d")
                     .to_string(),
                 priority: PRIORITIES[i as usize % PRIORITIES.len()].into(),
+                project_id: None,
             })
             .await
             .expect("seed CreateAction");
