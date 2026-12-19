@@ -1,4 +1,10 @@
+mod app {
+    pub mod focus;
+}
 mod config;
+mod db {
+    pub mod actions;
+}
 mod grpc;
 mod migrate;
 

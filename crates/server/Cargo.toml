@@ -5,13 +5,17 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+chrono.workspace = true
+domain.workspace = true
 proto.workspace = true
 sqlx.workspace = true
+thiserror.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tonic.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 proto.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
-uuid = { workspace = true, features = ["v4"] }
+uuid = { workspace = true, features = ["v4", "v7"] }

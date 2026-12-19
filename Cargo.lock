@@ -3771,8 +3771,11 @@ dependencies = [
 name = "server"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "domain",
  "proto",
  "sqlx",
+ "thiserror 2.0.21",
  "tokio",
  "tonic",
  "uuid",
