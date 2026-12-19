@@ -70,6 +70,30 @@ impl FocusService for Focus {
             action: Some(to_proto(&action)),
         }))
     }
+
+    async fn complete_action(
+        &self,
+        request: Request<pb::CompleteActionRequest>,
+    ) -> Result<Response<pb::CompleteActionResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let on = parse_date("on", &req.on)?;
+        let action = self.zone.complete_action(id, on).await.map_err(status)?;
+        Ok(Response::new(pb::CompleteActionResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn reopen_action(
+        &self,
+        request: Request<pb::ReopenActionRequest>,
+    ) -> Result<Response<pb::ReopenActionResponse>, Status> {
+        let id = parse_id(&request.into_inner().id)?;
+        let action = self.zone.reopen_action(id).await.map_err(status)?;
+        Ok(Response::new(pb::ReopenActionResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
 }
 
 fn status(e: FocusError) -> Status {

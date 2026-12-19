@@ -7,8 +7,8 @@ use std::net::SocketAddr;
 use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, CreateActionRequest, ListFocusRequest, ListFocusResponse, Priority,
-    RescheduleActionRequest, Timing,
+    Action, CompleteActionRequest, CreateActionRequest, ListFocusRequest, ListFocusResponse,
+    Priority, ReopenActionRequest, RescheduleActionRequest, Timing,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -332,6 +332,187 @@ async fn bad_reschedule_fields_are_invalid_argument_naming_the_field() {
     );
 }
 
+#[tokio::test]
+async fn rescheduling_a_done_action_is_failed_precondition_and_keeps_it_done() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let bank = create(&mut focus, request("Call bank", TODAY, Priority::Urgent)).await;
+    let done = complete(&mut focus, &bank.id, TODAY).await;
+
+    let status = focus
+        .reschedule_action(RescheduleActionRequest {
+            id: bank.id.clone(),
+            to: TOMORROW.into(),
+        })
+        .await
+        .unwrap_err();
+
+    assert_eq!(status.code(), Code::FailedPrecondition, "{status:?}");
+    assert_eq!(list(&mut focus, TODAY).await.completed_today, [done]);
+}
+
+#[tokio::test]
+async fn a_completed_action_leaves_the_open_list_for_completed_today() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let bank = create(&mut focus, request("Call bank", TODAY, Priority::Urgent)).await;
+    create(&mut focus, request("Buy coffee", TODAY, Priority::Quick)).await;
+
+    let done = complete(&mut focus, &bank.id, TODAY).await;
+
+    assert_eq!(
+        done,
+        Action {
+            completed_on: Some(TODAY.into()),
+            ..bank
+        }
+    );
+    let view = list(&mut focus, TODAY).await;
+    assert_eq!(open_rows(&view), [("Buy coffee".to_owned(), Timing::Today)]);
+    assert_eq!(view.completed_today, [done]);
+}
+
+#[tokio::test]
+async fn completing_twice_stores_one_completion_with_the_first_date() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let bank = create(&mut focus, request("Call bank", TODAY, Priority::Urgent)).await;
+
+    let first = complete(&mut focus, &bank.id, TODAY).await;
+    let second = complete(&mut focus, &bank.id, TOMORROW).await;
+
+    assert_eq!(first.completed_on.as_deref(), Some(TODAY));
+    assert_eq!(second, first);
+    assert_eq!(list(&mut focus, TODAY).await.completed_today, [first]);
+    let tomorrow = list(&mut focus, TOMORROW).await;
+    assert!(tomorrow.open.is_empty(), "{tomorrow:?}");
+    assert!(tomorrow.completed_today.is_empty(), "{tomorrow:?}");
+}
+
+#[tokio::test]
+async fn an_action_completed_on_another_day_is_not_in_todays_completed_list() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let receipts = create(
+        &mut focus,
+        request("File receipts", YESTERDAY, Priority::P2),
+    )
+    .await;
+
+    let done = complete(&mut focus, &receipts.id, YESTERDAY).await;
+
+    let today = list(&mut focus, TODAY).await;
+    assert!(today.open.is_empty(), "{today:?}");
+    assert!(today.completed_today.is_empty(), "{today:?}");
+    assert_eq!(list(&mut focus, YESTERDAY).await.completed_today, [done]);
+}
+
+#[tokio::test]
+async fn a_reopened_action_is_open_again_on_its_do_date() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let receipts = create(
+        &mut focus,
+        request("File receipts", YESTERDAY, Priority::P2),
+    )
+    .await;
+    complete(&mut focus, &receipts.id, TODAY).await;
+
+    let reopened = reopen(&mut focus, &receipts.id).await;
+
+    assert_eq!(reopened, receipts);
+    let view = list(&mut focus, TODAY).await;
+    assert_eq!(
+        open_rows(&view),
+        [("File receipts".to_owned(), Timing::Backlog)]
+    );
+    assert!(view.completed_today.is_empty(), "{view:?}");
+}
+
+#[tokio::test]
+async fn reopening_an_open_action_succeeds_and_changes_nothing() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let coffee = create(&mut focus, request("Buy coffee", TODAY, Priority::Quick)).await;
+    let before = list(&mut focus, TODAY).await;
+
+    let reopened = reopen(&mut focus, &coffee.id).await;
+
+    assert_eq!(reopened, coffee);
+    assert_eq!(list(&mut focus, TODAY).await, before);
+}
+
+#[tokio::test]
+async fn completing_or_reopening_an_unknown_id_is_not_found() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let id = Uuid::now_v7().to_string();
+
+    let completed = focus
+        .complete_action(CompleteActionRequest {
+            id: id.clone(),
+            on: TODAY.into(),
+        })
+        .await
+        .unwrap_err();
+    let reopened = focus
+        .reopen_action(ReopenActionRequest { id })
+        .await
+        .unwrap_err();
+
+    assert_eq!(completed.code(), Code::NotFound, "{completed:?}");
+    assert_eq!(reopened.code(), Code::NotFound, "{reopened:?}");
+}
+
+#[tokio::test]
+async fn bad_complete_and_reopen_fields_are_invalid_argument_naming_the_field() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let coffee = create(&mut focus, request("Buy coffee", TODAY, Priority::Quick)).await;
+
+    let completes = [
+        (coffee.id.as_str(), "2027-13-40", "on: "),
+        (coffee.id.as_str(), "", "on: "),
+        (coffee.id.as_str(), "2027-1-11", "on: "),
+        ("not-a-uuid", TODAY, "id: "),
+    ];
+    for (id, on, message_start) in completes {
+        let status = focus
+            .complete_action(CompleteActionRequest {
+                id: id.into(),
+                on: on.into(),
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(status.code(), Code::InvalidArgument, "{id:?} {on:?}");
+        assert!(
+            status.message().starts_with(message_start),
+            "{:?} does not start with {message_start:?}",
+            status.message()
+        );
+    }
+    let status = focus
+        .reopen_action(ReopenActionRequest {
+            id: "not-a-uuid".into(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::InvalidArgument, "{status:?}");
+    assert!(status.message().starts_with("id: "), "{status:?}");
+
+    let view = list(&mut focus, TODAY).await;
+    assert_eq!(open_rows(&view), [("Buy coffee".to_owned(), Timing::Today)]);
+    assert!(view.completed_today.is_empty(), "{view:?}");
+}
+
 fn request(title: &str, do_date: &str, priority: Priority) -> CreateActionRequest {
     CreateActionRequest {
         id: Uuid::now_v7().to_string(),
@@ -368,6 +549,29 @@ async fn reschedule(focus: &mut FocusServiceClient<Channel>, id: &str, to: &str)
         .into_inner()
         .action
         .expect("RescheduleAction returns the Action")
+}
+
+async fn complete(focus: &mut FocusServiceClient<Channel>, id: &str, on: &str) -> Action {
+    focus
+        .complete_action(CompleteActionRequest {
+            id: id.into(),
+            on: on.into(),
+        })
+        .await
+        .expect("CompleteAction succeeds")
+        .into_inner()
+        .action
+        .expect("CompleteAction returns the Action")
+}
+
+async fn reopen(focus: &mut FocusServiceClient<Channel>, id: &str) -> Action {
+    focus
+        .reopen_action(ReopenActionRequest { id: id.into() })
+        .await
+        .expect("ReopenAction succeeds")
+        .into_inner()
+        .action
+        .expect("ReopenAction returns the Action")
 }
 
 async fn list(focus: &mut FocusServiceClient<Channel>, today: &str) -> ListFocusResponse {
