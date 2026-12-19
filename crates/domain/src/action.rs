@@ -79,6 +79,16 @@ impl Action {
         self.state
     }
 
+    /// True when `other` carries the id, title, Do Date and priority that
+    /// created `self`, so a create of `other` is a retry of that create.
+    /// The state is not compared: a retry after completion still matches.
+    pub fn matches_creation(&self, other: &Action) -> bool {
+        self.id == other.id
+            && self.title == other.title
+            && self.do_date == other.do_date
+            && self.priority == other.priority
+    }
+
     pub fn reschedule(&mut self, to: NaiveDate) -> Result<(), ActionError> {
         match self.state {
             ActionState::Open => {
