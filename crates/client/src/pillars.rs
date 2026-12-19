@@ -10,7 +10,7 @@ use egui::{
 };
 
 use crate::widgets::{ERROR_COLOR, pending_label, row_button, title_label};
-use crate::worker::{Command, Worker};
+use crate::worker::{Command, SaveError, Worker};
 
 const PILLAR_COLOR: Color32 = Color32::from_rgb(170, 140, 225);
 const PILL_HEIGHT: f32 = 24.0;
@@ -30,13 +30,6 @@ pub struct StoredPillars {
     pub set: PillarsAndPurpose,
     /// The server's hint that there are fewer than two Pillars.
     pub needs_more_pillars: bool,
-}
-
-pub enum SaveError {
-    /// Someone saved since the form read its set, so the server kept theirs.
-    Stale,
-    /// The server refused the save or could not be reached. A message for the user.
-    Refused(String),
 }
 
 pub struct Pillars {
