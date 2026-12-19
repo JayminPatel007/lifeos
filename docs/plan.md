@@ -217,22 +217,22 @@ The Focus Zone is the first screen. It shows today's open Actions, any backlog, 
   - Typing only spaces and clicking **Add** shows "Title is required" and adds nothing.
   - Screenshots `01-empty.png`, `02-three-actions.png`, and `03-title-error.png`.
 - [x] Perf: the metric is the Focus Zone frame time with 200 open Actions, measured as the median `harness.step()` time over 100 frames. The probe is in the e2e test, printed. This PR measures the first baseline. It fails if the median is over 8 ms, which is half of a 60 Hz frame. First baseline on 2026-12-19: median 64 microseconds, because the list lays out only the 11 visible rows.
-- [ ] Review: you see the three screenshots before merge.
+- [x] Review: you see the three screenshots before merge.
 
 ### P1.4 Reschedule an Action
 
-- [ ] Depends on: P1.3.
-- [ ] Files: `proto/lifeos/v1/focus.proto`, `crates/server/src/{app/focus.rs,db/actions.rs,grpc/focus.rs}`, `crates/server/tests/focus.rs`, `crates/client/src/focus_zone.rs`, `crates/e2e/tests/focus_zone.rs`.
-- [ ] Change: `RescheduleAction(id, to)`. Each row gets a **Tomorrow** button and a **Move to** date field in `YYYY-MM-DD` format. A rescheduled Action leaves today's list until its date arrives.
-- [ ] Result you see: "Buy coffee" moves to tomorrow and disappears. An Action seeded for yesterday shows as backlog until you move it.
-- [ ] Unit: P1.1 covers rescheduling a Done Action. Add a test that rescheduling to the same date changes nothing.
-- [ ] Live: in `scripts/e2e.sh focus_zone`, the part `schedule`. Pass conditions:
+- [x] Depends on: P1.3.
+- [x] Files: `proto/lifeos/v1/focus.proto`, `crates/server/src/{app/focus.rs,db/actions.rs,grpc/focus.rs}`, `crates/server/tests/focus.rs`, `crates/client/src/focus_zone.rs`, `crates/e2e/tests/focus_zone.rs`.
+- [x] Change: `RescheduleAction(id, to)`. Each row gets a **Tomorrow** button and a **Move to** date field in `YYYY-MM-DD` format. A rescheduled Action leaves today's list until its date arrives.
+- [x] Result you see: "Buy coffee" moves to tomorrow and disappears. An Action seeded for yesterday shows as backlog until you move it.
+- [x] Unit: P1.1 covers rescheduling a Done Action. Add a test that rescheduling to the same date changes nothing.
+- [x] Live: in `scripts/e2e.sh focus_zone`, the part `schedule`. Pass conditions:
   - Click **Tomorrow** on "Buy coffee". It leaves the list.
   - Move the `FixedClock` to 2027-01-12 and rebuild the `App` against the same server. "Buy coffee" is back as `Today`.
   - An Action created with Do Date 2027-01-10 shows the backlog marker. After **Move to** 2027-01-11, the marker is gone.
   - Typing "2027-13-40" in **Move to** shows "Not a date" and changes nothing.
   - Screenshots `04-backlog.png`, `05-moved-tomorrow.png`, `06-next-day.png`, and `07-date-error.png`.
-- [ ] Perf: re-run both P1.2 and P1.3 probes. Each fails if it is more than 20% over its baseline.
+- [x] Perf: re-run both P1.2 and P1.3 probes. Each fails if it is more than 20% over its baseline. Measured on 2026-12-19: ListFocus p95 1.2 to 1.6 ms, frame median 72 to 75 microseconds (+13 to 17%) after painting the row buttons by hand.
 - [ ] Review: you see the screenshots before merge.
 
 ### P1.5 Complete and reopen an Action
