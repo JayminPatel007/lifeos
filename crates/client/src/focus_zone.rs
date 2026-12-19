@@ -4,11 +4,13 @@ use chrono::{Days, NaiveDate};
 use domain::{Action, ActionId, FocusView, Priority, Timing, Title};
 use egui::accesskit::Role;
 use egui::{
-    Align, Align2, Color32, ComboBox, Context, FontId, Id, Key, Layout, Response, RichText,
-    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo,
-    WidgetText, vec2,
+    Align, Color32, ComboBox, Context, Id, Key, Layout, RichText, ScrollArea, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, vec2,
 };
 
+use crate::widgets::{
+    ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, title_label,
+};
 use crate::worker::{Command, Worker};
 
 /// In Focus Zone sort order, which is also the order of the Priority menu.
@@ -23,10 +25,7 @@ const PRIORITIES: [Priority; 8] = [
     Priority::Reminder,
 ];
 const DEFAULT_PRIORITY: Priority = Priority::P2;
-/// Softer than egui's pure red, and readable on both themes.
-const ERROR_COLOR: Color32 = Color32::from_rgb(235, 87, 80);
 const ROW_HEIGHT: f32 = 34.0;
-const PILL_SIZE: Vec2 = vec2(76.0, 20.0);
 const PRIORITY_MENU_WIDTH: f32 = 100.0;
 /// What the form row keeps free beside the New Action field for the
 /// Priority label, the Priority menu, and the Add button.
@@ -480,7 +479,12 @@ fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
             };
             let gap = ui.spacing().item_spacing.x;
             let fixed = CHECK_BOX_SIZE + CHECK_GAP + PILL_SIZE.x + TITLE_GAP + 2.0 * gap;
-            title_label(ui, title_text.size(15.0), ui.available_width() - fixed);
+            title_label(
+                ui,
+                title_text.size(15.0),
+                ui.available_width() - fixed,
+                Role::Label,
+            );
             ui.add_space(TITLE_GAP);
             let priority = action.priority();
             pill(
@@ -562,30 +566,6 @@ fn check_box(ui: &mut Ui, check: Check, title: &str) -> Option<RowEvent> {
     if response.clicked() { click } else { None }
 }
 
-/// A row's title in `width`, elided with "…" when it does not fit, with the
-/// full title on hover. It lays out like `Label::truncate` but paints itself,
-/// because a `Label` needs a nested layout to sit left of the row's controls.
-fn title_label(ui: &mut Ui, text: RichText, width: f32) {
-    let width = width.max(0.0);
-    let galley = WidgetText::from(text).into_galley(
-        ui,
-        Some(TextWrapMode::Truncate),
-        width,
-        TextStyle::Body,
-    );
-    let (rect, response) = ui.allocate_exact_size(vec2(width, galley.size().y), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, galley.text()));
-    if ui.is_rect_visible(rect) {
-        let response = if galley.elided {
-            response.on_hover_text(galley.text())
-        } else {
-            response
-        };
-        ui.painter()
-            .galley(response.rect.left_top(), galley, ui.visuals().text_color());
-    }
-}
-
 /// The heading row over the Actions completed today, with their count.
 fn completed_heading(ui: &mut Ui, count: usize) {
     let size = vec2(ui.available_width(), ROW_HEIGHT);
@@ -656,70 +636,8 @@ fn move_controls(ui: &mut Ui, action: &Action, change: Option<&mut Change>) -> O
     }
 }
 
-/// A weak text button that shows its frame only under the pointer or focus,
-/// so a list of rows reads as Actions first and controls second. It paints
-/// itself, like `pill`, because `egui::Button` costs about 1.4 µs a frame
-/// and every visible row has two. `name` is what a screen reader says.
-fn row_button(ui: &mut Ui, text: &str, name: impl Fn() -> String) -> Response {
-    let font = TextStyle::Button.resolve(ui.style());
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
-    let size = galley.size() + 2.0 * ui.spacing().button_padding;
-    let size = vec2(size.x, size.y.max(ui.spacing().interact_size.y));
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name()));
-    if ui.is_rect_visible(rect) {
-        let color = if response.hovered() || response.has_focus() {
-            let visuals = ui.style().interact(&response);
-            ui.painter().rect(
-                rect,
-                visuals.corner_radius,
-                visuals.weak_bg_fill,
-                visuals.bg_stroke,
-                StrokeKind::Inside,
-            );
-            visuals.text_color()
-        } else {
-            ui.visuals().weak_text_color()
-        };
-        let top_left = rect.center() - galley.size() / 2.0;
-        ui.painter().galley(top_left, galley, color);
-    }
-    response
-}
-
-fn pending_label(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).weak().italics());
-}
-
 fn move_field_id(id: ActionId) -> Id {
     Id::unique(("move_to", id))
-}
-
-enum PillStyle {
-    Filled,
-    Outlined,
-}
-
-/// A small fixed-size tag such as a priority chip. It reads as a label to
-/// accessibility tools.
-fn pill(ui: &mut Ui, text: &str, color: Color32, style: PillStyle) {
-    let (rect, response) = ui.allocate_exact_size(PILL_SIZE, Sense::hover());
-    let painter = ui.painter();
-    let (fill, stroke) = match style {
-        PillStyle::Filled => (color.gamma_multiply(0.18), Stroke::NONE),
-        PillStyle::Outlined => (Color32::TRANSPARENT, Stroke::new(1.0, color)),
-    };
-    painter.rect(rect, 5.0, fill, stroke, StrokeKind::Inside);
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        text,
-        FontId::proportional(12.0),
-        color,
-    );
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
 }
 
 fn priority_label(priority: Priority) -> &'static str {
