@@ -131,19 +131,19 @@ P0.1 ─┬─ P0.2 ─┬─ P0.3 ─────────────┐
 
 P1.1 and P2.1 touch only `crates/domain` in separate modules, so either can land while the P0 chain is in progress. Every other PR waits for the PRs listed in its row.
 
-Each PR is one branch from `main` in a local git repo with no remote. A PR merges into `main` after its boxes are checked and, for a review-gated PR, after you approve the screenshots.
+Each PR is one branch from `main` and one GitHub pull request on `JayminPatel007/lifeos`. A pull request merges into `main` after its boxes are checked. A review-gated pull request also waits for you to approve its screenshots on GitHub.
 
 ## Phase 0: workspace and test rig
 
 ### P0.1 Workspace, Docker Postgres, and migrations
 
-- [ ] Depends on: nothing.
-- [ ] Files: `Cargo.toml`, `compose.yaml`, `crates/*/Cargo.toml` with empty `lib.rs` or `main.rs`, `crates/server/migrations/0001_init.sql`, `GLOSSARY.md`, `.gitignore`, `rust-toolchain.toml`.
-- [ ] Change: a workspace that builds. `docker compose up -d --wait` starts `postgres:17` with a healthcheck. `server migrate` applies the migrations with `sqlx::migrate!`.
-- [ ] Result you see: `cargo build --workspace` succeeds. Running `server migrate` twice prints the applied version and changes nothing the second time.
-- [ ] Unit: `cargo test --workspace` passes, with no tests yet.
-- [ ] Live: `docker compose up -d --wait && cargo run -p server -- migrate && cargo run -p server -- migrate` exits 0 both times. `psql -c '\dt'` lists `_sqlx_migrations`.
-- [ ] Perf: n/a. No runtime path exists yet.
+- [x] Depends on: nothing.
+- [x] Files: `Cargo.toml`, `compose.yaml`, `crates/*/Cargo.toml` with empty `lib.rs` or `main.rs`, `crates/server/migrations/0001_init.sql`, `GLOSSARY.md`, `.gitignore`, `rust-toolchain.toml`.
+- [x] Change: a workspace that builds. `docker compose up -d --wait` starts `postgres:17` with a healthcheck. `server migrate` applies the migrations with `sqlx::migrate!`.
+- [x] Result you see: `cargo build --workspace` succeeds. Running `server migrate` twice prints the applied version and changes nothing the second time.
+- [x] Unit: `cargo test --workspace` passes, with no tests yet.
+- [x] Live: `docker compose up -d --wait && cargo run -p server -- migrate && cargo run -p server -- migrate` exits 0 both times. `psql -c '\dt'` lists `_sqlx_migrations`.
+- [x] Perf: n/a. No runtime path exists yet.
 
 ### P0.2 Proto crate and server Ping
 
