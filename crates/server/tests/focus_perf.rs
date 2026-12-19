@@ -14,10 +14,20 @@ use common::{ServerProcess, TestDatabase};
 use prost::Message;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
-use proto::lifeos::v1::{CreateActionRequest, ListFocusRequest, PingRequest};
+use proto::lifeos::v1::{CreateActionRequest, ListFocusRequest, PingRequest, Priority};
 use uuid::Uuid;
 
 const ACTIONS: i64 = 1_000;
+const PRIORITIES: [Priority; 8] = [
+    Priority::Urgent,
+    Priority::Scheduled,
+    Priority::P1,
+    Priority::P2,
+    Priority::P3,
+    Priority::P4,
+    Priority::Quick,
+    Priority::Reminder,
+];
 const CALLS: usize = 200;
 const WARMUP: usize = 20;
 const P95_BUDGET: Duration = Duration::from_millis(50);
@@ -34,7 +44,6 @@ async fn list_focus_p95_with_1000_actions_is_within_budget() {
     let mut focus = FocusServiceClient::connect(url.clone()).await.unwrap();
     let mut system = SystemServiceClient::connect(url).await.unwrap();
 
-    // Do Dates spread from 30 days before today to 30 after, every Priority.
     let today = chrono::NaiveDate::parse_from_str(TODAY, "%Y-%m-%d").unwrap();
     let mut expected_open = 0;
     for i in 0..ACTIONS {
@@ -49,8 +58,7 @@ async fn list_focus_p95_with_1000_actions_is_within_budget() {
                 do_date: (today + chrono::TimeDelta::days(offset))
                     .format("%Y-%m-%d")
                     .to_string(),
-                // Proto values 1 to 8 are the eight Priorities.
-                priority: (i % 8 + 1) as i32,
+                priority: PRIORITIES[i as usize % PRIORITIES.len()].into(),
             })
             .await
             .expect("seed CreateAction");
