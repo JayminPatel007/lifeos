@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 
-use crate::{ActionId, ProjectId, Title};
+use crate::{ActionId, ProjectId, RoutineId, Title};
 
 /// Declared in Focus Zone sort order, so the derived `Ord` is that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,6 +26,7 @@ pub enum ActionState {
 pub enum ActionLink {
     None,
     Project(ProjectId),
+    Routine(RoutineId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

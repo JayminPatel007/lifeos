@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionId, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles,
-    PillarsAndPurpose, Project, ProjectId,
+    PillarsAndPurpose, Project, ProjectId, Routine, RoutineId,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -13,8 +13,11 @@ pub enum ActionInsert {
     Stored,
     /// An Action with the same id is already stored. Nothing changed.
     IdTaken,
-    /// The Project the Action links to is not stored. Nothing changed.
+    /// The Project or Routine the Action links to is not stored. Nothing changed.
     LinkMissing,
+    /// The Routine the Action links to already has an Action on its Do Date.
+    /// Nothing changed.
+    RoutineDayTaken,
 }
 
 /// What happened when a changed Action was offered for storage.
@@ -23,8 +26,11 @@ pub enum ActionUpdate {
     Stored,
     /// The Action is gone or changed since it was loaded. Nothing changed.
     Stale,
-    /// The Project the Action links to is not stored. Nothing changed.
+    /// The Project or Routine the Action links to is not stored. Nothing changed.
     LinkMissing,
+    /// The Routine the Action links to already has another Action on its
+    /// Do Date. Nothing changed.
+    RoutineDayTaken,
 }
 
 /// Loads and stores whole `Action` aggregates. The server implements it over
@@ -35,8 +41,8 @@ pub trait ActionRepository {
     fn get(&self, id: ActionId)
     -> impl Future<Output = Result<Option<Action>, Self::Error>> + Send;
 
-    /// Stores a new Action. Changes nothing when its id is taken or its
-    /// Project is not stored.
+    /// Stores a new Action. Changes nothing when its id is taken, its link
+    /// is not stored, or its Routine already has an Action on its Do Date.
     fn insert(
         &self,
         action: &Action,
@@ -53,14 +59,21 @@ pub trait ActionRepository {
 
     /// Every Action that `FocusView::build` could show for `today`: open ones
     /// with a Do Date on or before `today`, and ones completed on `today`.
-    /// Beside them, the title of each Project those Actions link to.
+    /// Beside them, the title of each Project and Routine those Actions link to.
     fn focus_candidates(
         &self,
         today: NaiveDate,
     ) -> impl Future<Output = Result<(Vec<Action>, LinkTitles), Self::Error>> + Send;
+
+    /// The Action that `routine` has on `day`, if any.
+    fn routine_action_on(
+        &self,
+        routine: RoutineId,
+        day: NaiveDate,
+    ) -> impl Future<Output = Result<Option<Action>, Self::Error>> + Send;
 }
 
-/// What happened when a Goal or Project was offered for storage.
+/// What happened when a Goal, Project or Routine was offered for storage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChildInsert {
     Stored,
@@ -132,6 +145,35 @@ pub trait ProjectRepository {
         &self,
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
+}
+
+/// Loads and stores whole `Routine` aggregates.
+pub trait RoutineRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(
+        &self,
+        id: RoutineId,
+    ) -> impl Future<Output = Result<Option<Routine>, Self::Error>> + Send;
+
+    /// `ParentMissing` when its Goal is not stored.
+    fn insert(
+        &self,
+        routine: &Routine,
+    ) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
+
+    /// Stores `routine`'s status. Every status can follow every other, so
+    /// the last save wins.
+    fn save_status(
+        &self,
+        routine: &Routine,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// The Routines of every Goal under `aspiration`.
+    fn list_for_aspiration(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
 }
 
 /// Loads and stores the one `PillarsAndPurpose` of the app.

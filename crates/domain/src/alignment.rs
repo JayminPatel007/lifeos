@@ -1,4 +1,6 @@
-use crate::{Activity, Goal, GoalStatus, LifeAspiration, Project};
+use std::collections::HashMap;
+
+use crate::{Activity, Goal, GoalId, GoalStatus, LifeAspiration, Project, Routine};
 
 #[derive(Debug, Clone)]
 pub struct AspirationDashboard {
@@ -8,6 +10,8 @@ pub struct AspirationDashboard {
     pub goals: Vec<(Goal, Vec<Project>)>,
     /// True when the aspiration is Active and none of its Goals is Active.
     pub needs_active_goal: bool,
+    /// The Routines of each shown Goal that has any, in creation order.
+    pub routines: HashMap<GoalId, Vec<Routine>>,
 }
 
 impl AspirationDashboard {
@@ -42,6 +46,32 @@ impl AspirationDashboard {
             aspiration,
             goals,
             needs_active_goal,
+            routines: HashMap::new(),
         }
+    }
+
+    /// Adds the Routines of the shown Goals. Routines of other Goals are left out.
+    pub fn with_routines(mut self, routines: impl IntoIterator<Item = Routine>) -> Self {
+        for routine in routines {
+            if self
+                .goals
+                .iter()
+                .any(|(goal, _)| goal.id() == routine.goal())
+            {
+                self.routines
+                    .entry(routine.goal())
+                    .or_default()
+                    .push(routine);
+            }
+        }
+        for list in self.routines.values_mut() {
+            list.sort_by_key(Routine::id);
+        }
+        self
+    }
+
+    /// The Goal's Routines in creation order. Empty for a Goal with none.
+    pub fn routines_of(&self, goal: GoalId) -> &[Routine] {
+        self.routines.get(&goal).map_or(&[], Vec::as_slice)
     }
 }
