@@ -3,3 +3,14 @@ name = "e2e"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+egui_kittest.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+
+[dev-dependencies]
+chrono.workspace = true
+client.workspace = true
+egui.workspace = true
