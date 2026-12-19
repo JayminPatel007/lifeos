@@ -4,8 +4,9 @@ use chrono::{Days, NaiveDate};
 use domain::{Action, ActionId, FocusView, Priority, Timing, Title};
 use egui::accesskit::Role;
 use egui::{
-    Align, Align2, Color32, ComboBox, Context, FontId, Id, Key, Label, Layout, Response, RichText,
-    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, Vec2, WidgetInfo, vec2,
+    Align, Align2, Color32, ComboBox, Context, FontId, Id, Key, Layout, Response, RichText,
+    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo,
+    WidgetText, vec2,
 };
 
 use crate::worker::{Command, Worker};
@@ -30,19 +31,25 @@ const PRIORITY_MENU_WIDTH: f32 = 100.0;
 /// What the form row keeps free beside the New Action field for the
 /// Priority label, the Priority menu, and the Add button.
 const FORM_CONTROLS_WIDTH: f32 = 220.0;
+/// The side of a row's completion checkbox.
+const CHECK_BOX_SIZE: f32 = 16.0;
+/// Extra space between the checkbox and the priority pill.
+const CHECK_GAP: f32 = 4.0;
+/// Extra space between the priority pill and the title.
+const TITLE_GAP: f32 = 6.0;
 /// Fits "YYYY-MM-DD" in the row's Move to field.
 const DATE_FIELD_WIDTH: f32 = 96.0;
 
-/// The daily dashboard: a form that creates an Action for today, and today's
-/// open Actions as the server last listed them.
+/// The daily dashboard: a form that creates an Action for today, then today's
+/// open Actions and the ones completed today, as the server last listed them.
 pub struct FocusZone {
     draft: Draft,
     list: List,
     /// Actions sent to the server that no list from it contains yet.
     saving: Vec<Action>,
-    /// Rows that are moving their Action to another day. A row without an
-    /// entry shows its Tomorrow and Move to buttons.
-    moves: HashMap<ActionId, Move>,
+    /// Rows that are changing their Action. A row without an entry is at
+    /// rest and shows its controls.
+    changes: HashMap<ActionId, Change>,
 }
 
 /// What the user is typing into the New Action form.
@@ -58,24 +65,54 @@ enum List {
     Failed(String),
 }
 
-/// Where one row is in moving its Action to another day.
-enum Move {
+/// Where one row is in changing its Action. A row changes one thing at a time.
+enum Change {
     /// The Move to field is open with what the user typed.
-    Editing { text: String, error: Option<String> },
+    EditingDate { text: String, error: Option<String> },
     /// Sent to the server. The row shows as pending.
-    Sent,
+    Sent(Request),
     /// The server stored it. The row stays pending until the list that
-    /// shows the new day arrives.
-    Stored,
+    /// shows it arrives.
+    Stored(Request),
     /// The server refused it or could not be reached.
     Failed(String),
 }
 
+/// What a row asked the server to do with its Action.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Request {
+    Move,
+    Complete,
+    Reopen,
+}
+
+impl Change {
+    fn pending(&self) -> Option<Request> {
+        match self {
+            Change::Sent(request) | Change::Stored(request) => Some(*request),
+            Change::EditingDate { .. } | Change::Failed(_) => None,
+        }
+    }
+}
+
+impl Request {
+    fn pending_text(self) -> &'static str {
+        match self {
+            Request::Move => "Moving…",
+            Request::Complete => "Completing…",
+            Request::Reopen => "Reopening…",
+        }
+    }
+}
+
 /// How one row shows its Action.
 enum RowState<'a> {
-    Stored {
+    Open {
         timing: Timing,
-        moving: Option<&'a mut Move>,
+        change: Option<&'a mut Change>,
+    },
+    Done {
+        change: Option<&'a Change>,
     },
     Saving,
 }
@@ -86,6 +123,8 @@ enum RowEvent {
     OpenMoveTo,
     MoveTo,
     CancelMoveTo,
+    Complete,
+    Reopen,
 }
 
 impl FocusZone {
@@ -100,7 +139,7 @@ impl FocusZone {
             },
             list: List::Loading,
             saving: Vec::new(),
-            moves: HashMap::new(),
+            changes: HashMap::new(),
         }
     }
 
@@ -127,7 +166,8 @@ impl FocusZone {
         }
     }
 
-    pub fn action_rescheduled(
+    /// The server's answer to a row's reschedule, completion, or reopen.
+    pub fn action_changed(
         &mut self,
         id: ActionId,
         result: Result<(), String>,
@@ -136,11 +176,14 @@ impl FocusZone {
     ) {
         match result {
             Ok(()) => {
-                self.moves.insert(id, Move::Stored);
+                if let Some(Change::Sent(request)) = self.changes.get(&id) {
+                    let request = *request;
+                    self.changes.insert(id, Change::Stored(request));
+                }
                 worker.send(Command::ListFocus { today });
             }
             Err(message) => {
-                self.moves.insert(id, Move::Failed(message));
+                self.changes.insert(id, Change::Failed(message));
             }
         }
     }
@@ -148,12 +191,14 @@ impl FocusZone {
     pub fn focus_listed(&mut self, result: Result<FocusView, String>) {
         self.list = match result {
             Ok(view) => {
-                let listed = |id: ActionId| view.open.iter().any(|(a, _)| a.id() == id);
-                self.saving.retain(|s| !listed(s.id()));
+                let open = |id: ActionId| view.open.iter().any(|(a, _)| a.id() == id);
+                let listed =
+                    |id: ActionId| open(id) || view.completed_today.iter().any(|a| a.id() == id);
+                self.saving.retain(|s| !open(s.id()));
                 // The worker answers in order, so this list already shows
-                // every move the server stored.
-                self.moves
-                    .retain(|id, m| !matches!(m, Move::Stored) && listed(*id));
+                // every change the server stored.
+                self.changes
+                    .retain(|id, c| !matches!(c, Change::Stored(_)) && listed(*id));
                 List::Loaded(view)
             }
             Err(message) => List::Failed(message),
@@ -238,44 +283,63 @@ impl FocusZone {
     }
 
     fn rows(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
-        let open: &[(Action, Timing)] = match &self.list {
-            List::Loading => &[],
-            List::Loaded(view) => &view.open,
+        let (open, completed): (&[(Action, Timing)], &[Action]) = match &self.list {
+            List::Loading => (&[], &[]),
+            List::Loaded(view) => (&view.open, &view.completed_today),
             List::Failed(message) => {
                 ui.label(
                     RichText::new(format!("Could not load today's Actions. {message}"))
                         .color(ERROR_COLOR),
                 );
-                &[]
+                (&[], &[])
             }
         };
-        let total = open.len() + self.saving.len();
+        let active = open.len() + self.saving.len();
+        if active == 0 && matches!(self.list, List::Loaded(_)) {
+            ui.add_space(8.0);
+            let text = if completed.is_empty() {
+                "Nothing planned for today."
+            } else {
+                "All done for today."
+            };
+            ui.label(RichText::new(text).weak());
+        }
+        // Completed today shows only when it has Actions, under a heading
+        // that takes one row.
+        let done_rows = if completed.is_empty() {
+            0
+        } else {
+            completed.len() + 1
+        };
+        let total = active + done_rows;
         if total == 0 {
-            if let List::Loaded(_) = self.list {
-                ui.add_space(8.0);
-                ui.label(RichText::new("Nothing planned for today.").weak());
-            }
             return;
         }
-        let (saving, moves) = (&self.saving, &mut self.moves);
+        let (saving, changes) = (&self.saving, &mut self.changes);
         let mut asked = None;
         ScrollArea::vertical()
             .auto_shrink(false)
             .show_rows(ui, ROW_HEIGHT, total, |ui, range| {
                 for i in range {
-                    match open.get(i) {
-                        Some((action, timing)) => {
-                            let state = RowState::Stored {
-                                timing: *timing,
-                                moving: moves.get_mut(&action.id()),
-                            };
-                            if let Some(event) = row(ui, action, state) {
-                                asked = Some((action.id(), event));
-                            }
-                        }
-                        None => {
-                            row(ui, &saving[i - open.len()], RowState::Saving);
-                        }
+                    let (action, state) = if let Some((action, timing)) = open.get(i) {
+                        let change = changes.get_mut(&action.id());
+                        let state = RowState::Open {
+                            timing: *timing,
+                            change,
+                        };
+                        (action, state)
+                    } else if i < active {
+                        (&saving[i - open.len()], RowState::Saving)
+                    } else if i == active {
+                        completed_heading(ui, completed.len());
+                        continue;
+                    } else {
+                        let action = &completed[i - active - 1];
+                        let change = changes.get(&action.id());
+                        (action, RowState::Done { change })
+                    };
+                    if let Some(event) = row(ui, action, state) {
+                        asked = Some((action.id(), event));
                     }
                 }
             });
@@ -292,14 +356,21 @@ impl FocusZone {
         worker: &Worker,
         today: NaiveDate,
     ) {
-        let to = match event {
-            RowEvent::Tomorrow => today + Days::new(1),
+        let (request, command) = match event {
+            RowEvent::Tomorrow => (
+                Request::Move,
+                Command::RescheduleAction {
+                    id,
+                    to: today + Days::new(1),
+                },
+            ),
             RowEvent::OpenMoveTo => {
                 // One Move to field at a time keeps the list calm.
-                self.moves.retain(|_, m| !matches!(m, Move::Editing { .. }));
-                self.moves.insert(
+                self.changes
+                    .retain(|_, c| !matches!(c, Change::EditingDate { .. }));
+                self.changes.insert(
                     id,
-                    Move::Editing {
+                    Change::EditingDate {
                         text: String::new(),
                         error: None,
                     },
@@ -308,24 +379,26 @@ impl FocusZone {
                 return;
             }
             RowEvent::CancelMoveTo => {
-                self.moves.remove(&id);
+                self.changes.remove(&id);
                 return;
             }
             RowEvent::MoveTo => {
-                let Some(Move::Editing { text, error }) = self.moves.get_mut(&id) else {
+                let Some(Change::EditingDate { text, error }) = self.changes.get_mut(&id) else {
                     return;
                 };
                 match NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d") {
-                    Ok(to) => to,
+                    Ok(to) => (Request::Move, Command::RescheduleAction { id, to }),
                     Err(_) => {
                         *error = Some("Not a date".to_owned());
                         return;
                     }
                 }
             }
+            RowEvent::Complete => (Request::Complete, Command::CompleteAction { id, on: today }),
+            RowEvent::Reopen => (Request::Reopen, Command::ReopenAction(id)),
         };
-        self.moves.insert(id, Move::Sent);
-        worker.send(Command::RescheduleAction { id, to });
+        self.changes.insert(id, Change::Sent(request));
+        worker.send(command);
     }
 }
 
@@ -333,45 +406,93 @@ impl FocusZone {
 fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
     let mut asked = None;
     let size = vec2(ui.available_width(), ROW_HEIGHT);
-    // Right to left first, so the title gets whatever width the controls
-    // leave. Each nested layout costs about 0.6 µs a frame, so the row
-    // keeps to two.
+    let title = action.title().as_str();
+    // A completed row recedes behind the open ones.
+    let pill_strength = match state {
+        RowState::Done { .. } => 0.55,
+        RowState::Open { .. } | RowState::Saving => 1.0,
+    };
+    // One right-to-left layout for the whole row: the controls, then the
+    // title, the priority pill and the checkbox, so the title gets whatever
+    // width the controls leave. A nested layout costs about 0.6 µs a frame
+    // on every visible row, so the row has none.
     let rect = ui
         .allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
             ui.set_min_size(size);
-            let pending = match state {
+            // What the checkbox shows, and the event a click on it asks for.
+            let (check, title_text) = match state {
                 RowState::Saving => {
                     pending_label(ui, "Saving…");
-                    true
+                    (
+                        Check {
+                            checked: false,
+                            click: None,
+                        },
+                        RichText::new(title).weak(),
+                    )
                 }
-                RowState::Stored { timing, moving } => {
-                    let pending = matches!(moving, Some(Move::Sent | Move::Stored));
-                    asked = move_controls(ui, action, moving);
+                RowState::Open { timing, change } => {
+                    let pending = change.as_deref().and_then(Change::pending);
+                    asked = move_controls(ui, action, change);
                     if timing == Timing::Backlog {
                         ui.add_space(4.0);
                         let color = ui.visuals().warn_fg_color;
                         pill(ui, "Backlog", color, PillStyle::Outlined);
                     }
-                    pending
+                    match pending {
+                        Some(request) => (
+                            Check {
+                                checked: request == Request::Complete,
+                                click: None,
+                            },
+                            RichText::new(title).weak(),
+                        ),
+                        None => (
+                            Check {
+                                checked: false,
+                                click: Some(RowEvent::Complete),
+                            },
+                            RichText::new(title).strong(),
+                        ),
+                    }
+                }
+                RowState::Done { change } => {
+                    let reopen = Check {
+                        checked: true,
+                        click: Some(RowEvent::Reopen),
+                    };
+                    let check = match change {
+                        Some(Change::Sent(request) | Change::Stored(request)) => {
+                            pending_label(ui, request.pending_text());
+                            Check {
+                                checked: *request != Request::Reopen,
+                                click: None,
+                            }
+                        }
+                        Some(Change::Failed(message)) => {
+                            ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
+                            reopen
+                        }
+                        Some(Change::EditingDate { .. }) | None => reopen,
+                    };
+                    (check, RichText::new(title).weak().strikethrough())
                 }
             };
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let priority = action.priority();
-                pill(
-                    ui,
-                    priority_label(priority),
-                    priority_color(priority),
-                    PillStyle::Filled,
-                );
-                ui.add_space(6.0);
-                let title = RichText::new(action.title().as_str()).size(15.0);
-                let title = if pending {
-                    title.weak()
-                } else {
-                    title.strong()
-                };
-                ui.add(Label::new(title).truncate());
-            });
+            let gap = ui.spacing().item_spacing.x;
+            let fixed = CHECK_BOX_SIZE + CHECK_GAP + PILL_SIZE.x + TITLE_GAP + 2.0 * gap;
+            title_label(ui, title_text.size(15.0), ui.available_width() - fixed);
+            ui.add_space(TITLE_GAP);
+            let priority = action.priority();
+            pill(
+                ui,
+                priority_label(priority),
+                priority_color(priority).gamma_multiply(pill_strength),
+                PillStyle::Filled,
+            );
+            ui.add_space(CHECK_GAP);
+            if let Some(event) = check_box(ui, check, title) {
+                asked = Some(event);
+            }
         })
         .response
         .rect;
@@ -380,16 +501,111 @@ fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
     asked
 }
 
+/// The row's completion checkbox. While the row is busy, it shows where its
+/// Action is heading and has no `click`.
+struct Check {
+    checked: bool,
+    /// What a click on it asks for.
+    click: Option<RowEvent>,
+}
+
+/// Named "Complete <title>" on every row, so a screen reader says whether
+/// the Action is done through the checkbox's checked state. It paints itself,
+/// like `row_button`, because `egui::Checkbox` costs about 1 µs a frame on
+/// every visible row.
+fn check_box(ui: &mut Ui, check: Check, title: &str) -> Option<RowEvent> {
+    let Check { checked, click } = check;
+    let sense = if click.is_some() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(CHECK_BOX_SIZE), sense);
+    response.widget_info(|| {
+        WidgetInfo::selected(
+            Role::CheckBox,
+            click.is_some(),
+            checked,
+            format!("Complete {title}"),
+        )
+    });
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact(&response);
+        let (fill, frame, mark) = if click.is_some() {
+            (visuals.bg_fill, visuals.bg_stroke, visuals.fg_stroke)
+        } else {
+            let fade = ui.visuals().disabled_alpha();
+            let fade =
+                |stroke: Stroke| Stroke::new(stroke.width, stroke.color.gamma_multiply(fade));
+            (
+                visuals
+                    .bg_fill
+                    .gamma_multiply(ui.visuals().disabled_alpha()),
+                fade(visuals.bg_stroke),
+                fade(visuals.fg_stroke),
+            )
+        };
+        let painter = ui.painter();
+        painter.rect(rect, 4.0, fill, frame, StrokeKind::Inside);
+        if checked {
+            let mark_rect = rect.shrink(4.0);
+            painter.line(
+                vec![
+                    mark_rect.left_center(),
+                    mark_rect.center_bottom(),
+                    mark_rect.right_top(),
+                ],
+                Stroke::new(1.6, mark.color),
+            );
+        }
+    }
+    if response.clicked() { click } else { None }
+}
+
+/// A row's title in `width`, elided with "…" when it does not fit, with the
+/// full title on hover. It lays out like `Label::truncate` but paints itself,
+/// because a `Label` needs a nested layout to sit left of the row's controls.
+fn title_label(ui: &mut Ui, text: RichText, width: f32) {
+    let width = width.max(0.0);
+    let galley = WidgetText::from(text).into_galley(
+        ui,
+        Some(TextWrapMode::Truncate),
+        width,
+        TextStyle::Body,
+    );
+    let (rect, response) = ui.allocate_exact_size(vec2(width, galley.size().y), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, galley.text()));
+    if ui.is_rect_visible(rect) {
+        let response = if galley.elided {
+            response.on_hover_text(galley.text())
+        } else {
+            response
+        };
+        ui.painter()
+            .galley(response.rect.left_top(), galley, ui.visuals().text_color());
+    }
+}
+
+/// The heading row over the Actions completed today, with their count.
+fn completed_heading(ui: &mut Ui, count: usize) {
+    let size = vec2(ui.available_width(), ROW_HEIGHT);
+    ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Max), |ui| {
+        ui.set_min_size(size);
+        ui.label(RichText::new("Completed today").strong());
+        ui.label(RichText::new(count.to_string()).weak());
+    });
+}
+
 /// The row's controls for moving its Action, laid out right to left. Each
 /// one is named after the Action so a screen reader can tell rows apart.
-fn move_controls(ui: &mut Ui, action: &Action, moving: Option<&mut Move>) -> Option<RowEvent> {
+fn move_controls(ui: &mut Ui, action: &Action, change: Option<&mut Change>) -> Option<RowEvent> {
     let title = action.title().as_str();
-    match moving {
-        Some(Move::Sent | Move::Stored) => {
-            pending_label(ui, "Moving…");
+    match change {
+        Some(Change::Sent(request) | Change::Stored(request)) => {
+            pending_label(ui, request.pending_text());
             None
         }
-        Some(Move::Editing { text, error }) => {
+        Some(Change::EditingDate { text, error }) => {
             let cancel = ui
                 .button("Cancel")
                 .accessible_name(format!("Cancel moving {title}"))
@@ -421,12 +637,12 @@ fn move_controls(ui: &mut Ui, action: &Action, moving: Option<&mut Move>) -> Opt
                 None
             }
         }
-        Some(Move::Failed(_)) | None => {
+        Some(Change::Failed(_)) | None => {
             let move_to =
                 row_button(ui, "Move to…", || format!("Move {title} to a date")).clicked();
             let tomorrow =
                 row_button(ui, "Tomorrow", || format!("Move {title} to tomorrow")).clicked();
-            if let Some(Move::Failed(message)) = moving {
+            if let Some(Change::Failed(message)) = change {
                 ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
             }
             if tomorrow {
