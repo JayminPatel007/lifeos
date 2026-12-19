@@ -76,29 +76,25 @@ async fn of_concurrent_first_saves_exactly_one_lands() {
     let server = ServerProcess::start(&db.url());
     let (mut cycles, mut focus) = connect(server.addr).await;
     let plan = create(&mut focus, "Plan the week", TODAY).await;
-    let mut saves = tokio::task::JoinSet::new();
-    for n in 0..16 {
-        let (mut client, _) = connect(server.addr).await;
-        let request = entry(TODAY, &[&plan], &format!("Reflection {n}"), 0);
-        saves.spawn(async move {
-            client
-                .save_daily_entry(request)
-                .await
-                .map(|r| r.into_inner().daily_entry.unwrap())
-        });
-    }
 
-    let mut landed = Vec::new();
-    while let Some(result) = saves.join_next().await {
-        match result.unwrap() {
-            Ok(entry) => landed.push(entry),
-            Err(status) => assert_eq!(status.code(), Code::Aborted, "{status:?}"),
-        }
-    }
+    let landed = race_saves(server.addr, &plan, 0).await;
 
-    assert_eq!(landed.len(), 1, "{landed:?}");
-    assert_eq!(landed[0].version, 1);
-    assert_eq!(get(&mut cycles, TODAY).await, landed[0]);
+    assert_eq!(landed.version, 1);
+    assert_eq!(get(&mut cycles, TODAY).await, landed);
+}
+
+#[tokio::test]
+async fn of_concurrent_later_saves_exactly_one_lands() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let (mut cycles, mut focus) = connect(server.addr).await;
+    let plan = create(&mut focus, "Plan the week", TODAY).await;
+    save(&mut cycles, entry(TODAY, &[], "First", 0)).await;
+
+    let landed = race_saves(server.addr, &plan, 1).await;
+
+    assert_eq!(landed.version, 2);
+    assert_eq!(get(&mut cycles, TODAY).await, landed);
 }
 
 #[tokio::test]
@@ -288,6 +284,31 @@ async fn the_entry_survives_a_server_restart() {
     let (mut cycles, _) = connect(server.addr).await;
 
     assert_eq!(get(&mut cycles, TODAY).await, saved);
+}
+
+/// Sends 16 different saves at `version` at once. Exactly one may land, and
+/// the rest must be ABORTED. Returns the one that landed.
+async fn race_saves(addr: SocketAddr, star: &String, version: i64) -> DailyEntry {
+    let mut saves = tokio::task::JoinSet::new();
+    for n in 0..16 {
+        let (mut client, _) = connect(addr).await;
+        let request = entry(TODAY, &[star], &format!("Reflection {n}"), version);
+        saves.spawn(async move {
+            client
+                .save_daily_entry(request)
+                .await
+                .map(|r| r.into_inner().daily_entry.unwrap())
+        });
+    }
+    let mut landed = Vec::new();
+    while let Some(result) = saves.join_next().await {
+        match result.unwrap() {
+            Ok(entry) => landed.push(entry),
+            Err(status) => assert_eq!(status.code(), Code::Aborted, "{status:?}"),
+        }
+    }
+    assert_eq!(landed.len(), 1, "{landed:?}");
+    landed.remove(0)
 }
 
 fn empty(date: &str) -> DailyEntry {
