@@ -102,3 +102,28 @@ fn changing_to_the_current_status_succeeds_and_changes_nothing() {
         assert_eq!(p.status(), status);
     }
 }
+
+#[test]
+fn a_retry_after_a_status_change_matches_the_creation() {
+    let mut stored = project_in(Planned);
+    let retry = stored.clone();
+    stored.change_status(Active).unwrap();
+    assert!(stored.matches_creation(&retry));
+}
+
+#[test]
+fn a_create_that_differs_in_any_creation_field_does_not_match() {
+    let stored = project_in(Planned);
+    let with = |goal, title: &str, target| {
+        Project::create(stored.id(), goal, Title::parse(title).unwrap(), target)
+    };
+    let goal = stored.goal();
+    for other in [
+        with(GoalId::new(), "Buy running shoes", date(2027, 2, 1)),
+        with(goal, "Buy trail shoes", date(2027, 2, 1)),
+        with(goal, "Buy running shoes", date(2027, 2, 2)),
+        project_in(Planned),
+    ] {
+        assert!(!stored.matches_creation(&other), "{other:?}");
+    }
+}

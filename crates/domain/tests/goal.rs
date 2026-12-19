@@ -102,3 +102,33 @@ fn changing_to_the_current_status_succeeds_and_changes_nothing() {
         assert_eq!(g.status(), status);
     }
 }
+
+#[test]
+fn a_retry_after_a_status_change_matches_the_creation() {
+    let mut stored = goal_in(NotStarted);
+    let retry = stored.clone();
+    stored.change_status(Active).unwrap();
+    assert!(stored.matches_creation(&retry));
+}
+
+#[test]
+fn a_create_that_differs_in_any_creation_field_does_not_match() {
+    let stored = goal_in(NotStarted);
+    let with = |aspiration, title: &str, target| {
+        Goal::create(
+            stored.id(),
+            aspiration,
+            Title::parse(title).unwrap(),
+            target,
+        )
+    };
+    let aspiration = stored.aspiration();
+    for other in [
+        with(LifeAspirationId::new(), "Run a 10K", date(2027, 6, 30)),
+        with(aspiration, "Run a 5K", date(2027, 6, 30)),
+        with(aspiration, "Run a 10K", date(2027, 7, 1)),
+        goal_in(NotStarted),
+    ] {
+        assert!(!stored.matches_creation(&other), "{other:?}");
+    }
+}

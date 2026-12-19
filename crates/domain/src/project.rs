@@ -83,6 +83,16 @@ impl Project {
         self.status
     }
 
+    /// True when `other` carries the id, Goal, title and target that
+    /// created `self`, so a create of `other` is a retry of that create. The
+    /// status is not compared: a retry after a status change still matches.
+    pub fn matches_creation(&self, other: &Project) -> bool {
+        self.id == other.id
+            && self.goal == other.goal
+            && self.title == other.title
+            && self.target == other.target
+    }
+
     /// Moving to the current status succeeds and changes nothing, so a retry lands once.
     pub fn change_status(&mut self, to: ProjectStatus) -> Result<(), ProjectError> {
         if self.status != to && !self.status.can_become(to) {
