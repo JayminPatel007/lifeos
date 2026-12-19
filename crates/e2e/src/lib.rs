@@ -16,7 +16,10 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
-use proto::lifeos::v1::{CreateActionRequest, ListFocusRequest, Priority};
+use proto::lifeos::v1::{
+    Action, CompleteActionRequest, CreateActionRequest, ListFocusRequest, ListFocusResponse,
+    Priority,
+};
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
 use uuid::Uuid;
@@ -34,20 +37,19 @@ pub struct Stack {
     // Fields drop in order: the server goes before its database.
     server: Option<KillOnDrop>,
     addr: SocketAddr,
-    _db: TestDatabase,
+    db: TestDatabase,
 }
 
 impl Stack {
     /// Waits for Postgres, creates `lifeos_e2e_<uuid>`, and starts the server
     /// on a free port.
     pub fn start() -> Stack {
-        let bin = server_bin();
         let db = TestDatabase::create();
-        let (server, addr) = spawn_server(&bin, &db.url());
+        let (server, addr) = spawn_server(&db.url(), "127.0.0.1:0");
         Stack {
             server: Some(server),
             addr,
-            _db: db,
+            db,
         }
     }
 
@@ -59,6 +61,19 @@ impl Stack {
     /// Kills the server and waits for it to exit. The database stays.
     pub fn stop_server(&mut self) {
         self.server = None;
+    }
+
+    /// Kills the server and starts a new server process on the same address
+    /// and database, as a restart after a crash or an upgrade would. Returns
+    /// once the new process listens.
+    pub fn restart_server(&mut self) {
+        self.stop_server();
+        let (server, addr) = spawn_server(&self.db.url(), &self.addr.to_string());
+        assert_eq!(
+            addr, self.addr,
+            "the restarted server is on the same address"
+        );
+        self.server = Some(server);
     }
 
     /// A gRPC client for seeding and checking data behind the UI's back.
@@ -94,8 +109,21 @@ impl FocusApi {
             .unwrap_or_else(|e| panic!("create {title:?}: {e}"));
     }
 
-    /// The titles of the open Actions in `ListFocus(today)`, in its order.
-    pub fn open_titles(&mut self, today: &str) -> Vec<String> {
+    /// Completes the Action and returns it as the server stored it.
+    pub fn complete_action(&mut self, id: &str, on: &str) -> Action {
+        let request = CompleteActionRequest {
+            id: id.to_owned(),
+            on: on.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.complete_action(request))
+            .unwrap_or_else(|e| panic!("complete {id} on {on}: {e}"))
+            .into_inner()
+            .action
+            .expect("CompleteAction returns the Action")
+    }
+
+    pub fn list_focus(&mut self, today: &str) -> ListFocusResponse {
         let request = ListFocusRequest {
             today: today.to_owned(),
         };
@@ -103,6 +131,11 @@ impl FocusApi {
             .block_on(self.client.list_focus(request))
             .unwrap_or_else(|e| panic!("list focus for {today}: {e}"))
             .into_inner()
+    }
+
+    /// The titles of the open Actions in `ListFocus(today)`, in its order.
+    pub fn open_titles(&mut self, today: &str) -> Vec<String> {
+        self.list_focus(today)
             .open
             .into_iter()
             .map(|row| row.action.expect("an open row has an Action").title)
@@ -223,9 +256,10 @@ fn server_bin() -> PathBuf {
     bin
 }
 
-fn spawn_server(bin: &Path, database_url: &str) -> (KillOnDrop, SocketAddr) {
-    let mut child = Command::new(bin)
-        .args(["serve", "--addr", "127.0.0.1:0"])
+fn spawn_server(database_url: &str, addr: &str) -> (KillOnDrop, SocketAddr) {
+    let bin = server_bin();
+    let mut child = Command::new(&bin)
+        .args(["serve", "--addr", addr])
         .env("DATABASE_URL", database_url)
         .stdout(Stdio::piped())
         .spawn()
