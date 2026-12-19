@@ -1,6 +1,7 @@
 mod action;
 mod alignment;
 mod aspiration;
+mod daily_entry;
 mod focus;
 mod goal;
 mod ids;
@@ -9,10 +10,12 @@ mod project;
 mod repository;
 mod routine;
 mod title;
+mod week;
 
 pub use action::{Action, ActionError, ActionLink, ActionState, Priority};
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
 pub use aspiration::{Activity, LifeAspiration};
+pub use daily_entry::{DailyEntry, DailyEntryError};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalStatus};
 pub use ids::{ActionId, GoalId, LifeAspirationId, ProjectId, RoutineId};
@@ -24,3 +27,4 @@ pub use repository::{
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use title::{Title, TitleError};
+pub use week::{WeekStart, WeekStartError};
