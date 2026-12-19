@@ -15,5 +15,7 @@ pub use focus::{FocusView, Timing, timing};
 pub use goal::{Goal, GoalError, GoalStatus};
 pub use ids::{ActionId, GoalId, LifeAspirationId, ProjectId};
 pub use project::{Project, ProjectError, ProjectStatus};
-pub use repository::ActionRepository;
+pub use repository::{
+    ActionRepository, ChildInsert, GoalRepository, LifeAspirationRepository, ProjectRepository,
+};
 pub use title::{Title, TitleError};

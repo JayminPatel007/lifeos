@@ -78,3 +78,26 @@ fn activating_or_deactivating_twice_keeps_the_same_activity() {
     a.deactivate();
     assert_eq!(a.activity(), Activity::Inactive);
 }
+
+#[test]
+fn a_retry_after_deactivation_matches_the_creation() {
+    let mut stored = health();
+    let retry = stored.clone();
+    stored.deactivate();
+    assert!(stored.matches_creation(&retry));
+}
+
+#[test]
+fn a_create_that_differs_in_any_creation_field_does_not_match() {
+    let stored = health();
+    let with = |title: &str, why: &str| {
+        LifeAspiration::create(stored.id(), Title::parse(title).unwrap(), why)
+    };
+    for other in [
+        with("Health that lasts long", "To keep up with my kids"),
+        with("Health that lasts", "To keep up"),
+        health(),
+    ] {
+        assert!(!stored.matches_creation(&other), "{other:?}");
+    }
+}

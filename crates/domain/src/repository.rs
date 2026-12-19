@@ -2,7 +2,10 @@ use std::future::Future;
 
 use chrono::NaiveDate;
 
-use crate::{Action, ActionId};
+use crate::{
+    Action, ActionId, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, Project,
+    ProjectId,
+};
 
 /// Loads and stores whole `Action` aggregates. The server implements it over
 /// Postgres. The futures are `Send` so a multi-threaded runtime can hold them.
@@ -22,4 +25,78 @@ pub trait ActionRepository {
         &self,
         today: NaiveDate,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+}
+
+/// What happened when a Goal or Project was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChildInsert {
+    Stored,
+    /// Something with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// The aspiration or Goal it names is not stored. Nothing changed.
+    ParentMissing,
+}
+
+/// Loads and stores whole `LifeAspiration` aggregates.
+pub trait LifeAspirationRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(
+        &self,
+        id: LifeAspirationId,
+    ) -> impl Future<Output = Result<Option<LifeAspiration>, Self::Error>> + Send;
+
+    /// Stores a new aspiration. Returns `false` and changes nothing when an
+    /// aspiration with the same id is already stored.
+    fn insert(
+        &self,
+        aspiration: &LifeAspiration,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Every aspiration, oldest first.
+    fn list(&self) -> impl Future<Output = Result<Vec<LifeAspiration>, Self::Error>> + Send;
+}
+
+/// Loads and stores whole `Goal` aggregates.
+pub trait GoalRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(&self, id: GoalId) -> impl Future<Output = Result<Option<Goal>, Self::Error>> + Send;
+
+    fn insert(&self, goal: &Goal) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
+
+    /// Stores `goal`'s status only if the stored status is still `loaded`,
+    /// the one it was loaded with. Returns `false` and changes nothing when
+    /// another write got there first.
+    fn save_status(
+        &self,
+        goal: &Goal,
+        loaded: GoalStatus,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    fn list_for_aspiration(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
+}
+
+/// Loads and stores whole `Project` aggregates.
+pub trait ProjectRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(
+        &self,
+        id: ProjectId,
+    ) -> impl Future<Output = Result<Option<Project>, Self::Error>> + Send;
+
+    fn insert(
+        &self,
+        project: &Project,
+    ) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
+
+    /// The Projects of every Goal under `aspiration`.
+    fn list_for_aspiration(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
 }

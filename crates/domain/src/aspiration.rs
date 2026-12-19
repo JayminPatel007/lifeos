@@ -46,6 +46,13 @@ impl LifeAspiration {
         self.activity
     }
 
+    /// True when `other` carries the id, title and why that created `self`,
+    /// so a create of `other` is a retry of that create. The activity is not
+    /// compared: a retry after deactivation still matches.
+    pub fn matches_creation(&self, other: &LifeAspiration) -> bool {
+        self.id == other.id && self.title == other.title && self.why == other.why
+    }
+
     pub fn activate(&mut self) {
         self.activity = Activity::Active;
     }
