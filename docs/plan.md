@@ -248,7 +248,7 @@ The Focus Zone is the first screen. It shows today's open Actions, any backlog, 
   - Restart the server process and rebuild the `App`. The open list and **Completed today** match the screenshot from before the restart.
   - Screenshots `08-completed.png` and `09-after-restart.png`.
 - [x] Perf: re-run the P1.2 and P1.3 probes against the same budgets. Measured on 2026-12-19: ListFocus p95 1.7 to 3.1 ms, frame median 66.5 microseconds after the row moved to one layout and a painted title.
-- [ ] Review: you see all nine `focus_zone` screenshots. Slice 1 is done when you approve them.
+- [x] Review: you see all nine `focus_zone` screenshots. Slice 1 is done when you approve them.
 
 ## Phase 2: Life Aspiration dashboard (slice 2)
 
