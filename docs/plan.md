@@ -157,15 +157,15 @@ Each PR is one branch from `main` and one GitHub pull request on `JayminPatel007
 
 ### P0.3 Client shell and the e2e rig
 
-- [ ] Depends on: P0.2.
-- [ ] Files: `crates/client/src/{lib.rs,main.rs,app.rs,worker.rs,clock.rs}`, `crates/e2e/{Cargo.toml,src/lib.rs,tests/connected.rs}`, `scripts/e2e.sh`.
-- [ ] Change, client: `client::App` shows a status line, **Connected to server vX** or **Server unreachable**. `App::new` takes the server address and a `Clock`. `main.rs` passes `SystemClock`. A test passes `FixedClock`.
-- [ ] Change, rig: `crates/e2e/src/lib.rs` exposes a `Stack` type. `Stack::start()` waits for Docker Postgres and creates a fresh database named `lifeos_e2e_<uuid>`. It starts the `server` binary on a free port and returns the address. `Drop` kills the server and drops the database. It also exposes `shot(harness, scenario, name)`, which writes `artifacts/e2e/<scenario>/<nn>-<name>.png`.
-- [ ] Change, script: `scripts/e2e.sh <scenario>` runs `docker compose up -d --wait`, builds the server, runs `cargo test -p e2e --test <scenario>`, and prints the screenshot paths.
-- [ ] Result you see: `01-connected.png` shows the status line **Connected to server**.
-- [ ] Unit: none.
-- [ ] Live: `scripts/e2e.sh connected` passes. A second case stops the server and expects **Server unreachable** within 2 seconds. Running the scenario twice in a row passes both times, because each run uses a fresh database.
-- [ ] Perf: n/a.
+- [x] Depends on: P0.2.
+- [x] Files: `crates/client/src/{lib.rs,main.rs,app.rs,worker.rs,clock.rs}`, `crates/e2e/{Cargo.toml,src/lib.rs,tests/connected.rs}`, `scripts/e2e.sh`.
+- [x] Change, client: `client::App` shows a status line, **Connected to server vX** or **Server unreachable**. `App::new` takes the server address and a `Clock`. `main.rs` passes `SystemClock`. A test passes `FixedClock`.
+- [x] Change, rig: `crates/e2e/src/lib.rs` exposes a `Stack` type. `Stack::start()` waits for Docker Postgres and creates a fresh database named `lifeos_e2e_<uuid>`. It starts the `server` binary on a free port and returns the address. `Drop` kills the server and drops the database. It also exposes `shot(harness, scenario, name)`, which writes `artifacts/e2e/<scenario>/<nn>-<name>.png`.
+- [x] Change, script: `scripts/e2e.sh <scenario>` runs `docker compose up -d --wait`, builds the server, runs `cargo test -p e2e --test <scenario>`, and prints the screenshot paths.
+- [x] Result you see: `01-connected.png` shows the status line **Connected to server**.
+- [x] Unit: none.
+- [x] Live: `scripts/e2e.sh connected` passes. A second case stops the server and expects **Server unreachable** within 2 seconds. Running the scenario twice in a row passes both times, because each run uses a fresh database.
+- [x] Perf: n/a.
 - [ ] Review: you see both screenshots before merge.
 
 ## Phase 1: Focus Zone (slice 1)
