@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package lifeos.v1;
+
+// Health and identity of the running server.
+service SystemService {
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {
+  string server_version = 1;
+  // True when Postgres answered `SELECT 1`.
+  bool db_ok = 2;
+}

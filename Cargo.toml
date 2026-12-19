@@ -8,5 +8,12 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+proto = { path = "crates/proto" }
+prost = "0.14.6"
+protox = "0.10.0"
 sqlx = { version = "0.9.1", features = ["postgres", "runtime-tokio", "migrate", "uuid", "chrono"] }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "time"] }
+tonic = "0.14.11"
+tonic-prost = "0.14.11"
+tonic-prost-build = "0.14.11"
+uuid = "1.29.3"
