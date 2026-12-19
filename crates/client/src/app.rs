@@ -68,6 +68,14 @@ impl App {
                     self.focus_zone
                         .action_created(id, result, &self.worker, self.clock.today());
                 }
+                Reply::ActionRescheduled(id, result) => {
+                    self.focus_zone.action_rescheduled(
+                        id,
+                        result,
+                        &self.worker,
+                        self.clock.today(),
+                    );
+                }
                 Reply::Focus(result) => self.focus_zone.focus_listed(result),
             }
         }

@@ -1,9 +1,11 @@
-use chrono::NaiveDate;
+use std::collections::HashMap;
+
+use chrono::{Days, NaiveDate};
 use domain::{Action, ActionId, FocusView, Priority, Timing, Title};
 use egui::accesskit::Role;
 use egui::{
-    Align, Align2, Color32, ComboBox, FontId, Key, Label, Layout, RichText, ScrollArea, Sense,
-    Stroke, StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, vec2,
+    Align, Align2, Button, Color32, ComboBox, Context, FontId, Id, Key, Label, Layout, RichText,
+    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, vec2,
 };
 
 use crate::worker::{Command, Worker};
@@ -28,6 +30,8 @@ const PRIORITY_MENU_WIDTH: f32 = 100.0;
 /// What the form row keeps free beside the New Action field for the
 /// Priority label, the Priority menu, and the Add button.
 const FORM_CONTROLS_WIDTH: f32 = 220.0;
+/// Fits "YYYY-MM-DD" in the row's Move to field.
+const DATE_FIELD_WIDTH: f32 = 96.0;
 
 /// The daily dashboard: a form that creates an Action for today, and today's
 /// open Actions as the server last listed them.
@@ -36,6 +40,9 @@ pub struct FocusZone {
     list: List,
     /// Actions sent to the server that no list from it contains yet.
     saving: Vec<Action>,
+    /// Rows that are moving their Action to another day. A row without an
+    /// entry shows its Tomorrow and Move to buttons.
+    moves: HashMap<ActionId, Move>,
 }
 
 /// What the user is typing into the New Action form.
@@ -51,11 +58,34 @@ enum List {
     Failed(String),
 }
 
+/// Where one row is in moving its Action to another day.
+enum Move {
+    /// The Move to field is open with what the user typed.
+    Editing { text: String, error: Option<String> },
+    /// Sent to the server. The row shows as pending.
+    Sent,
+    /// The server stored it. The row stays pending until the list that
+    /// shows the new day arrives.
+    Stored,
+    /// The server refused it or could not be reached.
+    Failed(String),
+}
+
 /// How one row shows its Action.
-#[derive(Clone, Copy)]
-enum RowState {
-    Stored(Timing),
+enum RowState<'a> {
+    Stored {
+        timing: Timing,
+        moving: Option<&'a mut Move>,
+    },
     Saving,
+}
+
+/// What the user asked of a row this frame.
+enum RowEvent {
+    Tomorrow,
+    OpenMoveTo,
+    MoveTo,
+    CancelMoveTo,
 }
 
 impl FocusZone {
@@ -70,6 +100,7 @@ impl FocusZone {
             },
             list: List::Loading,
             saving: Vec::new(),
+            moves: HashMap::new(),
         }
     }
 
@@ -96,11 +127,33 @@ impl FocusZone {
         }
     }
 
+    pub fn action_rescheduled(
+        &mut self,
+        id: ActionId,
+        result: Result<(), String>,
+        worker: &Worker,
+        today: NaiveDate,
+    ) {
+        match result {
+            Ok(()) => {
+                self.moves.insert(id, Move::Stored);
+                worker.send(Command::ListFocus { today });
+            }
+            Err(message) => {
+                self.moves.insert(id, Move::Failed(message));
+            }
+        }
+    }
+
     pub fn focus_listed(&mut self, result: Result<FocusView, String>) {
         self.list = match result {
             Ok(view) => {
-                self.saving
-                    .retain(|s| !view.open.iter().any(|(a, _)| a.id() == s.id()));
+                let listed = |id: ActionId| view.open.iter().any(|(a, _)| a.id() == id);
+                self.saving.retain(|s| !listed(s.id()));
+                // The worker answers in order, so this list already shows
+                // every move the server stored.
+                self.moves
+                    .retain(|id, m| !matches!(m, Move::Stored) && listed(*id));
                 List::Loaded(view)
             }
             Err(message) => List::Failed(message),
@@ -121,7 +174,7 @@ impl FocusZone {
         self.form(ui, worker, today);
         ui.add_space(10.0);
         ui.separator();
-        self.rows(ui);
+        self.rows(ui, worker, today);
     }
 
     fn form(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
@@ -184,7 +237,7 @@ impl FocusZone {
         }
     }
 
-    fn rows(&self, ui: &mut Ui) {
+    fn rows(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
         let open: &[(Action, Timing)] = match &self.list {
             List::Loading => &[],
             List::Loaded(view) => &view.open,
@@ -204,20 +257,81 @@ impl FocusZone {
             }
             return;
         }
+        let (saving, moves) = (&self.saving, &mut self.moves);
+        let mut asked = None;
         ScrollArea::vertical()
             .auto_shrink(false)
             .show_rows(ui, ROW_HEIGHT, total, |ui, range| {
                 for i in range {
                     match open.get(i) {
-                        Some((action, timing)) => row(ui, action, RowState::Stored(*timing)),
-                        None => row(ui, &self.saving[i - open.len()], RowState::Saving),
+                        Some((action, timing)) => {
+                            let state = RowState::Stored {
+                                timing: *timing,
+                                moving: moves.get_mut(&action.id()),
+                            };
+                            if let Some(event) = row(ui, action, state) {
+                                asked = Some((action.id(), event));
+                            }
+                        }
+                        None => {
+                            row(ui, &saving[i - open.len()], RowState::Saving);
+                        }
                     }
                 }
             });
+        if let Some((id, event)) = asked {
+            self.row_event(ui.ctx(), id, event, worker, today);
+        }
+    }
+
+    fn row_event(
+        &mut self,
+        ctx: &Context,
+        id: ActionId,
+        event: RowEvent,
+        worker: &Worker,
+        today: NaiveDate,
+    ) {
+        let to = match event {
+            RowEvent::Tomorrow => today + Days::new(1),
+            RowEvent::OpenMoveTo => {
+                // One Move to field at a time keeps the list calm.
+                self.moves.retain(|_, m| !matches!(m, Move::Editing { .. }));
+                self.moves.insert(
+                    id,
+                    Move::Editing {
+                        text: String::new(),
+                        error: None,
+                    },
+                );
+                ctx.memory_mut(|m| m.request_focus(move_field_id(id)));
+                return;
+            }
+            RowEvent::CancelMoveTo => {
+                self.moves.remove(&id);
+                return;
+            }
+            RowEvent::MoveTo => {
+                let Some(Move::Editing { text, error }) = self.moves.get_mut(&id) else {
+                    return;
+                };
+                match NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d") {
+                    Ok(to) => to,
+                    Err(_) => {
+                        *error = Some("Not a date".to_owned());
+                        return;
+                    }
+                }
+            }
+        };
+        self.moves.insert(id, Move::Sent);
+        worker.send(Command::RescheduleAction { id, to });
     }
 }
 
-fn row(ui: &mut Ui, action: &Action, state: RowState) {
+/// Lays out one row and returns what the user asked of it this frame.
+fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
+    let mut asked = None;
     let size = vec2(ui.available_width(), ROW_HEIGHT);
     let rect = ui
         .allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
@@ -231,21 +345,28 @@ fn row(ui: &mut Ui, action: &Action, state: RowState) {
             );
             ui.add_space(6.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                match state {
+                let pending = match state {
                     RowState::Saving => {
-                        ui.label(RichText::new("Saving…").weak().italics());
+                        pending_label(ui, "Saving…");
+                        true
                     }
-                    RowState::Stored(Timing::Backlog) => {
-                        let color = ui.visuals().warn_fg_color;
-                        pill(ui, "Backlog", color, PillStyle::Outlined);
+                    RowState::Stored { timing, moving } => {
+                        let pending = matches!(moving, Some(Move::Sent | Move::Stored));
+                        asked = move_controls(ui, action, moving);
+                        if timing == Timing::Backlog {
+                            ui.add_space(4.0);
+                            let color = ui.visuals().warn_fg_color;
+                            pill(ui, "Backlog", color, PillStyle::Outlined);
+                        }
+                        pending
                     }
-                    RowState::Stored(Timing::Today | Timing::Future) => {}
-                }
+                };
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let title = RichText::new(action.title().as_str()).size(15.0);
-                    let title = match state {
-                        RowState::Saving => title.weak(),
-                        RowState::Stored(_) => title.strong(),
+                    let title = if pending {
+                        title.weak()
+                    } else {
+                        title.strong()
                     };
                     ui.add(Label::new(title).truncate());
                 });
@@ -255,6 +376,85 @@ fn row(ui: &mut Ui, action: &Action, state: RowState) {
         .rect;
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
     ui.painter().hline(rect.x_range(), rect.bottom(), line);
+    asked
+}
+
+/// The row's controls for moving its Action, laid out right to left. Each
+/// one is named after the Action so a screen reader can tell rows apart.
+fn move_controls(ui: &mut Ui, action: &Action, moving: Option<&mut Move>) -> Option<RowEvent> {
+    let title = action.title().as_str();
+    match moving {
+        Some(Move::Sent | Move::Stored) => {
+            pending_label(ui, "Moving…");
+            None
+        }
+        Some(Move::Editing { text, error }) => {
+            let cancel = ui
+                .button("Cancel")
+                .accessible_name(format!("Cancel moving {title}"))
+                .clicked();
+            let confirm = ui
+                .button("Move")
+                .accessible_name(format!("Move {title}"))
+                .clicked();
+            let field = ui
+                .add(
+                    TextEdit::singleline(text)
+                        .id(move_field_id(action.id()))
+                        .hint_text("YYYY-MM-DD")
+                        .desired_width(DATE_FIELD_WIDTH),
+                )
+                .accessible_name(format!("Move {title} to"));
+            if field.changed() {
+                *error = None;
+            }
+            let entered = field.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if let Some(error) = error {
+                ui.label(RichText::new(error.as_str()).color(ERROR_COLOR));
+            }
+            if cancel {
+                Some(RowEvent::CancelMoveTo)
+            } else if confirm || entered {
+                Some(RowEvent::MoveTo)
+            } else {
+                None
+            }
+        }
+        Some(Move::Failed(_)) | None => {
+            let move_to = ui
+                .add(row_button("Move to…"))
+                .accessible_name(format!("Move {title} to a date"))
+                .clicked();
+            let tomorrow = ui
+                .add(row_button("Tomorrow"))
+                .accessible_name(format!("Move {title} to tomorrow"))
+                .clicked();
+            if let Some(Move::Failed(message)) = moving {
+                ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
+            }
+            if tomorrow {
+                Some(RowEvent::Tomorrow)
+            } else if move_to {
+                Some(RowEvent::OpenMoveTo)
+            } else {
+                None
+            }
+        }
+    }
+}
+
+/// A button that shows its frame only under the pointer, so a list of rows
+/// reads as Actions first and controls second.
+fn row_button(text: &str) -> Button<'static> {
+    Button::new(RichText::new(text).weak()).frame_when_inactive(false)
+}
+
+fn pending_label(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).weak().italics());
+}
+
+fn move_field_id(id: ActionId) -> Id {
+    Id::unique(("move_to", id))
 }
 
 enum PillStyle {
