@@ -1,16 +1,20 @@
 //! The `hierarchy` scenario: one sequential run against the real stack that
 //! connects daily work to direction. Part `pillars` writes the Purpose and
-//! the Pillars through the UI only.
+//! the Pillars through the UI only. Part `projects` links Actions to
+//! Projects in the Focus Zone and reads each Project's health on the
+//! dashboard.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::NaiveDate;
 use client::{App, FixedClock, WINDOW_SIZE};
-use e2e::{Stack, shot, wait_for_label, wait_until};
+use e2e::{Stack, choose, shot, wait_for_label, wait_until};
+use egui::Rangef;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
+use proto::lifeos::v1::{GoalStatus, ProjectStatus};
 
 const SCENARIO: &str = "hierarchy";
 const TODAY: &str = "2027-01-11";
@@ -22,12 +26,25 @@ const DUPLICATE: &str = "Already a Pillar";
 const STALE: &str = "Someone else changed these. Reload to see them.";
 const EDIT: &str = "Edit Pillars and Purpose";
 /// Labels that show while a request is in flight.
-const PENDING: [&str; 2] = ["Saving…", "Loading…"];
+const PENDING: [&str; 5] = [
+    "Saving…",
+    "Loading…",
+    "Linking…",
+    "Completing…",
+    "Updating…",
+];
+const ASPIRATION: &str = "Health that lasts";
+const SHOES: &str = "Buy running shoes";
+const PLAN: &str = "Couch-to-10K plan";
+const ORDER: &str = "Order running shoes";
+const PRINT: &str = "Print the 10K plan";
+const NO_NEXT_ACTION: &str = "No next Action";
 
 #[test]
 fn hierarchy() {
     let stack = Stack::start();
     pillars(&stack);
+    projects(&stack);
 }
 
 /// Part `pillars`: a new install shows the hint, a saved set shows as pills
@@ -127,8 +144,140 @@ fn stale_save(harness: &mut Harness<'_, App>, stack: &Stack) {
     assert_eq!(api.pillars(), stored, "saving their set changes nothing");
 }
 
-/// A fresh client `App` against the stack's server, on the Alignment Zone.
-fn open_alignment_zone(stack: &Stack) -> Harness<'static, App> {
+/// Part `projects`: an Action made with a Project shows the project name,
+/// **Link** sets and clears it, and the dashboard counts each Active
+/// Project's open Actions until the last one is done.
+fn projects(stack: &Stack) {
+    let mut api = stack.alignment_api();
+    let aspiration = api.create_aspiration(ASPIRATION, "To keep up with my kids");
+    let run = api.create_goal(&aspiration, "Run a 10K", "2027-06-30");
+    api.set_goal_status(&run, GoalStatus::Active);
+    for (title, target) in [(PLAN, "2027-05-01"), (SHOES, "2027-02-01")] {
+        let id = api.create_project(&run, title, target);
+        api.set_project_status(&id, ProjectStatus::Active);
+    }
+    // The App asks for the Active Projects before its first Ping, so they
+    // are in the menus once it shows the server's version.
+    let mut harness = open_app(stack);
+    wait_for_label(&mut harness, "Nothing planned for today.", WAIT);
+
+    add_action(&mut harness, PRINT, "No project");
+    wait_for_row(&mut harness, PRINT);
+    link(&mut harness, PRINT, PLAN);
+    wait_for_row(&mut harness, &format!("{PRINT}, {PLAN}"));
+    link(&mut harness, PRINT, "No project");
+    wait_for_row(&mut harness, PRINT);
+    add_action(&mut harness, ORDER, SHOES);
+    wait_for_row(&mut harness, &format!("{ORDER}, {SHOES}"));
+    let listed = stack.focus_api().list_focus(TODAY);
+    let titles: Vec<&String> = listed.project_titles.values().collect();
+    assert_eq!(titles, [SHOES], "the server links only {ORDER:?}");
+    shot(&mut harness, SCENARIO, "action-with-project");
+
+    open_dashboard(&mut harness);
+    wait_for_health(
+        &mut harness,
+        &[(SHOES, "1 open Action"), (PLAN, NO_NEXT_ACTION)],
+    );
+    let dashboard = api.dashboard(&aspiration);
+    let counts: Vec<(String, u32)> = dashboard.goals[0]
+        .projects
+        .iter()
+        .zip(&dashboard.goals[0].project_health)
+        .map(|(p, h)| {
+            assert_eq!(p.id, h.project_id, "health in project order");
+            (p.title.clone(), h.open_actions)
+        })
+        .collect();
+    assert_eq!(counts, [(SHOES.to_owned(), 1), (PLAN.to_owned(), 0)]);
+    shot(&mut harness, SCENARIO, "project-health");
+
+    switch_to(&mut harness, "Focus Zone");
+    harness.get_by_label(&format!("Complete {ORDER}")).click();
+    wait_until(&mut harness, "the Action done", WAIT, |h| {
+        settled(h) && h.query_by_label("Completed today").is_some()
+    });
+    harness.get_by_role_and_label(Role::Label, &format!("{ORDER}, {SHOES}"));
+    switch_to(&mut harness, "Alignment Zone");
+    wait_for_health(
+        &mut harness,
+        &[(SHOES, NO_NEXT_ACTION), (PLAN, NO_NEXT_ACTION)],
+    );
+}
+
+/// Types `title` into the New Action form, chooses `project` in its
+/// Project menu, and adds it.
+fn add_action(harness: &mut Harness<'_, App>, title: &str, project: &str) {
+    choose(harness, "Project", project);
+    type_into(harness, "New Action", title);
+    harness.get_by_label("Add").click();
+    harness.step();
+}
+
+/// Waits for a settled row whose title, with its project name if it has
+/// one, reads `label`.
+fn wait_for_row(harness: &mut Harness<'_, App>, label: &str) {
+    wait_until(harness, &format!("the row {label:?}"), WAIT, |h| {
+        settled(h) && h.query_by_role_and_label(Role::Label, label).is_some()
+    });
+}
+
+/// Opens the row's **Link…** menu and chooses `option`.
+fn link(harness: &mut Harness<'_, App>, title: &str, option: &str) {
+    harness
+        .get_by_label(&format!("Link {title} to a project"))
+        .click();
+    wait_until(harness, &format!("the Link menu of {title:?}"), WAIT, |h| {
+        h.query_by_role_and_label(Role::Button, option).is_some()
+    });
+    harness.get_by_role_and_label(Role::Button, option).click();
+    harness.step();
+}
+
+fn switch_to(harness: &mut Harness<'_, App>, zone: &str) {
+    harness.get_by_role_and_label(Role::Tab, zone).click();
+    harness.step();
+}
+
+/// Goes to the Alignment Zone and opens the aspiration's dashboard.
+fn open_dashboard(harness: &mut Harness<'_, App>) {
+    switch_to(harness, "Alignment Zone");
+    let open = format!("Open {ASPIRATION}");
+    wait_for_label(harness, &open, WAIT);
+    harness.get_by_label(&open).click();
+    wait_for_label(harness, "Back to Alignment Zone", WAIT);
+}
+
+/// Waits until each Project row shows its health text.
+fn wait_for_health(harness: &mut Harness<'_, App>, expected: &[(&str, &str)]) {
+    wait_until(
+        harness,
+        &format!("Project health {expected:?}"),
+        WAIT,
+        |h| {
+            settled(h)
+                && expected
+                    .iter()
+                    .all(|(project, health)| row_labels(h, project).iter().any(|l| l == health))
+        },
+    );
+}
+
+/// The labels on the same row as the Project titled `project`.
+fn row_labels(harness: &Harness<'_, App>, project: &str) -> Vec<String> {
+    let Some(title) = harness.query_by_role_and_label(Role::ListItem, project) else {
+        return Vec::new();
+    };
+    let row: Rangef = title.rect().y_range();
+    harness
+        .query_all_by_role(Role::Label)
+        .filter(|n| row.contains(n.rect().center().y))
+        .filter_map(|n| n.accesskit_node().label().or_else(|| n.value()))
+        .collect()
+}
+
+/// A fresh client `App` against the stack's server, on the Focus Zone.
+fn open_app(stack: &Stack) -> Harness<'static, App> {
     let server = stack.addr().into();
     let today = NaiveDate::parse_from_str(TODAY, "%Y-%m-%d").unwrap();
     let mut harness = Harness::builder()
@@ -136,8 +285,12 @@ fn open_alignment_zone(stack: &Stack) -> Harness<'static, App> {
         .build_eframe(move |cc| App::new(cc, server, Arc::new(FixedClock(today))));
     wait_for_label(&mut harness, "Connected to server v", WAIT);
     harness
-        .get_by_role_and_label(Role::Tab, "Alignment Zone")
-        .click();
+}
+
+/// A fresh client `App` against the stack's server, on the Alignment Zone.
+fn open_alignment_zone(stack: &Stack) -> Harness<'static, App> {
+    let mut harness = open_app(stack);
+    switch_to(&mut harness, "Alignment Zone");
     wait_for_label(&mut harness, EDIT, WAIT);
     harness
 }
