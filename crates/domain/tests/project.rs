@@ -80,6 +80,21 @@ fn every_other_change_fails_and_keeps_the_status() {
 }
 
 #[test]
+fn allowed_next_lists_exactly_the_allowed_changes() {
+    for from in ALL {
+        let expected: Vec<ProjectStatus> = ALL
+            .into_iter()
+            .filter(|to| ALLOWED.contains(&(from, *to)))
+            .collect();
+        assert_eq!(
+            from.allowed_next().collect::<Vec<_>>(),
+            expected,
+            "{from:?}"
+        );
+    }
+}
+
+#[test]
 fn a_completed_project_cannot_become_planned() {
     let mut p = project_in(Planned);
     p.change_status(Active).unwrap();
