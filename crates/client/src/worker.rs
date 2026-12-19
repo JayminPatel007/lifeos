@@ -49,6 +49,11 @@ pub enum Command {
         id: ActionId,
         to: NaiveDate,
     },
+    CompleteAction {
+        id: ActionId,
+        on: NaiveDate,
+    },
+    ReopenAction(ActionId),
     ListFocus {
         today: NaiveDate,
     },
@@ -59,7 +64,8 @@ pub enum Reply {
     /// The server's version, or `None` when the call failed.
     Ping(Option<String>),
     ActionCreated(ActionId, Result<(), String>),
-    ActionRescheduled(ActionId, Result<(), String>),
+    /// A reschedule, completion, or reopen of the Action.
+    ActionChanged(ActionId, Result<(), String>),
     Focus(Result<FocusView, String>),
 }
 
@@ -125,7 +131,22 @@ fn run(
                     to: format_date(to),
                 };
                 let result = runtime.block_on(focus.reschedule_action(request));
-                Reply::ActionRescheduled(id, result.map(drop).map_err(user_message))
+                Reply::ActionChanged(id, result.map(drop).map_err(user_message))
+            }
+            Command::CompleteAction { id, on } => {
+                let request = pb::CompleteActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    on: format_date(on),
+                };
+                let result = runtime.block_on(focus.complete_action(request));
+                Reply::ActionChanged(id, result.map(drop).map_err(user_message))
+            }
+            Command::ReopenAction(id) => {
+                let request = pb::ReopenActionRequest {
+                    id: Uuid::from(id).to_string(),
+                };
+                let result = runtime.block_on(focus.reopen_action(request));
+                Reply::ActionChanged(id, result.map(drop).map_err(user_message))
             }
             Command::ListFocus { today } => {
                 let request = pb::ListFocusRequest {
