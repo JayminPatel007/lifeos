@@ -3,9 +3,9 @@ use std::future::Future;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, DailyEntry, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
-    LinkTitles, OpenActionCounts, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine,
-    RoutineId,
+    Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, LifeAspiration,
+    LifeAspirationId, LinkTitles, OpenActionCounts, PillarsAndPurpose, Project, ProjectId,
+    ProjectStatus, Routine, RoutineId,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -256,4 +256,58 @@ pub trait DailyEntryRepository {
         entry: &DailyEntry,
         loaded: i64,
     ) -> impl Future<Output = Result<DailyEntrySave, Self::Error>> + Send;
+}
+
+/// What happened when a new DuoCycle was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuoCycleInsert {
+    Stored,
+    /// A DuoCycle with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// Another stored DuoCycle shares at least one day with it. Nothing changed.
+    Overlaps,
+    /// A priority names a Goal that is not stored. Nothing changed.
+    GoalMissing,
+}
+
+/// What happened when a changed DuoCycle was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuoCycleSave {
+    Stored,
+    /// The DuoCycle is gone or another save landed since it was loaded.
+    /// Nothing changed.
+    Stale,
+    /// A priority names a Goal that is not stored. Nothing changed.
+    GoalMissing,
+}
+
+/// Loads and stores whole `DuoCycle` aggregates. The store, not the caller,
+/// keeps DuoCycles from overlapping, so two racing creates cannot both land.
+pub trait DuoCycleRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(
+        &self,
+        id: DuoCycleId,
+    ) -> impl Future<Output = Result<Option<DuoCycle>, Self::Error>> + Send;
+
+    /// Stores a new DuoCycle. A taken id wins over an overlap.
+    fn insert(
+        &self,
+        cycle: &DuoCycle,
+    ) -> impl Future<Output = Result<DuoCycleInsert, Self::Error>> + Send;
+
+    /// Stores `cycle` if the stored version is still `loaded`, the version
+    /// `cycle` was loaded with.
+    fn save(
+        &self,
+        cycle: &DuoCycle,
+        loaded: i64,
+    ) -> impl Future<Output = Result<DuoCycleSave, Self::Error>> + Send;
+
+    /// The DuoCycle that `day` falls in, if any.
+    fn containing(
+        &self,
+        day: NaiveDate,
+    ) -> impl Future<Output = Result<Option<DuoCycle>, Self::Error>> + Send;
 }
