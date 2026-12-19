@@ -190,16 +190,16 @@ The Focus Zone is the first screen. It shows today's open Actions, any backlog, 
 
 ### P1.2 Actions table and FocusService
 
-- [ ] Depends on: P0.2, P1.1.
-- [ ] Files: `crates/server/migrations/0002_actions.sql`, `proto/lifeos/v1/focus.proto`, `crates/server/src/{app/focus.rs,db/actions.rs,grpc/focus.rs}`, `crates/server/tests/focus.rs`.
-- [ ] Change: `CreateAction(id, title, do_date, priority)` and `ListFocus(today)`. A create with an existing id and the same fields returns the stored Action. A create with an existing id and different fields returns `ALREADY_EXISTS`. A bad title returns `INVALID_ARGUMENT` with the field name.
-- [ ] Result you see: the integration tests pass against the Docker database.
-- [ ] Unit: covered by P1.1.
-- [ ] Live: `crates/server/tests/focus.rs` starts the server binary and works only through the gRPC client. Pass conditions:
+- [x] Depends on: P0.2, P1.1.
+- [x] Files: `crates/server/migrations/0002_actions.sql`, `proto/lifeos/v1/focus.proto`, `crates/server/src/{app/focus.rs,db/actions.rs,grpc/focus.rs}`, `crates/server/tests/focus.rs`.
+- [x] Change: `CreateAction(id, title, do_date, priority)` and `ListFocus(today)`. A create with an existing id and the same fields returns the stored Action. A create with an existing id and different fields returns `ALREADY_EXISTS`. A bad title returns `INVALID_ARGUMENT` with the field name.
+- [x] Result you see: the integration tests pass against the Docker database.
+- [x] Unit: covered by P1.1.
+- [x] Live: `crates/server/tests/focus.rs` starts the server binary and works only through the gRPC client. Pass conditions:
   - It creates Actions dated yesterday, today, and tomorrow. `ListFocus(today)` returns yesterday's Action as backlog first, then today's, and leaves out tomorrow's.
   - Sending the same create twice stores one row.
   - After a server restart, `ListFocus` returns the same Actions.
-- [ ] Perf: the metric is server-side `ListFocus` latency, p95 over 200 calls, with 1,000 Actions seeded through `CreateAction`. The probe is `cargo test -p server --release --test focus_perf -- --nocapture`. This PR measures the first baseline, because no trunk baseline exists. It fails if p95 is over 50 ms.
+- [x] Perf: the metric is server-side `ListFocus` latency, p95 over 200 calls, with 1,000 Actions seeded through `CreateAction`. The probe is `cargo test -p server --release --test focus_perf -- --nocapture`. This PR measures the first baseline, because no trunk baseline exists. It fails if p95 is over 50 ms. First baseline on 2026-12-19: p95 1.5 to 3.2 ms over 6 runs, 520 of 1,000 Actions returned.
 
 ### P1.3 Focus Zone UI to create and list Actions
 
