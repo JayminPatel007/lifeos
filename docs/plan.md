@@ -233,7 +233,7 @@ The Focus Zone is the first screen. It shows today's open Actions, any backlog, 
   - Typing "2027-13-40" in **Move to** shows "Not a date" and changes nothing.
   - Screenshots `04-backlog.png`, `05-moved-tomorrow.png`, `06-next-day.png`, and `07-date-error.png`.
 - [x] Perf: re-run both P1.2 and P1.3 probes. Each fails if it is more than 20% over its baseline. Measured on 2026-12-19: ListFocus p95 1.2 to 1.6 ms, frame median 72 to 75 microseconds (+13 to 17%) after painting the row buttons by hand.
-- [ ] Review: you see the screenshots before merge.
+- [x] Review: you see the screenshots before merge.
 
 ### P1.5 Complete and reopen an Action
 
