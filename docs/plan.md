@@ -269,16 +269,16 @@ The Alignment Zone lists your Life Aspirations. Opening one shows its dashboard,
 
 ### P2.2 Tables and AlignmentService
 
-- [ ] Depends on: P0.2, P2.1.
-- [ ] Files: `crates/server/migrations/0003_alignment.sql`, `proto/lifeos/v1/alignment.proto`, `crates/server/src/{app/alignment.rs,db/alignment.rs,grpc/alignment.rs}`, `crates/server/tests/alignment.rs`.
-- [ ] Change: `CreateAspiration`, `CreateGoal`, `CreateProject`, `SetGoalStatus`, `ListAspirations`, and `GetAspirationDashboard`. The create calls are idempotent on their client-generated ids, the same way as `CreateAction`. Foreign keys reject a Goal whose aspiration does not exist.
-- [ ] Result you see: the integration tests pass.
-- [ ] Unit: covered by P2.1.
-- [ ] Live: `crates/server/tests/alignment.rs` starts the server binary and works only through the gRPC client. Pass conditions:
+- [x] Depends on: P0.2, P2.1.
+- [x] Files: `crates/server/migrations/0003_alignment.sql`, `proto/lifeos/v1/alignment.proto`, `crates/server/src/{app/alignment.rs,db/alignment.rs,grpc/alignment.rs}`, `crates/server/tests/alignment.rs`.
+- [x] Change: `CreateAspiration`, `CreateGoal`, `CreateProject`, `SetGoalStatus`, `ListAspirations`, and `GetAspirationDashboard`. No `SetProjectStatus` yet, because no scenario needs it. The create calls are idempotent on their client-generated ids, the same way as `CreateAction`. Foreign keys reject a Goal whose aspiration does not exist.
+- [x] Result you see: the integration tests pass.
+- [x] Unit: covered by P2.1.
+- [x] Live: `crates/server/tests/alignment.rs` starts the server binary and works only through the gRPC client. Pass conditions:
   - It creates one aspiration with two Goals, and gives one Goal two Projects. `GetAspirationDashboard` returns that tree.
   - A Goal for an unknown aspiration returns `NOT_FOUND`.
   - The tree survives a server restart.
-- [ ] Perf: the metric is server-side `GetAspirationDashboard` latency, p95 over 200 calls, for an aspiration with 20 Goals and 100 Projects. This PR measures the first baseline. It fails if p95 is over 50 ms.
+- [x] Perf: the metric is server-side `GetAspirationDashboard` latency, p95 over 200 calls, for an aspiration with 20 Goals and 100 Projects. This PR measures the first baseline. It fails if p95 is over 50 ms. First baseline on 2026-12-19: p95 2.0 to 2.1 ms over 4 runs. Three sequential database round trips set the floor of 1.6 ms.
 
 ### P2.3 Life Aspiration dashboard UI
 
