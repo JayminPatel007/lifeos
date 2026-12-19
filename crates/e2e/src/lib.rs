@@ -21,7 +21,8 @@ use proto::lifeos::v1::{
     Action, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
     CreateProjectRequest, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
     GetPillarsRequest, GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest,
-    ListFocusResponse, PillarsAndPurpose, Priority, SetGoalStatusRequest, SetPillarsRequest,
+    ListFocusResponse, PillarsAndPurpose, Priority, ProjectStatus, SetGoalStatusRequest,
+    SetPillarsRequest, SetProjectStatusRequest,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -206,7 +207,8 @@ impl AlignmentApi {
             .id
     }
 
-    pub fn create_project(&mut self, goal_id: &str, title: &str, target: &str) {
+    /// Returns the new Project's id.
+    pub fn create_project(&mut self, goal_id: &str, title: &str, target: &str) -> String {
         let request = CreateProjectRequest {
             id: Uuid::now_v7().to_string(),
             goal_id: goal_id.to_owned(),
@@ -215,7 +217,21 @@ impl AlignmentApi {
         };
         self.runtime
             .block_on(self.client.create_project(request))
-            .unwrap_or_else(|e| panic!("create Project {title:?}: {e}"));
+            .unwrap_or_else(|e| panic!("create Project {title:?}: {e}"))
+            .into_inner()
+            .project
+            .expect("CreateProject returns the Project")
+            .id
+    }
+
+    pub fn set_project_status(&mut self, project_id: &str, status: ProjectStatus) {
+        let request = SetProjectStatusRequest {
+            project_id: project_id.to_owned(),
+            status: status.into(),
+        };
+        self.runtime
+            .block_on(self.client.set_project_status(request))
+            .unwrap_or_else(|e| panic!("set Project {project_id} to {status:?}: {e}"));
     }
 
     pub fn set_goal_status(&mut self, goal_id: &str, status: GoalStatus) {
