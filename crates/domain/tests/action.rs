@@ -167,3 +167,27 @@ fn priorities_sort_in_focus_zone_order() {
         ]
     );
 }
+
+#[test]
+fn a_create_with_the_same_fields_matches_even_after_completion() {
+    let mut stored = open_action(date(2027, 1, 11));
+    let retry = stored.clone();
+    stored.complete(date(2027, 1, 11));
+    assert!(stored.matches_creation(&retry));
+}
+
+#[test]
+fn a_create_that_differs_in_any_creation_field_does_not_match() {
+    let stored = open_action(date(2027, 1, 11));
+    let with = |title: &str, do_date, priority| {
+        Action::create(stored.id(), Title::parse(title).unwrap(), do_date, priority)
+    };
+    for other in [
+        with("Buy tea", date(2027, 1, 11), Priority::Quick),
+        with("Buy coffee", date(2027, 1, 12), Priority::Quick),
+        with("Buy coffee", date(2027, 1, 11), Priority::P1),
+        open_action(date(2027, 1, 11)),
+    ] {
+        assert!(!stored.matches_creation(&other), "{other:?}");
+    }
+}
