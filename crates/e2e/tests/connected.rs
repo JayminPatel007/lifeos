@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::NaiveDate;
-use client::{App, FixedClock};
+use client::{App, FixedClock, WINDOW_SIZE};
 use e2e::{Stack, shot, wait_for_label};
 use egui_kittest::Harness;
 
@@ -17,7 +17,7 @@ fn status_line_follows_the_server() {
     let server = stack.addr().into();
     let clock = Arc::new(FixedClock(NaiveDate::from_ymd_opt(2027, 1, 11).unwrap()));
     let mut harness = Harness::builder()
-        .with_size(egui::vec2(480.0, 320.0))
+        .with_size(egui::Vec2::from(WINDOW_SIZE))
         .build_eframe(|cc| App::new(cc, server, clock));
 
     // Case 1: the client reaches the server and shows its version.

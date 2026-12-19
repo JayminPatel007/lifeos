@@ -5,12 +5,14 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+egui.workspace = true
 egui_kittest.workspace = true
+proto.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
-uuid = { workspace = true, features = ["v4"] }
+tonic.workspace = true
+uuid = { workspace = true, features = ["v4", "v7"] }
 
 [dev-dependencies]
 chrono.workspace = true
 client.workspace = true
-egui.workspace = true

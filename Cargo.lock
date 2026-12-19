@@ -1009,8 +1009,10 @@ dependencies = [
  "client",
  "egui",
  "egui_kittest",
+ "proto",
  "sqlx",
  "tokio",
+ "tonic",
  "uuid",
 ]
 

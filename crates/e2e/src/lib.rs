@@ -12,9 +12,13 @@ use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use proto::lifeos::v1::focus_service_client::FocusServiceClient;
+use proto::lifeos::v1::{CreateActionRequest, ListFocusRequest, Priority};
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
+use tonic::transport::Channel;
 use uuid::Uuid;
 
 const POSTGRES: &str = "postgres://lifeos:lifeos@127.0.0.1:55432";
@@ -56,13 +60,65 @@ impl Stack {
     pub fn stop_server(&mut self) {
         self.server = None;
     }
+
+    /// A gRPC client for seeding and checking data behind the UI's back.
+    pub fn focus_api(&self) -> FocusApi {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("build the FocusApi runtime");
+        let client = runtime
+            .block_on(FocusServiceClient::connect(format!("http://{}", self.addr)))
+            .expect("connect to the server");
+        FocusApi { runtime, client }
+    }
 }
 
-/// Saves the harness's current frame as
-/// `artifacts/e2e/<scenario>/<nn>-<name>.png` and returns the path. The first
-/// shot of a scenario in this process empties the scenario's directory, and
-/// `nn` counts up from 01.
+/// A blocking `FocusService` client, so the sync scenario code can call it.
+/// Dates are `YYYY-MM-DD` strings, as on the wire.
+pub struct FocusApi {
+    runtime: tokio::runtime::Runtime,
+    client: FocusServiceClient<Channel>,
+}
+
+impl FocusApi {
+    pub fn create_action(&mut self, title: &str, do_date: &str, priority: Priority) {
+        let request = CreateActionRequest {
+            id: Uuid::now_v7().to_string(),
+            title: title.to_owned(),
+            do_date: do_date.to_owned(),
+            priority: priority.into(),
+        };
+        self.runtime
+            .block_on(self.client.create_action(request))
+            .unwrap_or_else(|e| panic!("create {title:?}: {e}"));
+    }
+
+    /// The titles of the open Actions in `ListFocus(today)`, in its order.
+    pub fn open_titles(&mut self, today: &str) -> Vec<String> {
+        let request = ListFocusRequest {
+            today: today.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.list_focus(request))
+            .unwrap_or_else(|e| panic!("list focus for {today}: {e}"))
+            .into_inner()
+            .open
+            .into_iter()
+            .map(|row| row.action.expect("an open row has an Action").title)
+            .collect()
+    }
+}
+
+/// Moves the pointer off the window so no cursor or hover shows, steps until
+/// the hover fades, and saves the frame as `artifacts/e2e/<scenario>/<nn>-<name>.png`. Returns
+/// the path. The first shot of a scenario in this process empties the
+/// scenario's directory, and `nn` counts up from 01.
 pub fn shot<State>(harness: &mut Harness<'_, State>, scenario: &str, name: &str) -> PathBuf {
+    // egui fades hover over a tenth of a second, and kittest steps 1/60 s.
+    const SETTLE_FRAMES: usize = 10;
+    harness.remove_cursor();
+    harness.run_steps(SETTLE_FRAMES);
     static TAKEN: Mutex<Option<HashMap<String, u32>>> = Mutex::new(None);
     let dir = workspace_root().join("artifacts/e2e").join(scenario);
     let number = {
@@ -94,20 +150,59 @@ pub fn shot<State>(harness: &mut Harness<'_, State>, scenario: &str, name: &str)
 /// Steps the harness until a widget whose label contains `text` appears.
 /// Panics with the accessibility tree if it does not appear within `timeout`.
 pub fn wait_for_label<State>(harness: &mut Harness<'_, State>, text: &str, timeout: Duration) {
+    wait_until(
+        harness,
+        &format!("a label containing {text:?}"),
+        timeout,
+        |h| h.query_by_label_contains(text).is_some(),
+    );
+}
+
+/// Steps the harness until `done` holds. Panics with `what` and the
+/// accessibility tree if it does not hold within `timeout`.
+pub fn wait_until<State>(
+    harness: &mut Harness<'_, State>,
+    what: &str,
+    timeout: Duration,
+    done: impl Fn(&Harness<'_, State>) -> bool,
+) {
     let deadline = Instant::now() + timeout;
     loop {
         harness.step();
-        if harness.query_by_label_contains(text).is_some() {
+        if done(harness) {
             return;
         }
         if Instant::now() >= deadline {
-            panic!(
-                "no label containing {text:?} within {timeout:?}:\n{:#?}",
-                harness.root()
-            );
+            panic!("no {what} within {timeout:?}:\n{:#?}", harness.root());
         }
         thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// Opens the drop-down menu labelled `menu` and clicks its `option`.
+pub fn choose<State>(harness: &mut Harness<'_, State>, menu: &str, option: &str) {
+    const MENU_TIMEOUT: Duration = Duration::from_secs(2);
+    let is_open = |h: &Harness<'_, State>| h.query_by_role(Role::ListBox).is_some();
+    harness.get_by_label(menu).click();
+    wait_until(
+        harness,
+        &format!("open {menu:?} menu"),
+        MENU_TIMEOUT,
+        is_open,
+    );
+    harness.get_by_role_and_label(Role::Button, option).click();
+    wait_until(
+        harness,
+        &format!("closed {menu:?} menu"),
+        MENU_TIMEOUT,
+        |h| !is_open(h),
+    );
+    let chosen = harness.get_by_label(menu).value();
+    assert_eq!(
+        chosen.as_deref(),
+        Some(option),
+        "{menu:?} menu shows the chosen option"
+    );
 }
 
 fn workspace_root() -> PathBuf {
