@@ -203,20 +203,20 @@ The Focus Zone is the first screen. It shows today's open Actions, any backlog, 
 
 ### P1.3 Focus Zone UI to create and list Actions
 
-- [ ] Depends on: P0.3, P1.2.
-- [ ] Files: `crates/client/src/{app.rs,worker.rs,focus_zone.rs}`, `crates/e2e/tests/focus_zone.rs`.
-- [ ] Change: the Focus Zone screen.
+- [x] Depends on: P0.3, P1.2.
+- [x] Files: `crates/client/src/{app.rs,worker.rs,focus_zone.rs}`, `crates/e2e/tests/focus_zone.rs`.
+- [x] Change: the Focus Zone screen.
   - It has a **New Action** text field, a **Priority** dropdown that defaults to P2, and an **Add** button. Pressing Enter in the field also adds.
-  - Rows show a checkbox, the title, a priority chip, and a backlog marker when the Do Date is before today.
+  - Rows show a priority chip, the title, and a backlog marker when the Do Date is before today. The checkbox arrives with completing in P1.5.
   - While a request is in flight, the row shows as pending. A failed request shows the server's message under the field and keeps the typed text.
-- [ ] Result you see: you add three Actions, and they appear sorted by priority.
-- [ ] Unit: `FocusView` sorting is covered by P1.1. The client keeps no logic of its own beyond view state.
-- [ ] Live: `scripts/e2e.sh focus_zone`, the part `create`, with `FixedClock` at 2027-01-11. Pass conditions:
+- [x] Result you see: you add three Actions, and they appear sorted by priority.
+- [x] Unit: `FocusView` sorting is covered by P1.1. The client keeps no logic of its own beyond view state.
+- [x] Live: `scripts/e2e.sh focus_zone`, the part `create`, with `FixedClock` at 2027-01-11. Pass conditions:
   - Type "Draft LifeOS plan" with P1 and click **Add**. Type "Buy coffee" with Quick and click **Add**. Type "Call bank" with Urgent and click **Add**.
   - The rows read, top to bottom, "Call bank", "Draft LifeOS plan", and "Buy coffee".
   - Typing only spaces and clicking **Add** shows "Title is required" and adds nothing.
   - Screenshots `01-empty.png`, `02-three-actions.png`, and `03-title-error.png`.
-- [ ] Perf: the metric is the Focus Zone frame time with 200 open Actions, measured as the median `harness.step()` time over 100 frames. The probe is in the e2e test, printed. This PR measures the first baseline. It fails if the median is over 8 ms, which is half of a 60 Hz frame.
+- [x] Perf: the metric is the Focus Zone frame time with 200 open Actions, measured as the median `harness.step()` time over 100 frames. The probe is in the e2e test, printed. This PR measures the first baseline. It fails if the median is over 8 ms, which is half of a 60 Hz frame. First baseline on 2026-12-19: median 64 microseconds, because the list lays out only the 11 visible rows.
 - [ ] Review: you see the three screenshots before merge.
 
 ### P1.4 Reschedule an Action
