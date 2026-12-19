@@ -95,6 +95,8 @@ impl App {
                     self.alignment_zone
                         .project_created(id, result, &self.worker);
                 }
+                Reply::Pillars(result) => self.alignment_zone.pillars_loaded(result),
+                Reply::PillarsSaved(result) => self.alignment_zone.pillars_saved(result),
                 Reply::GoalStatusSet(id, result) => {
                     self.alignment_zone
                         .goal_status_set(id, result, &self.worker);

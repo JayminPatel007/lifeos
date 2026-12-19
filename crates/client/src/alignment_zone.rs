@@ -6,6 +6,7 @@ use egui::{
 };
 
 use crate::aspiration_dashboard::{Dashboard, activity_pill};
+use crate::pillars::{Pillars, SaveError, StoredPillars};
 use crate::widgets::{ERROR_COLOR, PillStyle, pill, title_label};
 use crate::worker::{Command, Worker};
 
@@ -16,9 +17,10 @@ const ROW_PADDING: f32 = 10.0;
 const FORM_BUTTON_WIDTH: f32 = 70.0;
 const TITLE_FIELD_SHARE: f32 = 0.4;
 
-/// The dashboard for direction: the Life Aspirations, or one aspiration's
-/// dashboard in their place.
+/// The dashboard for direction: the Pillars and Purpose above the Life
+/// Aspirations, or one aspiration's dashboard in their place.
 pub struct AlignmentZone {
+    pillars: Pillars,
     list: List,
     draft: Draft,
     /// Aspirations sent to the server that no list from it contains yet.
@@ -42,11 +44,13 @@ struct Draft {
 }
 
 impl AlignmentZone {
-    /// Asks the server for the aspirations right away, so the zone is ready
-    /// the first time the user opens it.
+    /// Asks the server for the Pillars and the aspirations right away, so
+    /// the zone is ready the first time the user opens it.
     pub fn new(worker: &Worker) -> Self {
+        let pillars = Pillars::new(worker);
         worker.send(Command::ListAspirations);
         AlignmentZone {
+            pillars,
             list: List::Loading,
             draft: Draft::default(),
             saving: Vec::new(),
@@ -87,9 +91,18 @@ impl AlignmentZone {
         };
     }
 
-    /// Retries a list or a dashboard that failed, such as one asked for
-    /// before the server was up.
+    pub fn pillars_loaded(&mut self, result: Result<StoredPillars, String>) {
+        self.pillars.loaded(result);
+    }
+
+    pub fn pillars_saved(&mut self, result: Result<StoredPillars, SaveError>) {
+        self.pillars.saved(result);
+    }
+
+    /// Retries the Pillars, the list, or a dashboard that failed, such as
+    /// one asked for before the server was up.
     pub fn reload_if_failed(&self, worker: &Worker) {
+        self.pillars.reload_if_failed(worker);
         if let List::Failed(_) = self.list {
             worker.send(Command::ListAspirations);
         }
@@ -141,8 +154,11 @@ impl AlignmentZone {
             return;
         }
         ui.label(RichText::new("Alignment Zone").size(26.0).strong());
-        ui.label(RichText::new("Your Life Aspirations, the why behind your Goals.").weak());
+        ui.add_space(8.0);
+        self.pillars.ui(ui, worker);
         ui.add_space(14.0);
+        ui.label(RichText::new("Your Life Aspirations, the why behind your Goals.").weak());
+        ui.add_space(4.0);
         self.form(ui, worker);
         ui.add_space(10.0);
         ui.separator();
