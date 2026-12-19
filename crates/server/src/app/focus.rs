@@ -53,13 +53,41 @@ impl<R: ActionRepository> FocusZone<R> {
         }
     }
 
-    /// Loads the Action, moves its Do Date, and stores it if nothing changed
-    /// its state in between. When something did, it starts over from the new
-    /// state, so a reschedule that races a completion fails as `AlreadyDone`.
+    /// Moves the Action's Do Date. A reschedule that races a completion
+    /// fails as `AlreadyDone`.
     pub async fn reschedule_action(
         &self,
         id: ActionId,
         to: NaiveDate,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| action.reschedule(to)).await
+    }
+
+    /// Completing a done Action keeps its first completion date, also when
+    /// two completions race.
+    pub async fn complete_action(&self, id: ActionId, on: NaiveDate) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.complete(on);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn reopen_action(&self, id: ActionId) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.reopen();
+            Ok(())
+        })
+        .await
+    }
+
+    /// Loads the Action, applies `change`, and stores it if nothing changed
+    /// its state in between. When something did, it starts over from the new
+    /// state, so a change never undoes a write that landed after its load.
+    async fn change(
+        &self,
+        id: ActionId,
+        change: impl Fn(&mut Action) -> Result<(), ActionError>,
     ) -> Result<Action, FocusError> {
         for _ in 0..SAVE_ATTEMPTS {
             let mut action = self
@@ -69,7 +97,7 @@ impl<R: ActionRepository> FocusZone<R> {
                 .map_err(storage)?
                 .ok_or(FocusError::NotFound(id))?;
             let loaded = action.state();
-            action.reschedule(to)?;
+            change(&mut action)?;
             if self
                 .actions
                 .update(&action, loaded)
@@ -79,7 +107,7 @@ impl<R: ActionRepository> FocusZone<R> {
                 return Ok(action);
             }
         }
-        Err(storage("the Action kept changing while it was rescheduled"))
+        Err(storage("the Action kept changing while it was saved"))
     }
 
     pub async fn list_focus(&self, today: NaiveDate) -> Result<FocusView, FocusError> {
@@ -137,7 +165,7 @@ mod tests {
         }
 
         async fn insert(&self, _: &Action) -> Result<bool, Infallible> {
-            unreachable!("rescheduling never inserts")
+            unreachable!("a change never inserts")
         }
 
         async fn update(&self, action: &Action, loaded: ActionState) -> Result<bool, Infallible> {
@@ -150,7 +178,7 @@ mod tests {
         }
 
         async fn focus_candidates(&self, _: NaiveDate) -> Result<Vec<Action>, Infallible> {
-            unreachable!("rescheduling never lists")
+            unreachable!("a change never lists")
         }
     }
 
@@ -196,5 +224,19 @@ mod tests {
             result,
             Err(FocusError::Action(ActionError::AlreadyDone))
         ));
+    }
+
+    #[tokio::test]
+    async fn a_completion_that_races_another_keeps_the_first_date() {
+        let action = coffee();
+        let zone = FocusZone::new(OneAction::new(action.clone(), Some(date(11))));
+
+        let completed = zone.complete_action(action.id(), date(12)).await.unwrap();
+
+        let first = ActionState::Done {
+            completed_on: date(11),
+        };
+        assert_eq!(completed.state(), first);
+        assert_eq!(zone.actions.stored.lock().unwrap().state(), first);
     }
 }

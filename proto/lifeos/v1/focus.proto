@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package lifeos.v1;
 
-// The Focus Zone: create Actions and list what to do today.
+// The Focus Zone: create, schedule and complete Actions, and list what to do today.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-01-11".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -16,6 +16,13 @@ service FocusService {
   // has succeeds and changes nothing. An unknown id fails with NOT_FOUND, and a
   // done Action fails with FAILED_PRECONDITION.
   rpc RescheduleAction(RescheduleActionRequest) returns (RescheduleActionResponse);
+  // Marks an Action done on `on`, the client's local date. Completing a done
+  // Action succeeds and keeps its first completion date. An unknown id fails
+  // with NOT_FOUND.
+  rpc CompleteAction(CompleteActionRequest) returns (CompleteActionResponse);
+  // Makes a done Action open again with the Do Date it had. Reopening an open
+  // Action succeeds and changes nothing. An unknown id fails with NOT_FOUND.
+  rpc ReopenAction(ReopenActionRequest) returns (ReopenActionResponse);
 }
 
 // In Focus Zone sort order. The server rejects UNSPECIFIED.
@@ -82,5 +89,22 @@ message RescheduleActionRequest {
 }
 
 message RescheduleActionResponse {
+  Action action = 1;
+}
+
+message CompleteActionRequest {
+  string id = 1;
+  string on = 2;
+}
+
+message CompleteActionResponse {
+  Action action = 1;
+}
+
+message ReopenActionRequest {
+  string id = 1;
+}
+
+message ReopenActionResponse {
   Action action = 1;
 }
