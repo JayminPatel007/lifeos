@@ -36,3 +36,4 @@ id!(LifeAspirationId);
 id!(GoalId);
 id!(ProjectId);
 id!(RoutineId);
+id!(DuoCycleId);
