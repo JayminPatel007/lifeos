@@ -1,7 +1,15 @@
 use std::env::{self, VarError};
 use std::fmt;
+use std::net::SocketAddr;
 
 use sqlx::postgres::PgConnectOptions;
+
+pub const USAGE: &str = "usage: server migrate | server serve --addr <ip:port>";
+
+pub enum Command {
+    Migrate,
+    Serve { addr: SocketAddr },
+}
 
 pub struct Config {
     pub database: PgConnectOptions,
@@ -9,8 +17,28 @@ pub struct Config {
 
 #[derive(Debug)]
 pub enum ConfigError {
+    Usage,
+    InvalidAddr { value: String, reason: String },
     MissingDatabaseUrl,
     InvalidDatabaseUrl(String),
+}
+
+impl Command {
+    pub fn parse(args: &[String]) -> Result<Self, ConfigError> {
+        match args {
+            [cmd] if cmd == "migrate" => Ok(Command::Migrate),
+            [cmd, flag, value] if cmd == "serve" && flag == "--addr" => {
+                let addr = value.parse().map_err(|e: std::net::AddrParseError| {
+                    ConfigError::InvalidAddr {
+                        value: value.clone(),
+                        reason: e.to_string(),
+                    }
+                })?;
+                Ok(Command::Serve { addr })
+            }
+            _ => Err(ConfigError::Usage),
+        }
+    }
 }
 
 impl Config {
@@ -37,6 +65,11 @@ impl Config {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            ConfigError::Usage => f.write_str(USAGE),
+            ConfigError::InvalidAddr { value, reason } => write!(
+                f,
+                "--addr {value:?} is not an IP address and port such as 127.0.0.1:50051: {reason}"
+            ),
             ConfigError::MissingDatabaseUrl => write!(
                 f,
                 "DATABASE_URL is not set. For the compose database use \

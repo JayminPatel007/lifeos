@@ -1,11 +1,15 @@
 mod config;
+mod grpc;
 mod migrate;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
-use config::Config;
+use config::{Command, Config};
+use sqlx::postgres::PgPoolOptions;
 
-const USAGE: &str = "usage: server migrate";
+/// How long Ping waits for a database connection before it reports `db_ok = false`.
+const DB_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -20,10 +24,21 @@ async fn main() -> ExitCode {
 
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args != ["migrate"] {
-        return Err(USAGE.into());
-    }
+    let command = Command::parse(&args)?;
     let config = Config::from_env()?;
+    match command {
+        Command::Migrate => run_migrate(&config).await,
+        Command::Serve { addr } => {
+            migrate::run(&config.database).await?;
+            let pool = PgPoolOptions::new()
+                .acquire_timeout(DB_ACQUIRE_TIMEOUT)
+                .connect_lazy_with(config.database);
+            grpc::serve(addr, pool).await
+        }
+    }
+}
+
+async fn run_migrate(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
     let outcome = migrate::run(&config.database).await?;
     for version in &outcome.applied_now {
         println!("applied migration {version}");
