@@ -4,6 +4,7 @@ use proto::lifeos::v1::cycle_service_server::CycleService;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
+use super::duo_cycles::DuoCycleRpcs;
 use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::cycles::{CyclesError, CyclesZone};
 use crate::db::actions::PgActions;
@@ -13,11 +14,12 @@ type Zone = CyclesZone<PgActions, PgDailyEntries>;
 
 pub struct Cycles {
     zone: Zone,
+    duo: DuoCycleRpcs,
 }
 
 impl Cycles {
-    pub fn new(zone: Zone) -> Self {
-        Cycles { zone }
+    pub fn new(zone: Zone, duo: DuoCycleRpcs) -> Self {
+        Cycles { zone, duo }
     }
 }
 
@@ -53,6 +55,33 @@ impl CycleService for Cycles {
         Ok(Response::new(pb::SaveDailyEntryResponse {
             daily_entry: Some(entry_to_proto(&entry)),
         }))
+    }
+
+    async fn create_duo_cycle(
+        &self,
+        request: Request<pb::CreateDuoCycleRequest>,
+    ) -> Result<Response<pb::CreateDuoCycleResponse>, Status> {
+        self.duo
+            .create(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn save_duo_cycle(
+        &self,
+        request: Request<pb::SaveDuoCycleRequest>,
+    ) -> Result<Response<pb::SaveDuoCycleResponse>, Status> {
+        self.duo.save(request.into_inner()).await.map(Response::new)
+    }
+
+    async fn current_duo_cycle(
+        &self,
+        request: Request<pb::CurrentDuoCycleRequest>,
+    ) -> Result<Response<pb::CurrentDuoCycleResponse>, Status> {
+        self.duo
+            .current(request.into_inner())
+            .await
+            .map(Response::new)
     }
 }
 

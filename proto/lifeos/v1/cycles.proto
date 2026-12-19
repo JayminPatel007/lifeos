@@ -2,10 +2,12 @@ syntax = "proto3";
 
 package lifeos.v1;
 
-// Cycles: the daily entry of each day.
+// Cycles: the review rhythm below the annual review, from the daily entry
+// of each day to the eight-week DuoCycle.
 //
-// Every date is a string in YYYY-MM-DD form, such as "2027-06-30".
-// Every id is a UUID string.
+// Every date is a string in YYYY-MM-DD form, such as "2027-01-04".
+// Every id is a UUID string that the client creates, so a retried create lands once.
+// `today` is the client's local date. The server never reads a clock for it.
 service CycleService {
   // The entry for one date. A date that was never saved has no success
   // Actions, an empty reflection, and version 0.
@@ -18,6 +20,25 @@ service CycleService {
   // a success Action's Do Date is not the entry's date. INVALID_ARGUMENT
   // with more than 3 different success Actions.
   rpc SaveDailyEntry(SaveDailyEntryRequest) returns (SaveDailyEntryResponse);
+  // Stores a DuoCycle of eight weeks from `start` with its first priorities,
+  // at version 1. A `start` that is not a Monday, or 0 or more than 3
+  // priorities, fail with INVALID_ARGUMENT. A cycle that shares a day with
+  // a stored one fails with FAILED_PRECONDITION. A `goal_id` that names no
+  // Goal fails with NOT_FOUND. A retry with the same id and start returns
+  // the stored cycle with the priorities it has now. The same id with
+  // another start fails with ALREADY_EXISTS.
+  rpc CreateDuoCycle(CreateDuoCycleRequest) returns (CreateDuoCycleResponse);
+  // Replaces a DuoCycle's priorities, achieved flags included. From the
+  // first day of the cycle's second week on, the titles and Goals are
+  // locked: a save that changes them, or their order or number, fails with
+  // FAILED_PRECONDITION, and a save that changes only achieved flags
+  // succeeds. ABORTED when expected_version is not the stored version, and
+  // nothing changes. A save that changes something adds 1 to the version.
+  // A save equal to the stored cycle changes nothing and keeps the version.
+  // An unknown id or a `goal_id` that names no Goal fails with NOT_FOUND.
+  rpc SaveDuoCycle(SaveDuoCycleRequest) returns (SaveDuoCycleResponse);
+  // The DuoCycle that holds `today` and which of its weeks `today` is in.
+  rpc CurrentDuoCycle(CurrentDuoCycleRequest) returns (CurrentDuoCycleResponse);
 }
 
 message DailyEntry {
@@ -51,4 +72,53 @@ message SaveDailyEntryRequest {
 
 message SaveDailyEntryResponse {
   DailyEntry daily_entry = 1;
+}
+
+// One answer to "what would make this DuoCycle a success".
+message DuoPriority {
+  string title = 1;
+  // The Goal it moves forward, if any.
+  optional string goal_id = 2;
+  bool achieved = 3;
+}
+
+message DuoCycle {
+  string id = 1;
+  // A Monday. The cycle ends on the Sunday 55 days later.
+  string start = 2;
+  // One to three, in the order you wrote them.
+  repeated DuoPriority priorities = 3;
+  int64 version = 4;
+}
+
+message CreateDuoCycleRequest {
+  string id = 1;
+  string start = 2;
+  repeated DuoPriority priorities = 3;
+}
+
+message CreateDuoCycleResponse {
+  DuoCycle duo_cycle = 1;
+}
+
+message SaveDuoCycleRequest {
+  string id = 1;
+  repeated DuoPriority priorities = 2;
+  string today = 3;
+  int64 expected_version = 4;
+}
+
+message SaveDuoCycleResponse {
+  DuoCycle duo_cycle = 1;
+}
+
+message CurrentDuoCycleRequest {
+  string today = 1;
+}
+
+message CurrentDuoCycleResponse {
+  // Unset when no DuoCycle holds `today`.
+  DuoCycle duo_cycle = 1;
+  // 1 to 8 when `duo_cycle` is set, otherwise 0.
+  uint32 week = 2;
 }
