@@ -301,7 +301,7 @@ The Alignment Zone lists your Life Aspirations. Opening one shows its dashboard,
   - Restart the server and rebuild the `App`. The tree is unchanged.
   - Screenshots `01-alignment-empty.png`, `02-aspiration-no-goal.png`, `03-goal-active.png`, `04-projects.png`, and `05-after-restart.png`.
 - [x] Perf: the metric is dashboard frame time, the median `harness.step()` over 100 frames, with 20 Goals and 100 Projects. It fails if the median is over 8 ms. Also re-run the Focus Zone probes. Measured on 2026-12-19: dashboard median 382 to 385 microseconds with all 120 rows laid out, Focus Zone median 66 microseconds.
-- [ ] Review: you see all five screenshots. Slice 2 is done when you approve them.
+- [x] Review: you see all five screenshots. Slice 2 is done when you approve them.
 
 ## Later phases (outline)
 
