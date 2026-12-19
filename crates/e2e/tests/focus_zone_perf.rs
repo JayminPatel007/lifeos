@@ -112,7 +112,10 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
         .count();
     let linked = harness
         .query_all(by().role(Role::Label).label_contains("Seeded Action"))
-        .filter(|n| n.accesskit_node().label().is_some_and(|l| l.contains(", ")))
+        .filter(|n| {
+            let label = n.accesskit_node().label().or_else(|| n.value());
+            label.is_some_and(|l| l.contains(", "))
+        })
         .count();
     println!("{linked} of the {rows} rows laid out show a project name");
     (times, rows)
