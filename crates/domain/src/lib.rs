@@ -1,4 +1,5 @@
 mod action;
+mod alignment;
 mod aspiration;
 mod focus;
 mod goal;
@@ -8,6 +9,7 @@ mod repository;
 mod title;
 
 pub use action::{Action, ActionError, ActionState, Priority};
+pub use alignment::AspirationDashboard;
 pub use aspiration::{Activity, LifeAspiration};
 pub use focus::{FocusView, Timing, timing};
 pub use goal::{Goal, GoalError, GoalStatus};
