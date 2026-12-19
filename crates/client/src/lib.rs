@@ -6,6 +6,7 @@ mod aspiration_dashboard;
 mod clock;
 mod focus_zone;
 mod nav;
+mod pillars;
 mod widgets;
 mod worker;
 

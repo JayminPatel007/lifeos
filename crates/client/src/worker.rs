@@ -8,8 +8,8 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, FocusView, Goal,
-    GoalId, GoalStatus, LifeAspiration, LifeAspirationId, Priority, Project, ProjectId,
-    ProjectStatus, Timing, Title,
+    GoalId, GoalStatus, LifeAspiration, LifeAspirationId, PillarText, PillarsAndPurpose, Priority,
+    Project, ProjectId, ProjectStatus, Timing, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -18,6 +18,8 @@ use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Status};
 use uuid::Uuid;
+
+use crate::pillars::{SaveError, StoredPillars};
 
 /// Bounds every call so a dead server reads as unreachable well inside two seconds.
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
@@ -74,6 +76,13 @@ pub enum Command {
     },
     ListAspirations,
     GetAspirationDashboard(LifeAspirationId),
+    GetPillars,
+    /// Replaces the stored Purpose and Pillars with `set`'s, if the stored
+    /// version is still `expected_version`.
+    SetPillars {
+        set: PillarsAndPurpose,
+        expected_version: i64,
+    },
 }
 
 /// An `Err` holds a message to show the user.
@@ -90,6 +99,8 @@ pub enum Reply {
     GoalStatusSet(GoalId, Result<(), String>),
     Aspirations(Result<Vec<LifeAspiration>, String>),
     Dashboard(LifeAspirationId, Result<AspirationDashboard, String>),
+    Pillars(Result<StoredPillars, String>),
+    PillarsSaved(Result<StoredPillars, SaveError>),
 }
 
 /// A thread that owns a tokio runtime and the gRPC client. The UI hands it
@@ -249,6 +260,35 @@ fn run(
                     }),
                 )
             }
+            Command::GetPillars => {
+                let result = runtime.block_on(alignment.get_pillars(pb::GetPillarsRequest {}));
+                Reply::Pillars(
+                    result.map_err(user_message).and_then(|response| {
+                        parse_pillars(response.into_inner().pillars_and_purpose)
+                    }),
+                )
+            }
+            Command::SetPillars {
+                set,
+                expected_version,
+            } => {
+                let request = pb::SetPillarsRequest {
+                    purpose: set.purpose().to_owned(),
+                    pillars: set
+                        .pillars()
+                        .iter()
+                        .map(|p| p.as_str().to_owned())
+                        .collect(),
+                    expected_version,
+                };
+                let result = runtime.block_on(alignment.set_pillars(request));
+                Reply::PillarsSaved(match result {
+                    Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                    Err(status) => Err(SaveError::Refused(user_message(status))),
+                    Ok(response) => parse_pillars(response.into_inner().pillars_and_purpose)
+                        .map_err(SaveError::Refused),
+                })
+            }
         };
         if replies.send(reply).is_err() {
             return;
@@ -359,6 +399,24 @@ fn parse_dashboard(
         aspiration,
         goals,
         needs_active_goal: response.needs_active_goal,
+    })
+}
+
+/// Takes the server's `needs_more_pillars` as it is: the server is the
+/// authority on the hint.
+fn parse_pillars(set: Option<pb::PillarsAndPurpose>) -> Result<StoredPillars, String> {
+    let unreadable = |e: String| format!("The server sent Pillars the client cannot read: {e}");
+    let set = set.ok_or_else(|| unreadable("no Pillars and Purpose".to_owned()))?;
+    let pillars = set
+        .pillars
+        .iter()
+        .map(|p| PillarText::parse(p).map_err(|e| unreadable(format!("{p:?}: {e}"))))
+        .collect::<Result<_, _>>()?;
+    let stored = PillarsAndPurpose::restore(&set.purpose, pillars, set.version)
+        .map_err(|e| unreadable(e.to_string()))?;
+    Ok(StoredPillars {
+        set: stored,
+        needs_more_pillars: set.needs_more_pillars,
     })
 }
 
