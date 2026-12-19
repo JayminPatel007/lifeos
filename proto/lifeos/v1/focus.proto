@@ -1,0 +1,73 @@
+syntax = "proto3";
+
+package lifeos.v1;
+
+// The Focus Zone: create Actions and list what to do today.
+//
+// Every date is a string in YYYY-MM-DD form, such as "2027-01-11".
+// Every id is a UUID string that the client creates, so a retried create lands once.
+service FocusService {
+  // Stores a new open Action. A retry with the same id and fields returns the
+  // stored Action. The same id with different fields fails with ALREADY_EXISTS.
+  rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
+  // The Focus Zone for `today`, the client's local date.
+  rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
+}
+
+// In Focus Zone sort order. The server rejects UNSPECIFIED.
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  PRIORITY_URGENT = 1;
+  PRIORITY_SCHEDULED = 2;
+  PRIORITY_P1 = 3;
+  PRIORITY_P2 = 4;
+  PRIORITY_P3 = 5;
+  PRIORITY_P4 = 6;
+  PRIORITY_QUICK = 7;
+  PRIORITY_REMINDER = 8;
+}
+
+// Where an open Action's Do Date falls against `today`. ListFocus leaves
+// Future Actions out, so it sends only BACKLOG and TODAY.
+enum Timing {
+  TIMING_UNSPECIFIED = 0;
+  TIMING_BACKLOG = 1;
+  TIMING_TODAY = 2;
+  TIMING_FUTURE = 3;
+}
+
+message Action {
+  string id = 1;
+  string title = 2;
+  string do_date = 3;
+  Priority priority = 4;
+  // Set when the Action is done.
+  optional string completed_on = 5;
+}
+
+message CreateActionRequest {
+  string id = 1;
+  string title = 2;
+  string do_date = 3;
+  Priority priority = 4;
+}
+
+message CreateActionResponse {
+  Action action = 1;
+}
+
+message ListFocusRequest {
+  string today = 1;
+}
+
+message FocusAction {
+  Action action = 1;
+  Timing timing = 2;
+}
+
+message ListFocusResponse {
+  // Open Backlog and Today Actions in Focus Zone order.
+  repeated FocusAction open = 1;
+  // Actions completed on `today`, in the same order.
+  repeated Action completed_today = 2;
+}
