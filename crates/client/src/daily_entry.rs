@@ -17,7 +17,7 @@ use egui::{
 use crate::widgets::{ERROR_COLOR, pending_label, title_label};
 use crate::worker::{Command, SaveError, Worker};
 
-pub const LIMIT: &str = "Three is the most for one day.";
+const LIMIT: &str = "Three is the most for one day.";
 const STALE: &str = "Someone else changed today's entry, so this change was not saved.";
 const REFLECTION_CHANGED: &str = "Someone else changed this reflection. Save again to keep yours.";
 const WRONG_DAY: &str = "Only Actions planned for today can be starred.";
@@ -127,7 +127,7 @@ impl Notice {
 /// What a row's star shows.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Star {
-    /// The Action is not on today, so it cannot be starred.
+    /// The Action's Do Date is not the entry's day, so it cannot be starred.
     None,
     Off,
     On,
@@ -237,8 +237,8 @@ impl TodayEntry {
         self.settle(worker);
     }
 
-    /// What the star on the row of `action` shows on `today`. Only an
-    /// Action whose Do Date is the entry's day can be starred.
+    /// What the star on the row of `action` shows. Only an Action whose Do
+    /// Date is the entry's day can be starred, so a Backlog row has none.
     pub fn star(&self, action: &Action) -> Star {
         match &self.shown {
             Some(entry) if action.do_date() == entry.date() => {
