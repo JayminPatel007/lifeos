@@ -15,10 +15,13 @@ use std::time::{Duration, Instant};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, CompleteActionRequest, CreateActionRequest, ListFocusRequest, ListFocusResponse,
-    Priority,
+    Action, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
+    CreateProjectRequest, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
+    GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
+    Priority, SetGoalStatusRequest,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -78,15 +81,33 @@ impl Stack {
 
     /// A gRPC client for seeding and checking data behind the UI's back.
     pub fn focus_api(&self) -> FocusApi {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("build the FocusApi runtime");
+        let runtime = blocking_runtime();
         let client = runtime
-            .block_on(FocusServiceClient::connect(format!("http://{}", self.addr)))
+            .block_on(FocusServiceClient::connect(self.url()))
             .expect("connect to the server");
         FocusApi { runtime, client }
     }
+
+    /// A gRPC client for seeding and checking the Alignment Zone behind the
+    /// UI's back.
+    pub fn alignment_api(&self) -> AlignmentApi {
+        let runtime = blocking_runtime();
+        let client = runtime
+            .block_on(AlignmentServiceClient::connect(self.url()))
+            .expect("connect to the server");
+        AlignmentApi { runtime, client }
+    }
+
+    fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+}
+
+fn blocking_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build a runtime for a blocking gRPC client")
 }
 
 /// A blocking `FocusService` client, so the sync scenario code can call it.
@@ -140,6 +161,88 @@ impl FocusApi {
             .into_iter()
             .map(|row| row.action.expect("an open row has an Action").title)
             .collect()
+    }
+}
+
+/// A blocking `AlignmentService` client. Dates are `YYYY-MM-DD` strings and
+/// ids are UUID strings, as on the wire.
+pub struct AlignmentApi {
+    runtime: tokio::runtime::Runtime,
+    client: AlignmentServiceClient<Channel>,
+}
+
+impl AlignmentApi {
+    /// Returns the new aspiration's id.
+    pub fn create_aspiration(&mut self, title: &str, why: &str) -> String {
+        let request = CreateAspirationRequest {
+            id: Uuid::now_v7().to_string(),
+            title: title.to_owned(),
+            why: why.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.create_aspiration(request))
+            .unwrap_or_else(|e| panic!("create aspiration {title:?}: {e}"))
+            .into_inner()
+            .aspiration
+            .expect("CreateAspiration returns the aspiration")
+            .id
+    }
+
+    /// Returns the new Goal's id.
+    pub fn create_goal(&mut self, aspiration_id: &str, title: &str, target: &str) -> String {
+        let request = CreateGoalRequest {
+            id: Uuid::now_v7().to_string(),
+            aspiration_id: aspiration_id.to_owned(),
+            title: title.to_owned(),
+            target: target.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.create_goal(request))
+            .unwrap_or_else(|e| panic!("create Goal {title:?}: {e}"))
+            .into_inner()
+            .goal
+            .expect("CreateGoal returns the Goal")
+            .id
+    }
+
+    pub fn create_project(&mut self, goal_id: &str, title: &str, target: &str) {
+        let request = CreateProjectRequest {
+            id: Uuid::now_v7().to_string(),
+            goal_id: goal_id.to_owned(),
+            title: title.to_owned(),
+            target: target.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.create_project(request))
+            .unwrap_or_else(|e| panic!("create Project {title:?}: {e}"));
+    }
+
+    pub fn set_goal_status(&mut self, goal_id: &str, status: GoalStatus) {
+        let request = SetGoalStatusRequest {
+            goal_id: goal_id.to_owned(),
+            status: status.into(),
+        };
+        self.runtime
+            .block_on(self.client.set_goal_status(request))
+            .unwrap_or_else(|e| panic!("set Goal {goal_id} to {status:?}: {e}"));
+    }
+
+    pub fn list_aspirations(&mut self) -> Vec<LifeAspiration> {
+        self.runtime
+            .block_on(self.client.list_aspirations(ListAspirationsRequest {}))
+            .unwrap_or_else(|e| panic!("list aspirations: {e}"))
+            .into_inner()
+            .aspirations
+    }
+
+    pub fn dashboard(&mut self, aspiration_id: &str) -> GetAspirationDashboardResponse {
+        let request = GetAspirationDashboardRequest {
+            aspiration_id: aspiration_id.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.get_aspiration_dashboard(request))
+            .unwrap_or_else(|e| panic!("dashboard of {aspiration_id}: {e}"))
+            .into_inner()
     }
 }
 
