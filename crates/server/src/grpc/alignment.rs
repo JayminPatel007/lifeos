@@ -1,0 +1,214 @@
+use domain::{
+    Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, ProjectId, ProjectStatus,
+    Title,
+};
+use proto::lifeos::v1 as pb;
+use proto::lifeos::v1::alignment_service_server::AlignmentService;
+use tonic::{Request, Response, Status};
+use uuid::Uuid;
+
+use super::{format_date, invalid, parse_date, parse_uuid};
+use crate::app::alignment::{AlignmentError, AlignmentZone};
+use crate::db::alignment::{PgAspirations, PgGoals, PgProjects};
+
+pub struct Alignment {
+    zone: AlignmentZone<PgAspirations, PgGoals, PgProjects>,
+}
+
+impl Alignment {
+    pub fn new(zone: AlignmentZone<PgAspirations, PgGoals, PgProjects>) -> Self {
+        Alignment { zone }
+    }
+}
+
+#[tonic::async_trait]
+impl AlignmentService for Alignment {
+    async fn create_aspiration(
+        &self,
+        request: Request<pb::CreateAspirationRequest>,
+    ) -> Result<Response<pb::CreateAspirationResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("id", &req.id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let aspiration = self
+            .zone
+            .create_aspiration(id.into(), title, &req.why)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::CreateAspirationResponse {
+            aspiration: Some(aspiration_to_proto(&aspiration)),
+        }))
+    }
+
+    async fn create_goal(
+        &self,
+        request: Request<pb::CreateGoalRequest>,
+    ) -> Result<Response<pb::CreateGoalResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("id", &req.id)?;
+        let aspiration = parse_uuid("aspiration_id", &req.aspiration_id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let target = parse_date("target", &req.target)?;
+        let goal = self
+            .zone
+            .create_goal(GoalId::from(id), aspiration.into(), title, target)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::CreateGoalResponse {
+            goal: Some(goal_to_proto(&goal)),
+        }))
+    }
+
+    async fn create_project(
+        &self,
+        request: Request<pb::CreateProjectRequest>,
+    ) -> Result<Response<pb::CreateProjectResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("id", &req.id)?;
+        let goal = parse_uuid("goal_id", &req.goal_id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let target = parse_date("target", &req.target)?;
+        let project = self
+            .zone
+            .create_project(ProjectId::from(id), goal.into(), title, target)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::CreateProjectResponse {
+            project: Some(project_to_proto(&project)),
+        }))
+    }
+
+    async fn set_goal_status(
+        &self,
+        request: Request<pb::SetGoalStatusRequest>,
+    ) -> Result<Response<pb::SetGoalStatusResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("goal_id", &req.goal_id)?;
+        let to = parse_goal_status(req.status)?;
+        let goal = self
+            .zone
+            .set_goal_status(id.into(), to)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetGoalStatusResponse {
+            goal: Some(goal_to_proto(&goal)),
+        }))
+    }
+
+    async fn list_aspirations(
+        &self,
+        _request: Request<pb::ListAspirationsRequest>,
+    ) -> Result<Response<pb::ListAspirationsResponse>, Status> {
+        let aspirations = self.zone.list_aspirations().await.map_err(status)?;
+        Ok(Response::new(pb::ListAspirationsResponse {
+            aspirations: aspirations.iter().map(aspiration_to_proto).collect(),
+        }))
+    }
+
+    async fn get_aspiration_dashboard(
+        &self,
+        request: Request<pb::GetAspirationDashboardRequest>,
+    ) -> Result<Response<pb::GetAspirationDashboardResponse>, Status> {
+        let id = parse_uuid("aspiration_id", &request.into_inner().aspiration_id)?;
+        let dashboard = self
+            .zone
+            .dashboard(LifeAspirationId::from(id))
+            .await
+            .map_err(status)?;
+        Ok(Response::new(dashboard_to_proto(&dashboard)))
+    }
+}
+
+fn status(e: AlignmentError) -> Status {
+    match e {
+        AlignmentError::AlreadyExists { .. } => Status::already_exists(format!("id: {e}")),
+        AlignmentError::AspirationNotFound(_) => Status::not_found(format!("aspiration_id: {e}")),
+        AlignmentError::GoalNotFound(_) => Status::not_found(format!("goal_id: {e}")),
+        AlignmentError::Goal(_) => Status::failed_precondition(e.to_string()),
+        AlignmentError::Storage(_) => {
+            eprintln!("error: {e}");
+            Status::internal("internal error")
+        }
+    }
+}
+
+fn parse_goal_status(raw: i32) -> Result<GoalStatus, Status> {
+    let status = pb::GoalStatus::try_from(raw)
+        .map_err(|_| invalid("status", format!("{raw} is not a known GoalStatus")))?;
+    Ok(match status {
+        pb::GoalStatus::Unspecified => return Err(invalid("status", "GoalStatus is required")),
+        pb::GoalStatus::NotStarted => GoalStatus::NotStarted,
+        pb::GoalStatus::Active => GoalStatus::Active,
+        pb::GoalStatus::Completed => GoalStatus::Completed,
+        pb::GoalStatus::Dropped => GoalStatus::Dropped,
+    })
+}
+
+fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {
+    match status {
+        GoalStatus::NotStarted => pb::GoalStatus::NotStarted,
+        GoalStatus::Active => pb::GoalStatus::Active,
+        GoalStatus::Completed => pb::GoalStatus::Completed,
+        GoalStatus::Dropped => pb::GoalStatus::Dropped,
+    }
+}
+
+fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
+    match status {
+        ProjectStatus::Planned => pb::ProjectStatus::Planned,
+        ProjectStatus::Active => pb::ProjectStatus::Active,
+        ProjectStatus::OnHold => pb::ProjectStatus::OnHold,
+        ProjectStatus::Completed => pb::ProjectStatus::Completed,
+    }
+}
+
+fn activity_to_proto(activity: Activity) -> pb::Activity {
+    match activity {
+        Activity::Active => pb::Activity::Active,
+        Activity::Inactive => pb::Activity::Inactive,
+    }
+}
+
+fn aspiration_to_proto(aspiration: &domain::LifeAspiration) -> pb::LifeAspiration {
+    pb::LifeAspiration {
+        id: Uuid::from(aspiration.id()).to_string(),
+        title: aspiration.title().as_str().to_owned(),
+        why: aspiration.why().to_owned(),
+        activity: activity_to_proto(aspiration.activity()).into(),
+    }
+}
+
+fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
+    pb::Goal {
+        id: Uuid::from(goal.id()).to_string(),
+        aspiration_id: Uuid::from(goal.aspiration()).to_string(),
+        title: goal.title().as_str().to_owned(),
+        target: format_date(goal.target()),
+        status: goal_status_to_proto(goal.status()).into(),
+    }
+}
+
+fn project_to_proto(project: &domain::Project) -> pb::Project {
+    pb::Project {
+        id: Uuid::from(project.id()).to_string(),
+        goal_id: Uuid::from(project.goal()).to_string(),
+        title: project.title().as_str().to_owned(),
+        target: format_date(project.target()),
+        status: project_status_to_proto(project.status()).into(),
+    }
+}
+
+fn dashboard_to_proto(dashboard: &AspirationDashboard) -> pb::GetAspirationDashboardResponse {
+    pb::GetAspirationDashboardResponse {
+        aspiration: Some(aspiration_to_proto(&dashboard.aspiration)),
+        goals: dashboard
+            .goals
+            .iter()
+            .map(|(goal, projects)| pb::DashboardGoal {
+                goal: Some(goal_to_proto(goal)),
+                projects: projects.iter().map(project_to_proto).collect(),
+            })
+            .collect(),
+        needs_active_goal: dashboard.needs_active_goal,
+    }
+}

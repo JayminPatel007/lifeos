@@ -1,3 +1,4 @@
+mod alignment;
 mod focus;
 mod system;
 
@@ -5,15 +6,21 @@ use std::future::Future;
 use std::io;
 use std::net::SocketAddr;
 
+use chrono::NaiveDate;
+use proto::lifeos::v1::alignment_service_server::AlignmentServiceServer;
 use proto::lifeos::v1::focus_service_server::FocusServiceServer;
 use proto::lifeos::v1::system_service_server::SystemServiceServer;
 use sqlx::PgPool;
 use tokio::signal::unix::{SignalKind, signal};
+use tonic::Status;
 use tonic::transport::Server;
 use tonic::transport::server::TcpIncoming;
+use uuid::Uuid;
 
+use crate::app::alignment::AlignmentZone;
 use crate::app::focus::FocusZone;
 use crate::db::actions::PgActions;
+use crate::db::alignment::{PgAspirations, PgGoals, PgProjects};
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
 /// service until SIGINT or SIGTERM.
@@ -24,8 +31,15 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
     Server::builder()
         .add_service(SystemServiceServer::new(system::System::new(pool.clone())))
         .add_service(FocusServiceServer::new(focus::Focus::new(FocusZone::new(
-            PgActions::new(pool),
+            PgActions::new(pool.clone()),
         ))))
+        .add_service(AlignmentServiceServer::new(alignment::Alignment::new(
+            AlignmentZone::new(
+                PgAspirations::new(pool.clone()),
+                PgGoals::new(pool.clone()),
+                PgProjects::new(pool),
+            ),
+        )))
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await?;
     Ok(())
@@ -40,4 +54,30 @@ fn shutdown_signal() -> io::Result<impl Future<Output = ()>> {
             _ = terminate.recv() => {}
         }
     })
+}
+
+/// `INVALID_ARGUMENT` whose message starts with the request field's name.
+fn invalid(field: &str, reason: impl std::fmt::Display) -> Status {
+    Status::invalid_argument(format!("{field}: {reason}"))
+}
+
+fn parse_uuid(field: &str, raw: &str) -> Result<Uuid, Status> {
+    Uuid::parse_str(raw).map_err(|_| invalid(field, format!("{raw:?} is not a UUID")))
+}
+
+/// Accepts exactly `YYYY-MM-DD`, the form the server writes.
+fn parse_date(field: &str, raw: &str) -> Result<NaiveDate, Status> {
+    let shaped = raw.len() == 10
+        && raw.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        });
+    shaped
+        .then(|| NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok())
+        .flatten()
+        .ok_or_else(|| invalid(field, format!("{raw:?} is not a date in YYYY-MM-DD form")))
+}
+
+fn format_date(date: NaiveDate) -> String {
+    date.format("%Y-%m-%d").to_string()
 }
