@@ -166,7 +166,7 @@ Each PR is one branch from `main` and one GitHub pull request on `JayminPatel007
 - [x] Unit: none.
 - [x] Live: `scripts/e2e.sh connected` passes. A second case stops the server and expects **Server unreachable** within 2 seconds. Running the scenario twice in a row passes both times, because each run uses a fresh database.
 - [x] Perf: n/a.
-- [ ] Review: you see both screenshots before merge.
+- [x] Review: you see both screenshots before merge.
 
 ## Phase 1: Focus Zone (slice 1)
 
