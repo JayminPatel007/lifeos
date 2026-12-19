@@ -1,0 +1,59 @@
+use std::cmp::Ordering;
+
+use chrono::NaiveDate;
+
+use crate::{Action, ActionId, ActionState, Priority};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Timing {
+    Backlog,
+    Today,
+    Future,
+}
+
+pub fn timing(do_date: NaiveDate, today: NaiveDate) -> Timing {
+    match do_date.cmp(&today) {
+        Ordering::Less => Timing::Backlog,
+        Ordering::Equal => Timing::Today,
+        Ordering::Greater => Timing::Future,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FocusView {
+    /// Open Backlog and Today Actions in Focus Zone order. Future ones are left out.
+    pub open: Vec<(Action, Timing)>,
+    /// Actions completed on `today`, in the same order as `open`.
+    pub completed_today: Vec<Action>,
+}
+
+impl FocusView {
+    /// `today` is the client's local date. The domain never reads a clock.
+    pub fn build(actions: impl IntoIterator<Item = Action>, today: NaiveDate) -> Self {
+        let mut open = Vec::new();
+        let mut completed_today = Vec::new();
+        for action in actions {
+            match action.state() {
+                ActionState::Open => match timing(action.do_date(), today) {
+                    Timing::Future => {}
+                    t => open.push((action, t)),
+                },
+                ActionState::Done { completed_on } if completed_on == today => {
+                    completed_today.push(action)
+                }
+                ActionState::Done { .. } => {}
+            }
+        }
+        open.sort_by_key(|(action, _)| focus_order(action));
+        completed_today.sort_by_key(focus_order);
+        Self {
+            open,
+            completed_today,
+        }
+    }
+}
+
+/// Priority, then the older Do Date, then creation order as the v7 id gives it.
+fn focus_order(action: &Action) -> (Priority, NaiveDate, ActionId) {
+    (action.priority(), action.do_date(), action.id())
+}
