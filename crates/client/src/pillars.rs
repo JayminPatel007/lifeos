@@ -427,7 +427,8 @@ impl Form {
         asked
     }
 
-    /// Add pillar on the left, Cancel and Save on the right.
+    /// Add pillar on the left, Cancel and Save on the right. None of them
+    /// while a save or a reload is in flight.
     fn buttons(&self, ui: &mut Ui) -> Option<Event> {
         let mut asked = None;
         let height = ui.spacing().interact_size.y;
@@ -435,9 +436,11 @@ impl Form {
             vec2(ui.available_width(), height),
             Layout::right_to_left(Align::Center),
             |ui| {
-                if let Status::Saving = self.status {
-                    pending_label(ui, "Saving…");
-                    return;
+                match self.status {
+                    Status::Saving => return pending_label(ui, "Saving…"),
+                    // The message above says it is loading.
+                    Status::Reloading => return,
+                    Status::Editing | Status::Refused(_) | Status::Stale => {}
                 }
                 if ui.button("Save").clicked() {
                     asked = Some(Event::Save);
