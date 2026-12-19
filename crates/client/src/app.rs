@@ -2,7 +2,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::clock::Clock;
+use crate::focus_zone::FocusZone;
 use crate::worker::{Command, Reply, ServerAddr, Worker};
+
+/// The main window's size, which also fits the Focus Zone's list.
+pub const WINDOW_SIZE: [f32; 2] = [720.0, 520.0];
 
 /// How often the client pings the server to keep the status line current.
 const PING_INTERVAL: Duration = Duration::from_secs(1);
@@ -25,11 +29,8 @@ pub struct App {
     worker: Worker,
     connection: Connection,
     heartbeat: Heartbeat,
-    #[expect(
-        dead_code,
-        reason = "the Focus Zone reads today's date from it in P1.3"
-    )]
     clock: Arc<dyn Clock>,
+    focus_zone: FocusZone,
 }
 
 impl App {
@@ -38,11 +39,14 @@ impl App {
         server: ServerAddr,
         clock: Arc<dyn Clock>,
     ) -> Self {
+        let worker = Worker::spawn(server, cc.egui_ctx.clone());
+        let focus_zone = FocusZone::new(&worker, clock.today());
         App {
-            worker: Worker::spawn(server, cc.egui_ctx.clone()),
+            worker,
             connection: Connection::Connecting,
             heartbeat: Heartbeat::Due(Instant::now()),
             clock,
+            focus_zone,
         }
     }
 
@@ -51,11 +55,20 @@ impl App {
             match reply {
                 Reply::Ping(version) => {
                     self.connection = match version {
-                        Some(server_version) => Connection::Connected { server_version },
+                        Some(server_version) => {
+                            self.focus_zone
+                                .reload_if_failed(&self.worker, self.clock.today());
+                            Connection::Connected { server_version }
+                        }
                         None => Connection::Unreachable,
                     };
                     self.heartbeat = Heartbeat::Due(Instant::now() + PING_INTERVAL);
                 }
+                Reply::ActionCreated(id, result) => {
+                    self.focus_zone
+                        .action_created(id, result, &self.worker, self.clock.today());
+                }
+                Reply::Focus(result) => self.focus_zone.focus_listed(result),
             }
         }
     }
@@ -81,9 +94,11 @@ impl eframe::App for App {
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.label(status_text(&self.connection));
         });
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.heading("LifeOS");
-        });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::central_panel(ui.style()).inner_margin(20))
+            .show(ui, |ui| {
+                self.focus_zone.ui(ui, &self.worker, self.clock.today());
+            });
     }
 }
 

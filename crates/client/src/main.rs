@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use client::{App, ServerAddr, SystemClock};
+use client::{App, ServerAddr, SystemClock, WINDOW_SIZE};
 
 const DEFAULT_SERVER: &str = "127.0.0.1:50051";
 
@@ -16,7 +16,10 @@ fn main() -> ExitCode {
     };
     let result = eframe::run_native(
         "LifeOS",
-        eframe::NativeOptions::default(),
+        eframe::NativeOptions {
+            viewport: egui::ViewportBuilder::default().with_inner_size(WINDOW_SIZE),
+            ..Default::default()
+        },
         Box::new(move |cc| Ok(Box::new(App::new(cc, server, Arc::new(SystemClock))))),
     );
     match result {

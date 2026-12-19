@@ -705,11 +705,13 @@ name = "client"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "domain",
  "eframe",
  "egui",
  "proto",
  "tokio",
  "tonic",
+ "uuid",
 ]
 
 [[package]]
