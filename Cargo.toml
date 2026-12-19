@@ -8,6 +8,9 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+chrono = "0.4.46"
+eframe = "0.38.1"
+egui = "0.38.1"
 proto = { path = "crates/proto" }
 prost = "0.14.6"
 protox = "0.10.0"
