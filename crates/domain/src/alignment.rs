@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use crate::{
-    Activity, Goal, GoalStatus, LifeAspiration, Project, ProjectHealth, ProjectId, Routine,
-};
+use crate::{Goal, LifeAspiration, Project, ProjectHealth, ProjectId, Routine};
 
 /// How many open Actions link to each Project. A Project with none has no entry.
 pub type OpenActionCounts = HashMap<ProjectId, u32>;
@@ -70,10 +68,8 @@ impl AspirationDashboard {
                 .sort_by_key(|(project, _)| (project.target(), project.id()));
             section.routines.sort_by_key(Routine::id);
         }
-        let needs_active_goal = aspiration.activity() == Activity::Active
-            && !goals
-                .iter()
-                .any(|section| section.goal.status() == GoalStatus::Active);
+        let needs_active_goal =
+            aspiration.needs_active_goal(goals.iter().map(|section| &section.goal));
         Self {
             aspiration,
             goals,

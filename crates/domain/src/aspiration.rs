@@ -1,4 +1,4 @@
-use crate::{LifeAspirationId, Title};
+use crate::{Goal, GoalStatus, LifeAspirationId, Title};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Activity {
@@ -51,6 +51,15 @@ impl LifeAspiration {
     /// compared: a retry after deactivation still matches.
     pub fn matches_creation(&self, other: &LifeAspiration) -> bool {
         self.id == other.id && self.title == other.title && self.why == other.why
+    }
+
+    /// True when the aspiration is Active and none of its Goals among
+    /// `goals` is Active. Goals of other aspirations are ignored.
+    pub fn needs_active_goal<'a>(&self, goals: impl IntoIterator<Item = &'a Goal>) -> bool {
+        self.activity == Activity::Active
+            && !goals
+                .into_iter()
+                .any(|goal| goal.aspiration() == self.id && goal.status() == GoalStatus::Active)
     }
 
     pub fn activate(&mut self) {

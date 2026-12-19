@@ -12,6 +12,7 @@ mod repository;
 mod routine;
 mod title;
 mod week;
+mod weekly_review;
 
 pub use action::{Action, ActionError, ActionLink, ActionState, Priority};
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
@@ -31,3 +32,6 @@ pub use repository::{
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use title::{Title, TitleError};
 pub use week::{WeekStart, WeekStartError};
+pub use weekly_review::{
+    DayRollup, ReviewStep, StarredAction, WeekData, WeekRollup, WeeklyReview, WeeklyReviewError,
+};
