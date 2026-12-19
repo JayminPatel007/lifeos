@@ -50,12 +50,12 @@ where
         why: &str,
     ) -> Result<LifeAspiration, AlignmentError> {
         let aspiration = LifeAspiration::create(id, title, why);
-        if self
+        let inserted = self
             .aspirations
             .insert(&aspiration)
             .await
-            .map_err(storage)?
-        {
+            .map_err(storage)?;
+        if inserted {
             return Ok(aspiration);
         }
         let stored = self.aspirations.get(id).await.map_err(storage)?;
@@ -104,8 +104,8 @@ where
         }
     }
 
-    /// Checks the change against the status the Goal has when it is saved:
-    /// if another write lands between the load and the save, it loads again.
+    /// Checks the change against the stored status at save time. If another
+    /// write lands between the load and the save, it loads and checks again.
     pub async fn set_goal_status(
         &self,
         id: GoalId,
@@ -120,12 +120,14 @@ where
                 .ok_or(AlignmentError::GoalNotFound(id))?;
             let loaded = goal.status();
             goal.change_status(to)?;
-            if loaded == to
-                || self
-                    .goals
-                    .save_status(&goal, loaded)
-                    .await
-                    .map_err(storage)?
+            if loaded == to {
+                return Ok(goal);
+            }
+            if self
+                .goals
+                .save_status(&goal, loaded)
+                .await
+                .map_err(storage)?
             {
                 return Ok(goal);
             }
