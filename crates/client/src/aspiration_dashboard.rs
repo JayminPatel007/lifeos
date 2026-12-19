@@ -9,7 +9,7 @@ use domain::{
 use egui::accesskit::Role;
 use egui::{
     Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Key, Layout, Margin, Rect,
-    Response, RichText, ScrollArea, Sense, Stroke, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
+    Response, RichText, ScrollArea, Sense, Stroke, TextEdit, TextStyle, Ui, Vec2, WidgetInfo, vec2,
 };
 
 use crate::focus_zone::RoutineActions;
@@ -673,11 +673,12 @@ fn goal_row(
     open: Option<Child>,
 ) -> Option<Event> {
     let size = vec2(ui.available_width(), GOAL_ROW_HEIGHT);
-    let rect = Rect::from_min_size(ui.cursor().min, size);
-    if ui.is_rect_visible(rect) {
-        ui.painter()
-            .rect_filled(rect, 6.0, ui.visuals().faint_bg_color);
+    if skip_hidden_row(ui, size) {
+        return None;
     }
+    let rect = Rect::from_min_size(ui.cursor().min, size);
+    ui.painter()
+        .rect_filled(rect, 6.0, ui.visuals().faint_bg_color);
     let title = goal.title().as_str();
     let mut asked = None;
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
@@ -955,11 +956,26 @@ fn child_form(ui: &mut Ui, goal: &Goal, child: Child, draft: &mut Draft) -> Opti
 /// content from the right edge.
 fn indented_row(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
     let size = vec2(ui.available_width(), height);
+    if skip_hidden_row(ui, size) {
+        return;
+    }
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
         ui.set_min_size(size);
         ui.add_space(ROW_PADDING);
         add(ui);
     });
+}
+
+/// Takes the space of a row of `size` without laying it out when the row is
+/// scrolled out of view, and returns true then. A long tree costs only the
+/// rows on screen, like the Focus Zone's list, and a screen reader hears
+/// only those.
+fn skip_hidden_row(ui: &mut Ui, size: Vec2) -> bool {
+    if ui.is_rect_visible(Rect::from_min_size(ui.cursor().min, size)) {
+        return false;
+    }
+    ui.allocate_space(size);
+    true
 }
 
 /// A Project's or Routine's title in whatever width the row leaves beside its pill and
