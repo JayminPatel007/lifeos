@@ -147,13 +147,13 @@ Each PR is one branch from `main` and one GitHub pull request on `JayminPatel007
 
 ### P0.2 Proto crate and server Ping
 
-- [ ] Depends on: P0.1.
-- [ ] Files: `proto/lifeos/v1/system.proto`, `crates/proto/{build.rs,src/lib.rs}`, `crates/server/src/{main.rs,config.rs,grpc/system.rs}`.
-- [ ] Change: `crates/proto/build.rs` compiles the protos with `protox` and `tonic-prost-build`. `server serve --addr <addr>` runs migrations, then serves `SystemService.Ping`, which returns the server version and whether Postgres answers `SELECT 1`. The config comes from `DATABASE_URL` and `--addr`, and the server parses both at startup.
-- [ ] Result you see: `server serve` logs `listening on 127.0.0.1:50051`.
-- [ ] Unit: none. The server has no logic yet.
-- [ ] Live: `crates/server/tests/ping.rs` starts the server binary on a free port against the Docker database and calls `Ping` with a tonic client. Pass: `db_ok == true`.
-- [ ] Perf: n/a. Ping is not on a user path.
+- [x] Depends on: P0.1.
+- [x] Files: `proto/lifeos/v1/system.proto`, `crates/proto/{build.rs,src/lib.rs}`, `crates/server/src/{main.rs,config.rs,grpc.rs,grpc/system.rs}`, `crates/server/tests/ping.rs`.
+- [x] Change: `crates/proto/build.rs` compiles the protos with `protox` and `tonic-prost-build`. `server serve --addr <addr>` runs migrations, then serves `SystemService.Ping`, which returns the server version and whether Postgres answers `SELECT 1`. The config comes from `DATABASE_URL` and `--addr`, and the server parses both at startup.
+- [x] Result you see: `server serve` logs `listening on 127.0.0.1:50051`.
+- [x] Unit: none. The server has no logic yet.
+- [x] Live: `crates/server/tests/ping.rs` starts the server binary on a free port against the Docker database and calls `Ping` with a tonic client. Pass: `db_ok == true`.
+- [x] Perf: n/a. Ping is not on a user path.
 
 ### P0.3 Client shell and the e2e rig
 
