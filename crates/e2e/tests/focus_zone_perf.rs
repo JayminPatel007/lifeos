@@ -1,6 +1,7 @@
-//! Focus Zone frame time with 200 open Actions, every other one linked to
-//! one of four Active Projects, so half the rows show a project name and
-//! every open row has a Link menu. Run it with
+//! Focus Zone frame time with 200 open Actions: half linked to one of four
+//! Active Projects, a quarter made by **Add today** from a Routine of their
+//! own, and a quarter with no link. Each linked row shows its Project's or
+//! Routine's name, and each row but a Routine's has a Link menu. Run it with
 //! `cargo test -p e2e --release --test focus_zone_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
@@ -61,17 +62,22 @@ fn focus_zone_median_frame_with_200_actions_is_within_budget() {
         .collect();
     let mut api = stack.focus_api();
     for i in 0..ACTIONS {
-        // Every priority has linked and unlinked rows, so the rows on screen
-        // are half linked too.
-        let project = (i / PRIORITIES.len())
-            .is_multiple_of(2)
-            .then(|| projects[i % projects.len()].as_str());
-        api.create_linked_action(
-            &format!("Seeded Action {i:03}"),
-            TODAY,
-            PRIORITIES[i % PRIORITIES.len()],
-            project,
-        );
+        // Every priority has rows of each kind, in the same shares as the
+        // whole list, so the rows on screen have them too.
+        let title = format!("Seeded Action {i:03}");
+        let priority = PRIORITIES[i % PRIORITIES.len()];
+        match (i / PRIORITIES.len()) % 4 {
+            0 | 1 => {
+                let project = &projects[i % projects.len()];
+                api.create_linked_action(&title, TODAY, priority, Some(project));
+            }
+            2 => {
+                // The Action takes the Routine's title.
+                let routine = alignment.create_routine(&goal, &title);
+                api.add_routine_today(&routine, TODAY, priority);
+            }
+            _ => api.create_action(&title, TODAY, priority),
+        }
     }
 
     let (empty, _) = frame_times(&stack, EMPTY_DAY, "Nothing planned for today.");
@@ -106,19 +112,26 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
         })
         .collect();
     times.sort();
-    // Each row's buttons are named after its title too, so count labels only.
-    let rows = harness
+    // Each row's buttons are named after its title too, so count labels
+    // only. A linked row reads "<title>, <Project or Routine>", and a
+    // Routine's Action has the Routine's title.
+    let labels: Vec<String> = harness
         .query_all(by().role(Role::Label).label_contains("Seeded Action"))
+        .filter_map(|n| n.accesskit_node().label().or_else(|| n.value()))
+        .collect();
+    let routine = labels
+        .iter()
+        .filter(|l| l.matches("Seeded Action").count() == 2)
         .count();
-    let linked = harness
-        .query_all(by().role(Role::Label).label_contains("Seeded Action"))
-        .filter(|n| {
-            let label = n.accesskit_node().label().or_else(|| n.value());
-            label.is_some_and(|l| l.contains(", "))
-        })
+    let project = labels
+        .iter()
+        .filter(|l| l.contains(", ") && l.matches("Seeded Action").count() == 1)
         .count();
-    println!("{linked} of the {rows} rows laid out show a project name");
-    (times, rows)
+    println!(
+        "of the {} rows laid out, {project} show a project name and {routine} a routine name",
+        labels.len()
+    );
+    (times, labels.len())
 }
 
 fn report(what: &str, sorted: &[Duration], rows_laid_out: usize) {

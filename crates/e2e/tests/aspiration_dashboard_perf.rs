@@ -1,5 +1,7 @@
-//! Aspiration dashboard frame time with 20 Goals and 100 Active Projects,
-//! half with an open Action and half with "No next Action". Run it
+//! Aspiration dashboard frame time with 20 Goals, 100 Active Projects, half
+//! with an open Action and half with "No next Action", and a Routine under
+//! each Goal: half added for today, a quarter Paused, and a quarter showing
+//! **Add today**. Run it
 //! with `cargo test -p e2e --release --test aspiration_dashboard_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
@@ -16,7 +18,7 @@ use e2e::{Stack, wait_for_label, wait_until};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use proto::lifeos::v1::{Priority, ProjectStatus};
+use proto::lifeos::v1::{Priority, ProjectStatus, RoutineStatus};
 
 const GOALS: usize = 20;
 const PROJECTS_PER_GOAL: usize = 5;
@@ -58,6 +60,14 @@ fn dashboard_median_frame_with_20_goals_and_100_projects_is_within_budget() {
                 );
             }
         }
+        let routine = api.create_routine(&goal, &format!("Seeded Routine {g:02}"));
+        match g % 4 {
+            0 | 2 => {
+                focus.add_routine_today(&routine, TODAY, Priority::P2);
+            }
+            3 => api.set_routine_status(&routine, RoutineStatus::Paused),
+            _ => {}
+        }
     }
 
     let (empty, _) = frame_times(
@@ -69,7 +79,7 @@ fn dashboard_median_frame_with_20_goals_and_100_projects_is_within_budget() {
     report("dashboard with no Goals", &empty, 0);
     report(
         &format!(
-            "dashboard with {GOALS} Goals and {} Projects",
+            "dashboard with {GOALS} Goals, {} Projects and {GOALS} Routines",
             GOALS * PROJECTS_PER_GOAL
         ),
         &full,
@@ -83,7 +93,7 @@ fn dashboard_median_frame_with_20_goals_and_100_projects_is_within_budget() {
 }
 
 /// Sorted step times of the dashboard of `aspiration` once `ready` shows,
-/// and how many Goal and Project rows the last frame laid out.
+/// and how many Goal, Project and Routine rows the last frame laid out.
 fn frame_times(stack: &Stack, aspiration: &str, ready: &str) -> (Vec<Duration>, usize) {
     let server = stack.addr().into();
     let today = NaiveDate::parse_from_str(TODAY, "%Y-%m-%d").unwrap();
@@ -111,11 +121,16 @@ fn frame_times(stack: &Stack, aspiration: &str, ready: &str) -> (Vec<Duration>, 
     times.sort();
     let rows = harness.query_all_by_role(Role::Heading).count()
         + harness.query_all_by_role(Role::ListItem).count();
-    let health =
-        ["1 open Action", "No next Action"].map(|text| harness.query_all_by_label(text).count());
+    let [open, stalled, added, paused] = [
+        "1 open Action",
+        "No next Action",
+        "Added for today",
+        "Paused",
+    ]
+    .map(|text| harness.query_all_by_label(text).count());
     println!(
-        "{} rows show \"1 open Action\" and {} show \"No next Action\"",
-        health[0], health[1]
+        "{open} rows show \"1 open Action\", {stalled} \"No next Action\", \
+         {added} \"Added for today\", and {paused} \"Paused\""
     );
     (times, rows)
 }
@@ -124,7 +139,7 @@ fn report(what: &str, sorted: &[Duration], rows_laid_out: usize) {
     let at = |q: f64| sorted[((sorted.len() - 1) as f64 * q).round() as usize];
     println!(
         "{what}: median {:?}, p95 {:?}, min {:?}, max {:?} over {} frames, \
-         {rows_laid_out} Goal and Project rows laid out",
+         {rows_laid_out} Goal, Project and Routine rows laid out",
         at(0.5),
         at(0.95),
         sorted[0],
