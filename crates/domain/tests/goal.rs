@@ -80,6 +80,21 @@ fn every_other_change_fails_and_keeps_the_status() {
 }
 
 #[test]
+fn allowed_next_lists_exactly_the_allowed_changes() {
+    for from in ALL {
+        let expected: Vec<GoalStatus> = ALL
+            .into_iter()
+            .filter(|to| ALLOWED.contains(&(from, *to)))
+            .collect();
+        assert_eq!(
+            from.allowed_next().collect::<Vec<_>>(),
+            expected,
+            "{from:?}"
+        );
+    }
+}
+
+#[test]
 fn a_completed_goal_cannot_become_not_started() {
     let mut g = goal_in(NotStarted);
     g.change_status(Active).unwrap();

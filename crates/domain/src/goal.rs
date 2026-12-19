@@ -11,6 +11,18 @@ pub enum GoalStatus {
 }
 
 impl GoalStatus {
+    pub const ALL: [GoalStatus; 4] = [
+        GoalStatus::NotStarted,
+        GoalStatus::Active,
+        GoalStatus::Completed,
+        GoalStatus::Dropped,
+    ];
+
+    /// The statuses a Goal in this status can change to, in `ALL` order.
+    pub fn allowed_next(self) -> impl Iterator<Item = GoalStatus> {
+        Self::ALL.into_iter().filter(move |to| self.can_become(*to))
+    }
+
     /// The one table of status changes. Completed and Dropped Goals reopen
     /// as Active. Nothing returns to NotStarted.
     fn can_become(self, to: GoalStatus) -> bool {
