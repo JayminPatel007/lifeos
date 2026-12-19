@@ -148,13 +148,14 @@ pub fn shot<State>(harness: &mut Harness<'_, State>, scenario: &str, name: &str)
 }
 
 /// Steps the harness until a widget whose label contains `text` appears.
-/// Panics with the accessibility tree if it does not appear within `timeout`.
+/// More than one may match, such as a title and the row buttons named after
+/// it. Panics with the accessibility tree if none appears within `timeout`.
 pub fn wait_for_label<State>(harness: &mut Harness<'_, State>, text: &str, timeout: Duration) {
     wait_until(
         harness,
         &format!("a label containing {text:?}"),
         timeout,
-        |h| h.query_by_label_contains(text).is_some(),
+        |h| h.query_all_by_label_contains(text).next().is_some(),
     );
 }
 
