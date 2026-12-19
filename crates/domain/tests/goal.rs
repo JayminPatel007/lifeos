@@ -1,0 +1,104 @@
+use GoalStatus::{Active, Completed, Dropped, NotStarted};
+use chrono::NaiveDate;
+use domain::{Goal, GoalError, GoalId, GoalStatus, LifeAspirationId, Title};
+
+const ALL: [GoalStatus; 4] = [NotStarted, Active, Completed, Dropped];
+
+/// Every change between two different statuses that a Goal allows.
+const ALLOWED: [(GoalStatus, GoalStatus); 6] = [
+    (NotStarted, Active),
+    (NotStarted, Dropped),
+    (Active, Completed),
+    (Active, Dropped),
+    (Completed, Active),
+    (Dropped, Active),
+];
+
+fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+}
+
+fn goal_in(status: GoalStatus) -> Goal {
+    Goal::restore(
+        GoalId::new(),
+        LifeAspirationId::new(),
+        Title::parse("Run a 10K").unwrap(),
+        date(2027, 6, 30),
+        status,
+    )
+}
+
+#[test]
+fn a_created_goal_is_not_started_with_the_given_fields() {
+    let id = GoalId::new();
+    let aspiration = LifeAspirationId::new();
+    let g = Goal::create(
+        id,
+        aspiration,
+        Title::parse("Run a 10K").unwrap(),
+        date(2027, 6, 30),
+    );
+    assert_eq!(g.id(), id);
+    assert_eq!(g.aspiration(), aspiration);
+    assert_eq!(g.title().as_str(), "Run a 10K");
+    assert_eq!(g.target(), date(2027, 6, 30));
+    assert_eq!(g.status(), NotStarted);
+}
+
+#[test]
+fn a_restored_goal_keeps_its_stored_status() {
+    for status in ALL {
+        assert_eq!(goal_in(status).status(), status);
+    }
+}
+
+#[test]
+fn every_allowed_change_moves_the_goal_to_the_new_status() {
+    for (from, to) in ALLOWED {
+        let mut g = goal_in(from);
+        assert_eq!(g.change_status(to), Ok(()), "{from:?} -> {to:?}");
+        assert_eq!(g.status(), to, "{from:?} -> {to:?}");
+    }
+}
+
+#[test]
+fn every_other_change_fails_and_keeps_the_status() {
+    for from in ALL {
+        for to in ALL {
+            if from == to || ALLOWED.contains(&(from, to)) {
+                continue;
+            }
+            let mut g = goal_in(from);
+            assert_eq!(
+                g.change_status(to),
+                Err(GoalError::InvalidTransition { from, to }),
+                "{from:?} -> {to:?}"
+            );
+            assert_eq!(g.status(), from, "{from:?} -> {to:?}");
+        }
+    }
+}
+
+#[test]
+fn a_completed_goal_cannot_become_not_started() {
+    let mut g = goal_in(NotStarted);
+    g.change_status(Active).unwrap();
+    g.change_status(Completed).unwrap();
+    assert_eq!(
+        g.change_status(NotStarted),
+        Err(GoalError::InvalidTransition {
+            from: Completed,
+            to: NotStarted
+        })
+    );
+    assert_eq!(g.status(), Completed);
+}
+
+#[test]
+fn changing_to_the_current_status_succeeds_and_changes_nothing() {
+    for status in ALL {
+        let mut g = goal_in(status);
+        assert_eq!(g.change_status(status), Ok(()), "{status:?}");
+        assert_eq!(g.status(), status);
+    }
+}
