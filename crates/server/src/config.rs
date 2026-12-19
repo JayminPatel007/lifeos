@@ -4,8 +4,6 @@ use std::net::SocketAddr;
 
 use sqlx::postgres::PgConnectOptions;
 
-pub const USAGE: &str = "usage: server migrate | server serve --addr <ip:port>";
-
 pub enum Command {
     Migrate,
     Serve { addr: SocketAddr },
@@ -65,7 +63,9 @@ impl Config {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ConfigError::Usage => f.write_str(USAGE),
+            ConfigError::Usage => {
+                f.write_str("usage: server migrate | server serve --addr <ip:port>")
+            }
             ConfigError::InvalidAddr { value, reason } => write!(
                 f,
                 "--addr {value:?} is not an IP address and port such as 127.0.0.1:50051: {reason}"
