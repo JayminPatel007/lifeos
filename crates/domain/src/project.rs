@@ -13,6 +13,18 @@ pub enum ProjectStatus {
 }
 
 impl ProjectStatus {
+    pub const ALL: [ProjectStatus; 4] = [
+        ProjectStatus::Planned,
+        ProjectStatus::Active,
+        ProjectStatus::OnHold,
+        ProjectStatus::Completed,
+    ];
+
+    /// The statuses a Project in this status can change to, in `ALL` order.
+    pub fn allowed_next(self) -> impl DoubleEndedIterator<Item = ProjectStatus> {
+        Self::ALL.into_iter().filter(move |to| self.can_become(*to))
+    }
+
     /// The one table of status changes. Only an Active Project completes, a
     /// Completed one reopens as Active, and nothing returns to Planned.
     fn can_become(self, to: ProjectStatus) -> bool {

@@ -19,7 +19,7 @@ impl GoalStatus {
     ];
 
     /// The statuses a Goal in this status can change to, in `ALL` order.
-    pub fn allowed_next(self) -> impl Iterator<Item = GoalStatus> {
+    pub fn allowed_next(self) -> impl DoubleEndedIterator<Item = GoalStatus> {
         Self::ALL.into_iter().filter(move |to| self.can_become(*to))
     }
 
