@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{Days, NaiveDate};
 use domain::{
-    Action, ActionId, ActionLink, FocusView, LinkTitles, Priority, Project, ProjectId, Timing,
-    Title,
+    Action, ActionId, ActionLink, FocusView, LinkTitles, Priority, Project, ProjectId, RoutineId,
+    Timing, Title,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -12,8 +12,8 @@ use egui::{
 };
 
 use crate::widgets::{
-    ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, title_label,
-    title_with_note,
+    ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, row_button_space,
+    title_label, title_with_note,
 };
 use crate::worker::{Command, Worker};
 
@@ -60,6 +60,33 @@ pub struct FocusZone {
     changes: HashMap<ActionId, Change>,
     /// The Active Projects by title, for the Project and Link menus.
     projects: Vec<Project>,
+    routine_actions: RoutineActions,
+}
+
+/// The Do Dates of the listed Actions that belong to a Routine. A Routine
+/// has at most one Action a day, so this tells whether **Add today** has
+/// already made today's.
+#[derive(Default)]
+pub struct RoutineActions(HashSet<(RoutineId, NaiveDate)>);
+
+impl RoutineActions {
+    fn from_view(view: &FocusView) -> Self {
+        let open = view.open.iter().map(|(action, _)| action);
+        let actions = open.chain(&view.completed_today);
+        RoutineActions(
+            actions
+                .filter_map(|action| match action.link() {
+                    ActionLink::Routine(id) => Some((id, action.do_date())),
+                    ActionLink::None | ActionLink::Project(_) => None,
+                })
+                .collect(),
+        )
+    }
+
+    /// True when the Focus Zone lists an Action of `routine` due `on`.
+    pub fn has(&self, routine: RoutineId, on: NaiveDate) -> bool {
+        self.0.contains(&(routine, on))
+    }
 }
 
 /// What the user is typing into the New Action form.
@@ -156,6 +183,7 @@ impl FocusZone {
             saving: Vec::new(),
             changes: HashMap::new(),
             projects: Vec::new(),
+            routine_actions: RoutineActions::default(),
         };
         zone.reload(worker, today);
         zone
@@ -242,10 +270,17 @@ impl FocusZone {
                 // every change the server stored.
                 self.changes
                     .retain(|id, c| !matches!(c, Change::Stored(_)) && listed(*id));
+                self.routine_actions = RoutineActions::from_view(&view);
                 List::Loaded(view, titles)
             }
             Err(message) => List::Failed(message),
         };
+    }
+
+    /// What the last list says about each Routine's Actions. A list that
+    /// failed keeps the one before it.
+    pub fn routine_actions(&self) -> &RoutineActions {
+        &self.routine_actions
     }
 
     /// Retries a list that failed, such as one sent before the server was
@@ -411,7 +446,8 @@ impl FocusZone {
                         (action, RowState::Done { change })
                     };
                     // A saving row has no list titles yet, so it names its
-                    // Project from the menu it was chosen in.
+                    // Project from the menu it was chosen in. A listed row
+                    // names its Project or Routine.
                     let project = match (&state, action.link()) {
                         (_, ActionLink::None) => None,
                         (RowState::Saving, ActionLink::Project(id)) => project_title(projects, id),
@@ -490,7 +526,7 @@ impl FocusZone {
 /// What one row shows besides its state.
 struct RowView<'a> {
     action: &'a Action,
-    /// The title of the Project the Action links to.
+    /// The title of the Project or Routine the Action belongs to.
     project: Option<&'a str>,
     /// The Active Projects the Link menu offers.
     projects: &'a [Project],
@@ -740,15 +776,23 @@ fn controls(ui: &mut Ui, view: &RowView<'_>, change: Option<&mut Change>) -> Opt
 
 /// **Link…** and the menu it opens: "No project", then each Active Project,
 /// with the Action's own marked. Hidden while there is nothing to link to.
-/// Returns a change of Project the user chose.
+/// A Routine's Action stays its Routine's, so **Add today** still finds it:
+/// its row keeps the button's space empty, which lines its other controls
+/// up with the rows above and below. Returns a change of Project the user
+/// chose.
 fn link_menu(ui: &mut Ui, view: &RowView<'_>) -> Option<RowEvent> {
+    const LINK: &str = "Link…";
     let current = match view.action.link() {
         ActionLink::None | ActionLink::Routine(_) if view.projects.is_empty() => return None,
-        ActionLink::None | ActionLink::Routine(_) => None,
+        ActionLink::Routine(_) => {
+            row_button_space(ui, LINK);
+            return None;
+        }
+        ActionLink::None => None,
         ActionLink::Project(id) => Some(id),
     };
     let title = view.action.title().as_str();
-    let button = row_button(ui, "Link…", || format!("Link {title} to a project"));
+    let button = row_button(ui, LINK, || format!("Link {title} to a project"));
     // Only a row whose menu is open pays for the popup.
     if !button.clicked() && !Popup::is_id_open(ui.ctx(), Popup::default_response_id(&button)) {
         return None;

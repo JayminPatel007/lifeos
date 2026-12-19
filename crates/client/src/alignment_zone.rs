@@ -1,11 +1,15 @@
-use domain::{AspirationDashboard, GoalId, LifeAspiration, LifeAspirationId, ProjectId, Title};
+use chrono::NaiveDate;
+use domain::{
+    AspirationDashboard, GoalId, LifeAspiration, LifeAspirationId, ProjectId, RoutineId, Title,
+};
 use egui::accesskit::Role;
 use egui::{
     Align, Align2, FontId, Id, Key, Layout, RichText, ScrollArea, Sense, Shape, TextEdit, Ui,
     UiBuilder, WidgetInfo, vec2,
 };
 
-use crate::aspiration_dashboard::{Dashboard, activity_pill};
+use crate::aspiration_dashboard::{Dashboard, Item, activity_pill};
+use crate::focus_zone::RoutineActions;
 use crate::pillars::{Pillars, SaveError, StoredPillars};
 use crate::widgets::{ERROR_COLOR, PillStyle, pill, title_label};
 use crate::worker::{Command, Worker};
@@ -148,15 +152,28 @@ impl AlignmentZone {
         }
     }
 
-    pub fn goal_status_set(&mut self, id: GoalId, result: Result<(), String>, worker: &Worker) {
+    pub fn routine_created(&mut self, id: RoutineId, result: Result<(), String>, worker: &Worker) {
         if let Some(dashboard) = self.dashboard(None) {
-            dashboard.goal_status_set(id, result, worker);
+            dashboard.routine_created(id, result, worker);
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker) {
+    /// The server's answer to a status change or an **Add today**.
+    pub fn change_answered(&mut self, item: Item, result: Result<(), String>, worker: &Worker) {
+        if let Some(dashboard) = self.dashboard(None) {
+            dashboard.change_answered(item, result, worker);
+        }
+    }
+
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        today: NaiveDate,
+        routine_actions: &RoutineActions,
+    ) {
         if let Some(dashboard) = &mut self.open {
-            if dashboard.ui(ui, worker) {
+            if dashboard.ui(ui, worker, today, routine_actions) {
                 self.open = None;
             }
             return;

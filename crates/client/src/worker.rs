@@ -9,8 +9,8 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, FocusView, Goal,
     GoalId, GoalSection, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles, PillarText,
-    PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, RoutineId,
-    Timing, Title,
+    PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Routine,
+    RoutineId, RoutineStatus, Timing, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -20,6 +20,7 @@ use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Status};
 use uuid::Uuid;
 
+use crate::aspiration_dashboard::Item;
 use crate::pillars::{SaveError, StoredPillars};
 
 /// Bounds every call so a dead server reads as unreachable well inside two seconds.
@@ -80,6 +81,24 @@ pub enum Command {
         id: GoalId,
         to: GoalStatus,
     },
+    SetProjectStatus {
+        id: ProjectId,
+        to: ProjectStatus,
+    },
+    /// Stores a new Active Routine.
+    CreateRoutine(Routine),
+    SetRoutineStatus {
+        id: RoutineId,
+        to: RoutineStatus,
+    },
+    /// Stores today's Action for the Routine, as `action` with `priority`,
+    /// unless the Routine has one on `today` already.
+    AddRoutineToday {
+        routine: RoutineId,
+        action: ActionId,
+        today: NaiveDate,
+        priority: Priority,
+    },
     ListAspirations,
     GetAspirationDashboard(LifeAspirationId),
     ListActiveProjects,
@@ -99,14 +118,17 @@ pub enum Reply {
     ActionCreated(ActionId, Result<(), String>),
     /// A reschedule, completion, reopen, or link of the Action.
     ActionChanged(ActionId, Result<(), String>),
-    /// The Focus Zone and the title of each Project its Actions link to.
+    /// The Focus Zone and the title of each Project and Routine its Actions link to.
     Focus(Result<(FocusView, LinkTitles), String>),
     /// Every Active Project, by title.
     ActiveProjects(Result<Vec<Project>, String>),
     AspirationCreated(LifeAspirationId, Result<(), String>),
     GoalCreated(GoalId, Result<(), String>),
     ProjectCreated(ProjectId, Result<(), String>),
-    GoalStatusSet(GoalId, Result<(), String>),
+    RoutineCreated(RoutineId, Result<(), String>),
+    /// A Goal's, Project's or Routine's status change.
+    StatusSet(Item, Result<(), String>),
+    RoutineAddedToday(RoutineId, Result<(), String>),
     Aspirations(Result<Vec<LifeAspiration>, String>),
     Dashboard(LifeAspirationId, Result<AspirationDashboard, String>),
     Pillars(Result<StoredPillars, String>),
@@ -247,7 +269,47 @@ fn run(
                     status: goal_status_to_proto(to).into(),
                 };
                 let result = runtime.block_on(alignment.set_goal_status(request));
-                Reply::GoalStatusSet(id, result.map(drop).map_err(user_message))
+                Reply::StatusSet(Item::Goal(id), result.map(drop).map_err(user_message))
+            }
+            Command::SetProjectStatus { id, to } => {
+                let request = pb::SetProjectStatusRequest {
+                    project_id: Uuid::from(id).to_string(),
+                    status: project_status_to_proto(to).into(),
+                };
+                let result = runtime.block_on(alignment.set_project_status(request));
+                Reply::StatusSet(Item::Project(id), result.map(drop).map_err(user_message))
+            }
+            Command::CreateRoutine(routine) => {
+                let request = pb::CreateRoutineRequest {
+                    id: Uuid::from(routine.id()).to_string(),
+                    goal_id: Uuid::from(routine.goal()).to_string(),
+                    title: routine.title().as_str().to_owned(),
+                };
+                let result = runtime.block_on(alignment.create_routine(request));
+                Reply::RoutineCreated(routine.id(), result.map(drop).map_err(user_message))
+            }
+            Command::SetRoutineStatus { id, to } => {
+                let request = pb::SetRoutineStatusRequest {
+                    routine_id: Uuid::from(id).to_string(),
+                    status: routine_status_to_proto(to).into(),
+                };
+                let result = runtime.block_on(alignment.set_routine_status(request));
+                Reply::StatusSet(Item::Routine(id), result.map(drop).map_err(user_message))
+            }
+            Command::AddRoutineToday {
+                routine,
+                action,
+                today,
+                priority,
+            } => {
+                let request = pb::AddRoutineTodayRequest {
+                    routine_id: Uuid::from(routine).to_string(),
+                    action_id: Uuid::from(action).to_string(),
+                    today: format_date(today),
+                    priority: priority_to_proto(priority).into(),
+                };
+                let result = runtime.block_on(focus.add_routine_today(request));
+                Reply::RoutineAddedToday(routine, result.map(drop).map_err(user_message))
             }
             Command::ListAspirations => {
                 let result =
@@ -377,14 +439,15 @@ fn parse_focus_view(response: pb::ListFocusResponse) -> Result<(FocusView, LinkT
             .map(parse_action)
             .collect::<Result<_, _>>()?,
     };
-    let titles = response
-        .project_titles
-        .iter()
-        .map(|(id, title)| {
-            let id = ProjectId::from(parse_uuid(id)?);
-            Ok((ActionLink::Project(id), parse_title(title)?))
-        })
-        .collect::<Result<_, String>>()?;
+    let projects = response.project_titles.iter().map(|(id, title)| {
+        let id = ProjectId::from(parse_uuid(id)?);
+        Ok((ActionLink::Project(id), parse_title(title)?))
+    });
+    let routines = response.routine_titles.iter().map(|(id, title)| {
+        let id = RoutineId::from(parse_uuid(id)?);
+        Ok((ActionLink::Routine(id), parse_title(title)?))
+    });
+    let titles = projects.chain(routines).collect::<Result<_, String>>()?;
     Ok((view, titles))
 }
 
@@ -451,11 +514,15 @@ fn parse_dashboard(
                     Ok((project, health))
                 })
                 .collect::<Result<_, String>>()?;
-            // Routines show on the dashboard in P3.6.
+            let routines = row
+                .routines
+                .into_iter()
+                .map(parse_routine)
+                .collect::<Result<_, String>>()?;
             Ok(GoalSection {
                 goal,
                 projects,
-                routines: Vec::new(),
+                routines,
             })
         })
         .collect::<Result<_, String>>()?;
@@ -552,6 +619,38 @@ fn parse_project(project: pb::Project) -> Result<Project, String> {
         parse_date(&project.target)?,
         status,
     ))
+}
+
+fn parse_routine(routine: pb::Routine) -> Result<Routine, String> {
+    let status = match pb::RoutineStatus::try_from(routine.status) {
+        Ok(pb::RoutineStatus::Active) => RoutineStatus::Active,
+        Ok(pb::RoutineStatus::Paused) => RoutineStatus::Paused,
+        Ok(pb::RoutineStatus::Unspecified) | Err(_) => {
+            return Err(format!("unknown Routine status {}", routine.status));
+        }
+    };
+    Ok(Routine::restore(
+        RoutineId::from(parse_uuid(&routine.id)?),
+        GoalId::from(parse_uuid(&routine.goal_id)?),
+        parse_title(&routine.title)?,
+        status,
+    ))
+}
+
+fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
+    match status {
+        ProjectStatus::Planned => pb::ProjectStatus::Planned,
+        ProjectStatus::Active => pb::ProjectStatus::Active,
+        ProjectStatus::OnHold => pb::ProjectStatus::OnHold,
+        ProjectStatus::Completed => pb::ProjectStatus::Completed,
+    }
+}
+
+fn routine_status_to_proto(status: RoutineStatus) -> pb::RoutineStatus {
+    match status {
+        RoutineStatus::Active => pb::RoutineStatus::Active,
+        RoutineStatus::Paused => pb::RoutineStatus::Paused,
+    }
 }
 
 fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {

@@ -18,11 +18,12 @@ use egui_kittest::kittest::Queryable;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
-    CreateProjectRequest, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
-    GetPillarsRequest, GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest,
-    ListFocusResponse, PillarsAndPurpose, Priority, ProjectStatus, SetGoalStatusRequest,
-    SetPillarsRequest, SetProjectStatusRequest,
+    Action, AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest,
+    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest,
+    GetAspirationDashboardRequest, GetAspirationDashboardResponse, GetPillarsRequest, GoalStatus,
+    LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse, PillarsAndPurpose,
+    Priority, ProjectStatus, RoutineStatus, SetGoalStatusRequest, SetPillarsRequest,
+    SetProjectStatusRequest, SetRoutineStatusRequest,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -157,6 +158,29 @@ impl FocusApi {
             .expect("CompleteAction returns the Action")
     }
 
+    /// Asks for today's Action of the Routine with a new action id, as a
+    /// retry from another client would, and returns the Action the server
+    /// holds for that day.
+    pub fn add_routine_today(
+        &mut self,
+        routine_id: &str,
+        today: &str,
+        priority: Priority,
+    ) -> Action {
+        let request = AddRoutineTodayRequest {
+            routine_id: routine_id.to_owned(),
+            action_id: Uuid::now_v7().to_string(),
+            today: today.to_owned(),
+            priority: priority.into(),
+        };
+        self.runtime
+            .block_on(self.client.add_routine_today(request))
+            .unwrap_or_else(|e| panic!("add Routine {routine_id} on {today}: {e}"))
+            .into_inner()
+            .action
+            .expect("AddRoutineToday returns the Action")
+    }
+
     pub fn list_focus(&mut self, today: &str) -> ListFocusResponse {
         let request = ListFocusRequest {
             today: today.to_owned(),
@@ -243,6 +267,32 @@ impl AlignmentApi {
         self.runtime
             .block_on(self.client.set_project_status(request))
             .unwrap_or_else(|e| panic!("set Project {project_id} to {status:?}: {e}"));
+    }
+
+    /// Returns the new Routine's id.
+    pub fn create_routine(&mut self, goal_id: &str, title: &str) -> String {
+        let request = CreateRoutineRequest {
+            id: Uuid::now_v7().to_string(),
+            goal_id: goal_id.to_owned(),
+            title: title.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.create_routine(request))
+            .unwrap_or_else(|e| panic!("create Routine {title:?}: {e}"))
+            .into_inner()
+            .routine
+            .expect("CreateRoutine returns the Routine")
+            .id
+    }
+
+    pub fn set_routine_status(&mut self, routine_id: &str, status: RoutineStatus) {
+        let request = SetRoutineStatusRequest {
+            routine_id: routine_id.to_owned(),
+            status: status.into(),
+        };
+        self.runtime
+            .block_on(self.client.set_routine_status(request))
+            .unwrap_or_else(|e| panic!("set Routine {routine_id} to {status:?}: {e}"));
     }
 
     pub fn set_goal_status(&mut self, goal_id: &str, status: GoalStatus) {
