@@ -154,6 +154,14 @@ impl GoalRepository for PgGoals {
         .await?;
         rows.into_iter().map(parse_goal).collect()
     }
+
+    async fn list(&self) -> Result<Vec<Goal>, DbError> {
+        let rows: Vec<ChildRow> =
+            sqlx::query_as("SELECT id, aspiration_id, title, target, status FROM goals")
+                .fetch_all(&self.pool)
+                .await?;
+        rows.into_iter().map(parse_goal).collect()
+    }
 }
 
 impl ProjectRepository for PgProjects {
@@ -220,10 +228,7 @@ impl ProjectRepository for PgProjects {
         .bind(Uuid::from(aspiration))
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows
-            .into_iter()
-            .map(|(id, count)| (id.into(), u32::try_from(count).unwrap_or(u32::MAX)))
-            .collect())
+        Ok(counts(rows))
     }
 
     async fn list_active(&self) -> Result<Vec<Project>, DbError> {
@@ -235,6 +240,18 @@ impl ProjectRepository for PgProjects {
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(parse_project).collect()
+    }
+
+    async fn open_action_counts_of_active(&self) -> Result<OpenActionCounts, DbError> {
+        let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+            "SELECT a.project_id, count(*) FROM actions a \
+             JOIN projects p ON p.id = a.project_id \
+             WHERE p.status = $1 AND a.completed_on IS NULL GROUP BY a.project_id",
+        )
+        .bind(project_status_column(ProjectStatus::Active))
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(counts(rows))
     }
 }
 
@@ -372,6 +389,12 @@ fn parse_aspiration((id, title, why, activity): AspirationRow) -> Result<LifeAsp
     let activity =
         parse_activity(&activity).ok_or_else(|| bad_word(KIND, id, "activity", &activity))?;
     Ok(LifeAspiration::restore(id.into(), title, &why, activity))
+}
+
+fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
+    rows.into_iter()
+        .map(|(id, count)| (id.into(), u32::try_from(count).unwrap_or(u32::MAX)))
+        .collect()
 }
 
 fn parse_goal((id, aspiration, title, target, status): ChildRow) -> Result<Goal, DbError> {

@@ -3,6 +3,7 @@ mod cycles;
 mod duo_cycles;
 mod focus;
 mod system;
+mod weekly_reviews;
 
 use std::future::Future;
 use std::io;
@@ -24,10 +25,12 @@ use crate::app::alignment::AlignmentZone;
 use crate::app::cycles::CyclesZone;
 use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
+use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycles::PgDuoCycles;
+use crate::db::weekly_reviews::PgWeeklyReviews;
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
 /// service until SIGINT or SIGTERM.
@@ -56,7 +59,16 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgActions::new(pool.clone()),
                 PgDailyEntries::new(pool.clone()),
             ),
-            duo_cycles::DuoCycleRpcs::new(DuoCycles::new(PgDuoCycles::new(pool))),
+            duo_cycles::DuoCycleRpcs::new(DuoCycles::new(PgDuoCycles::new(pool.clone()))),
+            weekly_reviews::WeeklyReviewRpcs::new(WeeklyReviews::new(
+                PgWeeklyReviews::new(pool.clone()),
+                PgDailyEntries::new(pool.clone()),
+                PgActions::new(pool.clone()),
+                PgAspirations::new(pool.clone()),
+                PgGoals::new(pool.clone()),
+                PgProjects::new(pool.clone()),
+                PgDuoCycles::new(pool),
+            )),
         )))
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await?;
