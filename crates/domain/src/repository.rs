@@ -3,8 +3,8 @@ use std::future::Future;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, ActionState, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, Project,
-    ProjectId,
+    Action, ActionId, ActionState, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
+    Project, ProjectId,
 };
 
 /// Loads and stores whole `Action` aggregates. The server implements it over
