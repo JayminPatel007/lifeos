@@ -427,24 +427,171 @@ P3.1 and P3.3 are independent and can be built at the same time. P3.5 needs P3.3
 
 ### P3.6 Routines in the UI and the full scenario
 
-- [ ] Depends on: P3.4, P3.5.
-- [ ] Files: `crates/client/src/{aspiration_dashboard.rs,focus_zone.rs,worker.rs}`, `crates/e2e/tests/hierarchy.rs`.
-- [ ] Change: each Project row gets status buttons from the domain's allowed transitions (Activate, Hold, Complete), like Goal rows, so a Project can become Active in the app.
-- [ ] Change: each Goal section lists its Routines below its Projects. Each Routine row has a status pill, **Add today**, and **Pause** or **Resume**. **Add routine** works like **Add project**. Focus Zone rows show the routine name like a project name. After **Add today**, the button reads "Added for today" until the date changes.
-- [ ] Live: the full `scripts/e2e.sh hierarchy` scenario runs `pillars`, `projects`, and `routines` in one test. The `routines` part passes these conditions:
+- [x] Depends on: P3.4, P3.5.
+- [x] Files: `crates/client/src/{aspiration_dashboard.rs,focus_zone.rs,worker.rs}`, `crates/e2e/tests/hierarchy.rs`.
+- [x] Change: each Project row gets status buttons from the domain's allowed transitions (Activate, Hold, Complete), like Goal rows, so a Project can become Active in the app.
+- [x] Change: each Goal section lists its Routines below its Projects. Each Routine row has a status pill, **Add today**, and **Pause** or **Resume**. **Add routine** works like **Add project**. Focus Zone rows show the routine name like a project name. After **Add today**, the button reads "Added for today" until the date changes.
+- [x] Live: the full `scripts/e2e.sh hierarchy` scenario runs `pillars`, `projects`, and `routines` in one test. The `routines` part passes these conditions:
   - Add the Routine "Morning run" to "Run a 10K". Screenshot `06-routine.png`.
   - Press **Add today**. The Focus Zone shows "Morning run" with the routine name. Screenshot `07-routine-action.png`.
   - Pressing **Add today** again through `FocusApi` stores no second Action.
   - Pause the Routine. **Add today** is hidden.
   - Restart the server and rebuild the App. The Pillars, the tree, and today's list are unchanged. Screenshot `08-after-restart.png`.
-- [ ] Perf: re-run the Focus Zone and dashboard frame probes against their gates.
-- [ ] Review: you see the three screenshots. Slice 3 is done when you approve them.
+- [x] Perf: re-run the Focus Zone and dashboard frame probes against their gates.
+- [x] Review: you see the three screenshots. Slice 3 is done when you approve them.
+
+## Phase 4: Cycles (slice 4)
+
+Slice 4 adds PPV Pro's review rhythm below the annual review. Each day has a daily entry that names what would make today a success and ends with a reflection. Each week has a weekly review that rolls up its days and checks the system. Each DuoCycle of eight weeks commits to one to three priorities. A new **Cycles** tab holds the weekly review and the current DuoCycle. The daily entry lives in the Focus Zone, because Bradley keeps "today's daily entry" there (`oPyeiiJyGA8`).
+
+The slice is done when `scripts/e2e.sh cycles` passes and you approve its screenshots. The `focus_zone`, `aspiration_dashboard`, and `hierarchy` scenarios must keep passing.
+
+### What Bradley's videos settle
+
+- Daily entries roll up into weekly reviews, and eight weeks roll up into a DuoCycle. The annual review sits above (`oPyeiiJyGA8`).
+- A DuoCycle commits to "one, two, three priorities", defined as "what would make this duo cycle a success". Daily planning asks the same question for today (`kuU5MhiRgGA`).
+- DuoCycles replace monthly and quarterly reviews. "You no longer need the monthly cycle" (`kuU5MhiRgGA`).
+- A weekly review takes 20 to 30 minutes and is a scheduled Action "at a consistent time in a consistent place every week" (`kuU5MhiRgGA`).
+- A daily entry holds a morning startup, an end-of-day reflection, journaling, and tracking (`oPyeiiJyGA8`). The tracked fields are not public.
+
+### Decisions for phase 4
+
+These are LifeOS decisions. Bradley's public videos do not settle them.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Daily entry | One `DailyEntry` per date. It holds up to 3 **success Actions**, chosen from that day's Actions, and a free-text **reflection**. It exists once you set either. | "What would make today a success" with "one or two things, maybe three". Picking Actions ties the answer to real work. |
+| Tracking | No tracked values in phase 4. | The tracked fields are not public, and inventing a schema now would be a guess. A later phase can add them. |
+| Success Actions | You star an Action in the Focus Zone to add it. A fourth star is refused with "Three is the most for one day." A starred Action keeps its star when done. Moving it to another day removes the star. | One gesture where the work already is. A star on a moved Action would point at the wrong day. |
+| Week | A week runs Monday to Sunday and is named by its Monday. | ISO weeks, the common default. |
+| Weekly review | One `WeeklyReview` per week. It has a fixed checklist, notes, and a **Complete** button. Its roll-up is computed on read and never stored. | A stored roll-up goes stale when an Action changes later. |
+| Weekly checklist | Five steps: reflect on your Pillars, check aspirations with no active Goal, check Projects with no next Action, review this DuoCycle's priorities, and plan next week. Each step can be checked off. The two "check" steps show their counts from the live data. | It follows the PPV loop: Pillars in every weekly review (`cmnh4DjJphs`), then aspirations, then Projects, then the cycle. |
+| DuoCycle | Eight weeks that start on a Monday you pick. DuoCycles never overlap. One is current when today falls inside it. | Bradley's "eight weeks". Picking the start lets you line it up with your year. |
+| DuoCycle priorities | 1 to 3 priorities, each a title with an optional Goal. Each can be marked achieved. You may edit them until the DuoCycle's second week begins, and after that they are locked. | A commitment that can be rewritten at any time is no commitment. One week gives time to settle. |
+| Completing a weekly review | **Complete** keeps the notes and checklist read-only. **Reopen** unlocks them. Both are idempotent. | Same pattern as Actions. |
+| Annual review | Not in phase 4. | It sits above DuoCycles and needs a year of data to be worth testing. |
+
+### Data shape for slice 4
+
+```rust
+// crates/domain
+struct WeekStart(NaiveDate);                     // always a Monday
+impl WeekStart { fn of(day: NaiveDate) -> Self; fn days(&self) -> [NaiveDate; 7] }
+
+struct DailyEntry { date: NaiveDate, success: Vec<ActionId>, reflection: String, version: i64 }
+impl DailyEntry {
+	fn star(&mut self, action: &Action) -> Result<(), DailyEntryError>   // TooMany, WrongDay
+	fn unstar(&mut self, id: ActionId)
+	fn reflect(&mut self, text: &str)
+}
+
+enum ReviewStep { Pillars, AspirationsWithoutGoal, StalledProjects, DuoCyclePriorities, PlanNextWeek }
+struct WeeklyReview { week: WeekStart, done_steps: BTreeSet<ReviewStep>, notes: String, completed: bool, version: i64 }
+
+struct WeekRollup {                                // computed, never stored
+	days: [DayRollup; 7],                          // completed count, success starred and done, reflection
+	aspirations_without_goal: u32,
+	stalled_projects: u32,
+	duo_cycle: Option<(DuoCycleId, u8)>,           // which cycle, week 1 to 8
+}
+
+id!(DuoCycleId);
+struct DuoCycle { id: DuoCycleId, start: WeekStart, priorities: Vec<DuoPriority>, version: i64 }
+struct DuoPriority { title: Title, goal: Option<GoalId>, achieved: bool }
+impl DuoCycle {
+	fn weeks(&self) -> [WeekStart; 8]
+	fn set_priorities(&mut self, p: Vec<DuoPriority>, today: NaiveDate) -> Result<(), DuoCycleError> // Empty, TooMany, Locked
+	fn mark_achieved(&mut self, index: usize, achieved: bool)
+}
+```
+
+Saves of a daily entry, a weekly review, and a DuoCycle carry the version they read, like Pillars. A stale save gets `ABORTED`.
+
+### Pull requests in landing order
+
+| PR | Change | Depends on | Review-gated |
+| --- | --- | --- | --- |
+| P4.1 | `DailyEntry` and `WeekStart` in domain, table, `CycleService.GetDailyEntry` and `SaveDailyEntry`, and star clean-up when an Action moves | main | no |
+| P4.2 | Daily entry in the Focus Zone: stars on rows, a "Today a success if…" strip, and an end-of-day reflection | P4.1 | yes |
+| P4.3 | `DuoCycle` in domain, table, `CreateDuoCycle`, `SaveDuoCycle`, `CurrentDuoCycle` | main | no |
+| P4.4 | `WeeklyReview` and `WeekRollup` in domain, table, `GetWeeklyReview` (review plus roll-up) and `SaveWeeklyReview` | P4.1, P4.3 | no |
+| P4.5 | The **Cycles** tab: this week's review with its roll-up and checklist, the current DuoCycle with its priorities, week navigation, and the full `cycles` scenario | P4.2, P4.4 | yes |
+
+P4.1 and P4.3 are independent and can be built at the same time.
+
+### P4.1 Daily entries on the server
+
+- [ ] Depends on: main.
+- [ ] Files: `crates/domain/src/{cycles.rs,week.rs}`, `crates/domain/tests/daily_entry.rs`, `crates/server/migrations/0007_daily_entries.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/src/app/focus.rs`, `crates/server/tests/daily_entries.rs`.
+- [ ] Change: the `DailyEntry` aggregate, one row per date, and a new `CycleService` with `GetDailyEntry(date)` and `SaveDailyEntry(date, success_ids, reflection, expected_version)`. A date with no row reads as empty at version 0. `RescheduleAction` removes the moved Action's star in the same transaction.
+- [ ] Unit: a fourth star fails with `TooMany`. Starring an Action whose Do Date is another day fails with `WrongDay`. Starring twice keeps one star. `WeekStart::of` returns the Monday for each of the seven days.
+- [ ] Live: in `crates/server/tests/daily_entries.rs`, through gRPC only:
+  - An empty day reads at version 0. Saving 2 stars and a reflection returns version 1.
+  - A stale save gets `ABORTED`, and nothing changes.
+  - A star on an unknown Action gets `NOT_FOUND`.
+  - Rescheduling a starred Action to tomorrow removes its star.
+  - The entry survives a restart.
+- [ ] Perf: n/a. One row per day.
+
+### P4.2 The daily entry in the Focus Zone
+
+- [ ] Depends on: P4.1.
+- [ ] Files: `crates/client/src/{focus_zone.rs,daily_entry.rs,worker.rs}`, `crates/e2e/tests/cycles.rs`, `crates/e2e/src/lib.rs`.
+- [ ] Change: each of today's rows gets a star. Starred Actions show in a "Today a success if…" strip above the list. A fourth star shows "Three is the most for one day." Below the list, **End of day** opens the reflection field, which saves when you leave it or press **Save**.
+- [ ] Live: `scripts/e2e.sh cycles`, part `daily`. Pass conditions:
+  - Create three Actions, star two, and see them in the strip in priority order. Screenshot `01-success-strip.png`.
+  - A third star works, and a fourth shows the limit message and stores nothing.
+  - Complete a starred Action. It stays in the strip, struck through.
+  - Write the reflection "Good run, slow start." and rebuild the App. The strip and reflection are unchanged. Screenshot `02-reflection.png`.
+- [ ] Perf: the Focus Zone frame probe with 3 starred rows. Gate 93.6 microseconds.
+- [ ] Review: you see the two screenshots before merge.
+
+### P4.3 DuoCycles on the server
+
+- [ ] Depends on: main.
+- [ ] Files: `crates/domain/src/duo_cycle.rs`, `crates/domain/tests/duo_cycle.rs`, `crates/server/migrations/0008_duo_cycles.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/tests/duo_cycles.rs`.
+- [ ] Change: the `DuoCycle` aggregate and table. `CreateDuoCycle(id, start)` refuses a start that is not a Monday or that overlaps another cycle. `SaveDuoCycle` carries the version. `CurrentDuoCycle(today)` returns the cycle that contains today and its week number, or none.
+- [ ] Unit: 0 and 4 priorities fail. Changing priorities on the first day of week 2 fails with `Locked`, and the last day of week 1 succeeds. `mark_achieved` works when locked. `weeks()` returns eight Mondays.
+- [ ] Live: in `crates/server/tests/duo_cycles.rs`, through gRPC only:
+  - An overlapping start gets `FAILED_PRECONDITION`. A Tuesday start gets `INVALID_ARGUMENT`.
+  - Repeating a create is idempotent.
+  - `CurrentDuoCycle` on the start date returns week 1, and on the 56th day returns week 8. The day after returns none.
+  - A stale save gets `ABORTED`. A save after week 1 that changes priorities gets `FAILED_PRECONDITION`.
+- [ ] Perf: n/a.
+
+### P4.4 Weekly reviews on the server
+
+- [ ] Depends on: P4.1, P4.3.
+- [ ] Files: `crates/domain/src/weekly_review.rs`, `crates/domain/tests/weekly_review.rs`, `crates/server/migrations/0009_weekly_reviews.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/tests/weekly_reviews.rs`, `crates/server/tests/cycles_perf.rs`.
+- [ ] Change: the `WeeklyReview` aggregate and table. `GetWeeklyReview(week)` returns the review and its `WeekRollup`: per day, the count of completed Actions, the starred Actions and whether each is done, and the reflection. It also counts aspirations with no active Goal and Active Projects with no open Action, and gives the DuoCycle week. `SaveWeeklyReview` carries the version. A completed review refuses changes until reopened.
+- [ ] Unit: a completed review refuses a checklist change. Reopen then allows it. `WeekRollup` puts each completed Action on the day it was completed, not its Do Date.
+- [ ] Live: in `crates/server/tests/weekly_reviews.rs`, through gRPC only:
+  - Seed a week: Actions completed on Monday and Wednesday, stars on Wednesday, a reflection on Friday, one Active aspiration with no active Goal, and one stalled Project. The roll-up matches each day and count exactly.
+  - Completing an Action changes the next read of the roll-up.
+  - Check off two steps and complete. A further change gets `FAILED_PRECONDITION`. Reopen and change succeed.
+  - The review survives a restart.
+- [ ] Perf: in `cycles_perf.rs`, seed a year (365 daily entries, 3,000 Actions, 6 DuoCycles) and time `GetWeeklyReview`. p95 must be 10 ms or less. Explain the number against Ping.
+
+### P4.5 The Cycles tab and the full scenario
+
+- [ ] Depends on: P4.2, P4.4.
+- [ ] Files: `crates/client/src/{cycles_zone.rs,nav.rs,app.rs,worker.rs}`, `crates/e2e/tests/cycles.rs`, `crates/e2e/tests/cycles_perf.rs`.
+- [ ] Change: a third tab, **Cycles**. It shows this week, named by its dates, with **‹** and **›** to move between weeks. Below are seven day rows with their completed counts, stars, and reflections. Then come the five checklist steps, with live counts on the two "check" steps, then the notes, then **Complete** or **Reopen**. A DuoCycle panel shows "Week 3 of 8", the priorities with achieved checkboxes, and **New DuoCycle** when none is current.
+- [ ] Live: the full `scripts/e2e.sh cycles` scenario runs `daily`, `duo`, and `weekly` in one test. The `duo` and `weekly` parts pass these conditions:
+  - With no DuoCycle, the panel offers **New DuoCycle**. Create one starting this Monday with the priorities "Run a 10K under 60 minutes" (linked to the Goal "Run a 10K") and "Ship LifeOS phase 4". Screenshot `03-duo-cycle.png`.
+  - Open this week's review. Monday shows the Actions completed in the `daily` part and its stars. Screenshot `04-weekly-rollup.png`.
+  - Check off all five steps, write notes, and press **Complete**. The checklist locks. Screenshot `05-review-complete.png`.
+  - Mark the first priority achieved.
+  - Move back one week with **‹**. It shows an empty review. Move forward again.
+  - Restart the server and rebuild the App. The review, the DuoCycle, and today's strip are unchanged. Screenshot `06-after-restart.png`.
+- [ ] Perf: the Cycles tab frame probe with a full week (7 days, 21 stars, reflections). Gate: median 500 microseconds or less. Re-run the Focus Zone probe.
+- [ ] Review: you see the four screenshots. Slice 4 is done when you approve them.
 
 ## Later phases (outline)
 
 Each phase below gets its own detailed plan, with the same boxes, after the phase before it lands.
 
-- **Phase 4: Cycles.** Daily entries with a reflection and tracked values. A weekly review that rolls up its days. DuoCycles of eight weeks with one to three priorities. The annual review comes later in this phase or the next.
+- **Annual review and tracking.** An annual review above DuoCycles, and tracked values in daily entries once their fields are decided.
 - **Phase 5: Knowledge Zone.** Topics, NeuroBits with the stages plan, viewing, and completed, and People. Actions and Goals link to Topics.
 - **Phase 6: Notables.** A **Notable** button on Actions, Goals, Projects, NeuroBits, and People. A yearly Remembrance view.
 
