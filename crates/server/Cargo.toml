@@ -9,3 +9,9 @@ proto.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tonic.workspace = true
+
+[dev-dependencies]
+proto.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+uuid = { workspace = true, features = ["v4"] }
