@@ -32,3 +32,6 @@ macro_rules! id {
 }
 
 id!(ActionId);
+id!(LifeAspirationId);
+id!(GoalId);
+id!(ProjectId);
