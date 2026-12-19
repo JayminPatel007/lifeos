@@ -291,7 +291,9 @@ pub trait DuoCycleRepository {
         id: DuoCycleId,
     ) -> impl Future<Output = Result<Option<DuoCycle>, Self::Error>> + Send;
 
-    /// Stores a new DuoCycle. A taken id wins over an overlap.
+    /// Stores a new DuoCycle. A taken id wins over an overlap, and a create
+    /// sees every create that finished before it, so a retry that races its
+    /// first attempt finds the id taken.
     fn insert(
         &self,
         cycle: &DuoCycle,
