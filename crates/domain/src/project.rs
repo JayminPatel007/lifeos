@@ -1,0 +1,97 @@
+use chrono::NaiveDate;
+
+use crate::{GoalId, ProjectId, Title};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProjectStatus {
+    Planned,
+    Active,
+    OnHold,
+    Completed,
+}
+
+impl ProjectStatus {
+    /// The one table of status changes. Only an Active Project completes, a
+    /// Completed one reopens as Active, and nothing returns to Planned.
+    fn can_become(self, to: ProjectStatus) -> bool {
+        use ProjectStatus::*;
+        matches!(
+            (self, to),
+            (Planned, Active | OnHold)
+                | (Active, OnHold | Completed)
+                | (OnHold | Completed, Active)
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ProjectError {
+    #[error("a {from:?} Project cannot become {to:?}")]
+    InvalidTransition {
+        from: ProjectStatus,
+        to: ProjectStatus,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct Project {
+    id: ProjectId,
+    goal: GoalId,
+    title: Title,
+    target: NaiveDate,
+    status: ProjectStatus,
+}
+
+impl Project {
+    pub fn create(id: ProjectId, goal: GoalId, title: Title, target: NaiveDate) -> Self {
+        Self::restore(id, goal, title, target, ProjectStatus::Planned)
+    }
+
+    pub fn restore(
+        id: ProjectId,
+        goal: GoalId,
+        title: Title,
+        target: NaiveDate,
+        status: ProjectStatus,
+    ) -> Self {
+        Self {
+            id,
+            goal,
+            title,
+            target,
+            status,
+        }
+    }
+
+    pub fn id(&self) -> ProjectId {
+        self.id
+    }
+
+    pub fn goal(&self) -> GoalId {
+        self.goal
+    }
+
+    pub fn title(&self) -> &Title {
+        &self.title
+    }
+
+    pub fn target(&self) -> NaiveDate {
+        self.target
+    }
+
+    pub fn status(&self) -> ProjectStatus {
+        self.status
+    }
+
+    /// Moving to the current status succeeds and changes nothing, so a retry lands once.
+    pub fn change_status(&mut self, to: ProjectStatus) -> Result<(), ProjectError> {
+        if self.status != to && !self.status.can_become(to) {
+            return Err(ProjectError::InvalidTransition {
+                from: self.status,
+                to,
+            });
+        }
+        self.status = to;
+        Ok(())
+    }
+}

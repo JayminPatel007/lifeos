@@ -1,0 +1,104 @@
+use ProjectStatus::{Active, Completed, OnHold, Planned};
+use chrono::NaiveDate;
+use domain::{GoalId, Project, ProjectError, ProjectId, ProjectStatus, Title};
+
+const ALL: [ProjectStatus; 4] = [Planned, Active, OnHold, Completed];
+
+/// Every change between two different statuses that a Project allows.
+const ALLOWED: [(ProjectStatus, ProjectStatus); 6] = [
+    (Planned, Active),
+    (Planned, OnHold),
+    (Active, OnHold),
+    (Active, Completed),
+    (OnHold, Active),
+    (Completed, Active),
+];
+
+fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+}
+
+fn project_in(status: ProjectStatus) -> Project {
+    Project::restore(
+        ProjectId::new(),
+        GoalId::new(),
+        Title::parse("Buy running shoes").unwrap(),
+        date(2027, 2, 1),
+        status,
+    )
+}
+
+#[test]
+fn a_created_project_is_planned_with_the_given_fields() {
+    let id = ProjectId::new();
+    let goal = GoalId::new();
+    let p = Project::create(
+        id,
+        goal,
+        Title::parse("Buy running shoes").unwrap(),
+        date(2027, 2, 1),
+    );
+    assert_eq!(p.id(), id);
+    assert_eq!(p.goal(), goal);
+    assert_eq!(p.title().as_str(), "Buy running shoes");
+    assert_eq!(p.target(), date(2027, 2, 1));
+    assert_eq!(p.status(), Planned);
+}
+
+#[test]
+fn a_restored_project_keeps_its_stored_status() {
+    for status in ALL {
+        assert_eq!(project_in(status).status(), status);
+    }
+}
+
+#[test]
+fn every_allowed_change_moves_the_project_to_the_new_status() {
+    for (from, to) in ALLOWED {
+        let mut p = project_in(from);
+        assert_eq!(p.change_status(to), Ok(()), "{from:?} -> {to:?}");
+        assert_eq!(p.status(), to, "{from:?} -> {to:?}");
+    }
+}
+
+#[test]
+fn every_other_change_fails_and_keeps_the_status() {
+    for from in ALL {
+        for to in ALL {
+            if from == to || ALLOWED.contains(&(from, to)) {
+                continue;
+            }
+            let mut p = project_in(from);
+            assert_eq!(
+                p.change_status(to),
+                Err(ProjectError::InvalidTransition { from, to }),
+                "{from:?} -> {to:?}"
+            );
+            assert_eq!(p.status(), from, "{from:?} -> {to:?}");
+        }
+    }
+}
+
+#[test]
+fn a_completed_project_cannot_become_planned() {
+    let mut p = project_in(Planned);
+    p.change_status(Active).unwrap();
+    p.change_status(Completed).unwrap();
+    assert_eq!(
+        p.change_status(Planned),
+        Err(ProjectError::InvalidTransition {
+            from: Completed,
+            to: Planned
+        })
+    );
+    assert_eq!(p.status(), Completed);
+}
+
+#[test]
+fn changing_to_the_current_status_succeeds_and_changes_nothing() {
+    for status in ALL {
+        let mut p = project_in(status);
+        assert_eq!(p.change_status(status), Ok(()), "{status:?}");
+        assert_eq!(p.status(), status);
+    }
+}
