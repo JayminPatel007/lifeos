@@ -1,0 +1,54 @@
+syntax = "proto3";
+
+package lifeos.v1;
+
+// Cycles: the daily entry of each day.
+//
+// Every date is a string in YYYY-MM-DD form, such as "2027-06-30".
+// Every id is a UUID string.
+service CycleService {
+  // The entry for one date. A date that was never saved has no success
+  // Actions, an empty reflection, and version 0.
+  rpc GetDailyEntry(GetDailyEntryRequest) returns (GetDailyEntryResponse);
+  // Replaces the success Actions and the reflection together. ABORTED when
+  // expected_version is not the stored version, and nothing changes.
+  // A save that changes something adds 1 to the version. A save equal to the
+  // stored entry succeeds, changes nothing, and keeps the version.
+  // NOT_FOUND when a success Action is not stored. FAILED_PRECONDITION when
+  // a success Action's Do Date is not the entry's date. INVALID_ARGUMENT
+  // with more than 3 different success Actions.
+  rpc SaveDailyEntry(SaveDailyEntryRequest) returns (SaveDailyEntryResponse);
+}
+
+message DailyEntry {
+  string date = 1;
+  // The ids of 0 to 3 success Actions, in the order they were starred.
+  // Rescheduling an Action to another day removes it from here.
+  repeated string success_ids = 2;
+  string reflection = 3;
+  // The version to send as expected_version on the next save.
+  int64 version = 4;
+}
+
+message GetDailyEntryRequest {
+  string date = 1;
+}
+
+message GetDailyEntryResponse {
+  DailyEntry daily_entry = 1;
+}
+
+message SaveDailyEntryRequest {
+  string date = 1;
+  // In star order. Each must be an Action whose Do Date is `date`, open or
+  // done. A repeated id keeps its first place.
+  repeated string success_ids = 2;
+  // Free text. The server trims it. It may be empty.
+  string reflection = 3;
+  // The version you read.
+  int64 expected_version = 4;
+}
+
+message SaveDailyEntryResponse {
+  DailyEntry daily_entry = 1;
+}

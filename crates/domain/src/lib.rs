@@ -22,8 +22,9 @@ pub use ids::{ActionId, GoalId, LifeAspirationId, ProjectId, RoutineId};
 pub use pillars::{PillarText, PillarTextError, PillarsAndPurpose, PillarsError};
 pub use project::{Project, ProjectError, ProjectHealth, ProjectStatus};
 pub use repository::{
-    ActionInsert, ActionRepository, ActionUpdate, ChildInsert, GoalRepository,
-    LifeAspirationRepository, PillarsRepository, ProjectRepository, RoutineRepository,
+    ActionInsert, ActionRepository, ActionUpdate, ChildInsert, DailyEntryRepository,
+    DailyEntrySave, GoalRepository, LifeAspirationRepository, PillarsRepository, ProjectRepository,
+    RoutineRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use title::{Title, TitleError};

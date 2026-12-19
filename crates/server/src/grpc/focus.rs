@@ -10,8 +10,9 @@ use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::focus::{FocusError, FocusZone};
 use crate::db::actions::PgActions;
 use crate::db::alignment::PgRoutines;
+use crate::db::cycles::PgDailyEntries;
 
-type Zone = FocusZone<PgActions, PgRoutines>;
+type Zone = FocusZone<PgActions, PgRoutines, PgDailyEntries>;
 
 pub struct Focus {
     zone: Zone,

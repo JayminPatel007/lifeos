@@ -1,0 +1,89 @@
+use domain::{ActionId, DailyEntry, DailyEntryError};
+use proto::lifeos::v1 as pb;
+use proto::lifeos::v1::cycle_service_server::CycleService;
+use tonic::{Request, Response, Status};
+use uuid::Uuid;
+
+use super::{format_date, invalid, parse_date, parse_uuid};
+use crate::app::cycles::{CyclesError, CyclesZone};
+use crate::db::actions::PgActions;
+use crate::db::cycles::PgDailyEntries;
+
+type Zone = CyclesZone<PgActions, PgDailyEntries>;
+
+pub struct Cycles {
+    zone: Zone,
+}
+
+impl Cycles {
+    pub fn new(zone: Zone) -> Self {
+        Cycles { zone }
+    }
+}
+
+#[tonic::async_trait]
+impl CycleService for Cycles {
+    async fn get_daily_entry(
+        &self,
+        request: Request<pb::GetDailyEntryRequest>,
+    ) -> Result<Response<pb::GetDailyEntryResponse>, Status> {
+        let date = parse_date("date", &request.into_inner().date)?;
+        let entry = self.zone.daily_entry(date).await.map_err(status)?;
+        Ok(Response::new(pb::GetDailyEntryResponse {
+            daily_entry: Some(entry_to_proto(&entry)),
+        }))
+    }
+
+    async fn save_daily_entry(
+        &self,
+        request: Request<pb::SaveDailyEntryRequest>,
+    ) -> Result<Response<pb::SaveDailyEntryResponse>, Status> {
+        let req = request.into_inner();
+        let date = parse_date("date", &req.date)?;
+        let success = req
+            .success_ids
+            .iter()
+            .map(|raw| parse_uuid("success_ids", raw).map(ActionId::from))
+            .collect::<Result<Vec<_>, _>>()?;
+        let entry = self
+            .zone
+            .save_daily_entry(date, &success, &req.reflection, req.expected_version)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SaveDailyEntryResponse {
+            daily_entry: Some(entry_to_proto(&entry)),
+        }))
+    }
+}
+
+/// A wrong day depends on the stored Action, not on the request alone, so it
+/// is FAILED_PRECONDITION. Too many stars is wrong in any state.
+fn status(e: CyclesError) -> Status {
+    match e {
+        CyclesError::ActionNotFound(_) => Status::not_found(format!("success_ids: {e}")),
+        CyclesError::DailyEntry(DailyEntryError::WrongDay { .. }) => {
+            Status::failed_precondition(format!("success_ids: {e}"))
+        }
+        CyclesError::DailyEntry(DailyEntryError::TooMany | DailyEntryError::Repeated(_)) => {
+            invalid("success_ids", e)
+        }
+        CyclesError::StaleDailyEntry(_) => Status::aborted(format!("expected_version: {e}")),
+        CyclesError::Storage(_) => {
+            eprintln!("error: {e}");
+            Status::internal("internal error")
+        }
+    }
+}
+
+fn entry_to_proto(entry: &DailyEntry) -> pb::DailyEntry {
+    pb::DailyEntry {
+        date: format_date(entry.date()),
+        success_ids: entry
+            .success()
+            .iter()
+            .map(|id| Uuid::from(*id).to_string())
+            .collect(),
+        reflection: entry.reflection().to_owned(),
+        version: entry.version(),
+    }
+}

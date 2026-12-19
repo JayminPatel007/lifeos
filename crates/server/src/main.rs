@@ -1,11 +1,13 @@
 mod app {
     pub mod alignment;
+    pub mod cycles;
     pub mod focus;
 }
 mod config;
 mod db {
     pub mod actions;
     pub mod alignment;
+    pub mod cycles;
 }
 mod grpc;
 mod migrate;

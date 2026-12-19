@@ -3,8 +3,9 @@ use std::future::Future;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles,
-    OpenActionCounts, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine, RoutineId,
+    Action, ActionId, DailyEntry, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
+    LinkTitles, OpenActionCounts, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine,
+    RoutineId,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -55,6 +56,26 @@ pub trait ActionRepository {
         &self,
         action: &Action,
         loaded: &Action,
+    ) -> impl Future<Output = Result<ActionUpdate, Self::Error>> + Send;
+
+    /// The stored Actions among `ids`, in no set order. An id that is not
+    /// stored has no Action in the result.
+    fn get_many(
+        &self,
+        ids: &[ActionId],
+    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+
+    /// Stores an Action that moved to another day, like `update`, and in the
+    /// same transaction stores `left_day`, the daily entry of the day it
+    /// left, if that entry's stored version is still `left_day_loaded`.
+    /// Returns `Stale` and changes nothing when either changed since it was
+    /// loaded, including when a star on the left day still names the Action.
+    fn update_moved(
+        &self,
+        action: &Action,
+        loaded: &Action,
+        left_day: &DailyEntry,
+        left_day_loaded: i64,
     ) -> impl Future<Output = Result<ActionUpdate, Self::Error>> + Send;
 
     /// Every Action that `FocusView::build` could show for `today`: open ones
@@ -208,4 +229,31 @@ pub trait PillarsRepository {
         set: &PillarsAndPurpose,
         loaded: i64,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
+
+/// What happened when a daily entry was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DailyEntrySave {
+    Stored,
+    /// Another save landed since the entry was loaded. Nothing changed.
+    Stale,
+    /// A success Action is not stored, or its Do Date is no longer the
+    /// entry's date. Nothing changed.
+    ActionOffDay,
+}
+
+/// Loads and stores whole `DailyEntry` aggregates, one per date.
+pub trait DailyEntryRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored entry. A date that was never saved is `DailyEntry::empty`.
+    fn get(&self, date: NaiveDate) -> impl Future<Output = Result<DailyEntry, Self::Error>> + Send;
+
+    /// Stores `entry` if the stored version is still `loaded`, the version
+    /// `entry` was loaded with, and every success Action is still on its day.
+    fn save(
+        &self,
+        entry: &DailyEntry,
+        loaded: i64,
+    ) -> impl Future<Output = Result<DailyEntrySave, Self::Error>> + Send;
 }
