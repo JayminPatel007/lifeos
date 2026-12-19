@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use chrono::NaiveDate;
 use client::{App, FixedClock, WINDOW_SIZE};
 use e2e::{Stack, wait_for_label};
-use egui_kittest::Harness;
 use egui::accesskit::Role;
+use egui_kittest::Harness;
 use egui_kittest::kittest::{Queryable, by};
 use proto::lifeos::v1::Priority;
 
