@@ -65,6 +65,7 @@ async fn a_retried_create_returns_the_stored_action_and_stores_it_once() {
             priority: Priority::Urgent.into(),
             completed_on: None,
             project_id: None,
+            routine_id: None,
         }
     );
     let view = list(&mut focus, TODAY).await;

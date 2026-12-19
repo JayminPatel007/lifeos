@@ -3,7 +3,7 @@ syntax = "proto3";
 package lifeos.v1;
 
 // The Alignment Zone: Pillars and Purpose, Life Aspirations, their Goals,
-// and each Goal's Projects.
+// and each Goal's Projects and Routines.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-06-30".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -32,6 +32,11 @@ service AlignmentService {
   // A save that changes something adds 1 to the version. A save equal to
   // the stored set succeeds, changes nothing, and keeps the version.
   rpc SetPillars(SetPillarsRequest) returns (SetPillarsResponse);
+  // Stores an Active Routine. NOT_FOUND when the Goal is not stored.
+  rpc CreateRoutine(CreateRoutineRequest) returns (CreateRoutineResponse);
+  // Pauses or resumes a Routine. Setting the current status succeeds and
+  // changes nothing. NOT_FOUND when the Routine is not stored.
+  rpc SetRoutineStatus(SetRoutineStatusRequest) returns (SetRoutineStatusResponse);
 }
 
 enum Activity {
@@ -136,6 +141,8 @@ message DashboardGoal {
   Goal goal = 1;
   // By target date, then creation order.
   repeated Project projects = 2;
+  // In creation order.
+  repeated Routine routines = 3;
 }
 
 message GetAspirationDashboardResponse {
@@ -174,4 +181,37 @@ message SetPillarsRequest {
 
 message SetPillarsResponse {
   PillarsAndPurpose pillars_and_purpose = 1;
+}
+
+// The server rejects UNSPECIFIED.
+enum RoutineStatus {
+  ROUTINE_STATUS_UNSPECIFIED = 0;
+  ROUTINE_STATUS_ACTIVE = 1;
+  ROUTINE_STATUS_PAUSED = 2;
+}
+
+message Routine {
+  string id = 1;
+  string goal_id = 2;
+  string title = 3;
+  RoutineStatus status = 4;
+}
+
+message CreateRoutineRequest {
+  string id = 1;
+  string goal_id = 2;
+  string title = 3;
+}
+
+message CreateRoutineResponse {
+  Routine routine = 1;
+}
+
+message SetRoutineStatusRequest {
+  string routine_id = 1;
+  RoutineStatus status = 2;
+}
+
+message SetRoutineStatusResponse {
+  Routine routine = 1;
 }

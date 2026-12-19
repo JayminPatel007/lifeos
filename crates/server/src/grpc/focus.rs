@@ -1,4 +1,6 @@
-use domain::{ActionId, ActionLink, ActionState, Priority, ProjectId, Timing, Title};
+use std::collections::HashMap;
+
+use domain::{ActionId, ActionLink, ActionState, Priority, ProjectId, RoutineId, Timing, Title};
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::focus_service_server::FocusService;
 use tonic::{Request, Response, Status};
@@ -7,13 +9,16 @@ use uuid::Uuid;
 use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::focus::{FocusError, FocusZone};
 use crate::db::actions::PgActions;
+use crate::db::alignment::PgRoutines;
+
+type Zone = FocusZone<PgActions, PgRoutines>;
 
 pub struct Focus {
-    zone: FocusZone<PgActions>,
+    zone: Zone,
 }
 
 impl Focus {
-    pub fn new(zone: FocusZone<PgActions>) -> Self {
+    pub fn new(zone: Zone) -> Self {
         Focus { zone }
     }
 }
@@ -46,15 +51,20 @@ impl FocusService for Focus {
     ) -> Result<Response<pb::ListFocusResponse>, Status> {
         let today = parse_date("today", &request.into_inner().today)?;
         let (view, link_titles) = self.zone.list_focus(today).await.map_err(status)?;
-        let project_titles = link_titles
-            .into_iter()
-            .filter_map(|(link, title)| match link {
-                ActionLink::None => None,
+        let mut project_titles = HashMap::new();
+        let mut routine_titles = HashMap::new();
+        for (link, title) in link_titles {
+            let title = title.as_str().to_owned();
+            match link {
+                ActionLink::None => {}
                 ActionLink::Project(project) => {
-                    Some((Uuid::from(project).to_string(), title.as_str().to_owned()))
+                    project_titles.insert(Uuid::from(project).to_string(), title);
                 }
-            })
-            .collect();
+                ActionLink::Routine(routine) => {
+                    routine_titles.insert(Uuid::from(routine).to_string(), title);
+                }
+            }
+        }
         Ok(Response::new(pb::ListFocusResponse {
             open: view
                 .open
@@ -66,6 +76,7 @@ impl FocusService for Focus {
                 .collect(),
             completed_today: view.completed_today.iter().map(to_proto).collect(),
             project_titles,
+            routine_titles,
         }))
     }
 
@@ -118,6 +129,25 @@ impl FocusService for Focus {
             action: Some(to_proto(&action)),
         }))
     }
+
+    async fn add_routine_today(
+        &self,
+        request: Request<pb::AddRoutineTodayRequest>,
+    ) -> Result<Response<pb::AddRoutineTodayResponse>, Status> {
+        let req = request.into_inner();
+        let routine = RoutineId::from(parse_uuid("routine_id", &req.routine_id)?);
+        let id = ActionId::from(parse_uuid("action_id", &req.action_id)?);
+        let today = parse_date("today", &req.today)?;
+        let priority = parse_priority(req.priority)?;
+        let action = self
+            .zone
+            .add_routine_today(routine, id, today, priority)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::AddRoutineTodayResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
 }
 
 fn status(e: FocusError) -> Status {
@@ -125,7 +155,10 @@ fn status(e: FocusError) -> Status {
         FocusError::AlreadyExists(_) => Status::already_exists(format!("id: {e}")),
         FocusError::NotFound(_) => Status::not_found(format!("id: {e}")),
         FocusError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
-        FocusError::Action(_) => Status::failed_precondition(e.to_string()),
+        FocusError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
+        FocusError::Action(_) | FocusError::Routine(_) | FocusError::RoutineDayTaken(_) => {
+            Status::failed_precondition(e.to_string())
+        }
         FocusError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")
@@ -192,8 +225,12 @@ fn to_proto(action: &domain::Action) -> pb::Action {
             ActionState::Done { completed_on } => Some(format_date(completed_on)),
         },
         project_id: match action.link() {
-            ActionLink::None => None,
             ActionLink::Project(project) => Some(Uuid::from(project).to_string()),
+            ActionLink::None | ActionLink::Routine(_) => None,
+        },
+        routine_id: match action.link() {
+            ActionLink::Routine(routine) => Some(Uuid::from(routine).to_string()),
+            ActionLink::None | ActionLink::Project(_) => None,
         },
     }
 }

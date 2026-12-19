@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState, ActionUpdate,
-    LinkTitles, Priority, ProjectId, Title,
+    LinkTitles, Priority, ProjectId, RoutineId, Title,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
@@ -23,6 +23,7 @@ pub enum DbError {
     },
 }
 
+/// id, title, do_date, priority, completed_on, project_id, routine_id.
 type ActionRow = (
     Uuid,
     String,
@@ -30,14 +31,16 @@ type ActionRow = (
     String,
     Option<NaiveDate>,
     Option<Uuid>,
+    Option<Uuid>,
 );
-/// An `ActionRow` and the title of the Project it links to.
+/// An `ActionRow` and the title of the Project or Routine it links to.
 type FocusRow = (
     Uuid,
     String,
     NaiveDate,
     String,
     Option<NaiveDate>,
+    Option<Uuid>,
     Option<Uuid>,
     Option<String>,
 );
@@ -53,7 +56,7 @@ impl ActionRepository for PgActions {
 
     async fn get(&self, id: ActionId) -> Result<Option<Action>, DbError> {
         let row: Option<ActionRow> = sqlx::query_as(
-            "SELECT id, title, do_date, priority, completed_on, project_id \
+            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
              FROM actions WHERE id = $1",
         )
         .bind(Uuid::from(id))
@@ -62,52 +65,62 @@ impl ActionRepository for PgActions {
         row.map(parse_row).transpose()
     }
 
-    /// `ON CONFLICT (id) DO NOTHING` skips the row before its foreign key is
-    /// checked, so a taken id wins over a missing Project.
+    /// `ON CONFLICT (id) DO NOTHING` skips the row before its foreign key and
+    /// the Routine's day are checked, so a taken id wins over both.
     async fn insert(&self, action: &Action) -> Result<ActionInsert, DbError> {
+        let (project, routine) = link_columns(action.link());
         let result = sqlx::query(
-            "INSERT INTO actions (id, title, do_date, priority, completed_on, project_id) \
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO actions \
+             (id, title, do_date, priority, completed_on, project_id, routine_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
         .bind(action.do_date())
         .bind(priority_column(action.priority()))
         .bind(completed_on(action.state()))
-        .bind(project_id(action.link()))
+        .bind(project)
+        .bind(routine)
         .execute(&self.pool)
         .await;
-        Ok(match rows_or_link_missing(result)? {
-            None => ActionInsert::LinkMissing,
-            Some(1) => ActionInsert::Stored,
-            Some(_) => ActionInsert::IdTaken,
+        Ok(match written(result)? {
+            Written::Rows(1) => ActionInsert::Stored,
+            Written::Rows(_) => ActionInsert::IdTaken,
+            Written::LinkMissing => ActionInsert::LinkMissing,
+            Written::RoutineDayTaken => ActionInsert::RoutineDayTaken,
         })
     }
 
     async fn update(&self, action: &Action, loaded: &Action) -> Result<ActionUpdate, DbError> {
+        let (project, routine) = link_columns(action.link());
+        let (loaded_project, loaded_routine) = link_columns(loaded.link());
         let result = sqlx::query(
-            "UPDATE actions \
-             SET title = $2, do_date = $3, priority = $4, completed_on = $5, project_id = $6 \
-             WHERE id = $1 AND (title, do_date, priority, completed_on, project_id) \
-             IS NOT DISTINCT FROM ($7, $8, $9, $10, $11)",
+            "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
+             project_id = $6, routine_id = $7 \
+             WHERE id = $1 \
+             AND (title, do_date, priority, completed_on, project_id, routine_id) \
+             IS NOT DISTINCT FROM ($8, $9, $10, $11, $12, $13)",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
         .bind(action.do_date())
         .bind(priority_column(action.priority()))
         .bind(completed_on(action.state()))
-        .bind(project_id(action.link()))
+        .bind(project)
+        .bind(routine)
         .bind(loaded.title().as_str())
         .bind(loaded.do_date())
         .bind(priority_column(loaded.priority()))
         .bind(completed_on(loaded.state()))
-        .bind(project_id(loaded.link()))
+        .bind(loaded_project)
+        .bind(loaded_routine)
         .execute(&self.pool)
         .await;
-        Ok(match rows_or_link_missing(result)? {
-            None => ActionUpdate::LinkMissing,
-            Some(1) => ActionUpdate::Stored,
-            Some(_) => ActionUpdate::Stale,
+        Ok(match written(result)? {
+            Written::Rows(1) => ActionUpdate::Stored,
+            Written::Rows(_) => ActionUpdate::Stale,
+            Written::LinkMissing => ActionUpdate::LinkMissing,
+            Written::RoutineDayTaken => ActionUpdate::RoutineDayTaken,
         })
     }
 
@@ -116,8 +129,11 @@ impl ActionRepository for PgActions {
         today: NaiveDate,
     ) -> Result<(Vec<Action>, LinkTitles), DbError> {
         let rows: Vec<FocusRow> = sqlx::query_as(
-            "SELECT a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, p.title \
-             FROM actions a LEFT JOIN projects p ON p.id = a.project_id \
+            "SELECT a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, \
+             a.routine_id, COALESCE(p.title, r.title) \
+             FROM actions a \
+             LEFT JOIN projects p ON p.id = a.project_id \
+             LEFT JOIN routines r ON r.id = a.routine_id \
              WHERE (a.completed_on IS NULL AND a.do_date <= $1) OR a.completed_on = $1",
         )
         .bind(today)
@@ -125,30 +141,53 @@ impl ActionRepository for PgActions {
         .await?;
         let mut actions = Vec::with_capacity(rows.len());
         let mut link_titles = LinkTitles::new();
-        for (id, title, do_date, priority, completed_on, project, project_title) in rows {
-            let action = parse_row((id, title, do_date, priority, completed_on, project))?;
-            if let Some(project_title) = project_title {
-                let project_title = Title::parse(&project_title).map_err(|e| DbError::BadRow {
+        for (id, title, do_date, priority, completed_on, project, routine, link_title) in rows {
+            let action = parse_row((id, title, do_date, priority, completed_on, project, routine))?;
+            if let Some(link_title) = link_title {
+                let link_title = Title::parse(&link_title).map_err(|e| DbError::BadRow {
                     id,
-                    field: "project title",
+                    field: "link title",
                     reason: e.to_string(),
                 })?;
-                link_titles.insert(action.link(), project_title);
+                link_titles.insert(action.link(), link_title);
             }
             actions.push(action);
         }
         Ok((actions, link_titles))
     }
+
+    async fn routine_action_on(
+        &self,
+        routine: RoutineId,
+        day: NaiveDate,
+    ) -> Result<Option<Action>, DbError> {
+        let row: Option<ActionRow> = sqlx::query_as(
+            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
+             FROM actions WHERE routine_id = $1 AND do_date = $2",
+        )
+        .bind(Uuid::from(routine))
+        .bind(day)
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(parse_row).transpose()
+    }
 }
 
-/// The rows the statement changed, or `None` when the Project the Action
-/// links to is not stored.
-fn rows_or_link_missing(
-    result: Result<PgQueryResult, sqlx::Error>,
-) -> Result<Option<u64>, DbError> {
+/// How an INSERT or UPDATE of one Action ended.
+enum Written {
+    Rows(u64),
+    /// The Project or Routine the Action links to is not stored.
+    LinkMissing,
+    /// The Routine already has another Action on the Do Date. The id is
+    /// never the clash: an INSERT skips a taken id and an UPDATE keeps it.
+    RoutineDayTaken,
+}
+
+fn written(result: Result<PgQueryResult, sqlx::Error>) -> Result<Written, DbError> {
     match result {
-        Ok(done) => Ok(Some(done.rows_affected())),
-        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(None),
+        Ok(done) => Ok(Written::Rows(done.rows_affected())),
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(Written::LinkMissing),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(Written::RoutineDayTaken),
         Err(e) => Err(e.into()),
     }
 }
@@ -156,7 +195,7 @@ fn rows_or_link_missing(
 /// The one place a stored row becomes an `Action`. A row the domain rejects
 /// is an error for the request, not a panic.
 fn parse_row(
-    (id, title, do_date, priority, completed_on, project): ActionRow,
+    (id, title, do_date, priority, completed_on, project, routine): ActionRow,
 ) -> Result<Action, DbError> {
     let bad = |field, reason: String| DbError::BadRow { id, field, reason };
     let title = Title::parse(&title).map_err(|e| bad("title", e.to_string()))?;
@@ -166,9 +205,11 @@ fn parse_row(
         None => ActionState::Open,
         Some(completed_on) => ActionState::Done { completed_on },
     };
-    let link = match project {
-        None => ActionLink::None,
-        Some(project) => ActionLink::Project(ProjectId::from(project)),
+    let link = match (project, routine) {
+        (None, None) => ActionLink::None,
+        (Some(project), None) => ActionLink::Project(ProjectId::from(project)),
+        (None, Some(routine)) => ActionLink::Routine(RoutineId::from(routine)),
+        (Some(_), Some(_)) => return Err(bad("link", "both a Project and a Routine".into())),
     };
     Ok(Action::restore(
         id.into(),
@@ -180,10 +221,12 @@ fn parse_row(
     ))
 }
 
-fn project_id(link: ActionLink) -> Option<Uuid> {
+/// The `project_id` and `routine_id` columns for `link`.
+fn link_columns(link: ActionLink) -> (Option<Uuid>, Option<Uuid>) {
     match link {
-        ActionLink::None => None,
-        ActionLink::Project(project) => Some(project.into()),
+        ActionLink::None => (None, None),
+        ActionLink::Project(project) => (Some(project.into()), None),
+        ActionLink::Routine(routine) => (None, Some(routine.into())),
     }
 }
 
