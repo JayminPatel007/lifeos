@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionId, ActionState, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
-    Project, ProjectId,
+    PillarsAndPurpose, Project, ProjectId,
 };
 
 /// Loads and stores whole `Action` aggregates. The server implements it over
@@ -109,4 +109,21 @@ pub trait ProjectRepository {
         &self,
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
+}
+
+/// Loads and stores the one `PillarsAndPurpose` of the app.
+pub trait PillarsRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored set, or `PillarsAndPurpose::empty()` when none was saved yet.
+    fn get(&self) -> impl Future<Output = Result<PillarsAndPurpose, Self::Error>> + Send;
+
+    /// Stores `set` if the stored version is still `loaded`, the version
+    /// `set` was loaded with. Returns `false` and changes nothing when
+    /// another save got there first.
+    fn save(
+        &self,
+        set: &PillarsAndPurpose,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }
