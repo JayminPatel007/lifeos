@@ -8,6 +8,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::{CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest};
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use uuid::Uuid;
 
@@ -102,4 +104,47 @@ impl Drop for KillOnDrop {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
+}
+
+/// Stores one Life Aspiration and Goal, and a Project under it for each title,
+/// through the gRPC client. Returns the project ids in title order.
+#[allow(dead_code, reason = "only the tests that link Actions call it")]
+pub async fn create_projects(addr: SocketAddr, titles: &[&str]) -> Vec<String> {
+    let mut alignment = AlignmentServiceClient::connect(format!("http://{addr}"))
+        .await
+        .expect("connect to server");
+    let aspiration_id = Uuid::now_v7().to_string();
+    alignment
+        .create_aspiration(CreateAspirationRequest {
+            id: aspiration_id.clone(),
+            title: "Health that lasts".into(),
+            why: String::new(),
+        })
+        .await
+        .expect("CreateAspiration succeeds");
+    let goal_id = Uuid::now_v7().to_string();
+    alignment
+        .create_goal(CreateGoalRequest {
+            id: goal_id.clone(),
+            aspiration_id,
+            title: "Run a 10K".into(),
+            target: "2027-06-30".into(),
+        })
+        .await
+        .expect("CreateGoal succeeds");
+    let mut ids = Vec::with_capacity(titles.len());
+    for title in titles {
+        let id = Uuid::now_v7().to_string();
+        alignment
+            .create_project(CreateProjectRequest {
+                id: id.clone(),
+                goal_id: goal_id.clone(),
+                title: (*title).into(),
+                target: "2027-03-31".into(),
+            })
+            .await
+            .expect("CreateProject succeeds");
+        ids.push(id);
+    }
+    ids
 }

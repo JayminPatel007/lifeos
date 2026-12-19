@@ -1,4 +1,4 @@
-use domain::{ActionId, ActionState, Priority, Timing, Title};
+use domain::{ActionId, ActionLink, ActionState, Priority, ProjectId, Timing, Title};
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::focus_service_server::FocusService;
 use tonic::{Request, Response, Status};
@@ -29,9 +29,10 @@ impl FocusService for Focus {
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let do_date = parse_date("do_date", &req.do_date)?;
         let priority = parse_priority(req.priority)?;
+        let link = parse_link(req.project_id.as_deref())?;
         let action = self
             .zone
-            .create_action(id, title, do_date, priority)
+            .create_action(id, title, do_date, priority, link)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateActionResponse {
@@ -44,7 +45,16 @@ impl FocusService for Focus {
         request: Request<pb::ListFocusRequest>,
     ) -> Result<Response<pb::ListFocusResponse>, Status> {
         let today = parse_date("today", &request.into_inner().today)?;
-        let view = self.zone.list_focus(today).await.map_err(status)?;
+        let (view, link_titles) = self.zone.list_focus(today).await.map_err(status)?;
+        let project_titles = link_titles
+            .into_iter()
+            .filter_map(|(link, title)| match link {
+                ActionLink::None => None,
+                ActionLink::Project(project) => {
+                    Some((Uuid::from(project).to_string(), title.as_str().to_owned()))
+                }
+            })
+            .collect();
         Ok(Response::new(pb::ListFocusResponse {
             open: view
                 .open
@@ -55,6 +65,20 @@ impl FocusService for Focus {
                 })
                 .collect(),
             completed_today: view.completed_today.iter().map(to_proto).collect(),
+            project_titles,
+        }))
+    }
+
+    async fn link_action(
+        &self,
+        request: Request<pb::LinkActionRequest>,
+    ) -> Result<Response<pb::LinkActionResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let link = parse_link(req.project_id.as_deref())?;
+        let action = self.zone.link_action(id, link).await.map_err(status)?;
+        Ok(Response::new(pb::LinkActionResponse {
+            action: Some(to_proto(&action)),
         }))
     }
 
@@ -100,6 +124,7 @@ fn status(e: FocusError) -> Status {
     match e {
         FocusError::AlreadyExists(_) => Status::already_exists(format!("id: {e}")),
         FocusError::NotFound(_) => Status::not_found(format!("id: {e}")),
+        FocusError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
         FocusError::Action(_) => Status::failed_precondition(e.to_string()),
         FocusError::Storage(_) => {
             eprintln!("error: {e}");
@@ -110,6 +135,13 @@ fn status(e: FocusError) -> Status {
 
 fn parse_id(raw: &str) -> Result<ActionId, Status> {
     parse_uuid("id", raw).map(ActionId::from)
+}
+
+fn parse_link(project_id: Option<&str>) -> Result<ActionLink, Status> {
+    Ok(match project_id {
+        None => ActionLink::None,
+        Some(raw) => ActionLink::Project(ProjectId::from(parse_uuid("project_id", raw)?)),
+    })
 }
 
 fn parse_priority(raw: i32) -> Result<Priority, Status> {
@@ -158,6 +190,10 @@ fn to_proto(action: &domain::Action) -> pb::Action {
         completed_on: match action.state() {
             ActionState::Open => None,
             ActionState::Done { completed_on } => Some(format_date(completed_on)),
+        },
+        project_id: match action.link() {
+            ActionLink::None => None,
+            ActionLink::Project(project) => Some(Uuid::from(project).to_string()),
         },
     }
 }

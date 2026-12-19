@@ -9,9 +9,14 @@ package lifeos.v1;
 service FocusService {
   // Stores a new open Action. A retry with the same id and fields returns the
   // stored Action. The same id with different fields fails with ALREADY_EXISTS.
+  // A `project_id` that names no Project fails with NOT_FOUND.
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
+  // Links an open or done Action to `project_id`, or unlinks it when
+  // `project_id` is unset. Repeating a link succeeds and changes nothing. An
+  // unknown id or `project_id` fails with NOT_FOUND.
+  rpc LinkAction(LinkActionRequest) returns (LinkActionResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
   // has succeeds and changes nothing. An unknown id fails with NOT_FOUND, and a
   // done Action fails with FAILED_PRECONDITION.
@@ -54,6 +59,8 @@ message Action {
   Priority priority = 4;
   // Set when the Action is done.
   optional string completed_on = 5;
+  // Set when the Action belongs to a Project.
+  optional string project_id = 6;
 }
 
 message CreateActionRequest {
@@ -61,6 +68,8 @@ message CreateActionRequest {
   string title = 2;
   string do_date = 3;
   Priority priority = 4;
+  // The Project the Action belongs to. Unset for none.
+  optional string project_id = 5;
 }
 
 message CreateActionResponse {
@@ -81,6 +90,9 @@ message ListFocusResponse {
   repeated FocusAction open = 1;
   // Actions completed on `today`, in the same order.
   repeated Action completed_today = 2;
+  // The title of each Project that a listed Action belongs to, keyed by
+  // project id.
+  map<string, string> project_titles = 3;
 }
 
 message RescheduleActionRequest {
@@ -106,5 +118,15 @@ message ReopenActionRequest {
 }
 
 message ReopenActionResponse {
+  Action action = 1;
+}
+
+message LinkActionRequest {
+  string id = 1;
+  // Unset unlinks the Action.
+  optional string project_id = 2;
+}
+
+message LinkActionResponse {
   Action action = 1;
 }

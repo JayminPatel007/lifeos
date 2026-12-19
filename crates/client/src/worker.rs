@@ -283,6 +283,7 @@ fn create_request(action: &Action) -> pb::CreateActionRequest {
         title: action.title().as_str().to_owned(),
         do_date: format_date(action.do_date()),
         priority: priority_to_proto(action.priority()).into(),
+        project_id: None,
     }
 }
 

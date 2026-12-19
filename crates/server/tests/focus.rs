@@ -4,11 +4,11 @@ mod common;
 
 use std::net::SocketAddr;
 
-use common::{ServerProcess, TestDatabase};
+use common::{ServerProcess, TestDatabase, create_projects};
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, CompleteActionRequest, CreateActionRequest, ListFocusRequest, ListFocusResponse,
-    Priority, ReopenActionRequest, RescheduleActionRequest, Timing,
+    Action, CompleteActionRequest, CreateActionRequest, LinkActionRequest, ListFocusRequest,
+    ListFocusResponse, Priority, ReopenActionRequest, RescheduleActionRequest, Timing,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -64,6 +64,7 @@ async fn a_retried_create_returns_the_stored_action_and_stores_it_once() {
             do_date: TODAY.into(),
             priority: Priority::Urgent.into(),
             completed_on: None,
+            project_id: None,
         }
     );
     let view = list(&mut focus, TODAY).await;
@@ -113,7 +114,15 @@ async fn actions_survive_a_server_restart() {
         request("File receipts", YESTERDAY, Priority::P1),
     )
     .await;
-    create(&mut focus, request("Call bank", TODAY, Priority::Urgent)).await;
+    let [shoes] = create_projects(server.addr, &["Buy running shoes"])
+        .await
+        .try_into()
+        .unwrap();
+    create(
+        &mut focus,
+        linked(request("Order shoes", TODAY, Priority::Urgent), &shoes),
+    )
+    .await;
     create(&mut focus, request("Book flights", TOMORROW, Priority::P3)).await;
     let before = list(&mut focus, TODAY).await;
     drop(server);
@@ -122,6 +131,7 @@ async fn actions_survive_a_server_restart() {
     let after = list(&mut connect(server.addr).await, TODAY).await;
 
     assert_eq!(before.open.len(), 2);
+    assert_eq!(before.project_titles.len(), 1);
     assert_eq!(after, before);
 }
 
@@ -181,6 +191,13 @@ async fn bad_create_fields_are_invalid_argument_naming_the_field() {
                 ..valid.clone()
             },
             "priority: ",
+        ),
+        (
+            CreateActionRequest {
+                project_id: Some("not-a-uuid".into()),
+                ..valid.clone()
+            },
+            "project_id: ",
         ),
     ];
     for (req, message_start) in cases {
@@ -513,12 +530,251 @@ async fn bad_complete_and_reopen_fields_are_invalid_argument_naming_the_field() 
     assert!(view.completed_today.is_empty(), "{view:?}");
 }
 
+#[tokio::test]
+async fn a_create_with_an_unknown_project_is_not_found_and_stores_nothing() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let unknown = Uuid::now_v7().to_string();
+
+    let status = focus
+        .create_action(linked(
+            request("Order shoes", TODAY, Priority::P1),
+            &unknown,
+        ))
+        .await
+        .unwrap_err();
+
+    assert_eq!(status.code(), Code::NotFound, "{status:?}");
+    assert!(status.message().starts_with("project_id: "), "{status:?}");
+    assert!(list(&mut focus, TODAY).await.open.is_empty());
+}
+
+#[tokio::test]
+async fn linked_actions_list_with_their_project_titles() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let [shoes, plan] = create_projects(server.addr, &["Buy running shoes", "Couch-to-10K plan"])
+        .await
+        .try_into()
+        .unwrap();
+    let order = create(
+        &mut focus,
+        linked(request("Order shoes", TODAY, Priority::P1), &shoes),
+    )
+    .await;
+    let week = create(
+        &mut focus,
+        linked(request("Plan week one", YESTERDAY, Priority::P2), &plan),
+    )
+    .await;
+    create(&mut focus, request("Call bank", TODAY, Priority::Urgent)).await;
+    complete(&mut focus, &week.id, TODAY).await;
+
+    let view = list(&mut focus, TODAY).await;
+
+    assert_eq!(order.project_id.as_deref(), Some(shoes.as_str()));
+    assert_eq!(
+        project_rows(&view),
+        [
+            ("Call bank".to_owned(), None),
+            (
+                "Order shoes".to_owned(),
+                Some("Buy running shoes".to_owned())
+            ),
+            (
+                "Plan week one".to_owned(),
+                Some("Couch-to-10K plan".to_owned())
+            ),
+        ]
+    );
+    assert_eq!(view.project_titles.len(), 2, "{view:?}");
+}
+
+#[tokio::test]
+async fn link_action_sets_changes_and_clears_the_project() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let [shoes, plan] = create_projects(server.addr, &["Buy running shoes", "Couch-to-10K plan"])
+        .await
+        .try_into()
+        .unwrap();
+    let order = create(&mut focus, request("Order shoes", TODAY, Priority::P1)).await;
+
+    let first = link(&mut focus, &order.id, Some(&shoes)).await;
+    let again = link(&mut focus, &order.id, Some(&shoes)).await;
+    assert_eq!(
+        first,
+        Action {
+            project_id: Some(shoes.clone()),
+            ..order.clone()
+        }
+    );
+    assert_eq!(again, first);
+    assert_eq!(
+        project_rows(&list(&mut focus, TODAY).await),
+        [(
+            "Order shoes".to_owned(),
+            Some("Buy running shoes".to_owned())
+        )]
+    );
+
+    link(&mut focus, &order.id, Some(&plan)).await;
+    assert_eq!(
+        project_rows(&list(&mut focus, TODAY).await),
+        [(
+            "Order shoes".to_owned(),
+            Some("Couch-to-10K plan".to_owned())
+        )]
+    );
+
+    let cleared = link(&mut focus, &order.id, None).await;
+    assert_eq!(cleared, order);
+    let view = list(&mut focus, TODAY).await;
+    assert_eq!(project_rows(&view), [("Order shoes".to_owned(), None)]);
+    assert!(view.project_titles.is_empty(), "{view:?}");
+}
+
+#[tokio::test]
+async fn a_done_action_can_be_linked_and_stays_done() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let [shoes] = create_projects(server.addr, &["Buy running shoes"])
+        .await
+        .try_into()
+        .unwrap();
+    let order = create(&mut focus, request("Order shoes", TODAY, Priority::P1)).await;
+    let done = complete(&mut focus, &order.id, TODAY).await;
+
+    let linked = link(&mut focus, &order.id, Some(&shoes)).await;
+
+    assert_eq!(
+        linked,
+        Action {
+            project_id: Some(shoes),
+            ..done
+        }
+    );
+    assert_eq!(list(&mut focus, TODAY).await.completed_today, [linked]);
+}
+
+#[tokio::test]
+async fn linking_an_unknown_action_or_project_is_not_found_and_changes_nothing() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let [shoes] = create_projects(server.addr, &["Buy running shoes"])
+        .await
+        .try_into()
+        .unwrap();
+    let order = create(
+        &mut focus,
+        linked(request("Order shoes", TODAY, Priority::P1), &shoes),
+    )
+    .await;
+    let before = list(&mut focus, TODAY).await;
+
+    let unknown_project = focus
+        .link_action(LinkActionRequest {
+            id: order.id.clone(),
+            project_id: Some(Uuid::now_v7().to_string()),
+        })
+        .await
+        .unwrap_err();
+    let unknown_action = focus
+        .link_action(LinkActionRequest {
+            id: Uuid::now_v7().to_string(),
+            project_id: Some(shoes),
+        })
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        unknown_project.code(),
+        Code::NotFound,
+        "{unknown_project:?}"
+    );
+    assert!(
+        unknown_project.message().starts_with("project_id: "),
+        "{unknown_project:?}"
+    );
+    assert_eq!(unknown_action.code(), Code::NotFound, "{unknown_action:?}");
+    assert!(
+        unknown_action.message().starts_with("id: "),
+        "{unknown_action:?}"
+    );
+    assert_eq!(list(&mut focus, TODAY).await, before);
+}
+
+#[tokio::test]
+async fn bad_link_fields_are_invalid_argument_naming_the_field() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let order = create(&mut focus, request("Order shoes", TODAY, Priority::P1)).await;
+
+    for (req, message_start) in [
+        (
+            LinkActionRequest {
+                id: "not-a-uuid".into(),
+                project_id: None,
+            },
+            "id: ",
+        ),
+        (
+            LinkActionRequest {
+                id: order.id.clone(),
+                project_id: Some(String::new()),
+            },
+            "project_id: ",
+        ),
+    ] {
+        let status = focus.link_action(req.clone()).await.unwrap_err();
+        assert_eq!(status.code(), Code::InvalidArgument, "{req:?}");
+        assert!(status.message().starts_with(message_start), "{status:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_retried_create_with_a_different_project_is_already_exists() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let [shoes, plan] = create_projects(server.addr, &["Buy running shoes", "Couch-to-10K plan"])
+        .await
+        .try_into()
+        .unwrap();
+    let original = linked(request("Order shoes", TODAY, Priority::P1), &shoes);
+    let stored = create(&mut focus, original.clone()).await;
+
+    assert_eq!(create(&mut focus, original.clone()).await, stored);
+    for project_id in [Some(plan), None] {
+        let retry = CreateActionRequest {
+            project_id,
+            ..original.clone()
+        };
+        let status = focus.create_action(retry.clone()).await.unwrap_err();
+        assert_eq!(status.code(), Code::AlreadyExists, "{retry:?}");
+    }
+    assert_eq!(
+        project_rows(&list(&mut focus, TODAY).await),
+        [(
+            "Order shoes".to_owned(),
+            Some("Buy running shoes".to_owned())
+        )]
+    );
+}
+
 fn request(title: &str, do_date: &str, priority: Priority) -> CreateActionRequest {
     CreateActionRequest {
         id: Uuid::now_v7().to_string(),
         title: title.into(),
         do_date: do_date.into(),
         priority: priority.into(),
+        project_id: None,
     }
 }
 
@@ -590,6 +846,50 @@ fn open_rows(view: &ListFocusResponse) -> Vec<(String, Timing)> {
         .map(|row| {
             let action = row.action.as_ref().expect("each open row has an Action");
             (action.title.clone(), row.timing())
+        })
+        .collect()
+}
+
+fn linked(req: CreateActionRequest, project_id: &str) -> CreateActionRequest {
+    CreateActionRequest {
+        project_id: Some(project_id.into()),
+        ..req
+    }
+}
+
+async fn link(
+    focus: &mut FocusServiceClient<Channel>,
+    id: &str,
+    project_id: Option<&str>,
+) -> Action {
+    focus
+        .link_action(LinkActionRequest {
+            id: id.into(),
+            project_id: project_id.map(Into::into),
+        })
+        .await
+        .expect("LinkAction succeeds")
+        .into_inner()
+        .action
+        .expect("LinkAction returns the Action")
+}
+
+/// Each open, then each completed Action's title, with the title of the
+/// Project it links to.
+fn project_rows(view: &ListFocusResponse) -> Vec<(String, Option<String>)> {
+    let open = view
+        .open
+        .iter()
+        .map(|row| row.action.as_ref().expect("each open row has an Action"));
+    open.chain(&view.completed_today)
+        .map(|action| {
+            let project = action.project_id.as_ref().map(|id| {
+                view.project_titles
+                    .get(id)
+                    .expect("a linked Action has its project title")
+                    .clone()
+            });
+            (action.title.clone(), project)
         })
         .collect()
 }
