@@ -4,8 +4,8 @@ use chrono::{Days, NaiveDate};
 use domain::{Action, ActionId, FocusView, Priority, Timing, Title};
 use egui::accesskit::Role;
 use egui::{
-    Align, Align2, Button, Color32, ComboBox, Context, FontId, Id, Key, Label, Layout, RichText,
-    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, Ui, Vec2, WidgetInfo, vec2,
+    Align, Align2, Color32, ComboBox, Context, FontId, Id, Key, Label, Layout, Response, RichText,
+    ScrollArea, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, Vec2, WidgetInfo, vec2,
 };
 
 use crate::worker::{Command, Worker};
@@ -333,43 +333,44 @@ impl FocusZone {
 fn row(ui: &mut Ui, action: &Action, state: RowState<'_>) -> Option<RowEvent> {
     let mut asked = None;
     let size = vec2(ui.available_width(), ROW_HEIGHT);
+    // Right to left first, so the title gets whatever width the controls
+    // leave. Each nested layout costs about 0.6 µs a frame, so the row
+    // keeps to two.
     let rect = ui
-        .allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+        .allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
             ui.set_min_size(size);
-            let priority = action.priority();
-            pill(
-                ui,
-                priority_label(priority),
-                priority_color(priority),
-                PillStyle::Filled,
-            );
-            ui.add_space(6.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let pending = match state {
-                    RowState::Saving => {
-                        pending_label(ui, "Saving…");
-                        true
+            let pending = match state {
+                RowState::Saving => {
+                    pending_label(ui, "Saving…");
+                    true
+                }
+                RowState::Stored { timing, moving } => {
+                    let pending = matches!(moving, Some(Move::Sent | Move::Stored));
+                    asked = move_controls(ui, action, moving);
+                    if timing == Timing::Backlog {
+                        ui.add_space(4.0);
+                        let color = ui.visuals().warn_fg_color;
+                        pill(ui, "Backlog", color, PillStyle::Outlined);
                     }
-                    RowState::Stored { timing, moving } => {
-                        let pending = matches!(moving, Some(Move::Sent | Move::Stored));
-                        asked = move_controls(ui, action, moving);
-                        if timing == Timing::Backlog {
-                            ui.add_space(4.0);
-                            let color = ui.visuals().warn_fg_color;
-                            pill(ui, "Backlog", color, PillStyle::Outlined);
-                        }
-                        pending
-                    }
+                    pending
+                }
+            };
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let priority = action.priority();
+                pill(
+                    ui,
+                    priority_label(priority),
+                    priority_color(priority),
+                    PillStyle::Filled,
+                );
+                ui.add_space(6.0);
+                let title = RichText::new(action.title().as_str()).size(15.0);
+                let title = if pending {
+                    title.weak()
+                } else {
+                    title.strong()
                 };
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let title = RichText::new(action.title().as_str()).size(15.0);
-                    let title = if pending {
-                        title.weak()
-                    } else {
-                        title.strong()
-                    };
-                    ui.add(Label::new(title).truncate());
-                });
+                ui.add(Label::new(title).truncate());
             });
         })
         .response
@@ -421,14 +422,10 @@ fn move_controls(ui: &mut Ui, action: &Action, moving: Option<&mut Move>) -> Opt
             }
         }
         Some(Move::Failed(_)) | None => {
-            let move_to = ui
-                .add(row_button("Move to…"))
-                .accessible_name(format!("Move {title} to a date"))
-                .clicked();
-            let tomorrow = ui
-                .add(row_button("Tomorrow"))
-                .accessible_name(format!("Move {title} to tomorrow"))
-                .clicked();
+            let move_to =
+                row_button(ui, "Move to…", || format!("Move {title} to a date")).clicked();
+            let tomorrow =
+                row_button(ui, "Tomorrow", || format!("Move {title} to tomorrow")).clicked();
             if let Some(Move::Failed(message)) = moving {
                 ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
             }
@@ -443,10 +440,37 @@ fn move_controls(ui: &mut Ui, action: &Action, moving: Option<&mut Move>) -> Opt
     }
 }
 
-/// A button that shows its frame only under the pointer, so a list of rows
-/// reads as Actions first and controls second.
-fn row_button(text: &str) -> Button<'static> {
-    Button::new(RichText::new(text).weak()).frame_when_inactive(false)
+/// A weak text button that shows its frame only under the pointer or focus,
+/// so a list of rows reads as Actions first and controls second. It paints
+/// itself, like `pill`, because `egui::Button` costs about 1.4 µs a frame
+/// and every visible row has two. `name` is what a screen reader says.
+fn row_button(ui: &mut Ui, text: &str, name: impl Fn() -> String) -> Response {
+    let font = TextStyle::Button.resolve(ui.style());
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER);
+    let size = galley.size() + 2.0 * ui.spacing().button_padding;
+    let size = vec2(size.x, size.y.max(ui.spacing().interact_size.y));
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name()));
+    if ui.is_rect_visible(rect) {
+        let color = if response.hovered() || response.has_focus() {
+            let visuals = ui.style().interact(&response);
+            ui.painter().rect(
+                rect,
+                visuals.corner_radius,
+                visuals.weak_bg_fill,
+                visuals.bg_stroke,
+                StrokeKind::Inside,
+            );
+            visuals.text_color()
+        } else {
+            ui.visuals().weak_text_color()
+        };
+        let top_left = rect.center() - galley.size() / 2.0;
+        ui.painter().galley(top_left, galley, color);
+    }
+    response
 }
 
 fn pending_label(ui: &mut Ui, text: &str) {
