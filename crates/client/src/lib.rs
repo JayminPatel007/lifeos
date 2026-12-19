@@ -3,6 +3,7 @@
 mod app;
 mod clock;
 mod focus_zone;
+mod widgets;
 mod worker;
 
 pub use app::{App, WINDOW_SIZE};
