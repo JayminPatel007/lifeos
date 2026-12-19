@@ -1,4 +1,6 @@
-//! Focus Zone frame time with 200 open Actions. Run it with
+//! Focus Zone frame time with 200 open Actions, every other one linked to
+//! one of four Active Projects, so half the rows show a project name and
+//! every open row has a Link menu. Run it with
 //! `cargo test -p e2e --release --test focus_zone_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
@@ -14,10 +16,16 @@ use client::{App, FixedClock, WINDOW_SIZE};
 use e2e::{Stack, wait_for_label};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{Queryable, by};
-use proto::lifeos::v1::Priority;
+use egui_kittest::kittest::{NodeT, Queryable, by};
+use proto::lifeos::v1::{Priority, ProjectStatus};
 
 const ACTIONS: usize = 200;
+const PROJECTS: [&str; 4] = [
+    "Buy running shoes",
+    "Couch-to-10K plan",
+    "Find a running club",
+    "Sign up for a race",
+];
 const PRIORITIES: [Priority; 8] = [
     Priority::Urgent,
     Priority::Scheduled,
@@ -40,12 +48,29 @@ const WAIT: Duration = Duration::from_secs(10);
 #[ignore = "perf probe; run with --release -- --ignored --nocapture"]
 fn focus_zone_median_frame_with_200_actions_is_within_budget() {
     let stack = Stack::start();
+    let mut alignment = stack.alignment_api();
+    let aspiration = alignment.create_aspiration("Health that lasts", "");
+    let goal = alignment.create_goal(&aspiration, "Run a 10K", "2027-06-30");
+    let projects: Vec<String> = PROJECTS
+        .iter()
+        .map(|title| {
+            let id = alignment.create_project(&goal, title, "2027-05-01");
+            alignment.set_project_status(&id, ProjectStatus::Active);
+            id
+        })
+        .collect();
     let mut api = stack.focus_api();
     for i in 0..ACTIONS {
-        api.create_action(
+        // Every priority has linked and unlinked rows, so the rows on screen
+        // are half linked too.
+        let project = (i / PRIORITIES.len())
+            .is_multiple_of(2)
+            .then(|| projects[i % projects.len()].as_str());
+        api.create_linked_action(
             &format!("Seeded Action {i:03}"),
             TODAY,
             PRIORITIES[i % PRIORITIES.len()],
+            project,
         );
     }
 
@@ -85,6 +110,11 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
     let rows = harness
         .query_all(by().role(Role::Label).label_contains("Seeded Action"))
         .count();
+    let linked = harness
+        .query_all(by().role(Role::Label).label_contains("Seeded Action"))
+        .filter(|n| n.accesskit_node().label().is_some_and(|l| l.contains(", ")))
+        .count();
+    println!("{linked} of the {rows} rows laid out show a project name");
     (times, rows)
 }
 

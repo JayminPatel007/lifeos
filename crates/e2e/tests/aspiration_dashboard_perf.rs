@@ -1,4 +1,5 @@
-//! Aspiration dashboard frame time with 20 Goals and 100 Projects. Run it
+//! Aspiration dashboard frame time with 20 Goals and 100 Active Projects,
+//! half with an open Action and half with "No next Action". Run it
 //! with `cargo test -p e2e --release --test aspiration_dashboard_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
@@ -15,6 +16,7 @@ use e2e::{Stack, wait_for_label, wait_until};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+use proto::lifeos::v1::{Priority, ProjectStatus};
 
 const GOALS: usize = 20;
 const PROJECTS_PER_GOAL: usize = 5;
@@ -37,14 +39,24 @@ fn dashboard_median_frame_with_20_goals_and_100_projects_is_within_budget() {
             .format("%Y-%m-%d")
             .to_string()
     };
+    let mut focus = stack.focus_api();
     for g in 0..GOALS {
         let goal = api.create_goal(&full, &format!("Seeded Goal {g:02}"), &date(10 * g + 9));
         for p in 0..PROJECTS_PER_GOAL {
-            api.create_project(
+            let project = api.create_project(
                 &goal,
                 &format!("Seeded Project {g:02}.{p}"),
                 &date(10 * g + p),
             );
+            api.set_project_status(&project, ProjectStatus::Active);
+            if (g * PROJECTS_PER_GOAL + p).is_multiple_of(2) {
+                focus.create_linked_action(
+                    &format!("Seeded Action {g:02}.{p}"),
+                    TODAY,
+                    Priority::P2,
+                    Some(&project),
+                );
+            }
         }
     }
 
@@ -99,6 +111,12 @@ fn frame_times(stack: &Stack, aspiration: &str, ready: &str) -> (Vec<Duration>, 
     times.sort();
     let rows = harness.query_all_by_role(Role::Heading).count()
         + harness.query_all_by_role(Role::ListItem).count();
+    let health =
+        ["1 open Action", "No next Action"].map(|text| harness.query_all_by_label(text).count());
+    println!(
+        "{} rows show \"1 open Action\" and {} show \"No next Action\"",
+        health[0], health[1]
+    );
     (times, rows)
 }
 

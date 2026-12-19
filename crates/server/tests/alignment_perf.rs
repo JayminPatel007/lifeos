@@ -1,11 +1,12 @@
 //! GetAspirationDashboard latency for an aspiration with 20 Goals, 100
-//! Projects and 20 Routines. Run it with
+//! Active Projects and 20 Routines, and 1,000 Actions of which half link to
+//! those Projects. Run it with
 //! `cargo test -p server --release --test alignment_perf -- --ignored --nocapture`.
 //!
 //! Latency is client-observed over loopback, so it upper-bounds the server's
 //! own time. Each round also times Ping and the dashboard of an aspiration
 //! with no Goals, interleaved with the full dashboard, so the printout splits
-//! the number into the RPC floor, the three-query floor, and the per-row cost.
+//! the number into the RPC floor, the four-query floor, and the per-row cost.
 
 mod common;
 
@@ -14,16 +15,21 @@ use std::time::{Duration, Instant};
 use common::{ServerProcess, TestDatabase};
 use prost::Message;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use proto::lifeos::v1::{
-    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest,
-    GetAspirationDashboardRequest, PingRequest,
+    CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
+    CreateProjectRequest, CreateRoutineRequest, GetAspirationDashboardRequest, PingRequest,
+    Priority, ProjectStatus, SetProjectStatusRequest,
 };
 use uuid::Uuid;
 
 const GOALS: usize = 20;
 const PROJECTS_PER_GOAL: usize = 5;
 const ROUTINES_PER_GOAL: usize = 1;
+/// Every other one links to a Project, and every third one is done, so the
+/// open-Action counts have rows to group and rows to leave out.
+const ACTIONS: usize = 1000;
 const CALLS: usize = 200;
 const WARMUP: usize = 20;
 /// 20% over the 2.1 ms p95 that P2.2 measured with no Routines.
@@ -36,7 +42,8 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
     let server = ServerProcess::start(&db.url());
     let url = format!("http://{}", server.addr);
     let mut alignment = AlignmentServiceClient::connect(url.clone()).await.unwrap();
-    let mut system = SystemServiceClient::connect(url).await.unwrap();
+    let mut system = SystemServiceClient::connect(url.clone()).await.unwrap();
+    let mut focus = FocusServiceClient::connect(url).await.unwrap();
 
     let full_id = Uuid::now_v7().to_string();
     let empty_id = Uuid::now_v7().to_string();
@@ -53,6 +60,7 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
             .await
             .expect("seed CreateAspiration");
     }
+    let mut project_ids = Vec::with_capacity(GOALS * PROJECTS_PER_GOAL);
     for g in 0..GOALS {
         let goal_id = Uuid::now_v7().to_string();
         alignment
@@ -65,15 +73,24 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
             .await
             .expect("seed CreateGoal");
         for p in 0..PROJECTS_PER_GOAL {
+            let project_id = Uuid::now_v7().to_string();
             alignment
                 .create_project(CreateProjectRequest {
-                    id: Uuid::now_v7().to_string(),
+                    id: project_id.clone(),
                     goal_id: goal_id.clone(),
                     title: format!("Seeded Project {g}.{p}"),
                     target: format!("2027-{:02}-{:02}", p % 12 + 1, (g + p) % 28 + 1),
                 })
                 .await
                 .expect("seed CreateProject");
+            alignment
+                .set_project_status(SetProjectStatusRequest {
+                    project_id: project_id.clone(),
+                    status: ProjectStatus::Active.into(),
+                })
+                .await
+                .expect("seed SetProjectStatus");
+            project_ids.push(project_id);
         }
         for r in 0..ROUTINES_PER_GOAL {
             alignment
@@ -84,6 +101,30 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
                 })
                 .await
                 .expect("seed CreateRoutine");
+        }
+    }
+    for i in 0..ACTIONS {
+        let id = Uuid::now_v7().to_string();
+        focus
+            .create_action(CreateActionRequest {
+                id: id.clone(),
+                title: format!("Seeded Action {i}"),
+                do_date: "2027-01-11".into(),
+                priority: Priority::P2.into(),
+                project_id: i
+                    .is_multiple_of(2)
+                    .then(|| project_ids[i / 2 % project_ids.len()].clone()),
+            })
+            .await
+            .expect("seed CreateAction");
+        if i.is_multiple_of(3) {
+            focus
+                .complete_action(CompleteActionRequest {
+                    id,
+                    on: "2027-01-11".into(),
+                })
+                .await
+                .expect("seed CompleteAction");
         }
     }
 
@@ -117,6 +158,12 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
         assert_eq!(goals.len(), GOALS);
         assert!(goals.iter().all(|g| g.projects.len() == PROJECTS_PER_GOAL));
         assert!(goals.iter().all(|g| g.routines.len() == ROUTINES_PER_GOAL));
+        assert!(
+            goals
+                .iter()
+                .all(|g| g.project_health.len() == PROJECTS_PER_GOAL),
+            "every Active Project has its health"
+        );
         full_bytes = view.get_ref().encoded_len();
 
         if round >= WARMUP {
@@ -128,8 +175,8 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
 
     println!(
         "GetAspirationDashboard over loopback, client-observed: {GOALS} Goals, {} \
-         Projects and {} Routines returned ({full_bytes} bytes), {CALLS} calls after \
-         {WARMUP} warmup",
+         Projects and {} Routines returned ({full_bytes} bytes) beside {ACTIONS} Actions, \
+         {CALLS} calls after {WARMUP} warmup",
         GOALS * PROJECTS_PER_GOAL,
         GOALS * ROUTINES_PER_GOAL
     );
