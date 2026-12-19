@@ -21,3 +21,5 @@ PPV Pro terms that LifeOS code uses. Each term is the name in the UI and in code
 - **Success Action**: one of up to three of the day's Actions that would make the day a success. You star it in the Focus Zone. It keeps its star when done and loses it when moved to another day.
 - **Reflection**: free text at the end of a daily entry about how the day went. It may be empty.
 - **Week**: Monday to Sunday, named by its Monday.
+- **DuoCycle**: eight weeks that start on a Monday you pick and commit to one to three priorities. DuoCycles never overlap. One is current when today falls inside it. It replaces monthly and quarterly reviews.
+- **DuoCycle priority**: one answer to "what would make this DuoCycle a success". It is a title with an optional Goal, and it can be marked achieved. The priorities lock when the DuoCycle's second week begins. After that only whether each is achieved can change.
