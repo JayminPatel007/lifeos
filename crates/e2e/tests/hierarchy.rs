@@ -310,7 +310,7 @@ fn routines(stack: &mut Stack, aspiration: &str) {
         Some(ROUTINE)
     );
     switch_to(&mut harness, "Focus Zone");
-    let routine_row = format!("{ROUTINE}, {ROUTINE}");
+    let routine_row = format!("{ROUTINE}, Routine");
     wait_for_row(&mut harness, &routine_row);
     assert!(
         harness

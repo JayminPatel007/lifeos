@@ -447,10 +447,19 @@ impl FocusZone {
                     };
                     // A saving row has no list titles yet, so it names its
                     // Project from the menu it was chosen in. A listed row
-                    // names its Project or Routine.
+                    // names its Project or Routine. A Routine's Action takes
+                    // the Routine's title, so repeating it would read as a
+                    // typo: such a row says "Routine" instead.
                     let project = match (&state, action.link()) {
                         (_, ActionLink::None) => None,
                         (RowState::Saving, ActionLink::Project(id)) => project_title(projects, id),
+                        (_, link @ ActionLink::Routine(_)) => titles.get(&link).map(|t| {
+                            if t == action.title() {
+                                ROUTINE_TAG
+                            } else {
+                                t.as_str()
+                            }
+                        }),
                         (_, link) => titles.get(&link).map(Title::as_str),
                     };
                     let row_view = RowView {
@@ -807,6 +816,8 @@ fn link_menu(ui: &mut Ui, view: &RowView<'_>) -> Option<RowEvent> {
     });
     (chosen != current).then_some(RowEvent::Link(chosen))
 }
+
+const ROUTINE_TAG: &str = "Routine";
 
 fn project_title(projects: &[Project], id: ProjectId) -> Option<&str> {
     projects
