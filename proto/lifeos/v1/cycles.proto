@@ -39,6 +39,21 @@ service CycleService {
   rpc SaveDuoCycle(SaveDuoCycleRequest) returns (SaveDuoCycleResponse);
   // The DuoCycle that holds `today` and which of its weeks `today` is in.
   rpc CurrentDuoCycle(CurrentDuoCycleRequest) returns (CurrentDuoCycleResponse);
+  // The review of one week and its roll-up. A week that was never saved has
+  // no done steps, empty notes, is open, and is at version 0. The roll-up is
+  // computed on every read from the data as it is now. A `week` that is not
+  // a Monday fails with INVALID_ARGUMENT.
+  rpc GetWeeklyReview(GetWeeklyReviewRequest) returns (GetWeeklyReviewResponse);
+  // Replaces the done steps, notes, and completion together. ABORTED when
+  // expected_version is not the stored version, and nothing changes. A save
+  // that changes something adds 1 to the version. A save equal to the stored
+  // review succeeds, changes nothing, and keeps the version.
+  // A complete review is read-only: a save that keeps `completed` true and
+  // changes the steps or notes fails with FAILED_PRECONDITION. A save with
+  // `completed` false reopens it, and may change the steps and notes at once.
+  // A `week` that is not a Monday, or an unspecified step, fails with
+  // INVALID_ARGUMENT.
+  rpc SaveWeeklyReview(SaveWeeklyReviewRequest) returns (SaveWeeklyReviewResponse);
 }
 
 message DailyEntry {
@@ -121,4 +136,86 @@ message CurrentDuoCycleResponse {
   DuoCycle duo_cycle = 1;
   // 1 to 8 when `duo_cycle` is set, otherwise 0.
   uint32 week = 2;
+}
+
+// One step of the weekly review's checklist, in checklist order.
+enum ReviewStep {
+  REVIEW_STEP_UNSPECIFIED = 0;
+  // Reflect on your Pillars.
+  REVIEW_STEP_PILLARS = 1;
+  // Check Life Aspirations with no active Goal.
+  REVIEW_STEP_ASPIRATIONS_WITHOUT_GOAL = 2;
+  // Check Projects with no next Action.
+  REVIEW_STEP_STALLED_PROJECTS = 3;
+  // Review this DuoCycle's priorities.
+  REVIEW_STEP_DUO_CYCLE_PRIORITIES = 4;
+  // Plan next week.
+  REVIEW_STEP_PLAN_NEXT_WEEK = 5;
+}
+
+message WeeklyReview {
+  // The week's Monday.
+  string week = 1;
+  // In checklist order, each at most once.
+  repeated ReviewStep done_steps = 2;
+  string notes = 3;
+  // True when the review is complete and read-only.
+  bool completed = 4;
+  // The version to send as expected_version on the next save.
+  int64 version = 5;
+}
+
+// A success Action as the roll-up shows it.
+message StarredAction {
+  string id = 1;
+  string title = 2;
+  bool done = 3;
+}
+
+message DayRollup {
+  string date = 1;
+  // How many Actions were completed on this day, whatever their Do Date.
+  uint32 completed = 2;
+  // The day's success Actions, in star order.
+  repeated StarredAction success = 3;
+  string reflection = 4;
+}
+
+message WeekRollup {
+  // Seven days, Monday to Sunday.
+  repeated DayRollup days = 1;
+  // Active Life Aspirations with no active Goal, as of now.
+  uint32 aspirations_without_goal = 2;
+  // Active Projects with no open Action, as of now.
+  uint32 stalled_projects = 3;
+  // The DuoCycle that holds the week. Unset when none does.
+  optional string duo_cycle_id = 4;
+  // 1 to 8 when `duo_cycle_id` is set, otherwise 0.
+  uint32 duo_cycle_week = 5;
+}
+
+message GetWeeklyReviewRequest {
+  // A Monday.
+  string week = 1;
+}
+
+message GetWeeklyReviewResponse {
+  WeeklyReview weekly_review = 1;
+  WeekRollup rollup = 2;
+}
+
+message SaveWeeklyReviewRequest {
+  // A Monday.
+  string week = 1;
+  // In any order. A repeated step counts once.
+  repeated ReviewStep done_steps = 2;
+  // Free text. The server trims it. It may be empty.
+  string notes = 3;
+  bool completed = 4;
+  // The version you read.
+  int64 expected_version = 5;
+}
+
+message SaveWeeklyReviewResponse {
+  WeeklyReview weekly_review = 1;
 }

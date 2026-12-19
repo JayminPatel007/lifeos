@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState, ActionUpdate,
-    DailyEntry, DailyEntrySave, LinkTitles, Priority, ProjectId, RoutineId, Title,
+    DailyEntry, DailyEntrySave, LinkTitles, Priority, ProjectId, RoutineId, Title, WeekStart,
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgExecutor, PgPool};
@@ -183,6 +183,25 @@ impl ActionRepository for PgActions {
         .fetch_optional(&self.pool)
         .await?;
         row.map(parse_row).transpose()
+    }
+
+    /// Each half uses an index: completed_on's, and the stars' primary key.
+    async fn completed_or_starred_in(&self, week: WeekStart) -> Result<Vec<Action>, DbError> {
+        let [monday, .., sunday] = week.days();
+        let rows: Vec<ActionRow> = sqlx::query_as(
+            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
+             FROM actions WHERE completed_on BETWEEN $1 AND $2 \
+             UNION \
+             SELECT a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, \
+             a.routine_id \
+             FROM daily_entry_stars s JOIN actions a ON a.id = s.action_id \
+             WHERE s.date BETWEEN $1 AND $2",
+        )
+        .bind(monday)
+        .bind(sunday)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_row).collect()
     }
 }
 

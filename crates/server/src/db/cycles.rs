@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use domain::{ActionId, DailyEntry, DailyEntryRepository, DailyEntrySave};
+use domain::{ActionId, DailyEntry, DailyEntryRepository, DailyEntrySave, WeekStart};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -37,11 +37,26 @@ impl DailyEntryRepository for PgDailyEntries {
         let Some((reflection, version, success)) = row else {
             return Ok(DailyEntry::empty(date));
         };
-        let success = success.into_iter().map(ActionId::from).collect();
-        DailyEntry::restore(date, success, &reflection, version).map_err(|e| DbError::BadEntry {
-            date,
-            reason: e.to_string(),
-        })
+        restore(date, success, &reflection, version)
+    }
+
+    async fn in_week(&self, week: WeekStart) -> Result<Vec<DailyEntry>, DbError> {
+        let [monday, .., sunday] = week.days();
+        let rows: Vec<(NaiveDate, String, i64, Vec<Uuid>)> = sqlx::query_as(
+            "SELECT e.date, e.reflection, e.version, \
+             ARRAY(SELECT s.action_id FROM daily_entry_stars s \
+                   WHERE s.date = e.date ORDER BY s.position) \
+             FROM daily_entries e WHERE e.date BETWEEN $1 AND $2",
+        )
+        .bind(monday)
+        .bind(sunday)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(date, reflection, version, success)| {
+                restore(date, success, &reflection, version)
+            })
+            .collect()
     }
 
     async fn save(&self, entry: &DailyEntry, loaded: i64) -> Result<DailyEntrySave, DbError> {
@@ -52,6 +67,19 @@ impl DailyEntryRepository for PgDailyEntries {
         }
         Ok(saved)
     }
+}
+
+fn restore(
+    date: NaiveDate,
+    success: Vec<Uuid>,
+    reflection: &str,
+    version: i64,
+) -> Result<DailyEntry, DbError> {
+    let success = success.into_iter().map(ActionId::from).collect();
+    DailyEntry::restore(date, success, reflection, version).map_err(|e| DbError::BadEntry {
+        date,
+        reason: e.to_string(),
+    })
 }
 
 /// Writes `entry` over the stored version `loaded` on `conn`, which must be

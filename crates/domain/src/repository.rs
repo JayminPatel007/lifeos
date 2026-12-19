@@ -5,7 +5,7 @@ use chrono::NaiveDate;
 use crate::{
     Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, LifeAspiration,
     LifeAspirationId, LinkTitles, OpenActionCounts, PillarsAndPurpose, Project, ProjectId,
-    ProjectStatus, Routine, RoutineId,
+    ProjectStatus, Routine, RoutineId, WeekStart, WeeklyReview,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -92,6 +92,13 @@ pub trait ActionRepository {
         routine: RoutineId,
         day: NaiveDate,
     ) -> impl Future<Output = Result<Option<Action>, Self::Error>> + Send;
+
+    /// Every Action completed in `week`, and every Action that a daily
+    /// entry of `week` stars: what `WeekRollup::build` counts and shows.
+    fn completed_or_starred_in(
+        &self,
+        week: WeekStart,
+    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 }
 
 /// What happened when a Goal, Project or Routine was offered for storage.
@@ -145,6 +152,9 @@ pub trait GoalRepository {
         &self,
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
+
+    /// Every Goal, in no set order.
+    fn list(&self) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `Project` aggregates.
@@ -183,6 +193,11 @@ pub trait ProjectRepository {
 
     /// Every Active Project, by title.
     fn list_active(&self) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
+
+    /// How many open Actions link to each Active Project.
+    fn open_action_counts_of_active(
+        &self,
+    ) -> impl Future<Output = Result<OpenActionCounts, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `Routine` aggregates.
@@ -249,6 +264,12 @@ pub trait DailyEntryRepository {
     /// The stored entry. A date that was never saved is `DailyEntry::empty`.
     fn get(&self, date: NaiveDate) -> impl Future<Output = Result<DailyEntry, Self::Error>> + Send;
 
+    /// The stored entries of the days in `week`. A day never saved has none.
+    fn in_week(
+        &self,
+        week: WeekStart,
+    ) -> impl Future<Output = Result<Vec<DailyEntry>, Self::Error>> + Send;
+
     /// Stores `entry` if the stored version is still `loaded`, the version
     /// `entry` was loaded with, and every success Action is still on its day.
     fn save(
@@ -312,4 +333,24 @@ pub trait DuoCycleRepository {
         &self,
         day: NaiveDate,
     ) -> impl Future<Output = Result<Option<DuoCycle>, Self::Error>> + Send;
+}
+
+/// Loads and stores whole `WeeklyReview` aggregates, one per week.
+pub trait WeeklyReviewRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored review. A week that was never saved is `WeeklyReview::empty`.
+    fn get(
+        &self,
+        week: WeekStart,
+    ) -> impl Future<Output = Result<WeeklyReview, Self::Error>> + Send;
+
+    /// Stores `review` if the stored version is still `loaded`, the version
+    /// `review` was loaded with. Returns `false` and changes nothing when
+    /// another save got there first.
+    fn save(
+        &self,
+        review: &WeeklyReview,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }
