@@ -120,12 +120,23 @@ pub struct FocusApi {
 
 impl FocusApi {
     pub fn create_action(&mut self, title: &str, do_date: &str, priority: Priority) {
+        self.create_linked_action(title, do_date, priority, None);
+    }
+
+    /// Creates an Action that belongs to the Project `project_id`, if any.
+    pub fn create_linked_action(
+        &mut self,
+        title: &str,
+        do_date: &str,
+        priority: Priority,
+        project_id: Option<&str>,
+    ) {
         let request = CreateActionRequest {
             id: Uuid::now_v7().to_string(),
             title: title.to_owned(),
             do_date: do_date.to_owned(),
             priority: priority.into(),
-            project_id: None,
+            project_id: project_id.map(str::to_owned),
         };
         self.runtime
             .block_on(self.client.create_action(request))
