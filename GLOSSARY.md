@@ -1,0 +1,17 @@
+# Glossary
+
+PPV Pro terms that LifeOS code uses. Each term is the name in the UI and in code. Sources are in `docs/research/ppv-pro.md`.
+
+- **Action**: one task you do on one day. "Action" is the word in the UI and in code. Do not call it a task.
+- **Do Date**: the day you plan to do an Action. Every open Action has one.
+- **Priority**: the kind and urgency of an Action. The values are Urgent, Scheduled, P1 to P4, Quick, and Reminder.
+- **Backlog**: the timing of an open Action whose Do Date is before today.
+- **Today**: the timing of an open Action whose Do Date is today.
+- **Future**: the timing of an open Action whose Do Date is after today.
+- **Focus Zone**: the daily dashboard. It lists today's and the backlog's open Actions, and the Actions completed today.
+- **Alignment Zone**: the dashboard for direction. It shows Pillars, Life Aspirations, and their Goals, Projects, and Routines.
+- **Pillar**: one of two to six core values, written as a word or a short phrase.
+- **Life Aspiration**: an emotional, long-lived direction. It is active or inactive, and an active one needs at least one active Goal.
+- **Goal**: a time-bound objective of 3 to 12 months under one Life Aspiration.
+- **Project**: a time-bound piece of work, smaller than a Goal, that moves one Goal forward.
+- **Routine**: a behavior you design and repeat under a Goal. Each time you do it is an Action.
