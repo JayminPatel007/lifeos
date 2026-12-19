@@ -115,7 +115,7 @@ pub trait ProjectRepository {
 pub trait PillarsRepository {
     type Error: std::error::Error + Send + Sync + 'static;
 
-    /// The stored set, or `PillarsAndPurpose::empty()` when none was saved yet.
+    /// The stored set. Before the first save it is `PillarsAndPurpose::empty()`.
     fn get(&self) -> impl Future<Output = Result<PillarsAndPurpose, Self::Error>> + Send;
 
     /// Stores `set` if the stored version is still `loaded`, the version

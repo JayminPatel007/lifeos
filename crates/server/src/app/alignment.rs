@@ -1,16 +1,17 @@
 use chrono::NaiveDate;
 use domain::{
     AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
-    LifeAspiration, LifeAspirationId, LifeAspirationRepository, Project, ProjectId,
-    ProjectRepository, Title,
+    LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
+    PillarsError, PillarsRepository, Project, ProjectId, ProjectRepository, Title,
 };
 use uuid::Uuid;
 
 /// The Alignment Zone use cases. Callers pass already-parsed domain values.
-pub struct AlignmentZone<A, G, P> {
+pub struct AlignmentZone<A, G, P, L> {
     aspirations: A,
     goals: G,
     projects: P,
+    pillars: L,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -23,21 +24,27 @@ pub enum AlignmentError {
     GoalNotFound(GoalId),
     #[error(transparent)]
     Goal(#[from] GoalError),
+    #[error(transparent)]
+    Pillars(#[from] PillarsError),
+    #[error("the Pillars changed since version {0}")]
+    StalePillars(i64),
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<A, G, P> AlignmentZone<A, G, P>
+impl<A, G, P, L> AlignmentZone<A, G, P, L>
 where
     A: LifeAspirationRepository,
     G: GoalRepository,
     P: ProjectRepository,
+    L: PillarsRepository,
 {
-    pub fn new(aspirations: A, goals: G, projects: P) -> Self {
+    pub fn new(aspirations: A, goals: G, projects: P, pillars: L) -> Self {
         AlignmentZone {
             aspirations,
             goals,
             projects,
+            pillars,
         }
     }
 
@@ -155,6 +162,35 @@ where
             .await
             .map_err(storage)?;
         Ok(AspirationDashboard::build(aspiration, goals, projects))
+    }
+
+    pub async fn pillars(&self) -> Result<PillarsAndPurpose, AlignmentError> {
+        self.pillars.get().await.map_err(storage)
+    }
+
+    /// Replaces the set read at `expected`. Input is checked before the
+    /// version, so a bad set is refused even when it is also stale. A save
+    /// equal to the stored set returns it without a write.
+    pub async fn set_pillars(
+        &self,
+        purpose: &str,
+        pillars: Vec<PillarText>,
+        expected: i64,
+    ) -> Result<PillarsAndPurpose, AlignmentError> {
+        let mut set = self.pillars.get().await.map_err(storage)?;
+        let loaded = set.version();
+        set.replace(purpose, pillars)?;
+        if loaded != expected {
+            return Err(AlignmentError::StalePillars(expected));
+        }
+        if set.version() == loaded {
+            return Ok(set);
+        }
+        if self.pillars.save(&set, loaded).await.map_err(storage)? {
+            Ok(set)
+        } else {
+            Err(AlignmentError::StalePillars(expected))
+        }
     }
 }
 
