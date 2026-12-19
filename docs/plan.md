@@ -100,7 +100,7 @@ struct AspirationDashboard { aspiration: LifeAspiration, goals: Vec<(Goal, Vec<P
                              needs_active_goal: bool }   // true when Active and no Goal is Active
 ```
 
-The Goal and Project status values are a LifeOS decision. The transcripts do not list them.
+The Goal and Project status values are a LifeOS decision. The transcripts do not list them. Allowed Goal changes: NotStarted to Active or Dropped, Active to Completed or Dropped, Completed or Dropped back to Active. Allowed Project changes: Planned to Active or OnHold, Active to OnHold or Completed, OnHold or Completed back to Active. A change to the current status succeeds and changes nothing.
 
 Each aggregate root (`Action`, `LifeAspiration`, `Goal`, `Project`) has one repository trait in `domain` and one sqlx implementation in `server`. Aggregates reference each other by id. Domain events wait until a consumer needs one. Phase 4's weekly roll-ups are the first likely consumer. The gRPC handlers parse proto messages into domain types once, then call application services that load an aggregate, call one method, and save it.
 
@@ -256,16 +256,16 @@ The Alignment Zone lists your Life Aspirations. Opening one shows its dashboard,
 
 ### P2.1 LifeAspiration, Goal, and Project aggregates
 
-- [ ] Depends on: P0.1.
-- [ ] Files: `crates/domain/src/{aspiration.rs,goal.rs,project.rs,alignment.rs}`.
-- [ ] Change: the types from the data shape. `AspirationDashboard::build(aspiration, goals, projects)` groups Projects under their Goal and sets `needs_active_goal`.
-- [ ] Result you see: the domain tests pass.
-- [ ] Unit: `cargo test -p domain` covers these cases:
+- [x] Depends on: P0.1.
+- [x] Files: `crates/domain/src/{aspiration.rs,goal.rs,project.rs,alignment.rs}`.
+- [x] Change: the types from the data shape. `AspirationDashboard::build(aspiration, goals, projects)` groups Projects under their Goal and sets `needs_active_goal`.
+- [x] Result you see: the domain tests pass.
+- [x] Unit: `cargo test -p domain` covers these cases:
   - Goal and Project status changes follow only the allowed transitions. A Completed Goal cannot become NotStarted.
   - `needs_active_goal` is true for an Active aspiration with only NotStarted Goals. It is false for an Inactive aspiration.
   - Projects are grouped under the right Goal, and Goals are ordered by target date.
-- [ ] Live: n/a. P2.3 covers it.
-- [ ] Perf: n/a. Pure functions.
+- [x] Live: n/a. P2.3 covers it.
+- [x] Perf: n/a. Pure functions.
 
 ### P2.2 Tables and AlignmentService
 
