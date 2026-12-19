@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
     ActionId, ActionLink, ActionState, Activity, AspirationDashboard, Goal, GoalId, GoalStatus,
-    LifeAspiration, LifeAspirationId, Priority, Routine, RoutineError, RoutineId, RoutineStatus,
-    Title,
+    LifeAspiration, LifeAspirationId, OpenActionCounts, Priority, Routine, RoutineError, RoutineId,
+    RoutineStatus, Title,
 };
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -117,14 +117,18 @@ fn the_dashboard_lists_each_goals_routines_in_creation_order() {
     let morning_run = routine(run.id(), "Morning run");
     let (run_id, sleep_id) = (run.id(), sleep.id());
 
-    let view = AspirationDashboard::build(a, [run, sleep], []).with_routines([
-        morning_run,
-        lights_out,
-        stretch,
-    ]);
+    let view = AspirationDashboard::build(
+        a,
+        [run, sleep],
+        [],
+        [morning_run, lights_out, stretch],
+        &OpenActionCounts::new(),
+    );
 
-    assert_eq!(titles(view.routines_of(run_id)), ["Stretch", "Morning run"]);
-    assert_eq!(titles(view.routines_of(sleep_id)), ["Lights out at 22:30"]);
+    assert_eq!(view.goals[0].goal.id(), run_id);
+    assert_eq!(titles(&view.goals[0].routines), ["Stretch", "Morning run"]);
+    assert_eq!(view.goals[1].goal.id(), sleep_id);
+    assert_eq!(titles(&view.goals[1].routines), ["Lights out at 22:30"]);
 }
 
 #[test]
@@ -132,13 +136,17 @@ fn routines_of_goals_not_shown_are_left_out() {
     let a = aspiration();
     let run = goal(&a, "Run a 10K");
     let other = goal(&aspiration(), "Learn Rust");
-    let other_id = other.id();
     let run_id = run.id();
 
-    let view = AspirationDashboard::build(a, [run], [])
-        .with_routines([routine(other_id, "Read a chapter")]);
+    let view = AspirationDashboard::build(
+        a,
+        [run],
+        [],
+        [routine(other.id(), "Read a chapter")],
+        &OpenActionCounts::new(),
+    );
 
-    assert!(view.routines_of(other_id).is_empty());
-    assert!(view.routines_of(run_id).is_empty());
-    assert!(view.routines.is_empty());
+    assert_eq!(view.goals.len(), 1);
+    assert_eq!(view.goals[0].goal.id(), run_id);
+    assert!(view.goals[0].routines.is_empty());
 }

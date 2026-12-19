@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionId, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles,
-    PillarsAndPurpose, Project, ProjectId, Routine, RoutineId,
+    OpenActionCounts, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine, RoutineId,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -140,11 +140,28 @@ pub trait ProjectRepository {
         project: &Project,
     ) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
 
+    /// Stores `project`'s status only if the stored status is still
+    /// `loaded`, like `GoalRepository::save_status`.
+    fn save_status(
+        &self,
+        project: &Project,
+        loaded: ProjectStatus,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
     /// The Projects of every Goal under `aspiration`.
     fn list_for_aspiration(
         &self,
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
+
+    /// How many open Actions link to each Project under `aspiration`.
+    fn open_action_counts(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> impl Future<Output = Result<OpenActionCounts, Self::Error>> + Send;
+
+    /// Every Active Project, by title.
+    fn list_active(&self) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `Routine` aggregates.

@@ -1,6 +1,6 @@
 use domain::{
     Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, PillarText,
-    PillarsAndPurpose, ProjectId, ProjectStatus, RoutineId, RoutineStatus, Title,
+    PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus, RoutineId, RoutineStatus, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -185,6 +185,33 @@ impl AlignmentService for Alignment {
             routine: Some(routine_to_proto(&routine)),
         }))
     }
+
+    async fn set_project_status(
+        &self,
+        request: Request<pb::SetProjectStatusRequest>,
+    ) -> Result<Response<pb::SetProjectStatusResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("project_id", &req.project_id)?;
+        let to = parse_project_status(req.status)?;
+        let project = self
+            .zone
+            .set_project_status(id.into(), to)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetProjectStatusResponse {
+            project: Some(project_to_proto(&project)),
+        }))
+    }
+
+    async fn list_active_projects(
+        &self,
+        _request: Request<pb::ListActiveProjectsRequest>,
+    ) -> Result<Response<pb::ListActiveProjectsResponse>, Status> {
+        let projects = self.zone.active_projects().await.map_err(status)?;
+        Ok(Response::new(pb::ListActiveProjectsResponse {
+            projects: projects.iter().map(project_to_proto).collect(),
+        }))
+    }
 }
 
 fn status(e: AlignmentError) -> Status {
@@ -192,8 +219,11 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::AlreadyExists { .. } => Status::already_exists(format!("id: {e}")),
         AlignmentError::AspirationNotFound(_) => Status::not_found(format!("aspiration_id: {e}")),
         AlignmentError::GoalNotFound(_) => Status::not_found(format!("goal_id: {e}")),
+        AlignmentError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
         AlignmentError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
-        AlignmentError::Goal(_) => Status::failed_precondition(e.to_string()),
+        AlignmentError::Goal(_) | AlignmentError::Project(_) => {
+            Status::failed_precondition(e.to_string())
+        }
         AlignmentError::Pillars(_) => invalid("pillars", e),
         AlignmentError::StalePillars(_) => Status::aborted(format!("expected_version: {e}")),
         AlignmentError::Storage(_) => {
@@ -212,6 +242,20 @@ fn parse_goal_status(raw: i32) -> Result<GoalStatus, Status> {
         pb::GoalStatus::Active => GoalStatus::Active,
         pb::GoalStatus::Completed => GoalStatus::Completed,
         pb::GoalStatus::Dropped => GoalStatus::Dropped,
+    })
+}
+
+fn parse_project_status(raw: i32) -> Result<ProjectStatus, Status> {
+    let status = pb::ProjectStatus::try_from(raw)
+        .map_err(|_| invalid("status", format!("{raw} is not a known ProjectStatus")))?;
+    Ok(match status {
+        pb::ProjectStatus::Unspecified => {
+            return Err(invalid("status", "ProjectStatus is required"));
+        }
+        pb::ProjectStatus::Planned => ProjectStatus::Planned,
+        pb::ProjectStatus::Active => ProjectStatus::Active,
+        pb::ProjectStatus::OnHold => ProjectStatus::OnHold,
+        pb::ProjectStatus::Completed => ProjectStatus::Completed,
     })
 }
 
@@ -275,18 +319,36 @@ fn dashboard_to_proto(dashboard: &AspirationDashboard) -> pb::GetAspirationDashb
         goals: dashboard
             .goals
             .iter()
-            .map(|(goal, projects)| pb::DashboardGoal {
-                goal: Some(goal_to_proto(goal)),
-                projects: projects.iter().map(project_to_proto).collect(),
-                routines: dashboard
-                    .routines_of(goal.id())
+            .map(|section| pb::DashboardGoal {
+                goal: Some(goal_to_proto(&section.goal)),
+                projects: section
+                    .projects
                     .iter()
-                    .map(routine_to_proto)
+                    .map(|(project, _)| project_to_proto(project))
+                    .collect(),
+                routines: section.routines.iter().map(routine_to_proto).collect(),
+                project_health: section
+                    .projects
+                    .iter()
+                    .filter_map(|(project, health)| health_to_proto(project, *health))
                     .collect(),
             })
             .collect(),
         needs_active_goal: dashboard.needs_active_goal,
     }
+}
+
+/// `None` for a Project that is not Active, which has no health to show.
+fn health_to_proto(project: &domain::Project, health: ProjectHealth) -> Option<pb::ProjectHealth> {
+    let open_actions = match health {
+        ProjectHealth::NotActive => return None,
+        ProjectHealth::NoNextAction => 0,
+        ProjectHealth::OpenActions(n) => n.get(),
+    };
+    Some(pb::ProjectHealth {
+        project_id: Uuid::from(project.id()).to_string(),
+        open_actions,
+    })
 }
 
 fn pillars_to_proto(set: &PillarsAndPurpose) -> pb::PillarsAndPurpose {

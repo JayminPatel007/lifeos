@@ -37,6 +37,12 @@ service AlignmentService {
   // Pauses or resumes a Routine. Setting the current status succeeds and
   // changes nothing. NOT_FOUND when the Routine is not stored.
   rpc SetRoutineStatus(SetRoutineStatusRequest) returns (SetRoutineStatusResponse);
+  // Changes a Project's status, like SetGoalStatus. NOT_FOUND when the
+  // Project is not stored.
+  rpc SetProjectStatus(SetProjectStatusRequest) returns (SetProjectStatusResponse);
+  // Every Active Project of every aspiration, by title, for the Focus Zone's
+  // Project menu.
+  rpc ListActiveProjects(ListActiveProjectsRequest) returns (ListActiveProjectsResponse);
 }
 
 enum Activity {
@@ -143,6 +149,17 @@ message DashboardGoal {
   repeated Project projects = 2;
   // In creation order.
   repeated Routine routines = 3;
+  // One for each Active Project in `projects`. A Project that is not Active
+  // has none.
+  repeated ProjectHealth project_health = 4;
+}
+
+// Whether an Active Project has a next Action.
+message ProjectHealth {
+  string project_id = 1;
+  // The Actions linked to the Project that are not done. 0 means the
+  // Project has no next Action.
+  uint32 open_actions = 2;
 }
 
 message GetAspirationDashboardResponse {
@@ -214,4 +231,20 @@ message SetRoutineStatusRequest {
 
 message SetRoutineStatusResponse {
   Routine routine = 1;
+}
+
+// The server rejects UNSPECIFIED.
+message SetProjectStatusRequest {
+  string project_id = 1;
+  ProjectStatus status = 2;
+}
+
+message SetProjectStatusResponse {
+  Project project = 1;
+}
+
+message ListActiveProjectsRequest {}
+
+message ListActiveProjectsResponse {
+  repeated Project projects = 1;
 }

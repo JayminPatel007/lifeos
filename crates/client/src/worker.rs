@@ -8,8 +8,9 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, FocusView, Goal,
-    GoalId, GoalStatus, LifeAspiration, LifeAspirationId, PillarText, PillarsAndPurpose, Priority,
-    Project, ProjectId, ProjectStatus, Timing, Title,
+    GoalId, GoalSection, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles, PillarText,
+    PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, RoutineId,
+    Timing, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -61,6 +62,11 @@ pub enum Command {
         on: NaiveDate,
     },
     ReopenAction(ActionId),
+    /// Links the Action to `project`, or unlinks it when `project` is `None`.
+    LinkAction {
+        id: ActionId,
+        project: Option<ProjectId>,
+    },
     ListFocus {
         today: NaiveDate,
     },
@@ -76,6 +82,7 @@ pub enum Command {
     },
     ListAspirations,
     GetAspirationDashboard(LifeAspirationId),
+    ListActiveProjects,
     GetPillars,
     /// Replaces the stored Purpose and Pillars with `set`'s, if the stored
     /// version is still `expected_version`.
@@ -90,9 +97,12 @@ pub enum Reply {
     /// The server's version, or `None` when the call failed.
     Ping(Option<String>),
     ActionCreated(ActionId, Result<(), String>),
-    /// A reschedule, completion, or reopen of the Action.
+    /// A reschedule, completion, reopen, or link of the Action.
     ActionChanged(ActionId, Result<(), String>),
-    Focus(Result<FocusView, String>),
+    /// The Focus Zone and the title of each Project its Actions link to.
+    Focus(Result<(FocusView, LinkTitles), String>),
+    /// Every Active Project, by title.
+    ActiveProjects(Result<Vec<Project>, String>),
     AspirationCreated(LifeAspirationId, Result<(), String>),
     GoalCreated(GoalId, Result<(), String>),
     ProjectCreated(ProjectId, Result<(), String>),
@@ -183,6 +193,14 @@ fn run(
                 let result = runtime.block_on(focus.reopen_action(request));
                 Reply::ActionChanged(id, result.map(drop).map_err(user_message))
             }
+            Command::LinkAction { id, project } => {
+                let request = pb::LinkActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    project_id: project.map(|p| Uuid::from(p).to_string()),
+                };
+                let result = runtime.block_on(focus.link_action(request));
+                Reply::ActionChanged(id, result.map(drop).map_err(user_message))
+            }
             Command::ListFocus { today } => {
                 let request = pb::ListFocusRequest {
                     today: format_date(today),
@@ -260,6 +278,21 @@ fn run(
                     }),
                 )
             }
+            Command::ListActiveProjects => {
+                let request = pb::ListActiveProjectsRequest {};
+                let result = runtime.block_on(alignment.list_active_projects(request));
+                Reply::ActiveProjects(result.map_err(user_message).and_then(|response| {
+                    response
+                        .into_inner()
+                        .projects
+                        .into_iter()
+                        .map(parse_project)
+                        .collect::<Result<_, _>>()
+                        .map_err(|e| {
+                            format!("The server sent a Project the client cannot read: {e}")
+                        })
+                }))
+            }
             Command::GetPillars => {
                 let result = runtime.block_on(alignment.get_pillars(pb::GetPillarsRequest {}));
                 Reply::Pillars(
@@ -323,12 +356,16 @@ fn create_request(action: &Action) -> pb::CreateActionRequest {
         title: action.title().as_str().to_owned(),
         do_date: format_date(action.do_date()),
         priority: priority_to_proto(action.priority()).into(),
-        project_id: None,
+        // The form links only Projects. Routines add their own Actions.
+        project_id: match action.link() {
+            ActionLink::None | ActionLink::Routine(_) => None,
+            ActionLink::Project(id) => Some(Uuid::from(id).to_string()),
+        },
     }
 }
 
-fn parse_focus_view(response: pb::ListFocusResponse) -> Result<FocusView, String> {
-    Ok(FocusView {
+fn parse_focus_view(response: pb::ListFocusResponse) -> Result<(FocusView, LinkTitles), String> {
+    let view = FocusView {
         open: response
             .open
             .into_iter()
@@ -339,7 +376,16 @@ fn parse_focus_view(response: pb::ListFocusResponse) -> Result<FocusView, String
             .into_iter()
             .map(parse_action)
             .collect::<Result<_, _>>()?,
-    })
+    };
+    let titles = response
+        .project_titles
+        .iter()
+        .map(|(id, title)| {
+            let id = ProjectId::from(parse_uuid(id)?);
+            Ok((ActionLink::Project(id), parse_title(title)?))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok((view, titles))
 }
 
 fn parse_focus_row(row: pb::FocusAction) -> Result<(Action, Timing), String> {
@@ -366,13 +412,18 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
             completed_on: parse_date(&on)?,
         },
     };
+    let link = match (action.project_id, action.routine_id) {
+        (Some(project), _) => ActionLink::Project(ProjectId::from(parse_uuid(&project)?)),
+        (None, Some(routine)) => ActionLink::Routine(RoutineId::from(parse_uuid(&routine)?)),
+        (None, None) => ActionLink::None,
+    };
     Ok(Action::restore(
         ActionId::from(id),
         title,
         do_date,
         priority,
         state,
-        ActionLink::None,
+        link,
     ))
 }
 
@@ -387,20 +438,48 @@ fn parse_dashboard(
         .into_iter()
         .map(|row| {
             let goal = parse_goal(row.goal.ok_or("a dashboard row has no Goal")?)?;
+            let health = parse_health(row.project_health)?;
             let projects = row
                 .projects
                 .into_iter()
-                .map(parse_project)
-                .collect::<Result<_, _>>()?;
-            Ok((goal, projects))
+                .map(|project| {
+                    let project = parse_project(project)?;
+                    let health = health
+                        .get(&project.id())
+                        .copied()
+                        .unwrap_or(ProjectHealth::NotActive);
+                    Ok((project, health))
+                })
+                .collect::<Result<_, String>>()?;
+            // Routines show on the dashboard in P3.6.
+            Ok(GoalSection {
+                goal,
+                projects,
+                routines: Vec::new(),
+            })
         })
         .collect::<Result<_, String>>()?;
     Ok(AspirationDashboard {
         aspiration,
         goals,
         needs_active_goal: response.needs_active_goal,
-        routines: Default::default(),
     })
+}
+
+/// Each Active Project's health by id. A Project with no entry is not Active.
+fn parse_health(
+    rows: Vec<pb::ProjectHealth>,
+) -> Result<std::collections::HashMap<ProjectId, ProjectHealth>, String> {
+    rows.into_iter()
+        .map(|row| {
+            let id = ProjectId::from(parse_uuid(&row.project_id)?);
+            let health = match std::num::NonZeroU32::new(row.open_actions) {
+                Some(n) => ProjectHealth::OpenActions(n),
+                None => ProjectHealth::NoNextAction,
+            };
+            Ok((id, health))
+        })
+        .collect()
 }
 
 /// Takes the server's `needs_more_pillars` as it is: the server is the

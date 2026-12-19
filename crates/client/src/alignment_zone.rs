@@ -111,6 +111,14 @@ impl AlignmentZone {
         }
     }
 
+    /// Asks again for the open dashboard, whose Projects' open Actions may
+    /// have changed in the Focus Zone.
+    pub fn reload_dashboard(&self, worker: &Worker) {
+        if let Some(dashboard) = &self.open {
+            dashboard.reload(worker);
+        }
+    }
+
     /// Replies for a dashboard the user has left are dropped with it.
     fn dashboard(&mut self, id: Option<LifeAspirationId>) -> Option<&mut Dashboard> {
         self.open

@@ -1,9 +1,9 @@
 use chrono::NaiveDate;
 use domain::{
     Activity, ChildInsert, Goal, GoalId, GoalRepository, GoalStatus, LifeAspiration,
-    LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose, PillarsRepository,
-    Project, ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId, RoutineRepository,
-    RoutineStatus, Title,
+    LifeAspirationId, LifeAspirationRepository, OpenActionCounts, PillarText, PillarsAndPurpose,
+    PillarsRepository, Project, ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId,
+    RoutineRepository, RoutineStatus, Title,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
@@ -183,6 +183,16 @@ impl ProjectRepository for PgProjects {
         child_insert(result)
     }
 
+    async fn save_status(&self, project: &Project, loaded: ProjectStatus) -> Result<bool, DbError> {
+        let result = sqlx::query("UPDATE projects SET status = $2 WHERE id = $1 AND status = $3")
+            .bind(Uuid::from(project.id()))
+            .bind(project_status_column(project.status()))
+            .bind(project_status_column(loaded))
+            .execute(&self.pool)
+            .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
     async fn list_for_aspiration(
         &self,
         aspiration: LifeAspirationId,
@@ -192,6 +202,36 @@ impl ProjectRepository for PgProjects {
              FROM projects p JOIN goals g ON g.id = p.goal_id WHERE g.aspiration_id = $1",
         )
         .bind(Uuid::from(aspiration))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_project).collect()
+    }
+
+    /// One grouped query for the whole aspiration.
+    async fn open_action_counts(
+        &self,
+        aspiration: LifeAspirationId,
+    ) -> Result<OpenActionCounts, DbError> {
+        let rows: Vec<(Uuid, i64)> = sqlx::query_as(
+            "SELECT a.project_id, count(*) FROM actions a \
+             JOIN projects p ON p.id = a.project_id JOIN goals g ON g.id = p.goal_id \
+             WHERE g.aspiration_id = $1 AND a.completed_on IS NULL GROUP BY a.project_id",
+        )
+        .bind(Uuid::from(aspiration))
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, count)| (id.into(), u32::try_from(count).unwrap_or(u32::MAX)))
+            .collect())
+    }
+
+    async fn list_active(&self) -> Result<Vec<Project>, DbError> {
+        let rows: Vec<ChildRow> = sqlx::query_as(
+            "SELECT id, goal_id, title, target, status FROM projects \
+             WHERE status = $1 ORDER BY lower(title), id",
+        )
+        .bind(project_status_column(ProjectStatus::Active))
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(parse_project).collect()

@@ -82,6 +82,7 @@ impl App {
                         .action_changed(id, result, &self.worker, self.clock.today());
                 }
                 Reply::Focus(result) => self.focus_zone.focus_listed(result),
+                Reply::ActiveProjects(result) => self.focus_zone.projects_listed(result),
                 Reply::AspirationCreated(id, result) => {
                     self.alignment_zone
                         .aspiration_created(id, result, &self.worker);
@@ -123,11 +124,20 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.receive_replies();
         self.ping_when_due(ui.ctx());
+        let shown = self.zone;
         egui::Panel::top("zones")
             .frame(
                 egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 0)),
             )
             .show(ui, |ui| nav::tabs(ui, &mut self.zone));
+        // Each zone shows what the other changed, such as an Action
+        // completed in the Focus Zone on its Project in the Alignment Zone.
+        if self.zone != shown {
+            match self.zone {
+                Zone::Focus => self.focus_zone.reload(&self.worker, self.clock.today()),
+                Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),
+            }
+        }
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.label(status_text(&self.connection));
         });
