@@ -45,7 +45,6 @@ pub enum Command {
     Ping,
     /// Stores a new open Action.
     CreateAction(Action),
-    /// Moves an Action's Do Date to `to`.
     RescheduleAction {
         id: ActionId,
         to: NaiveDate,
