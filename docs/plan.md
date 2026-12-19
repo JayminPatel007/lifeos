@@ -303,11 +303,146 @@ The Alignment Zone lists your Life Aspirations. Opening one shows its dashboard,
 - [x] Perf: the metric is dashboard frame time, the median `harness.step()` over 100 frames, with 20 Goals and 100 Projects. It fails if the median is over 8 ms. Also re-run the Focus Zone probes. Measured on 2026-12-19: dashboard median 382 to 385 microseconds with all 120 rows laid out, Focus Zone median 66 microseconds.
 - [x] Review: you see all five screenshots. Slice 2 is done when you approve them.
 
+## Phase 3: Actions in the hierarchy (slice 3)
+
+Slice 3 connects daily work to direction. The Alignment Zone shows your Pillars and Purpose at the top. An Action can belong to a Project or a Routine, and the Focus Zone shows which one. A Goal holds Routines beside its Projects, and **Add today** turns a Routine into today's Action.
+
+The slice is done when `scripts/e2e.sh hierarchy` passes and you approve its screenshots. The `focus_zone` and `aspiration_dashboard` scenarios must keep passing.
+
+### Decisions for phase 3
+
+These are LifeOS decisions. Bradley's public videos do not settle them. Each one waits for your review of this plan.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Pillars | One `PillarsAndPurpose` aggregate for the whole app. It holds a Purpose text and 0 to 6 Pillars. Each Pillar is 1 to 60 characters, and no two match when case is ignored. Fewer than 2 Pillars shows a hint, not an error. | Bradley says "two to six pillars". An empty list must be allowed so a new install can start. |
+| Saving Pillars | You edit Purpose and Pillars together and save the whole set. The save carries the version it read, and a stale save gets `ABORTED`. | One form, one write. A stale save must not silently undo another edit. |
+| What an Action belongs to | `ActionLink` is `None`, `Project(ProjectId)`, or `Routine(RoutineId)`. An Action belongs to at most one of them. | Bradley: Actions link to a Project, a Routine, or a Topic. Topics wait for phase 5. |
+| Changing the link | You set the link when you create an Action, and you can change it later with **Link**. | Planning often starts with a loose Action. |
+| Routine | A `Routine` has a title, a Goal, and Active or Paused. It has no schedule in phase 3. You press **Add today** to make today's Action. | A schedule engine is a large feature. Bradley's own flow is "add an action from the routine, it defaults to today". |
+| One Action per Routine per day | **Add today** twice on the same day returns the same Action. A unique key on the Routine and the Do Date enforces it. | A double click or a retry must not create two Actions. |
+| Project health | An Active Project shows its count of open Actions. An Active Project with no open Actions shows "No next Action". | From PPV classic: a project with no action items "is stalled". It is a hint and blocks nothing. |
+
+### Data shape for slice 3
+
+```rust
+// crates/domain
+struct PillarText(String);                       // trimmed, 1 to 60 characters
+struct PillarsAndPurpose { purpose: String, pillars: Vec<PillarText>, version: i64 }
+impl PillarsAndPurpose {
+	fn replace(&mut self, purpose: &str, pillars: Vec<PillarText>) -> Result<(), PillarsError> // TooMany, Duplicate
+	fn needs_more_pillars(&self) -> bool       // fewer than 2
+}
+
+id!(RoutineId);
+enum ActionLink { None, Project(ProjectId), Routine(RoutineId) }
+// Action gains `link: ActionLink`, set by `Action::create` and changed by `Action::link_to(ActionLink)`.
+
+enum RoutineStatus { Active, Paused }
+struct Routine { id: RoutineId, goal: GoalId, title: Title, status: RoutineStatus }
+impl Routine { fn action_for(&self, id: ActionId, today: NaiveDate, priority: Priority) -> Result<Action, RoutineError> } // Paused fails
+
+// AspirationDashboard gains Routines per Goal, and an open-Action count per Project.
+struct GoalSection { goal: Goal, projects: Vec<(Project, ProjectHealth)>, routines: Vec<Routine> }
+enum ProjectHealth { NotActive, OpenActions(u32), NoNextAction }
+```
+
+The Focus Zone and the dashboard need the title of an Action's Project or Routine. The server reads it with a join and returns it next to the Action. The domain `Action` keeps only the id.
+
+### Pull requests in landing order
+
+| PR | Change | Depends on | Review-gated |
+| --- | --- | --- | --- |
+| P3.1 | `PillarsAndPurpose` in domain, table, and `AlignmentService.GetPillars` and `SetPillars` | main | no |
+| P3.2 | Pillars and Purpose at the top of the Alignment Zone, with an edit form | P3.1 | yes |
+| P3.3 | `ActionLink` in domain, `actions.project_id`, the link in `CreateAction`, `LinkAction`, and project titles in `ListFocus` | main | no |
+| P3.4 | Project picker on the Focus Zone form, project name on rows, open-Action counts on the dashboard | P3.2, P3.3 | yes |
+| P3.5 | `Routine` in domain, `routines` table, `CreateRoutine`, `SetRoutineStatus`, `AddRoutineToday`, Routines in the dashboard response | P3.3 | no |
+| P3.6 | Routines on the dashboard with **Add routine** and **Add today**, routine name on Focus Zone rows, full `hierarchy` scenario | P3.4, P3.5 | yes |
+
+P3.1 and P3.3 are independent and can be built at the same time. P3.5 needs P3.3, because it adds the `Routine` case to `ActionLink`.
+
+### P3.1 Pillars and Purpose on the server
+
+- [ ] Depends on: main.
+- [ ] Files: `crates/domain/src/pillars.rs`, `crates/domain/tests/pillars.rs`, `crates/domain/src/repository.rs`, `crates/server/migrations/0004_pillars.sql`, `proto/lifeos/v1/alignment.proto`, `crates/server/src/{app,db,grpc}/alignment.rs`, `crates/server/tests/pillars.rs`.
+- [ ] Change: the aggregate from the data shape, one row in `pillars_and_purpose`, `GetPillars`, and `SetPillars(purpose, pillars, expected_version)`.
+- [ ] Unit: 7 Pillars fail with `TooMany`. "Health" and " health " together fail with `Duplicate`. A 61-character Pillar fails. An empty Purpose is allowed. `needs_more_pillars` is true for 0 and 1 Pillars and false for 2.
+- [ ] Live: `crates/server/tests/pillars.rs` uses the real binary and the gRPC client only. A new database returns an empty set at version 0. A save at version 0 succeeds and returns version 1. A second save at version 0 gets `ABORTED`, and the stored set is unchanged. Repeating the same save at the current version succeeds and changes nothing. The set survives a server restart.
+- [ ] Perf: n/a. One small row.
+
+### P3.2 Pillars and Purpose in the Alignment Zone
+
+- [ ] Depends on: P3.1.
+- [ ] Files: `crates/client/src/{alignment_zone.rs,pillars.rs,worker.rs}`, `crates/e2e/tests/hierarchy.rs`, `crates/e2e/src/lib.rs`.
+- [ ] Change: the top of the Alignment Zone shows the Purpose and the Pillars as pills. **Edit** opens a form with the Purpose field, one field per Pillar, **Add pillar** (hidden at 6), a remove button per Pillar, **Save**, and **Cancel**. Fewer than 2 Pillars shows "PPV Pro suggests two to six Pillars." A stale save shows "Someone else changed these. Reload to see them." and keeps your edits.
+- [ ] Live: `scripts/e2e.sh hierarchy`, the part `pillars`. Pass conditions:
+  - A new install shows the empty state and the hint. Screenshot `01-pillars-empty.png`.
+  - Enter the Purpose "Live well and help others grow" and the Pillars "Health", "Craft", and "Family", then save. The pills show in that order. Screenshot `02-pillars-saved.png`.
+  - A second Pillar "health" shows "Already a Pillar" and saves nothing. Screenshot `03-pillar-duplicate.png`.
+  - Rebuild the App. The Purpose and Pillars are unchanged.
+- [ ] Perf: n/a. The section adds at most 7 widgets.
+- [ ] Review: you see the three screenshots before merge.
+
+### P3.3 Link an Action to a Project on the server
+
+- [ ] Depends on: main.
+- [ ] Files: `crates/domain/src/{action.rs,focus.rs}`, `crates/domain/tests/action.rs`, `crates/server/migrations/0005_action_links.sql`, `proto/lifeos/v1/focus.proto`, `crates/server/src/{app,db,grpc}/focus.rs`, `crates/server/tests/focus.rs`.
+- [ ] Change: `Action` gains `link: ActionLink`, with only the `None` and `Project` cases until P3.5. `actions.project_id` is a nullable foreign key. `CreateAction` takes an optional `project_id`. `LinkAction(id, project_id)` sets or clears the link and goes through the existing compare-and-set loop. `ListFocus` returns the project title next to each linked Action.
+- [ ] Unit: `link_to` works on an open Action and on a done Action. `matches_creation` compares the link.
+- [ ] Live: in `crates/server/tests/focus.rs`, through gRPC only:
+  - A create with an unknown `project_id` gets `NOT_FOUND`.
+  - A linked Action lists with its project title.
+  - `LinkAction` to none clears the title.
+  - A retried create with a different `project_id` gets `ALREADY_EXISTS`.
+- [ ] Perf: re-run the ListFocus probe with half of the 1,000 Actions linked. It fails if p95 is more than 20% over the 1.2 to 3.2 ms band.
+
+### P3.4 Projects in the Focus Zone and the dashboard
+
+- [ ] Depends on: P3.2, P3.3.
+- [ ] Files: `proto/lifeos/v1/alignment.proto`, `crates/server/src/{app,db,grpc}/alignment.rs`, `crates/server/tests/alignment.rs`, `crates/client/src/{focus_zone.rs,aspiration_dashboard.rs,worker.rs}`, `crates/e2e/tests/hierarchy.rs`.
+- [ ] Change, server: `GetAspirationDashboard` returns `ProjectHealth` for each Project. The domain computes it from the open-Action counts that the server reads.
+- [ ] Change, Focus Zone: the New Action form gains a **Project** menu that lists Active Projects by name, with "No project" first. Linked rows show the project name in weak text after the title. Each row's **Link** control sets or clears the Project.
+- [ ] Change, dashboard: each Active Project row shows "2 open Actions" or "No next Action".
+- [ ] Live: in `scripts/e2e.sh hierarchy`, the part `projects`. Pass conditions:
+  - Seed the "Health that lasts" tree through `AlignmentApi`. Create the Action "Order running shoes" linked to "Buy running shoes" from the Focus Zone. The row shows the project name. Screenshot `04-action-with-project.png`.
+  - In the dashboard, "Buy running shoes" shows "1 open Action" and "Couch-to-10K plan" shows "No next Action". Screenshot `05-project-health.png`.
+  - Complete "Order running shoes" in the Focus Zone, then return. "Buy running shoes" shows "No next Action".
+- [ ] Perf: the Focus Zone frame probe with half of the rows linked. It fails over 76.8 microseconds, which is 20% over the 64 microsecond baseline. Re-run the dashboard frame probe and the GetAspirationDashboard probe against their P2 baselines plus 20%.
+- [ ] Review: you see the two screenshots before merge.
+
+### P3.5 Routines on the server
+
+- [ ] Depends on: P3.3.
+- [ ] Files: `crates/domain/src/{routine.rs,action.rs,alignment.rs,ids.rs}`, `crates/domain/tests/routine.rs`, `crates/server/migrations/0006_routines.sql`, `proto/lifeos/v1/alignment.proto`, `proto/lifeos/v1/focus.proto`, `crates/server/src/{app,db,grpc}/{alignment,focus}.rs`, `crates/server/tests/routines.rs`.
+- [ ] Change: the `Routine` aggregate and the `routines` table. `actions` gains a nullable `routine_id` and a check that at most one of `project_id` and `routine_id` is set. It also gains a unique index on `(routine_id, do_date)`. The new calls are `CreateRoutine`, `SetRoutineStatus`, and `AddRoutineToday(routine_id, action_id, today, priority)`. `ListFocus` returns the routine title. The dashboard lists Routines under each Goal.
+- [ ] Unit: a Paused Routine refuses `action_for`. The Action from `action_for` is linked to its Routine and dated today.
+- [ ] Live: in `crates/server/tests/routines.rs`, through gRPC only:
+  - `AddRoutineToday` twice on one day returns the same Action and stores one row, even with a new `action_id`.
+  - The next day it creates a new Action.
+  - A Paused Routine gets `FAILED_PRECONDITION`.
+  - The Action lists in the Focus Zone with the routine title.
+  - Routines survive a restart.
+- [ ] Perf: re-run the GetAspirationDashboard probe with 20 Routines added. It fails if p95 is more than 20% over 2.1 ms.
+
+### P3.6 Routines in the UI and the full scenario
+
+- [ ] Depends on: P3.4, P3.5.
+- [ ] Files: `crates/client/src/{aspiration_dashboard.rs,focus_zone.rs,worker.rs}`, `crates/e2e/tests/hierarchy.rs`.
+- [ ] Change: each Goal section lists its Routines below its Projects. Each Routine row has a status pill, **Add today**, and **Pause** or **Resume**. **Add routine** works like **Add project**. Focus Zone rows show the routine name like a project name. After **Add today**, the button reads "Added for today" until the date changes.
+- [ ] Live: the full `scripts/e2e.sh hierarchy` scenario runs `pillars`, `projects`, and `routines` in one test. The `routines` part passes these conditions:
+  - Add the Routine "Morning run" to "Run a 10K". Screenshot `06-routine.png`.
+  - Press **Add today**. The Focus Zone shows "Morning run" with the routine name. Screenshot `07-routine-action.png`.
+  - Pressing **Add today** again through `FocusApi` stores no second Action.
+  - Pause the Routine. **Add today** is hidden.
+  - Restart the server and rebuild the App. The Pillars, the tree, and today's list are unchanged. Screenshot `08-after-restart.png`.
+- [ ] Perf: re-run the Focus Zone and dashboard frame probes against their gates.
+- [ ] Review: you see the three screenshots. Slice 3 is done when you approve them.
+
 ## Later phases (outline)
 
 Each phase below gets its own detailed plan, with the same boxes, after the phase before it lands.
 
-- **Phase 3: Actions in the hierarchy.** Link an Action to a Project. Add Routines under Goals. A Routine creates an Action on today's date when you click **Add today**. Pillars and Purpose appear at the top of the Alignment Zone.
 - **Phase 4: Cycles.** Daily entries with a reflection and tracked values. A weekly review that rolls up its days. DuoCycles of eight weeks with one to three priorities. The annual review comes later in this phase or the next.
 - **Phase 5: Knowledge Zone.** Topics, NeuroBits with the stages plan, viewing, and completed, and People. Actions and Goals link to Topics.
 - **Phase 6: Notables.** A **Notable** button on Actions, Goals, Projects, NeuroBits, and People. A yearly Remembrance view.
