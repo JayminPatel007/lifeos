@@ -1,8 +1,11 @@
 //! The LifeOS desktop client: an eframe `App` plus a gRPC worker thread.
 
+mod alignment_zone;
 mod app;
+mod aspiration_dashboard;
 mod clock;
 mod focus_zone;
+mod nav;
 mod widgets;
 mod worker;
 

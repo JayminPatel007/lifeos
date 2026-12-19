@@ -6,8 +6,13 @@ use std::thread;
 use std::time::Duration;
 
 use chrono::NaiveDate;
-use domain::{Action, ActionId, ActionState, FocusView, Priority, Timing, Title};
+use domain::{
+    Action, ActionId, ActionState, Activity, AspirationDashboard, FocusView, Goal, GoalId,
+    GoalStatus, LifeAspiration, LifeAspirationId, Priority, Project, ProjectId, ProjectStatus,
+    Timing, Title,
+};
 use proto::lifeos::v1 as pb;
+use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use tonic::transport::{Channel, Endpoint};
@@ -57,6 +62,18 @@ pub enum Command {
     ListFocus {
         today: NaiveDate,
     },
+    /// Stores a new Active aspiration.
+    CreateAspiration(LifeAspiration),
+    /// Stores a new NotStarted Goal.
+    CreateGoal(Goal),
+    /// Stores a new Planned Project.
+    CreateProject(Project),
+    SetGoalStatus {
+        id: GoalId,
+        to: GoalStatus,
+    },
+    ListAspirations,
+    GetAspirationDashboard(LifeAspirationId),
 }
 
 /// An `Err` holds a message to show the user.
@@ -67,6 +84,12 @@ pub enum Reply {
     /// A reschedule, completion, or reopen of the Action.
     ActionChanged(ActionId, Result<(), String>),
     Focus(Result<FocusView, String>),
+    AspirationCreated(LifeAspirationId, Result<(), String>),
+    GoalCreated(GoalId, Result<(), String>),
+    ProjectCreated(ProjectId, Result<(), String>),
+    GoalStatusSet(GoalId, Result<(), String>),
+    Aspirations(Result<Vec<LifeAspiration>, String>),
+    Dashboard(LifeAspirationId, Result<AspirationDashboard, String>),
 }
 
 /// A thread that owns a tokio runtime and the gRPC client. The UI hands it
@@ -114,7 +137,8 @@ fn run(
     // server goes away and comes back.
     let channel = runtime.block_on(async { connect_lazy(server) });
     let mut system = SystemServiceClient::new(channel.clone());
-    let mut focus = FocusServiceClient::new(channel);
+    let mut focus = FocusServiceClient::new(channel.clone());
+    let mut alignment = AlignmentServiceClient::new(channel);
     for command in commands {
         let reply = match command {
             Command::Ping => Reply::Ping(runtime.block_on(async {
@@ -158,6 +182,72 @@ fn run(
                         format!("The server sent a Focus Zone the client cannot read: {e}")
                     })
                 }))
+            }
+            Command::CreateAspiration(aspiration) => {
+                let request = pb::CreateAspirationRequest {
+                    id: Uuid::from(aspiration.id()).to_string(),
+                    title: aspiration.title().as_str().to_owned(),
+                    why: aspiration.why().to_owned(),
+                };
+                let result = runtime.block_on(alignment.create_aspiration(request));
+                Reply::AspirationCreated(aspiration.id(), result.map(drop).map_err(user_message))
+            }
+            Command::CreateGoal(goal) => {
+                let request = pb::CreateGoalRequest {
+                    id: Uuid::from(goal.id()).to_string(),
+                    aspiration_id: Uuid::from(goal.aspiration()).to_string(),
+                    title: goal.title().as_str().to_owned(),
+                    target: format_date(goal.target()),
+                };
+                let result = runtime.block_on(alignment.create_goal(request));
+                Reply::GoalCreated(goal.id(), result.map(drop).map_err(user_message))
+            }
+            Command::CreateProject(project) => {
+                let request = pb::CreateProjectRequest {
+                    id: Uuid::from(project.id()).to_string(),
+                    goal_id: Uuid::from(project.goal()).to_string(),
+                    title: project.title().as_str().to_owned(),
+                    target: format_date(project.target()),
+                };
+                let result = runtime.block_on(alignment.create_project(request));
+                Reply::ProjectCreated(project.id(), result.map(drop).map_err(user_message))
+            }
+            Command::SetGoalStatus { id, to } => {
+                let request = pb::SetGoalStatusRequest {
+                    goal_id: Uuid::from(id).to_string(),
+                    status: goal_status_to_proto(to).into(),
+                };
+                let result = runtime.block_on(alignment.set_goal_status(request));
+                Reply::GoalStatusSet(id, result.map(drop).map_err(user_message))
+            }
+            Command::ListAspirations => {
+                let result =
+                    runtime.block_on(alignment.list_aspirations(pb::ListAspirationsRequest {}));
+                Reply::Aspirations(result.map_err(user_message).and_then(|response| {
+                    response
+                        .into_inner()
+                        .aspirations
+                        .into_iter()
+                        .map(parse_aspiration)
+                        .collect::<Result<_, _>>()
+                        .map_err(|e| {
+                            format!("The server sent an aspiration the client cannot read: {e}")
+                        })
+                }))
+            }
+            Command::GetAspirationDashboard(id) => {
+                let request = pb::GetAspirationDashboardRequest {
+                    aspiration_id: Uuid::from(id).to_string(),
+                };
+                let result = runtime.block_on(alignment.get_aspiration_dashboard(request));
+                Reply::Dashboard(
+                    id,
+                    result.map_err(user_message).and_then(|response| {
+                        parse_dashboard(response.into_inner()).map_err(|e| {
+                            format!("The server sent a dashboard the client cannot read: {e}")
+                        })
+                    }),
+                )
             }
         };
         if replies.send(reply).is_err() {
@@ -225,8 +315,8 @@ fn parse_focus_row(row: pb::FocusAction) -> Result<(Action, Timing), String> {
 }
 
 fn parse_action(action: pb::Action) -> Result<Action, String> {
-    let id = Uuid::parse_str(&action.id).map_err(|_| format!("bad id {:?}", action.id))?;
-    let title = Title::parse(&action.title).map_err(|e| format!("bad title: {e}"))?;
+    let id = parse_uuid(&action.id)?;
+    let title = parse_title(&action.title)?;
     let do_date = parse_date(&action.do_date)?;
     let priority = parse_priority(action.priority)?;
     let state = match action.completed_on {
@@ -242,6 +332,103 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         priority,
         state,
     ))
+}
+
+/// Takes the server's order and its `needs_active_goal` as they are: the
+/// server built them with `AspirationDashboard::build`.
+fn parse_dashboard(
+    response: pb::GetAspirationDashboardResponse,
+) -> Result<AspirationDashboard, String> {
+    let aspiration = parse_aspiration(response.aspiration.ok_or("no aspiration")?)?;
+    let goals = response
+        .goals
+        .into_iter()
+        .map(|row| {
+            let goal = parse_goal(row.goal.ok_or("a dashboard row has no Goal")?)?;
+            let projects = row
+                .projects
+                .into_iter()
+                .map(parse_project)
+                .collect::<Result<_, _>>()?;
+            Ok((goal, projects))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(AspirationDashboard {
+        aspiration,
+        goals,
+        needs_active_goal: response.needs_active_goal,
+    })
+}
+
+fn parse_aspiration(aspiration: pb::LifeAspiration) -> Result<LifeAspiration, String> {
+    let activity = match pb::Activity::try_from(aspiration.activity) {
+        Ok(pb::Activity::Active) => Activity::Active,
+        Ok(pb::Activity::Inactive) => Activity::Inactive,
+        Ok(pb::Activity::Unspecified) | Err(_) => {
+            return Err(format!("unknown activity {}", aspiration.activity));
+        }
+    };
+    Ok(LifeAspiration::restore(
+        LifeAspirationId::from(parse_uuid(&aspiration.id)?),
+        parse_title(&aspiration.title)?,
+        &aspiration.why,
+        activity,
+    ))
+}
+
+fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
+    let status = match pb::GoalStatus::try_from(goal.status) {
+        Ok(pb::GoalStatus::NotStarted) => GoalStatus::NotStarted,
+        Ok(pb::GoalStatus::Active) => GoalStatus::Active,
+        Ok(pb::GoalStatus::Completed) => GoalStatus::Completed,
+        Ok(pb::GoalStatus::Dropped) => GoalStatus::Dropped,
+        Ok(pb::GoalStatus::Unspecified) | Err(_) => {
+            return Err(format!("unknown Goal status {}", goal.status));
+        }
+    };
+    Ok(Goal::restore(
+        GoalId::from(parse_uuid(&goal.id)?),
+        LifeAspirationId::from(parse_uuid(&goal.aspiration_id)?),
+        parse_title(&goal.title)?,
+        parse_date(&goal.target)?,
+        status,
+    ))
+}
+
+fn parse_project(project: pb::Project) -> Result<Project, String> {
+    let status = match pb::ProjectStatus::try_from(project.status) {
+        Ok(pb::ProjectStatus::Planned) => ProjectStatus::Planned,
+        Ok(pb::ProjectStatus::Active) => ProjectStatus::Active,
+        Ok(pb::ProjectStatus::OnHold) => ProjectStatus::OnHold,
+        Ok(pb::ProjectStatus::Completed) => ProjectStatus::Completed,
+        Ok(pb::ProjectStatus::Unspecified) | Err(_) => {
+            return Err(format!("unknown Project status {}", project.status));
+        }
+    };
+    Ok(Project::restore(
+        ProjectId::from(parse_uuid(&project.id)?),
+        GoalId::from(parse_uuid(&project.goal_id)?),
+        parse_title(&project.title)?,
+        parse_date(&project.target)?,
+        status,
+    ))
+}
+
+fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {
+    match status {
+        GoalStatus::NotStarted => pb::GoalStatus::NotStarted,
+        GoalStatus::Active => pb::GoalStatus::Active,
+        GoalStatus::Completed => pb::GoalStatus::Completed,
+        GoalStatus::Dropped => pb::GoalStatus::Dropped,
+    }
+}
+
+fn parse_uuid(raw: &str) -> Result<Uuid, String> {
+    Uuid::parse_str(raw).map_err(|_| format!("bad id {raw:?}"))
+}
+
+fn parse_title(raw: &str) -> Result<Title, String> {
+    Title::parse(raw).map_err(|e| format!("bad title: {e}"))
 }
 
 fn parse_date(raw: &str) -> Result<NaiveDate, String> {
