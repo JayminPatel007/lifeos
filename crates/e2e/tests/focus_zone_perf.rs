@@ -13,7 +13,8 @@ use chrono::NaiveDate;
 use client::{App, FixedClock, WINDOW_SIZE};
 use e2e::{Stack, wait_for_label};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
+use egui::accesskit::Role;
+use egui_kittest::kittest::{Queryable, by};
 use proto::lifeos::v1::Priority;
 
 const ACTIONS: usize = 200;
@@ -80,7 +81,10 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
         })
         .collect();
     times.sort();
-    let rows = harness.query_all_by_label_contains("Seeded Action").count();
+    // Each row's buttons are named after its title too, so count labels only.
+    let rows = harness
+        .query_all(by().role(Role::Label).label_contains("Seeded Action"))
+        .count();
     (times, rows)
 }
 
