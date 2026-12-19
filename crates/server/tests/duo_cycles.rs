@@ -135,7 +135,7 @@ async fn of_concurrent_overlapping_creates_exactly_one_lands() {
     let mut creates = tokio::task::JoinSet::new();
     // Four Mondays three weeks apart at most, so every pair shares days.
     let starts = [START, "2027-01-11", "2027-01-18", "2027-01-25"];
-    for n in 0..16 {
+    for n in 0..64 {
         let mut client = connect(server.addr).await;
         let start = starts[n % starts.len()];
         creates.spawn(async move {
@@ -166,7 +166,7 @@ async fn concurrent_retries_of_one_create_all_return_the_stored_cycle() {
     let mut c = connect(server.addr).await;
     let id = new_id();
     let mut creates = tokio::task::JoinSet::new();
-    for _ in 0..16 {
+    for _ in 0..64 {
         let mut client = connect(server.addr).await;
         let id = id.clone();
         creates.spawn(async move {

@@ -42,21 +42,15 @@ impl<R: DuoCycleRepository> DuoCycles<R> {
         priorities: Vec<DuoPriority>,
     ) -> Result<DuoCycle, DuoCyclesError> {
         let cycle = DuoCycle::create(id, start, priorities)?;
-        let outcome = self.cycles.insert(&cycle).await.map_err(storage)?;
-        match outcome {
-            DuoCycleInsert::Stored => return Ok(cycle),
-            DuoCycleInsert::GoalMissing => return Err(DuoCyclesError::GoalNotFound),
-            DuoCycleInsert::IdTaken | DuoCycleInsert::Overlaps => {}
-        }
-        // A retry that races its own first attempt can see that attempt as an
-        // overlap, so an overlap also looks for a stored cycle with this id.
-        match self.cycles.get(id).await.map_err(storage)? {
-            Some(stored) if stored.matches_creation(&cycle) => Ok(stored),
-            Some(_) => Err(DuoCyclesError::AlreadyExists(id)),
-            None if outcome == DuoCycleInsert::Overlaps => {
-                Err(DuoCyclesError::Overlaps(start.monday()))
-            }
-            None => Err(storage("the DuoCycle that blocked the insert is gone")),
+        match self.cycles.insert(&cycle).await.map_err(storage)? {
+            DuoCycleInsert::Stored => Ok(cycle),
+            DuoCycleInsert::Overlaps => Err(DuoCyclesError::Overlaps(start.monday())),
+            DuoCycleInsert::GoalMissing => Err(DuoCyclesError::GoalNotFound),
+            DuoCycleInsert::IdTaken => match self.cycles.get(id).await.map_err(storage)? {
+                Some(stored) if stored.matches_creation(&cycle) => Ok(stored),
+                Some(_) => Err(DuoCyclesError::AlreadyExists(id)),
+                None => Err(storage("the DuoCycle that blocked the insert is gone")),
+            },
         }
     }
 
