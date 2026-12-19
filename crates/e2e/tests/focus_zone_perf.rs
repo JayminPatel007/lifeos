@@ -1,7 +1,9 @@
 //! Focus Zone frame time with 200 open Actions: half linked to one of four
 //! Active Projects, a quarter made by **Add today** from a Routine of their
 //! own, and a quarter with no link. Each linked row shows its Project's or
-//! Routine's name, and each row but a Routine's has a Link menu. Run it with
+//! Routine's name, and each row but a Routine's has a Link menu. The three
+//! rows at the top are success Actions, so they show in the "Today a success
+//! if…" strip, and every row has a star. Run it with
 //! `cargo test -p e2e --release --test focus_zone_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
@@ -21,6 +23,7 @@ use egui_kittest::kittest::{NodeT, Queryable, by};
 use proto::lifeos::v1::{Priority, ProjectStatus};
 
 const ACTIONS: usize = 200;
+const STARS: usize = 3;
 const PROJECTS: [&str; 4] = [
     "Buy running shoes",
     "Couch-to-10K plan",
@@ -82,11 +85,24 @@ fn focus_zone_median_frame_with_200_actions_is_within_budget() {
         }
     }
 
+    let top: Vec<String> = api
+        .list_focus(TODAY)
+        .open
+        .into_iter()
+        .take(STARS)
+        .map(|row| row.action.expect("an open row has an Action").id)
+        .collect();
+    stack.cycle_api().save_daily_entry(TODAY, &top, "");
+
     let (empty, _) = frame_times(&stack, EMPTY_DAY, "Nothing planned for today.");
     // The first Urgent Action sorts to the top.
     let full = frame_times(&stack, TODAY, "Seeded Action 000");
     report("empty Focus Zone", &empty, 0);
-    report(&format!("{ACTIONS} open Actions"), &full.0, full.1);
+    report(
+        &format!("{ACTIONS} open Actions, {STARS} starred"),
+        &full.0,
+        full.1,
+    );
     let full = full.0;
     let median = full[FRAMES / 2];
     assert!(
@@ -129,8 +145,11 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
         .iter()
         .filter(|l| l.contains(", ") && l.matches("Seeded Action").count() == 1)
         .count();
+    let starred = harness.query_all_by_label_contains("Unstar ").count();
+    let strip = harness.query_all_by_role(Role::ListItem).count();
     println!(
-        "of the {} rows laid out, {project} show a project name and {routine} a routine name",
+        "of the {} rows laid out, {project} show a project name, {routine} a routine name, \
+         and {starred} a filled star. The strip shows {strip} Actions.",
         labels.len()
     );
     (times, labels.len())
