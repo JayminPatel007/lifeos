@@ -1,9 +1,11 @@
 //! Focus Zone frame time with 200 open Actions: half linked to one of four
 //! Active Projects, a quarter made by **Add today** from a Routine of their
 //! own, and a quarter with no link. Each linked row shows its Project's or
-//! Routine's name, and each row but a Routine's has a Link menu. The three
-//! rows at the top are success Actions, so they show in the "Today a success
-//! if…" strip, and every row has a star. Run it with
+//! Routine's name, and each row but a Routine's has a Link menu. Half the
+//! rows link to one or two of four Topics and show them as chips, and the
+//! other half show **Topics…**. The three rows at the top are success
+//! Actions, so they show in the "Today a success if…" strip, and every row
+//! has a star. Run it with
 //! `cargo test -p e2e --release --test focus_zone_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
@@ -40,6 +42,7 @@ const PRIORITIES: [Priority; 8] = [
     Priority::Quick,
     Priority::Reminder,
 ];
+const TOPICS: [&str; 4] = ["Running", "Strength", "Nutrition", "Sleep"];
 const TODAY: &str = "2027-01-11";
 /// Before every seeded Do Date, so this Focus Zone is empty.
 const EMPTY_DAY: &str = "2027-01-01";
@@ -63,25 +66,38 @@ fn focus_zone_median_frame_with_200_actions_is_within_budget() {
             id
         })
         .collect();
+    let mut knowledge = stack.knowledge_api();
+    let topics: Vec<String> = TOPICS
+        .iter()
+        .map(|title| knowledge.create_topic(title, ""))
+        .collect();
     let mut api = stack.focus_api();
     for i in 0..ACTIONS {
         // Every priority has rows of each kind, in the same shares as the
         // whole list, so the rows on screen have them too.
         let title = format!("Seeded Action {i:03}");
         let priority = PRIORITIES[i % PRIORITIES.len()];
-        match (i / PRIORITIES.len()) % 4 {
+        let round = i / PRIORITIES.len();
+        let id = match round % 4 {
             0 | 1 => {
                 let project = &projects[i % projects.len()];
-                api.create_linked_action(&title, TODAY, priority, Some(project));
+                api.create_linked_action(&title, TODAY, priority, Some(project))
             }
             2 => {
                 // The Action takes the Routine's title.
                 let routine = alignment.create_routine(&goal, &title);
-                api.add_routine_today(&routine, TODAY, priority);
+                api.add_routine_today(&routine, TODAY, priority).id
             }
-            _ => {
-                api.create_action(&title, TODAY, priority);
-            }
+            _ => api.create_action(&title, TODAY, priority),
+        };
+        // Four rounds in a row with chips, of every kind, then four without.
+        if (round / 4).is_multiple_of(2) {
+            let first = round % topics.len();
+            let count = 1 + round % 2;
+            let linked: Vec<&str> = (first..first + count)
+                .map(|t| topics[t % topics.len()].as_str())
+                .collect();
+            knowledge.set_action_topics(&id, &linked);
         }
     }
 
@@ -147,9 +163,13 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
         .count();
     let starred = harness.query_all_by_label_contains("Unstar ").count();
     let strip = harness.query_all_by_role(Role::ListItem).count();
+    let chips = harness
+        .query_all_by_label_contains("Choose Topics for Seeded Action")
+        .filter(|n| n.value().is_some())
+        .count();
     println!(
         "of the {} rows laid out, {project} show a project name, {routine} a routine name, \
-         and {starred} a filled star. The strip shows {strip} Actions.",
+         {chips} Topic chips, and {starred} a filled star. The strip shows {strip} Actions.",
         labels.len()
     );
     (times, labels.len())
