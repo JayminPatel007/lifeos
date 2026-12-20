@@ -1,13 +1,15 @@
 //! Knowledge tab frame time on a busy Topic page: 20 Goals, 50 Actions (25
-//! open and 25 done in the last 30 days), and 60 NeuroBits (20 Media across
-//! the three stages, 20 Notes, and 20 Documents). Run it with
+//! open and 25 done in the last 30 days), 60 NeuroBits (20 Media across the
+//! three stages, 20 Notes, and 20 Documents), and 20 People, half with
+//! interactions. Run it with
 //! `cargo test -p e2e --release --test knowledge_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
 //! update, without GPU rendering. The probe also times the page of a Topic
 //! with no links, so the printout splits the frame into the fixed cost and
 //! the cost of the page's rows. It also prints the NeuroBits section with
-//! the same 60 NeuroBits, which has no budget.
+//! the same 60 NeuroBits and the People section with the same 20 People,
+//! which have no budget.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,6 +30,7 @@ const OPEN_ACTIONS: usize = 25;
 const DONE_ACTIONS: usize = 25;
 /// Of each kind.
 const NEUROBITS: usize = 20;
+const PEOPLE: usize = 20;
 const WARMUP: usize = 20;
 const FRAMES: usize = 100;
 const MEDIAN_BUDGET: Duration = Duration::from_micros(500);
@@ -103,15 +106,24 @@ fn knowledge_tab_median_frame_on_a_busy_topic_page_is_within_budget() {
             &[&busy],
         );
     }
+    for p in 0..PEOPLE {
+        let name = format!("Person number {p}, a running friend");
+        let person = knowledge.create_person(&name, "Met at the track.", &[&busy]);
+        if p % 2 == 0 {
+            let on = today - Days::new(p as u64);
+            knowledge.add_interaction(&person.id, &text(on), "Talked about the race.");
+        }
+    }
     let page = knowledge.topic_page(&busy, TODAY);
     assert_eq!(
         (
             page.goals.len(),
             page.open_actions.len(),
             page.recent_done.len(),
-            page.neurobits.len()
+            page.neurobits.len(),
+            page.people.len()
         ),
-        (GOALS, OPEN_ACTIONS, DONE_ACTIONS, 3 * NEUROBITS),
+        (GOALS, OPEN_ACTIONS, DONE_ACTIONS, 3 * NEUROBITS, PEOPLE),
         "the busy page holds every seeded item"
     );
 
@@ -125,11 +137,18 @@ fn knowledge_tab_median_frame_on_a_busy_topic_page_is_within_budget() {
         h.get_by_role_and_label(Role::Tab, "NeuroBits").click();
         wait_for_label(h, "Start Media number 0, a book with a long subtitle", WAIT);
     });
+    let (people, _) = frame_times(&stack, |h| {
+        wait_until(h, "the People section tab", WAIT, |h| {
+            h.query_by_role_and_label(Role::Tab, "People").is_some()
+        });
+        h.get_by_role_and_label(Role::Tab, "People").click();
+        wait_for_label(h, "Open Person number 0, a running friend", WAIT);
+    });
     report("a Topic page with nothing linked", &empty);
     report(
         &format!(
             "the busy Topic page, {} items, {rows} rows on screen",
-            GOALS + OPEN_ACTIONS + DONE_ACTIONS + 3 * NEUROBITS
+            GOALS + OPEN_ACTIONS + DONE_ACTIONS + 3 * NEUROBITS + PEOPLE
         ),
         &full,
     );
@@ -140,6 +159,7 @@ fn knowledge_tab_median_frame_on_a_busy_topic_page_is_within_budget() {
         ),
         &bits,
     );
+    report(&format!("People, {PEOPLE} in all (no budget)"), &people);
     assert!(rows > 0, "the probe timed a page with rows on screen");
     let median = full[FRAMES / 2];
     assert!(
