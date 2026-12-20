@@ -1,9 +1,10 @@
 //! Focus Zone frame time with 200 open Actions: half linked to one of four
 //! Active Projects, a quarter made by **Add today** from a Routine of their
 //! own, and a quarter with no link. Each linked row shows its Project's or
-//! Routine's name, and each row but a Routine's has a Link menu. Half the
+//! Routine's name, and every row has a Link menu. Half the
 //! rows link to one or two of four Topics and show them as chips, and the
-//! other half show **Topics…**. The three rows at the top are success
+//! other half show **Topics…**. Half the rows are Notable, with a note, and
+//! show the marker after their title. The three rows at the top are success
 //! Actions, so they show in the "Today a success if…" strip, and every row
 //! has a star. Run it with
 //! `cargo test -p e2e --release --test focus_zone_perf -- --ignored --nocapture`.
@@ -22,7 +23,7 @@ use e2e::{Stack, wait_for_label};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable, by};
-use proto::lifeos::v1::{Priority, ProjectStatus};
+use proto::lifeos::v1::{NotableKind, Priority, ProjectStatus};
 
 const ACTIONS: usize = 200;
 const STARS: usize = 3;
@@ -99,6 +100,15 @@ fn focus_zone_median_frame_with_200_actions_is_within_budget() {
                 .collect();
             knowledge.set_action_topics(&id, &linked);
         }
+        // Every other row, so the rows on screen have both.
+        if i.is_multiple_of(2) {
+            knowledge.mark_notable(
+                NotableKind::Action,
+                &id,
+                TODAY,
+                "Mattered more than it looked",
+            );
+        }
     }
 
     let top: Vec<String> = api
@@ -167,9 +177,14 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
         .query_all_by_label_contains("Choose Topics for Seeded Action")
         .filter(|n| n.value().is_some())
         .count();
+    let notable = harness
+        .query_all(by().role(Role::Label).label_contains("Seeded Action"))
+        .filter(|n| n.accesskit_node().description().is_some())
+        .count();
     println!(
         "of the {} rows laid out, {project} show a project name, {routine} a routine name, \
-         {chips} Topic chips, and {starred} a filled star. The strip shows {strip} Actions.",
+         {chips} Topic chips, {notable} a Notable marker, and {starred} a filled star. \
+         The strip shows {strip} Actions.",
         labels.len()
     );
     (times, labels.len())
