@@ -28,7 +28,8 @@ use proto::lifeos::v1::{
     GetDailyEntryRequest, GetPersonRequest, GetPersonResponse, GetPillarsRequest,
     GetTopicPageRequest, GetTopicPageResponse, GetWeeklyReviewRequest, GetWeeklyReviewResponse,
     GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
-    ListNeuroBitsRequest, ListPeopleRequest, ListTopicsRequest, NeuroBit, NeuroBitKind, Person,
+    ListNeuroBitsRequest, ListNotablesRequest, ListPeopleRequest, ListTopicsRequest,
+    MarkNotableRequest, NeuroBit, NeuroBitKind, Notable, NotableItem, NotableKind, Person,
     PersonSummary, PillarsAndPurpose, Priority, ProjectStatus, RoutineStatus,
     SaveDailyEntryRequest, SaveNeuroBitRequest, SetActionTopicsRequest, SetGoalStatusRequest,
     SetGoalTopicsRequest, SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest,
@@ -646,6 +647,41 @@ impl KnowledgeApi {
             .unwrap_or_else(|e| panic!("list People: {e}"))
             .into_inner()
             .people
+    }
+
+    /// Marks the item of `kind` with id `item_id` Notable on `today`, as
+    /// another client would, and returns the stored Notable.
+    pub fn mark_notable(
+        &mut self,
+        kind: NotableKind,
+        item_id: &str,
+        today: &str,
+        note: &str,
+    ) -> Notable {
+        let request = MarkNotableRequest {
+            id: Uuid::now_v7().to_string(),
+            item: Some(NotableItem {
+                kind: kind.into(),
+                id: item_id.to_owned(),
+            }),
+            today: today.to_owned(),
+            note: note.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.mark_notable(request))
+            .unwrap_or_else(|e| panic!("mark {kind:?} {item_id} Notable: {e}"))
+            .into_inner()
+            .notable
+            .expect("MarkNotable returns the Notable")
+    }
+
+    /// The Notables of `year`, or of every year, newest first.
+    pub fn list_notables(&mut self, year: Option<i32>) -> Vec<Notable> {
+        self.runtime
+            .block_on(self.client.list_notables(ListNotablesRequest { year }))
+            .unwrap_or_else(|e| panic!("list the Notables of {year:?}: {e}"))
+            .into_inner()
+            .notables
     }
 
     /// The stored Person named `name` with their interactions, newest first.

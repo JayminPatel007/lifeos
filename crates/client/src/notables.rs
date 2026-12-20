@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use domain::{Notable, NotableEntry, NotableId, NotableItem, NotableNote};
 use egui::accesskit::Role;
 use egui::{
@@ -235,8 +235,13 @@ impl Notables {
         .align_alternatives(&RectAlign::MENU_ALIGNS)
         .show(|ui| {
             ui.set_width(NOTE_FIELD_WIDTH);
-            ui.label(RichText::new(format!("Mark {title} notable")).strong());
-            ui.add_space(2.0);
+            ui.label(RichText::new(title).strong());
+            ui.label(
+                RichText::new(format!("Joins {}'s Remembrance.", today.year()))
+                    .size(12.5)
+                    .weak(),
+            );
+            ui.add_space(4.0);
             let field = ui
                 .add(
                     TextEdit::singleline(&mut draft.note)
@@ -361,7 +366,7 @@ impl Notables {
             if marked {
                 format!("Unmark {title}")
             } else {
-                format!("Mark {title} notable")
+                format!("Mark {title} notable…")
             }
         });
         if !response.clicked() {
