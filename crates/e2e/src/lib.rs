@@ -18,15 +18,19 @@ use egui_kittest::kittest::Queryable;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
+use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::{
     Action, AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest,
-    CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CreateProjectRequest,
-    CreateRoutineRequest, CurrentDuoCycleRequest, CurrentDuoCycleResponse, DailyEntry, DuoCycle,
-    DuoPriority, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
-    GetDailyEntryRequest, GetPillarsRequest, GetWeeklyReviewRequest, GetWeeklyReviewResponse,
-    GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
-    PillarsAndPurpose, Priority, ProjectStatus, RoutineStatus, SaveDailyEntryRequest,
-    SetGoalStatusRequest, SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest,
+    CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CreateNeuroBitRequest,
+    CreateProjectRequest, CreateRoutineRequest, CreateTopicRequest, CurrentDuoCycleRequest,
+    CurrentDuoCycleResponse, DailyEntry, DuoCycle, DuoPriority, GetAspirationDashboardRequest,
+    GetAspirationDashboardResponse, GetDailyEntryRequest, GetPillarsRequest, GetTopicPageRequest,
+    GetTopicPageResponse, GetWeeklyReviewRequest, GetWeeklyReviewResponse, GoalStatus,
+    LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
+    ListNeuroBitsRequest, ListTopicsRequest, NeuroBit, NeuroBitKind, PillarsAndPurpose, Priority,
+    ProjectStatus, RoutineStatus, SaveDailyEntryRequest, SaveNeuroBitRequest,
+    SetActionTopicsRequest, SetGoalStatusRequest, SetGoalTopicsRequest, SetPillarsRequest,
+    SetProjectStatusRequest, SetRoutineStatusRequest, TopicSummary,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -111,6 +115,16 @@ impl Stack {
             .block_on(CycleServiceClient::connect(self.url()))
             .expect("connect to the server");
         CycleApi { runtime, client }
+    }
+
+    /// A gRPC client for seeding and checking the Knowledge Zone behind the
+    /// UI's back.
+    pub fn knowledge_api(&self) -> KnowledgeApi {
+        let runtime = blocking_runtime();
+        let client = runtime
+            .block_on(KnowledgeServiceClient::connect(self.url()))
+            .expect("connect to the server");
+        KnowledgeApi { runtime, client }
     }
 
     fn url(&self) -> String {
@@ -454,6 +468,145 @@ impl AlignmentApi {
             .block_on(self.client.get_aspiration_dashboard(request))
             .unwrap_or_else(|e| panic!("dashboard of {aspiration_id}: {e}"))
             .into_inner()
+    }
+}
+
+/// A blocking `KnowledgeService` client. Dates are `YYYY-MM-DD` strings and
+/// ids are UUID strings, as on the wire.
+pub struct KnowledgeApi {
+    runtime: tokio::runtime::Runtime,
+    client: KnowledgeServiceClient<Channel>,
+}
+
+impl KnowledgeApi {
+    /// Returns the new Topic's id.
+    pub fn create_topic(&mut self, title: &str, description: &str) -> String {
+        let request = CreateTopicRequest {
+            id: Uuid::now_v7().to_string(),
+            title: title.to_owned(),
+            description: description.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.create_topic(request))
+            .unwrap_or_else(|e| panic!("create Topic {title:?}: {e}"))
+            .into_inner()
+            .topic
+            .expect("CreateTopic returns the Topic")
+            .id
+    }
+
+    pub fn list_topics(&mut self) -> Vec<TopicSummary> {
+        self.runtime
+            .block_on(self.client.list_topics(ListTopicsRequest {}))
+            .unwrap_or_else(|e| panic!("list Topics: {e}"))
+            .into_inner()
+            .topics
+    }
+
+    pub fn topic_page(&mut self, topic_id: &str, today: &str) -> GetTopicPageResponse {
+        let request = GetTopicPageRequest {
+            id: topic_id.to_owned(),
+            today: today.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.get_topic_page(request))
+            .unwrap_or_else(|e| panic!("the page of Topic {topic_id}: {e}"))
+            .into_inner()
+    }
+
+    pub fn set_goal_topics(&mut self, goal_id: &str, topic_ids: &[&str]) {
+        let request = SetGoalTopicsRequest {
+            goal_id: goal_id.to_owned(),
+            topic_ids: topic_ids.iter().map(|id| (*id).to_owned()).collect(),
+        };
+        self.runtime
+            .block_on(self.client.set_goal_topics(request))
+            .unwrap_or_else(|e| panic!("set the Topics of Goal {goal_id}: {e}"));
+    }
+
+    pub fn set_action_topics(&mut self, action_id: &str, topic_ids: &[&str]) {
+        let request = SetActionTopicsRequest {
+            action_id: action_id.to_owned(),
+            topic_ids: topic_ids.iter().map(|id| (*id).to_owned()).collect(),
+        };
+        self.runtime
+            .block_on(self.client.set_action_topics(request))
+            .unwrap_or_else(|e| panic!("set the Topics of Action {action_id}: {e}"));
+    }
+
+    /// Stores a new NeuroBit of `kind`, with a URL or a body, linked to
+    /// `topic_ids`. New Media is in Plan.
+    pub fn create_neurobit(
+        &mut self,
+        title: &str,
+        kind: NeuroBitKind,
+        url_or_body: (&str, &str),
+        topic_ids: &[&str],
+    ) -> NeuroBit {
+        let (url, body) = url_or_body;
+        let request = CreateNeuroBitRequest {
+            id: Uuid::now_v7().to_string(),
+            title: title.to_owned(),
+            kind: kind.into(),
+            url: url.to_owned(),
+            body: body.to_owned(),
+            topic_ids: topic_ids.iter().map(|id| (*id).to_owned()).collect(),
+        };
+        self.runtime
+            .block_on(self.client.create_neuro_bit(request))
+            .unwrap_or_else(|e| panic!("create NeuroBit {title:?}: {e}"))
+            .into_inner()
+            .neurobit
+            .expect("CreateNeuroBit returns the NeuroBit")
+    }
+
+    /// Every NeuroBit, by title.
+    pub fn list_neurobits(&mut self) -> Vec<NeuroBit> {
+        let request = ListNeuroBitsRequest {
+            kind: None,
+            stage: None,
+        };
+        self.runtime
+            .block_on(self.client.list_neuro_bits(request))
+            .unwrap_or_else(|e| panic!("list NeuroBits: {e}"))
+            .into_inner()
+            .neurobits
+    }
+
+    /// The stored NeuroBit titled `title`.
+    pub fn neurobit(&mut self, title: &str) -> NeuroBit {
+        self.list_neurobits()
+            .into_iter()
+            .find(|b| b.title == title)
+            .unwrap_or_else(|| panic!("a NeuroBit titled {title:?} is stored"))
+    }
+
+    /// Saves the NeuroBit titled `title` with `change` applied to what the
+    /// server holds now, as another client would. Returns the stored
+    /// NeuroBit.
+    pub fn revise_neurobit(
+        &mut self,
+        title: &str,
+        change: impl FnOnce(&mut SaveNeuroBitRequest),
+    ) -> NeuroBit {
+        let bit = self.neurobit(title);
+        let mut request = SaveNeuroBitRequest {
+            id: bit.id,
+            title: bit.title,
+            url: bit.url,
+            body: bit.body,
+            topic_ids: bit.topic_ids,
+            stage: bit.stage,
+            rating: bit.rating,
+            expected_version: bit.version,
+        };
+        change(&mut request);
+        self.runtime
+            .block_on(self.client.save_neuro_bit(request))
+            .unwrap_or_else(|e| panic!("save NeuroBit {title:?}: {e}"))
+            .into_inner()
+            .neurobit
+            .expect("SaveNeuroBit returns the NeuroBit")
     }
 }
 
