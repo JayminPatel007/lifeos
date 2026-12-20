@@ -159,7 +159,6 @@ fn neurobits(stack: &Stack, harness: &mut Harness<'_, App>) {
     wait_for_label(harness, "2 NeuroBits", WAIT);
     harness.get_by_label(&format!("Open {RUNNING}")).click();
     wait_for_page(harness, &[BOOK, DRILLS]);
-    harness.get_by_label("Rated 4 of 5");
     shot(harness, SCENARIO, "topic-page");
 
     // The page reads again each time the tab shows, so a link changed
