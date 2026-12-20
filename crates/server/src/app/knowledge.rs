@@ -1,7 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionRepository, ActionUpdate, Goal, GoalId, GoalRepository, Topic, TopicId,
-    TopicInsert, TopicPage, TopicRepository, TopicSet, TopicTitle, TopicUpdate, TopicsSave,
+    TopicInsert, TopicLinkCounts, TopicPage, TopicRepository, TopicSet, TopicTitle, TopicUpdate,
+    TopicsSave,
 };
 use uuid::Uuid;
 
@@ -85,7 +86,7 @@ impl<T: TopicRepository, A: ActionRepository, G: GoalRepository> Topics<T, A, G>
         }
     }
 
-    pub async fn list_topics(&self) -> Result<Vec<Topic>, KnowledgeError> {
+    pub async fn list_topics(&self) -> Result<Vec<(Topic, TopicLinkCounts)>, KnowledgeError> {
         self.topics.list().await.map_err(storage)
     }
 

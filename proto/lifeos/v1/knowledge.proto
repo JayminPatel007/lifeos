@@ -5,7 +5,8 @@ package lifeos.v1;
 import "lifeos/v1/alignment.proto";
 import "lifeos/v1/focus.proto";
 
-// The Knowledge Zone: Topics, and the Topic page that gathers what links to one.
+// The Knowledge Zone: Topics, NeuroBits, People, and the Topic page that
+// gathers what links to one.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-01-11".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -21,7 +22,7 @@ service KnowledgeService {
   // unknown id fails with NOT_FOUND. A title another Topic has, when case
   // is ignored, fails with ALREADY_EXISTS like CreateTopic.
   rpc UpdateTopic(UpdateTopicRequest) returns (UpdateTopicResponse);
-  // Every Topic, by title with case ignored.
+  // Every Topic with its link counts, by title with case ignored.
   rpc ListTopics(ListTopicsRequest) returns (ListTopicsResponse);
   // Replaces an open or done Action's Topics. A repeated id counts once.
   // More than 5 Topics fail with INVALID_ARGUMENT. An unknown Action or
@@ -58,6 +59,32 @@ service KnowledgeService {
   // kind lists every kind. A stage lists only Media at that stage, so a
   // stage with the kind Note or Document fails with INVALID_ARGUMENT.
   rpc ListNeuroBits(ListNeuroBitsRequest) returns (ListNeuroBitsResponse);
+  // Stores a new Person. The name is trimmed and must be 1 to 80
+  // characters, else INVALID_ARGUMENT. Names need not be unique. More than
+  // 5 Topics fail with INVALID_ARGUMENT, and an unknown Topic with
+  // NOT_FOUND. A retry with the same id and fields returns the stored
+  // Person. The same id with other fields fails with ALREADY_EXISTS.
+  rpc CreatePerson(CreatePersonRequest) returns (CreatePersonResponse);
+  // Replaces a Person's name, note, and Topics together, checked like
+  // CreatePerson. ABORTED when expected_version is not the stored version,
+  // and nothing changes. A save that changes something adds 1 to the
+  // version. A save equal to the stored Person changes nothing and keeps
+  // the version. An unknown id fails with NOT_FOUND.
+  rpc SavePerson(SavePersonRequest) returns (SavePersonResponse);
+  // Every Person with the date of their newest interaction, by name with
+  // case ignored, then creation order.
+  rpc ListPeople(ListPeopleRequest) returns (ListPeopleResponse);
+  // A Person and every interaction with them, newest first. An unknown id
+  // fails with NOT_FOUND.
+  rpc GetPerson(GetPersonRequest) returns (GetPersonResponse);
+  // Stores a new interaction with a Person. `on` is required, and the note
+  // may be empty. An unknown Person fails with NOT_FOUND. A retry with the
+  // same id and fields returns the stored interaction. The same id with
+  // other fields fails with ALREADY_EXISTS.
+  rpc AddInteraction(AddInteractionRequest) returns (AddInteractionResponse);
+  // Replaces an interaction's date and note. The last edit wins. An unknown
+  // id fails with NOT_FOUND. Interactions are never deleted.
+  rpc EditInteraction(EditInteractionRequest) returns (EditInteractionResponse);
 }
 
 message Topic {
@@ -90,7 +117,16 @@ message UpdateTopicResponse {
 message ListTopicsRequest {}
 
 message ListTopicsResponse {
-  repeated Topic topics = 1;
+  repeated TopicSummary topics = 1;
+}
+
+// A Topic and how many of each kind link to it, whatever their state.
+message TopicSummary {
+  Topic topic = 1;
+  uint64 goals = 2;
+  uint64 actions = 3;
+  uint64 neurobits = 4;
+  uint64 people = 5;
 }
 
 message SetActionTopicsRequest {
@@ -129,7 +165,8 @@ message GetTopicPageResponse {
   repeated Action recent_done = 4;
   // NeuroBits of every kind, by title with case ignored, then creation order.
   repeated NeuroBit neurobits = 5;
-  // Field 6 is for People.
+  // People by name with case ignored, then creation order.
+  repeated PersonSummary people = 6;
 }
 
 // NeuroBits
@@ -208,4 +245,94 @@ message ListNeuroBitsRequest {
 
 message ListNeuroBitsResponse {
   repeated NeuroBit neurobits = 1;
+}
+
+// People
+
+message Person {
+  string id = 1;
+  string name = 2;
+  // May be empty.
+  string note = 3;
+  // In id order.
+  repeated string topic_ids = 4;
+  // The version to send as expected_version on the next save.
+  int64 version = 5;
+}
+
+// A Person and the date of their newest interaction.
+message PersonSummary {
+  Person person = 1;
+  // Unset when the Person has no interactions.
+  optional string last_interaction = 2;
+}
+
+message Interaction {
+  string id = 1;
+  string person_id = 2;
+  string on = 3;
+  // May be empty.
+  string note = 4;
+}
+
+message CreatePersonRequest {
+  string id = 1;
+  string name = 2;
+  string note = 3;
+  repeated string topic_ids = 4;
+}
+
+message CreatePersonResponse {
+  Person person = 1;
+}
+
+message SavePersonRequest {
+  string id = 1;
+  string name = 2;
+  string note = 3;
+  // Empty unlinks every Topic.
+  repeated string topic_ids = 4;
+  // The version you read.
+  int64 expected_version = 5;
+}
+
+message SavePersonResponse {
+  Person person = 1;
+}
+
+message ListPeopleRequest {}
+
+message ListPeopleResponse {
+  repeated PersonSummary people = 1;
+}
+
+message GetPersonRequest {
+  string id = 1;
+}
+
+message GetPersonResponse {
+  Person person = 1;
+  // By date, newest first, then the one added later first.
+  repeated Interaction interactions = 2;
+}
+
+message AddInteractionRequest {
+  string id = 1;
+  string person_id = 2;
+  string on = 3;
+  string note = 4;
+}
+
+message AddInteractionResponse {
+  Interaction interaction = 1;
+}
+
+message EditInteractionRequest {
+  string id = 1;
+  string on = 2;
+  string note = 3;
+}
+
+message EditInteractionResponse {
+  Interaction interaction = 1;
 }

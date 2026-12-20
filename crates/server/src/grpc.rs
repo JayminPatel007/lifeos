@@ -4,6 +4,7 @@ mod duo_cycles;
 mod focus;
 mod knowledge;
 mod neurobits;
+mod people;
 mod system;
 mod weekly_reviews;
 
@@ -31,6 +32,7 @@ use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
 use crate::app::knowledge::Topics;
 use crate::app::neurobits::NeuroBits;
+use crate::app::people::People;
 use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
@@ -38,6 +40,7 @@ use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycles::PgDuoCycles;
 use crate::db::knowledge::PgTopics;
 use crate::db::neurobits::PgNeuroBits;
+use crate::db::people::{PgInteractions, PgPeople};
 use crate::db::weekly_reviews::PgWeeklyReviews;
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
@@ -84,7 +87,11 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgActions::new(pool.clone()),
                 PgGoals::new(pool.clone()),
             ),
-            neurobits::NeuroBitRpcs::new(NeuroBits::new(PgNeuroBits::new(pool))),
+            neurobits::NeuroBitRpcs::new(NeuroBits::new(PgNeuroBits::new(pool.clone()))),
+            people::PeopleRpcs::new(People::new(
+                PgPeople::new(pool.clone()),
+                PgInteractions::new(pool),
+            )),
         )))
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await?;

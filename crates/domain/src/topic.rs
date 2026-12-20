@@ -195,8 +195,8 @@ fn completed_on(action: &Action) -> Option<NaiveDate> {
 /// How many of each kind link to one Topic, whatever their state.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TopicLinkCounts {
-    pub goals: u32,
-    pub actions: u32,
-    pub neurobits: u32,
-    pub people: u32,
+    pub goals: u64,
+    pub actions: u64,
+    pub neurobits: u64,
+    pub people: u64,
 }

@@ -1,4 +1,7 @@
-use domain::{Topic, TopicId, TopicInsert, TopicRepository, TopicSet, TopicTitle, TopicUpdate};
+use domain::{
+    Topic, TopicId, TopicInsert, TopicLinkCounts, TopicRepository, TopicSet, TopicTitle,
+    TopicUpdate,
+};
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
@@ -18,6 +21,9 @@ pub enum DbError {
 }
 
 type TopicRow = (Uuid, String, String);
+/// A `TopicRow` and how many Goals, Actions, NeuroBits, and People link to
+/// it.
+type CountedTopicRow = (Uuid, String, String, i64, i64, i64, i64);
 
 impl PgTopics {
     pub fn new(pool: PgPool) -> Self {
@@ -74,12 +80,31 @@ impl TopicRepository for PgTopics {
         })
     }
 
-    async fn list(&self) -> Result<Vec<Topic>, DbError> {
-        let rows: Vec<TopicRow> =
-            sqlx::query_as("SELECT id, title, description FROM topics ORDER BY title_key, id")
-                .fetch_all(&self.pool)
-                .await?;
-        rows.into_iter().map(parse_topic).collect()
+    /// Each count reads one Topic's links through their index on `topic_id`.
+    async fn list(&self) -> Result<Vec<(Topic, TopicLinkCounts)>, DbError> {
+        let rows: Vec<CountedTopicRow> = sqlx::query_as(
+            "SELECT t.id, t.title, t.description, \
+             (SELECT count(*) FROM goal_topics l WHERE l.topic_id = t.id), \
+             (SELECT count(*) FROM action_topics l WHERE l.topic_id = t.id), \
+             (SELECT count(*) FROM neurobit_topics l WHERE l.topic_id = t.id), \
+             (SELECT count(*) FROM person_topics l WHERE l.topic_id = t.id) \
+             FROM topics t ORDER BY t.title_key, t.id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(
+                |(id, title, description, goals, actions, neurobits, people)| {
+                    let counts = TopicLinkCounts {
+                        goals: goals.unsigned_abs(),
+                        actions: actions.unsigned_abs(),
+                        neurobits: neurobits.unsigned_abs(),
+                        people: people.unsigned_abs(),
+                    };
+                    Ok((parse_topic((id, title, description))?, counts))
+                },
+            )
+            .collect()
     }
 }
 
