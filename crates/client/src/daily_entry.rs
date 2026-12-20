@@ -3,7 +3,6 @@
 //! end-of-day reflection.
 
 use std::f32::consts::{FRAC_PI_2, PI};
-use std::mem;
 
 use chrono::NaiveDate;
 use domain::{Action, ActionId, DailyEntry, DailyEntryError, FocusView};
@@ -14,6 +13,7 @@ use egui::{
     Sense, Shape, Stroke, TextEdit, TextFormat, Ui, Vec2, WidgetInfo, vec2,
 };
 
+use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{ERROR_COLOR, pending_label, title_label};
 use crate::worker::{Command, SaveError, Worker};
 
@@ -63,28 +63,16 @@ pub const DAY_CHIP: ChipSize = ChipSize {
 /// changes that are on their way there.
 pub struct TodayEntry {
     date: NaiveDate,
-    stored: Stored,
-    /// The stored entry with the changes in `save` and `waiting` applied.
-    /// The rows and the strip show this. `None` until the entry loads.
-    shown: Option<DailyEntry>,
-    /// The one save in flight. Each save carries the version it read.
-    save: Option<Save>,
-    /// Changes made while a save was in flight. They go in the next save.
-    waiting: Vec<Edit>,
+    /// The rows and the strip show the draft's entry.
+    draft: Draft<DailyEntry, EntryEdit>,
     /// The reflection field, while it is open.
     field: Option<Field>,
     notice: Option<Notice>,
 }
 
-enum Stored {
-    Loading,
-    Loaded(DailyEntry),
-    Failed(String),
-}
-
 /// One change the user made to the entry.
 #[derive(Clone)]
-enum Edit {
+enum EntryEdit {
     Star(Action),
     Unstar(ActionId),
     /// `from` is the reflection the field opened with, so a save never
@@ -99,24 +87,8 @@ enum Edit {
 enum Refusal {
     Limit,
     WrongDay,
-    /// The reflection is no longer the one the field opened with. Holds the
-    /// user's text.
-    ReflectionChanged(String),
-}
-
-struct Save {
-    edits: Vec<Edit>,
-    attempt: Attempt,
-}
-
-#[derive(PartialEq, Eq)]
-enum Attempt {
-    /// Sent with the version the client had.
-    First,
-    /// The server held a newer entry. Reading it, to apply the edits again.
-    Reloading,
-    /// Sent again on the newer entry. A second stale save gives up.
-    Retry,
+    /// The reflection is no longer the one the field opened with.
+    ReflectionChanged,
 }
 
 struct Field {
@@ -155,25 +127,25 @@ pub enum Star {
     On,
 }
 
-impl Edit {
-    /// Applies the edit with the domain's rules. An edit that changes
-    /// nothing, such as starring a starred Action, applies.
+impl Edit<DailyEntry> for EntryEdit {
+    type Refusal = Refusal;
+
     fn apply(&self, entry: &mut DailyEntry) -> Result<(), Refusal> {
         match self {
-            Edit::Star(action) => entry.star(action).map_err(|e| match e {
+            EntryEdit::Star(action) => entry.star(action).map_err(|e| match e {
                 DailyEntryError::TooMany => Refusal::Limit,
                 DailyEntryError::WrongDay { .. } | DailyEntryError::Repeated(_) => {
                     Refusal::WrongDay
                 }
             }),
-            Edit::Unstar(id) => {
+            EntryEdit::Unstar(id) => {
                 entry.unstar(*id);
                 Ok(())
             }
-            Edit::Reflect { from, to } => {
+            EntryEdit::Reflect { from, to } => {
                 let now = entry.reflection();
                 if now != from.trim() && now != to.trim() {
-                    return Err(Refusal::ReflectionChanged(to.clone()));
+                    return Err(Refusal::ReflectionChanged);
                 }
                 entry.reflect(to);
                 Ok(())
@@ -188,10 +160,7 @@ impl TodayEntry {
         worker.send(Command::GetDailyEntry { date: today });
         TodayEntry {
             date: today,
-            stored: Stored::Loading,
-            shown: None,
-            save: None,
-            waiting: Vec::new(),
+            draft: Draft::loading(),
             field: None,
             notice: None,
         }
@@ -209,60 +178,25 @@ impl TodayEntry {
     }
 
     pub fn reload_if_failed(&self, worker: &Worker) {
-        if let Stored::Failed(_) = self.stored {
+        if self.draft.load_error().is_some() {
             worker.send(Command::GetDailyEntry { date: self.date });
         }
     }
 
-    /// A read that fails keeps the entry already shown. The read a stale
-    /// save asked for sends the save again.
     pub fn loaded(&mut self, result: Result<DailyEntry, String>, worker: &Worker) {
-        let reloading = self.save.take_if(|s| s.attempt == Attempt::Reloading);
-        match result {
-            Ok(entry) => {
-                self.stored = Stored::Loaded(entry);
-                if let Some(save) = reloading {
-                    self.send(save.edits, Attempt::Retry, worker);
-                }
-            }
-            Err(message) => {
-                if let Some(save) = reloading {
-                    self.give_up(save.edits, Notice::Refused(message.clone()));
-                }
-                if !matches!(self.stored, Stored::Loaded(_)) {
-                    self.stored = Stored::Failed(message);
-                }
-            }
-        }
-        self.settle(worker);
+        let effects = self.draft.read(result);
+        self.run(effects, worker);
     }
 
-    /// A stale save reloads the entry and applies the user's edits to it
-    /// once more, if they still apply. A second stale save gives up.
     pub fn saved(&mut self, result: Result<DailyEntry, SaveError>, worker: &Worker) {
-        let Some(mut save) = self.save.take() else {
-            return;
-        };
-        match result {
-            Ok(entry) => self.stored = Stored::Loaded(entry),
-            Err(SaveError::Stale) if save.attempt == Attempt::First => {
-                save.attempt = Attempt::Reloading;
-                self.save = Some(save);
-                worker.send(Command::GetDailyEntry { date: self.date });
-            }
-            Err(SaveError::Stale) => {
-                self.give_up(save.edits, Notice::Stale);
-                worker.send(Command::GetDailyEntry { date: self.date });
-            }
-            Err(SaveError::Refused(message)) => self.give_up(save.edits, Notice::Refused(message)),
-        }
-        self.settle(worker);
+        let effects = self.draft.saved(result);
+        self.run(effects, worker);
     }
 
     /// What the star on the row of `action` shows. Only an Action whose Do
     /// Date is the entry's day can be starred, so a Backlog row has none.
     pub fn star(&self, action: &Action) -> Star {
-        match &self.shown {
+        match self.draft.shown() {
             Some(entry) if action.do_date() == entry.date() => {
                 if entry.success().contains(&action.id()) {
                     Star::On
@@ -279,113 +213,51 @@ impl TodayEntry {
     pub fn toggle_star(&mut self, action: &Action, worker: &Worker) {
         let edit = match self.star(action) {
             Star::None => return,
-            Star::Off => Edit::Star(action.clone()),
-            Star::On => Edit::Unstar(action.id()),
+            Star::Off => EntryEdit::Star(action.clone()),
+            Star::On => EntryEdit::Unstar(action.id()),
         };
         self.edit(edit, worker);
     }
 
-    fn edit(&mut self, edit: Edit, worker: &Worker) {
-        let Some(shown) = &mut self.shown else {
-            return;
-        };
-        let before = shown.version();
-        match edit.apply(shown) {
-            Err(refusal) => self.refuse(refusal),
-            Ok(()) => {
-                self.notice = None;
-                if shown.version() != before {
-                    self.waiting.push(edit);
-                    self.settle(worker);
+    /// A new edit clears the last notice. One that is refused shows its own.
+    fn edit(&mut self, edit: EntryEdit, worker: &Worker) {
+        self.notice = None;
+        let effects = self.draft.edit(edit);
+        self.run(effects, worker);
+    }
+
+    fn run(&mut self, effects: Vec<Effect<DailyEntry, EntryEdit>>, worker: &Worker) {
+        for effect in effects {
+            match effect {
+                Effect::Save {
+                    next,
+                    expected_version,
+                } => worker.send(Command::SaveDailyEntry {
+                    entry: next,
+                    expected_version,
+                }),
+                Effect::Read => worker.send(Command::GetDailyEntry { date: self.date }),
+                Effect::Dropped(edit, why) => {
+                    self.notice = Some(match why {
+                        Why::Refused(Refusal::Limit) => Notice::Limit,
+                        Why::Refused(Refusal::WrongDay) => Notice::WrongDay,
+                        Why::Refused(Refusal::ReflectionChanged) => Notice::ReflectionChanged,
+                        Why::Stale => Notice::Stale,
+                        Why::Failed(message) => Notice::Refused(message),
+                    });
+                    // A reflection the user wrote goes back into the field,
+                    // based on the reflection shown now, so saving it again
+                    // replaces that one.
+                    if let EntryEdit::Reflect { to, .. } = edit {
+                        let from = self.draft.shown().map(|e| e.reflection().to_owned());
+                        self.field = Some(Field {
+                            text: to,
+                            from: from.unwrap_or_default(),
+                        });
+                    }
                 }
             }
         }
-    }
-
-    /// Sends the waiting edits when no save is in flight, and works out
-    /// what the rows and the strip show.
-    fn settle(&mut self, worker: &Worker) {
-        if self.save.is_none() && !self.waiting.is_empty() {
-            let edits = mem::take(&mut self.waiting);
-            self.send(edits, Attempt::First, worker);
-        }
-        self.shown = match &self.stored {
-            Stored::Loaded(stored) => {
-                let mut shown = stored.clone();
-                let in_flight = self.save.iter().flat_map(|s| &s.edits);
-                for edit in in_flight.chain(&self.waiting) {
-                    // An edit that no longer applies is refused when it is sent.
-                    let _ = edit.apply(&mut shown);
-                }
-                Some(shown)
-            }
-            Stored::Loading | Stored::Failed(_) => None,
-        };
-    }
-
-    /// Applies `edits` to the stored entry and saves the result with the
-    /// stored version. An edit that no longer applies is dropped with a
-    /// notice. Nothing is sent when nothing changes.
-    fn send(&mut self, edits: Vec<Edit>, attempt: Attempt, worker: &Worker) {
-        let Stored::Loaded(stored) = &self.stored else {
-            return;
-        };
-        let expected_version = stored.version();
-        let mut entry = stored.clone();
-        let mut kept = Vec::with_capacity(edits.len());
-        let mut refusals = Vec::new();
-        for edit in edits {
-            match edit.apply(&mut entry) {
-                Ok(()) => kept.push(edit),
-                Err(refusal) => refusals.push(refusal),
-            }
-        }
-        for refusal in refusals {
-            self.refuse(refusal);
-        }
-        if entry.version() == expected_version {
-            return;
-        }
-        worker.send(Command::SaveDailyEntry {
-            entry,
-            expected_version,
-        });
-        self.save = Some(Save {
-            edits: kept,
-            attempt,
-        });
-    }
-
-    fn refuse(&mut self, refusal: Refusal) {
-        self.notice = Some(match refusal {
-            Refusal::Limit => Notice::Limit,
-            Refusal::WrongDay => Notice::WrongDay,
-            Refusal::ReflectionChanged(text) => {
-                self.reopen_field(text);
-                Notice::ReflectionChanged
-            }
-        });
-    }
-
-    /// Drops `edits` with `notice`. A reflection the user wrote goes back
-    /// into the field, so it is not lost.
-    fn give_up(&mut self, edits: Vec<Edit>, notice: Notice) {
-        for edit in edits {
-            if let Edit::Reflect { to, .. } = edit {
-                self.reopen_field(to);
-            }
-        }
-        self.notice = Some(notice);
-    }
-
-    /// Opens the field with `text`, based on the stored reflection, so
-    /// saving it again replaces the stored one.
-    fn reopen_field(&mut self, text: String) {
-        let from = match &self.stored {
-            Stored::Loaded(stored) => stored.reflection().to_owned(),
-            Stored::Loading | Stored::Failed(_) => String::new(),
-        };
-        self.field = Some(Field { text, from });
     }
 
     /// The strip of success Actions, in priority order, with done ones
@@ -403,8 +275,8 @@ impl TodayEntry {
                     ui.set_min_height(CHIP_HEIGHT);
                     ui.label(RichText::new(STRIP_HEADING).strong());
                     ui.add_space(4.0);
-                    match (&self.stored, &self.shown) {
-                        (Stored::Failed(message), _) => {
+                    match (self.draft.load_error(), self.draft.shown()) {
+                        (Some(message), _) => {
                             ui.label(
                                 RichText::new(format!("Could not load today's entry. {message}"))
                                     .color(ERROR_COLOR),
@@ -426,7 +298,7 @@ impl TodayEntry {
                         }
                         (_, None) => pending_label(ui, "Loading…"),
                     }
-                    if self.save.is_some() {
+                    if self.draft.is_saving() {
                         ui.add_space(4.0);
                         pending_label(ui, "Saving…");
                     }
@@ -447,7 +319,7 @@ impl TodayEntry {
     /// **End of day** and the reflection, or the field that edits it. The
     /// field saves when it loses focus or on **Save**.
     pub fn end_of_day(&mut self, ui: &mut Ui, worker: &Worker) {
-        let Some(shown) = &self.shown else {
+        let Some(shown) = self.draft.shown() else {
             return;
         };
         let edit = match &mut self.field {
@@ -494,7 +366,7 @@ impl TodayEntry {
                             .desired_width(f32::INFINITY),
                     )
                     .accessible_name("Reflection");
-                (save || response.lost_focus()).then(|| Edit::Reflect {
+                (save || response.lost_focus()).then(|| EntryEdit::Reflect {
                     from: field.from.clone(),
                     to: field.text.clone(),
                 })

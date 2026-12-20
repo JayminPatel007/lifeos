@@ -17,7 +17,7 @@ use egui::{
 
 use crate::aspiration_dashboard::ACTIVE_COLOR;
 use crate::daily_entry::{CHIP_GAP, DAY_CHIP, done_name, success_chip};
-use crate::versioned::{Draft, Edit, Effect, Versioned, Why};
+use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button};
 use crate::worker::{Command, SaveError, Worker};
 
@@ -81,12 +81,6 @@ enum ReviewRefusal {
     NotesChanged,
 }
 
-impl Versioned for WeeklyReview {
-    fn version(&self) -> i64 {
-        WeeklyReview::version(self)
-    }
-}
-
 impl Edit<WeeklyReview> for ReviewEdit {
     type Refusal = ReviewRefusal;
 
@@ -120,12 +114,6 @@ enum DuoEdit {
     Achieved(usize, bool),
     /// New priorities, which the DuoCycle takes until its second week.
     Priorities(Vec<DuoPriority>, NaiveDate),
-}
-
-impl Versioned for DuoCycle {
-    fn version(&self) -> i64 {
-        DuoCycle::version(self)
-    }
 }
 
 impl Edit<DuoCycle> for DuoEdit {
