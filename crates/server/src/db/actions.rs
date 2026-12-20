@@ -17,7 +17,8 @@ use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 macro_rules! action_columns {
     () => {
         "a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, a.routine_id, \
-         ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id)"
+         ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
+         ORDER BY l.topic_id)"
     };
 }
 
