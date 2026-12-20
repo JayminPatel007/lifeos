@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 
-use crate::{GoalId, LifeAspirationId, Title};
+use crate::{GoalId, LifeAspirationId, Title, TopicSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GoalStatus {
@@ -49,16 +49,25 @@ pub struct Goal {
     title: Title,
     target: NaiveDate,
     status: GoalStatus,
+    topics: TopicSet,
 }
 
 impl Goal {
+    /// A new Goal is NotStarted and has no Topics.
     pub fn create(
         id: GoalId,
         aspiration: LifeAspirationId,
         title: Title,
         target: NaiveDate,
     ) -> Self {
-        Self::restore(id, aspiration, title, target, GoalStatus::NotStarted)
+        Self::restore(
+            id,
+            aspiration,
+            title,
+            target,
+            GoalStatus::NotStarted,
+            TopicSet::empty(),
+        )
     }
 
     pub fn restore(
@@ -67,6 +76,7 @@ impl Goal {
         title: Title,
         target: NaiveDate,
         status: GoalStatus,
+        topics: TopicSet,
     ) -> Self {
         Self {
             id,
@@ -74,6 +84,7 @@ impl Goal {
             title,
             target,
             status,
+            topics,
         }
     }
 
@@ -97,9 +108,14 @@ impl Goal {
         self.status
     }
 
+    pub fn topics(&self) -> &TopicSet {
+        &self.topics
+    }
+
     /// True when `other` carries the id, aspiration, title and target that
     /// created `self`, so a create of `other` is a retry of that create. The
-    /// status is not compared: a retry after a status change still matches.
+    /// status and the Topics are not compared: a retry after either changed
+    /// still matches.
     pub fn matches_creation(&self, other: &Goal) -> bool {
         self.id == other.id
             && self.aspiration == other.aspiration
@@ -117,5 +133,10 @@ impl Goal {
         }
         self.status = to;
         Ok(())
+    }
+
+    /// Replaces the Topics, whatever the status.
+    pub fn set_topics(&mut self, topics: TopicSet) {
+        self.topics = topics;
     }
 }

@@ -1,11 +1,12 @@
 use std::future::Future;
+use std::ops::RangeInclusive;
 
 use chrono::NaiveDate;
 
 use crate::{
     Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, LifeAspiration,
     LifeAspirationId, LinkTitles, OpenActionCounts, PillarsAndPurpose, Project, ProjectId,
-    ProjectStatus, Routine, RoutineId, WeekStart, WeeklyReview,
+    ProjectStatus, Routine, RoutineId, Topic, TopicId, WeekStart, WeeklyReview,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -32,6 +33,8 @@ pub enum ActionUpdate {
     /// The Routine the Action links to already has another Action on its
     /// Do Date. Nothing changed.
     RoutineDayTaken,
+    /// The Action links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
 }
 
 /// Loads and stores whole `Action` aggregates. The server implements it over
@@ -42,8 +45,9 @@ pub trait ActionRepository {
     fn get(&self, id: ActionId)
     -> impl Future<Output = Result<Option<Action>, Self::Error>> + Send;
 
-    /// Stores a new Action. Changes nothing when its id is taken, its link
-    /// is not stored, or its Routine already has an Action on its Do Date.
+    /// Stores a new Action, which has no Topics yet. Changes nothing when
+    /// its id is taken, its link is not stored, or its Routine already has
+    /// an Action on its Do Date.
     fn insert(
         &self,
         action: &Action,
@@ -52,6 +56,9 @@ pub trait ActionRepository {
     /// Stores `action` over the stored Action with its id, if the stored
     /// Action is still `loaded`, the one `action` was changed from. Returns
     /// `Stale` when another write landed since, so that write is never undone.
+    /// The Topics are the exception: when `action`'s differ from `loaded`'s,
+    /// they replace the stored Topics whatever those are now, so the last
+    /// Topic change wins. Every Topic change sends the whole set.
     fn update(
         &self,
         action: &Action,
@@ -99,6 +106,14 @@ pub trait ActionRepository {
         &self,
         week: WeekStart,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+
+    /// The Actions that link to `topic` and are open or were completed on a
+    /// day in `done_in`: what `TopicPage::build` shows.
+    fn on_topic(
+        &self,
+        topic: TopicId,
+        done_in: RangeInclusive<NaiveDate>,
+    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 }
 
 /// What happened when a Goal, Project or Routine was offered for storage.
@@ -109,6 +124,16 @@ pub enum ChildInsert {
     IdTaken,
     /// The aspiration or Goal it names is not stored. Nothing changed.
     ParentMissing,
+}
+
+/// What happened when the Topics of a stored Goal were offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopicsSave {
+    Stored,
+    /// The Goal is not stored. Nothing changed.
+    OwnerMissing,
+    /// This Topic is not stored. Nothing changed.
+    TopicMissing(TopicId),
 }
 
 /// Loads and stores whole `LifeAspiration` aggregates.
@@ -137,6 +162,7 @@ pub trait GoalRepository {
 
     fn get(&self, id: GoalId) -> impl Future<Output = Result<Option<Goal>, Self::Error>> + Send;
 
+    /// Stores a new Goal, which has no Topics yet.
     fn insert(&self, goal: &Goal) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
 
     /// Stores `goal`'s status only if the stored status is still `loaded`,
@@ -155,6 +181,20 @@ pub trait GoalRepository {
 
     /// Every Goal, in no set order.
     fn list(&self) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
+
+    /// Replaces the stored Topics of `goal` with its Topics. A status change
+    /// never writes Topics, so the two never undo each other, and the last
+    /// Topic change wins.
+    fn save_topics(
+        &self,
+        goal: &Goal,
+    ) -> impl Future<Output = Result<TopicsSave, Self::Error>> + Send;
+
+    /// The Goals that link to `topic`, in no set order.
+    fn on_topic(
+        &self,
+        topic: TopicId,
+    ) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `Project` aggregates.
@@ -353,4 +393,49 @@ pub trait WeeklyReviewRepository {
         review: &WeeklyReview,
         loaded: i64,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+}
+
+/// What happened when a new Topic was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopicInsert {
+    Stored,
+    /// A Topic with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// Another Topic has a title with the same key. Nothing changed.
+    TitleTaken,
+}
+
+/// What happened when a changed Topic was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopicUpdate {
+    Stored,
+    /// No Topic has the id. Nothing changed.
+    Missing,
+    /// Another Topic has a title with the same key. Nothing changed.
+    TitleTaken,
+}
+
+/// Loads and stores whole `Topic` aggregates. The store, not the caller,
+/// keeps two Topics from sharing a title key, so two racing creates of
+/// "Running" and "running" cannot both land.
+pub trait TopicRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(&self, id: TopicId) -> impl Future<Output = Result<Option<Topic>, Self::Error>> + Send;
+
+    /// Stores a new Topic. A taken id wins over a taken title, so a retry
+    /// finds its id taken.
+    fn insert(
+        &self,
+        topic: &Topic,
+    ) -> impl Future<Output = Result<TopicInsert, Self::Error>> + Send;
+
+    /// Stores `topic` over the stored Topic with its id. The last update wins.
+    fn update(
+        &self,
+        topic: &Topic,
+    ) -> impl Future<Output = Result<TopicUpdate, Self::Error>> + Send;
+
+    /// Every Topic, by title key, then creation order.
+    fn list(&self) -> impl Future<Output = Result<Vec<Topic>, Self::Error>> + Send;
 }

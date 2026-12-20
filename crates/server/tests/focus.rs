@@ -66,6 +66,7 @@ async fn a_retried_create_returns_the_stored_action_and_stores_it_once() {
             completed_on: None,
             project_id: None,
             routine_id: None,
+            topic_ids: vec![],
         }
     );
     let view = list(&mut focus, TODAY).await;

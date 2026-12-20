@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use domain::{
     ActionId, ActionLink, ActionState, Activity, AspirationDashboard, Goal, GoalId, GoalStatus,
     LifeAspiration, LifeAspirationId, OpenActionCounts, Priority, Routine, RoutineError, RoutineId,
-    RoutineStatus, Title,
+    RoutineStatus, Title, TopicSet,
 };
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -99,6 +99,7 @@ fn goal(of: &LifeAspiration, title: &str) -> Goal {
         Title::parse(title).unwrap(),
         date(2027, 6, 30),
         GoalStatus::Active,
+        TopicSet::empty(),
     )
 }
 

@@ -6,7 +6,7 @@ use proto::lifeos::v1::focus_service_server::FocusService;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
-use super::{format_date, invalid, parse_date, parse_uuid};
+use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::focus::{FocusError, FocusZone};
 use crate::db::actions::PgActions;
 use crate::db::alignment::PgRoutines;
@@ -215,7 +215,7 @@ fn timing_to_proto(timing: Timing) -> pb::Timing {
     }
 }
 
-fn to_proto(action: &domain::Action) -> pb::Action {
+pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
     pb::Action {
         id: Uuid::from(action.id()).to_string(),
         title: action.title().as_str().to_owned(),
@@ -233,5 +233,6 @@ fn to_proto(action: &domain::Action) -> pb::Action {
             ActionLink::Routine(routine) => Some(Uuid::from(routine).to_string()),
             ActionLink::None | ActionLink::Project(_) => None,
         },
+        topic_ids: topic_ids(action.topics()),
     }
 }

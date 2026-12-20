@@ -81,6 +81,8 @@ message Goal {
   string title = 3;
   string target = 4;
   GoalStatus status = 5;
+  // The Topics the Goal links to, 0 to 5, in creation order.
+  repeated string topic_ids = 6;
 }
 
 message Project {

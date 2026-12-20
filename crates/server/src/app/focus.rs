@@ -177,6 +177,9 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
                 ActionUpdate::RoutineDayTaken => {
                     return Err(FocusError::RoutineDayTaken(action.do_date()));
                 }
+                ActionUpdate::TopicMissing(_) => {
+                    return Err(storage("a Focus Zone change never changes Topics"));
+                }
                 ActionUpdate::Stale => {}
             }
         }
@@ -323,6 +326,14 @@ mod tests {
 
         async fn completed_or_starred_in(&self, _: WeekStart) -> Result<Vec<Action>, Infallible> {
             unreachable!("a change never rolls up a week")
+        }
+
+        async fn on_topic(
+            &self,
+            _: domain::TopicId,
+            _: std::ops::RangeInclusive<NaiveDate>,
+        ) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change never reads a Topic page")
         }
     }
 

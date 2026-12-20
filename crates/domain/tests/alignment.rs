@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use chrono::NaiveDate;
 use domain::{
     Activity, AspirationDashboard, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
-    OpenActionCounts, Project, ProjectHealth, ProjectId, ProjectStatus, Title,
+    OpenActionCounts, Project, ProjectHealth, ProjectId, ProjectStatus, Title, TopicSet,
 };
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -26,6 +26,7 @@ fn goal(of: &LifeAspiration, title: &str, target: NaiveDate, status: GoalStatus)
         Title::parse(title).unwrap(),
         target,
         status,
+        TopicSet::empty(),
     )
 }
 

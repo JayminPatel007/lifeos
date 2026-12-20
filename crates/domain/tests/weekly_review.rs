@@ -4,8 +4,8 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, DailyEntry, DuoCycle, DuoCycleId,
     DuoPriority, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, OpenActionCounts,
-    Priority, Project, ProjectId, ProjectStatus, ReviewStep, StarredAction, Title, WeekData,
-    WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError,
+    Priority, Project, ProjectId, ProjectStatus, ReviewStep, StarredAction, Title, TopicSet,
+    WeekData, WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError,
 };
 
 /// Monday 2027-01-11 to Sunday 2027-01-17.
@@ -192,6 +192,7 @@ fn action(name: &str, do_date: NaiveDate, completed_on: Option<NaiveDate>) -> Ac
         Priority::P1,
         state,
         ActionLink::None,
+        TopicSet::empty(),
     )
 }
 
@@ -301,7 +302,14 @@ fn aspiration(activity: Activity) -> LifeAspiration {
 }
 
 fn goal(of: &LifeAspiration, status: GoalStatus) -> Goal {
-    Goal::restore(GoalId::new(), of.id(), title("Run a 10K"), date(31), status)
+    Goal::restore(
+        GoalId::new(),
+        of.id(),
+        title("Run a 10K"),
+        date(31),
+        status,
+        TopicSet::empty(),
+    )
 }
 
 fn project(of: &Goal, status: ProjectStatus) -> Project {
