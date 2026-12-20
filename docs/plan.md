@@ -585,14 +585,166 @@ P4.1 and P4.3 are independent and can be built at the same time.
   - Move back one week with **‹**. It shows an empty review. Move forward again.
   - Restart the server and rebuild the App. The review, the DuoCycle, and today's strip are unchanged. Screenshot `06-after-restart.png`.
 - [x] Perf: the Cycles tab frame probe with a full week (7 days, 21 stars, reflections). Gate: median 500 microseconds or less. Re-run the Focus Zone probe. Measured on 2026-12-21: Cycles tab median 126.5 to 131 microseconds with a full week, Focus Zone 87.2 to 88.4.
-- [ ] Review: you see the four screenshots. Slice 4 is done when you approve them.
+- [x] Review: you see the four screenshots. Slice 4 is done when you approve them.
+
+## Phase 5: Knowledge Zone (slice 5)
+
+Slice 5 adds PPV Pro's third zone. A **Knowledge** tab holds Topics, NeuroBits, and People. A Topic page gathers everything linked to it, so knowledge resurfaces in context: "everything related to that topic is resurfacing and available for you then" (`oPyeiiJyGA8`). NeuroBits are one collection of media, notes, and documents, and media moves through plan, viewing, and completed. Each Person has a page with an interaction history.
+
+The slice is done when `scripts/e2e.sh knowledge` passes and you approve its screenshots. The `focus_zone`, `hierarchy`, `aspiration_dashboard`, and `cycles` scenarios must keep passing.
+
+### What Bradley's videos settle
+
+- The Knowledge Zone holds "the topic vault ... the neurobits, people and remembrance" (`oPyeiiJyGA8`). Remembrance is phase 6.
+- The Topic vault is the old Knowledge vault, renamed "for the sole purpose of it just being clearer". A topic page shows linked NeuroBits and "all the goals, all the clients, all the people, everything else that's relevant to that topic" (`oPyeiiJyGA8`).
+- NeuroBits are one database, "organized into three different segments. Media, notes, and documents". Media is "media" whether a video, a podcast, a course, or a book. Notes are "typically from your own thinking". Documents are "external items that are useful as resources" (`oPyeiiJyGA8`).
+- NeuroBits are also a pipeline for media: "plan viewing, what you are currently viewing ... and what you've completed" (`oPyeiiJyGA8`).
+- A Person has a page with "your history of interactions with them" (`oPyeiiJyGA8`).
+- Actions link to a Project, a Routine, or a Topic (`oPyeiiJyGA8`).
+
+### Decisions for phase 5
+
+These are LifeOS decisions. Bradley's public videos do not settle them.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Topic | A title of 1 to 60 characters, unique when case is ignored, and an optional description. Topics are flat, with no parent Topics. | Bradley's vault is a flat list. Nesting would be a guess. |
+| What links to a Topic | Actions, Goals, NeuroBits, and People. Each holds 0 to 5 Topics. Projects reach a Topic through their Goal. | These are the four kinds Bradley names on a topic page. A cap keeps tagging deliberate. |
+| Topic link versus ActionLink | Topics are a separate set beside an Action's Project or Routine link. An Action can have a Project and Topics. | Notion relations are independent. Making Topic a third exclusive `ActionLink` case would force a choice no user makes. |
+| Storing links | One join table per kind (`action_topics`, `goal_topics`, `neurobit_topics`, `person_topics`), each with real foreign keys. | One table with a "kind" column cannot have foreign keys, so a link could point at nothing. |
+| NeuroBit | A title, a kind (Media, Note, or Document), an optional URL, an optional body, and Topics. A Media NeuroBit also has a stage (Plan, Viewing, or Completed) and an optional rating of 1 to 5 once Completed. | The three segments and the media pipeline come from Bradley. The rating needs something to rate, so it waits for Completed. |
+| Media stages | Plan to Viewing to Completed, and Completed back to Viewing to rewatch. Plan can also go straight to Completed. | A small state machine like Goal and Project statuses. |
+| Person | A name of 1 to 80 characters, an optional note, and Topics. Names need not be unique. | Two people can share a name. |
+| Interaction | Its own aggregate: a date, a short note, and the Person it belongs to by id. An interaction is added and can be edited, never deleted. | Interactions grow without limit. Keeping them out of the Person aggregate keeps each save small. |
+| Topic page | Computed on read. It shows linked Goals with their status, open Actions, Actions completed in the last 30 days, NeuroBits grouped by kind, and People with their last interaction date. | Like the weekly roll-up, a stored page would go stale. |
+| Where you set Topics | A **Topics…** menu on Focus Zone rows, Goal rows, NeuroBits, and People. | The same pattern as **Link…** in phase 3. |
+| Search | No search in phase 5. Lists sort by title, and the NeuroBits list filters by kind and stage. | Search is its own feature. A few hundred items scroll fine. |
+
+### Data shape for slice 5
+
+```rust
+// crates/domain
+id!(TopicId); id!(NeuroBitId); id!(PersonId); id!(InteractionId);
+
+struct TopicTitle(String);                    // trimmed, 1 to 60 characters
+struct Topic { id: TopicId, title: TopicTitle, description: String }
+struct TopicSet(BTreeSet<TopicId>);           // 0 to 5, checked when built
+
+enum NeuroBitKind { Media(MediaState), Note, Document }
+enum MediaState { Plan, Viewing, Completed { rating: Option<Rating> } }
+struct Rating(u8);                            // 1 to 5
+struct NeuroBit { id: NeuroBitId, title: Title, kind: NeuroBitKind, url: Option<Url>, body: String, topics: TopicSet }
+impl NeuroBit { fn advance(&mut self, to: MediaStage) -> Result<(), NeuroBitError>; fn rate(&mut self, r: Rating) -> Result<(), NeuroBitError> }
+
+struct Person { id: PersonId, name: PersonName, note: String, topics: TopicSet }
+struct Interaction { id: InteractionId, person: PersonId, on: NaiveDate, note: String }
+
+// Action and Goal each gain `topics: TopicSet`, changed by `set_topics`.
+
+struct TopicPage {                            // computed, never stored
+	topic: Topic,
+	goals: Vec<Goal>,
+	open_actions: Vec<Action>,
+	recent_done: Vec<Action>,                 // completed in the last 30 days
+	neurobits: Vec<NeuroBit>,                 // grouped by kind in the UI
+	people: Vec<(Person, Option<NaiveDate>)>, // last interaction
+}
+```
+
+### Pull requests in landing order
+
+Every PR targets `main`. A PR that needs an unmerged one says which to merge first.
+
+| PR | Change | Depends on | Review-gated |
+| --- | --- | --- | --- |
+| P5.1 | `Topic` and `TopicSet` in domain, the `topics` table, `action_topics` and `goal_topics`, `KnowledgeService.CreateTopic`, `UpdateTopic`, `ListTopics`, `SetActionTopics`, `SetGoalTopics`, and `GetTopicPage` with Goals and Actions | main | no |
+| P5.2 | `NeuroBit` in domain, `neurobits` and `neurobit_topics`, `CreateNeuroBit`, `SaveNeuroBit`, `ListNeuroBits` with kind and stage filters, and NeuroBits on the topic page | P5.1 | no |
+| P5.3 | `Person` and `Interaction` in domain, `people`, `person_topics`, and `interactions`, `CreatePerson`, `SavePerson`, `ListPeople`, `AddInteraction`, `EditInteraction`, `GetPerson` with its history, and People on the topic page | P5.1 | no |
+| P5.4 | The **Knowledge** tab with Topics, the topic page, and NeuroBits with the media pipeline | P5.2 | yes |
+| P5.5 | People and person pages in the Knowledge tab, **Topics…** on Focus Zone and Goal rows, and the full `knowledge` scenario | P5.3, P5.4 | yes |
+
+P5.2 and P5.3 are independent and can be built at the same time.
+
+### P5.1 Topics on the server
+
+- [ ] Depends on: main.
+- [ ] Files: `crates/domain/src/{topic.rs,action.rs,goal.rs}`, `crates/domain/tests/topic.rs`, `crates/server/migrations/0010_topics.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/knowledge.rs`, `crates/server/tests/topics.rs`.
+- [ ] Change: the `Topic` aggregate and table, a new `KnowledgeService`, and Topic sets on Actions and Goals stored in `action_topics` and `goal_topics`. `GetTopicPage(topic, today)` returns the Topic, its Goals, its open Actions, and its Actions completed in the 30 days up to `today`.
+- [ ] Unit: a sixth Topic fails with `TooMany`. A 61-character title fails. "Running" and " running " are the same title for uniqueness. `set_topics` with the same set changes nothing.
+- [ ] Live: in `crates/server/tests/topics.rs`, through gRPC only:
+  - A second Topic named "running" after "Running" gets `ALREADY_EXISTS`.
+  - Repeating a create is idempotent.
+  - Linking an unknown Topic gets `NOT_FOUND`.
+  - The topic page lists a linked Goal, an open Action, and an Action completed 3 days ago, and leaves out one completed 40 days ago.
+  - Unlinking removes them from the next read.
+  - Links survive a restart.
+- [ ] Perf: n/a until P5.3 adds the last part of the page.
+
+### P5.2 NeuroBits on the server
+
+- [ ] Depends on: P5.1.
+- [ ] Files: `crates/domain/src/neurobit.rs`, `crates/domain/tests/neurobit.rs`, `crates/server/migrations/0011_neurobits.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/neurobits.rs`, `crates/server/tests/neurobits.rs`.
+- [ ] Change: the `NeuroBit` aggregate and table, `neurobit_topics`, `CreateNeuroBit`, `SaveNeuroBit` with a version, and `ListNeuroBits(kind, stage)` sorted by title. The topic page gains NeuroBits.
+- [ ] Unit: Plan to Viewing to Completed works, and Completed back to Viewing works. Viewing back to Plan fails. Rating a Note fails. Rating Media that is not Completed fails. Rating 0 and 6 fail. A URL that does not parse fails.
+- [ ] Live: in `crates/server/tests/neurobits.rs`, through gRPC only:
+  - Create one of each kind. The kind filter returns only that kind, and the stage filter returns only Media at that stage.
+  - A stale save gets `ABORTED`.
+  - A NeuroBit linked to a Topic shows on its page.
+  - NeuroBits survive a restart.
+- [ ] Perf: n/a.
+
+### P5.3 People on the server
+
+- [ ] Depends on: P5.1.
+- [ ] Files: `crates/domain/src/{person.rs,interaction.rs}`, `crates/domain/tests/person.rs`, `crates/server/migrations/0012_people.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/people.rs`, `crates/server/tests/people.rs`, `crates/server/tests/knowledge_perf.rs`.
+- [ ] Change: the `Person` and `Interaction` aggregates and tables, and `person_topics`. The new calls are `CreatePerson`, `SavePerson` with a version, and `ListPeople` sorted by name with each person's last interaction date. They also include `AddInteraction`, which is idempotent by id, `EditInteraction`, and `GetPerson` with interactions newest first. The topic page gains People with their last interaction date.
+- [ ] Unit: an empty name fails. An 81-character name fails. An interaction note may be empty, but an interaction needs a date.
+- [ ] Live: in `crates/server/tests/people.rs`, through gRPC only:
+  - Two people named "Sam" both store.
+  - Three interactions list newest first, and `ListPeople` shows the newest date.
+  - Repeating `AddInteraction` stores one row.
+  - An interaction for an unknown Person gets `NOT_FOUND`.
+  - People survive a restart.
+- [ ] Perf: in `knowledge_perf.rs`, seed 50 Topics, 2,000 Actions, 500 NeuroBits, 200 People, and 2,000 interactions, then time `GetTopicPage` for a busy Topic. p95 must be 5 ms or less. Explain the number against Ping.
+
+### P5.4 The Knowledge tab with Topics and NeuroBits
+
+- [ ] Depends on: P5.2.
+- [ ] Files: `crates/client/src/{knowledge_zone.rs,topic_page.rs,neurobits.rs,nav.rs,app.rs,worker.rs}`, `crates/e2e/tests/knowledge.rs`, `crates/e2e/src/lib.rs`, `crates/e2e/tests/knowledge_perf.rs`.
+- [ ] Change: a fourth tab, **Knowledge**, with three sections: **Topics**, **NeuroBits**, and **People** (People is filled in P5.5).
+  - **Topics** lists Topics with their link counts and has **New topic**.
+  - A topic page shows its description and then Goals, open Actions, recently done Actions, and NeuroBits grouped as Media, Notes, and Documents.
+  - **NeuroBits** shows a kind filter and a media pipeline of three columns (Plan, Viewing, Completed) with a move control on each card, or a plain list for Notes and Documents. **New NeuroBit** opens a form with the kind, title, URL or body, and Topics.
+  - A Completed card shows its rating as five stars that you can click.
+- [ ] Live: `scripts/e2e.sh knowledge`, parts `topics` and `neurobits`. Pass conditions:
+  - Create the Topic "Running" with a description. Screenshot `01-topics.png`.
+  - Add the Media NeuroBit "Born to Run" (a book) and the Note "Cadence drills" to "Running". Move "Born to Run" from Plan to Viewing to Completed, and rate it 4. Screenshot `02-media-pipeline.png`.
+  - Open the topic page. It lists both NeuroBits under their kinds. Screenshot `03-topic-page.png`.
+  - Rebuild the App. The Topic, the NeuroBits, the stage, and the rating are unchanged.
+- [ ] Perf: the Knowledge tab frame probe on a topic page with 20 Goals, 50 Actions, and 60 NeuroBits. Gate: median 500 microseconds or less.
+- [ ] Review: you see the three screenshots before merge.
+
+### P5.5 People, Topics on rows, and the full scenario
+
+- [ ] Depends on: P5.3, P5.4.
+- [ ] Files: `crates/client/src/{knowledge_zone.rs,people.rs,topic_page.rs,focus_zone.rs,aspiration_dashboard.rs,worker.rs}`, `crates/e2e/tests/knowledge.rs`.
+- [ ] Change:
+  - **People** lists people by name with their last interaction. A person page shows the note, Topics, and the interaction history newest first, with **Add interaction** (date defaulting to today, and a note).
+  - **Topics…** on Focus Zone rows and Goal rows sets an item's Topics. Rows with Topics show them as small chips.
+  - The topic page gains People.
+- [ ] Live: the full `scripts/e2e.sh knowledge` scenario runs `topics`, `neurobits`, and `people` in one test. The `people` part passes these conditions:
+  - Add the Person "Coach Maya" with the Topic "Running" and two interactions. Screenshot `04-person.png`.
+  - In the Focus Zone, give the Action "Order running shoes" the Topic "Running". The row shows the chip. Screenshot `05-action-topic.png`.
+  - Give the Goal "Run a 10K" the Topic "Running". The topic page now shows the Goal, the Action, both NeuroBits, and Coach Maya with her last interaction. Screenshot `06-topic-page-full.png`.
+  - Restart the server and rebuild the App. The topic page is unchanged. Screenshot `07-after-restart.png`.
+- [ ] Perf: the Focus Zone probe with Topic chips on half the rows (gate 93.6 microseconds) and the Knowledge tab probe with People added.
+- [ ] Review: you see the four screenshots. Slice 5 is done when you approve them.
 
 ## Later phases (outline)
 
 Each phase below gets its own detailed plan, with the same boxes, after the phase before it lands.
 
 - **Annual review and tracking.** An annual review above DuoCycles, and tracked values in daily entries once their fields are decided.
-- **Phase 5: Knowledge Zone.** Topics, NeuroBits with the stages plan, viewing, and completed, and People. Actions and Goals link to Topics.
 - **Phase 6: Notables.** A **Notable** button on Actions, Goals, Projects, NeuroBits, and People. A yearly Remembrance view.
 
 Out of scope: the AI Layer, specialty pipelines, sync with other devices, and authentication. The server listens on `127.0.0.1` only.
