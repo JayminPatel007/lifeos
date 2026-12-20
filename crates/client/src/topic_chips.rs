@@ -37,20 +37,21 @@ pub struct RowTopics<'a> {
 
 /// The item's Topics as chips, or **Topics…** when it has none. Either
 /// opens a menu of every Topic to check, five at most. Nothing shows while
-/// there are no Topics, nor on a disabled row with none. A screen reader hears a button named "Choose Topics
-/// for <title>" whose value names the Topics. Returns the set the user
-/// chose. Only a row whose menu is open pays for the menu.
+/// there are no Topics, nor on a disabled row with none. A screen reader
+/// hears a button named "Choose Topics for <title>" whose value names the
+/// Topics. Returns the set the user chose. Only a row whose menu is open
+/// pays for the menu.
 pub fn row_topics(ui: &mut Ui, row: RowTopics<'_>) -> Option<TopicSet> {
     if row.all.is_empty() || (!row.enabled && row.set.is_empty()) {
         return None;
     }
-    let chips = layout_chips(ui, row.all, row.set, row.max_width);
-    let size = match &chips {
-        Some(chips) => chips.size,
-        None => {
-            let galley = button_galley(ui);
-            galley.size() + 2.0 * ui.spacing().button_padding
-        }
+    let shown = match layout_chips(ui, row.all, row.set, row.max_width) {
+        Some(chips) => Shown::Chips(chips),
+        None => Shown::Button(button_galley(ui)),
+    };
+    let size = match &shown {
+        Shown::Chips(chips) => chips.size,
+        Shown::Button(galley) => galley.size() + 2.0 * ui.spacing().button_padding,
     };
     let size = vec2(size.x, size.y.max(ui.spacing().interact_size.y));
     let sense = if row.enabled {
@@ -65,7 +66,7 @@ pub fn row_topics(ui: &mut Ui, row: RowTopics<'_>) -> Option<TopicSet> {
             row.enabled,
             format!("Choose Topics for {}", row.title),
         );
-        if let Some(chips) = &chips {
+        if let Shown::Chips(chips) = &shown {
             info.current_text_value = Some(chips.names.clone());
         }
         info
@@ -82,15 +83,14 @@ pub fn row_topics(ui: &mut Ui, row: RowTopics<'_>) -> Option<TopicSet> {
                 StrokeKind::Inside,
             );
         }
-        match chips {
-            Some(chips) => chips.paint(ui, rect),
-            None => {
+        match shown {
+            Shown::Chips(chips) => chips.paint(ui, rect),
+            Shown::Button(galley) => {
                 let color = if hot {
                     ui.visuals().text_color()
                 } else {
                     ui.visuals().weak_text_color()
                 };
-                let galley = button_galley(ui);
                 ui.painter()
                     .galley(rect.center() - galley.size() / 2.0, galley, color);
             }
@@ -136,6 +136,12 @@ fn button_galley(ui: &Ui) -> Arc<Galley> {
         .layout_no_wrap(TOPICS.to_owned(), font, Color32::PLACEHOLDER)
 }
 
+/// What a row's Topics control shows: the chips, or the **Topics…** text.
+enum Shown {
+    Chips(Chips),
+    Button(Arc<Galley>),
+}
+
 /// The chips a row shows, laid out but not painted.
 struct Chips {
     galleys: Vec<Arc<Galley>>,
@@ -168,16 +174,17 @@ fn layout_chips(ui: &Ui, all: &[Topic], set: &TopicSet, max_width: f32) -> Optio
         ui.painter()
             .layout_no_wrap(text, font.clone(), Color32::PLACEHOLDER)
     };
-    let mut titles: Vec<&str> = set
+    // `all` is by title, so its positions put the chips in title order.
+    let mut at: Vec<usize> = set
         .iter()
-        .filter_map(|id| all.iter().find(|t| t.id() == id))
-        .map(|t| t.title().as_str())
+        .filter_map(|id| all.iter().position(|t| t.id() == id))
         .collect();
-    if titles.is_empty() {
+    if at.is_empty() {
         // Topics the list does not hold yet, such as one made on another client.
         return None;
     }
-    titles.sort_unstable_by_key(|t| t.to_lowercase());
+    at.sort_unstable();
+    let titles: Vec<&str> = at.iter().map(|&i| all[i].title().as_str()).collect();
     let chip_width = |galley: &Galley| galley.size().x + 2.0 * ROW_CHIP_PADDING;
     let mut galleys = Vec::with_capacity(titles.len());
     let mut width = -ROW_CHIP_GAP;
