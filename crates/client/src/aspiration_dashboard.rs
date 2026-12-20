@@ -8,13 +8,13 @@ use domain::{
 };
 use egui::accesskit::Role;
 use egui::{
-    Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Frame, Id, Key, Layout, Margin, Rect,
-    Response, RichText, ScrollArea, Sense, Stroke, TextEdit, TextStyle, Ui, Vec2, WidgetInfo, vec2,
+    Align, Align2, Color32, CornerRadius, FontId, Frame, Id, Key, Layout, Margin, Rect, RichText,
+    ScrollArea, Sense, Stroke, TextEdit, Ui, Vec2, WidgetInfo, vec2,
 };
 
 use crate::focus_zone::RoutineActions;
 use crate::widgets::{
-    ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, title_label,
+    ERROR_COLOR, PILL_SIZE, PillStyle, back_link, pending_label, pill, row_button, title_label,
 };
 use crate::worker::{Command, Worker};
 
@@ -37,7 +37,7 @@ const DATE_FIELD_WIDTH: f32 = 96.0;
 /// Target label, the target field, and the button.
 const GOAL_FORM_CONTROLS_WIDTH: f32 = 225.0;
 pub const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
-const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
+pub const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
 const IDLE_COLOR: Color32 = Color32::from_rgb(140, 140, 140);
 const ON_HOLD_COLOR: Color32 = Color32::from_rgb(230, 145, 56);
 /// The priority of the Action that **Add today** makes, the Focus Zone's default.
@@ -358,7 +358,7 @@ impl Dashboard {
         routine_actions: &RoutineActions,
     ) -> bool {
         let mut asked = None;
-        if back_link(ui).clicked() {
+        if back_link(ui, "Alignment Zone").clicked() {
             asked = Some(Event::Back);
         }
         ui.add_space(4.0);
@@ -610,29 +610,6 @@ impl Dashboard {
             }
         }
     }
-}
-
-/// "‹ Alignment Zone" in weak text with no padding, so it lines up with the
-/// heading under it.
-fn back_link(ui: &mut Ui) -> Response {
-    let galley = ui.painter().layout_no_wrap(
-        "‹ Alignment Zone".to_owned(),
-        TextStyle::Button.resolve(ui.style()),
-        Color32::PLACEHOLDER,
-    );
-    let size = vec2(galley.size().x, ui.spacing().interact_size.y);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Link, true, "Back to Alignment Zone"));
-    let color = if response.hovered() || response.has_focus() {
-        ui.visuals().strong_text_color()
-    } else {
-        ui.visuals().weak_text_color()
-    };
-    let top_left = Align2::LEFT_CENTER
-        .anchor_size(rect.left_center(), galley.size())
-        .min;
-    ui.painter().galley(top_left, galley, color);
-    response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Active or Inactive, as the aspiration list and the dashboard show it.
@@ -1022,7 +999,7 @@ fn target_text(ui: &mut Ui, target: NaiveDate) {
 }
 
 /// Weak text right-aligned in the column where rows show their target.
-fn column_text(ui: &mut Ui, text: &str) {
+pub fn column_text(ui: &mut Ui, text: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(TARGET_WIDTH, PILL_SIZE.y), Sense::hover());
     if ui.is_rect_visible(rect) {
         ui.painter().text(
@@ -1067,7 +1044,7 @@ fn project_verb(to: ProjectStatus) -> &'static str {
     }
 }
 
-fn goal_status_look(status: GoalStatus) -> (&'static str, Color32) {
+pub fn goal_status_look(status: GoalStatus) -> (&'static str, Color32) {
     match status {
         GoalStatus::NotStarted => ("Not started", IDLE_COLOR),
         GoalStatus::Active => ("Active", ACTIVE_COLOR),

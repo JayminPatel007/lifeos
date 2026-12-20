@@ -9,14 +9,17 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, DailyEntry,
     DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus,
-    LifeAspiration, LifeAspirationId, LinkTitles, PillarText, PillarsAndPurpose, Priority, Project,
-    ProjectHealth, ProjectId, ProjectStatus, ReviewStep, Routine, RoutineId, RoutineStatus,
-    StarredAction, Timing, Title, TopicId, TopicSet, WeekRollup, WeekStart, WeeklyReview,
+    LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit, NeuroBitId,
+    NeuroBitKind, NeuroBitSegment, NeuroBitSummary, PillarText, PillarsAndPurpose, Priority,
+    Project, ProjectHealth, ProjectId, ProjectStatus, Rating, ReviewStep, Routine, RoutineId,
+    RoutineStatus, StarredAction, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage,
+    TopicSet, TopicTitle, Url, WeekRollup, WeekStart, WeeklyReview,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
+use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Code, Status};
@@ -24,6 +27,7 @@ use uuid::Uuid;
 
 use crate::aspiration_dashboard::Item;
 use crate::pillars::StoredPillars;
+use crate::topic_page::TopicPageView;
 
 /// Bounds every call so a dead server reads as unreachable well inside two seconds.
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
@@ -141,6 +145,23 @@ pub enum Command {
     },
     /// Every Goal of every aspiration.
     ListGoals,
+    /// Every Topic with its link counts.
+    ListTopics,
+    CreateTopic(Topic),
+    GetTopicPage {
+        id: TopicId,
+        today: NaiveDate,
+    },
+    /// Every NeuroBit of every kind.
+    ListNeuroBits,
+    /// Stores a new NeuroBit. New Media is in Plan.
+    CreateNeuroBit(NeuroBit),
+    /// Replaces the stored NeuroBit with `bit`, if the stored version is
+    /// still `expected_version`.
+    SaveNeuroBit {
+        bit: NeuroBit,
+        expected_version: i64,
+    },
 }
 
 /// Why a save that carries the version it read did not store.
@@ -183,6 +204,13 @@ pub enum Reply {
     DuoCycleCreated(Result<DuoCycle, String>),
     DuoCycleSaved(Result<DuoCycle, SaveError>),
     Goals(Result<Vec<Goal>, String>),
+    Topics(Result<Vec<(Topic, TopicLinkCounts)>, String>),
+    TopicCreated(TopicId, Result<(), String>),
+    /// Boxed: a page holds four lists, which would make every reply large.
+    TopicPage(TopicId, Result<Box<TopicPageView>, String>),
+    NeuroBits(Result<Vec<NeuroBit>, String>),
+    NeuroBitCreated(NeuroBitId, Result<(), String>),
+    NeuroBitSaved(NeuroBitId, Result<NeuroBit, SaveError>),
 }
 
 /// A thread that owns a tokio runtime and the gRPC client. The UI hands it
@@ -232,7 +260,8 @@ fn run(
     let mut system = SystemServiceClient::new(channel.clone());
     let mut focus = FocusServiceClient::new(channel.clone());
     let mut alignment = AlignmentServiceClient::new(channel.clone());
-    let mut cycles = CycleServiceClient::new(channel);
+    let mut cycles = CycleServiceClient::new(channel.clone());
+    let mut knowledge = KnowledgeServiceClient::new(channel);
     for command in commands {
         let reply = match command {
             Command::Ping => Reply::Ping(runtime.block_on(async {
@@ -574,6 +603,113 @@ fn run(
                 })
             }
             Command::ListGoals => Reply::Goals(runtime.block_on(list_goals(&mut alignment))),
+            Command::ListTopics => {
+                let result = runtime.block_on(knowledge.list_topics(pb::ListTopicsRequest {}));
+                Reply::Topics(result.map_err(user_message).and_then(|response| {
+                    response
+                        .into_inner()
+                        .topics
+                        .into_iter()
+                        .map(parse_topic_summary)
+                        .collect::<Result<_, _>>()
+                        .map_err(|e| format!("The server sent a Topic the client cannot read: {e}"))
+                }))
+            }
+            Command::CreateTopic(topic) => {
+                let request = pb::CreateTopicRequest {
+                    id: Uuid::from(topic.id()).to_string(),
+                    title: topic.title().as_str().to_owned(),
+                    description: topic.description().to_owned(),
+                };
+                let result = runtime.block_on(knowledge.create_topic(request));
+                Reply::TopicCreated(
+                    topic.id(),
+                    match result {
+                        // CreateTopic names the title when another Topic has it.
+                        Err(status)
+                            if status.code() == Code::AlreadyExists
+                                && status.message().starts_with("title") =>
+                        {
+                            Err(DUPLICATE_TOPIC.to_owned())
+                        }
+                        Err(status) => Err(user_message(status)),
+                        Ok(_) => Ok(()),
+                    },
+                )
+            }
+            Command::GetTopicPage { id, today } => {
+                let request = pb::GetTopicPageRequest {
+                    id: Uuid::from(id).to_string(),
+                    today: format_date(today),
+                };
+                let result = runtime.block_on(knowledge.get_topic_page(request));
+                Reply::TopicPage(
+                    id,
+                    result.map_err(user_message).and_then(|response| {
+                        parse_topic_page(response.into_inner())
+                            .map(Box::new)
+                            .map_err(|e| {
+                                format!("The server sent a Topic page the client cannot read: {e}")
+                            })
+                    }),
+                )
+            }
+            Command::ListNeuroBits => {
+                let request = pb::ListNeuroBitsRequest {
+                    kind: None,
+                    stage: None,
+                };
+                let result = runtime.block_on(knowledge.list_neuro_bits(request));
+                Reply::NeuroBits(result.map_err(user_message).and_then(|response| {
+                    response
+                        .into_inner()
+                        .neurobits
+                        .into_iter()
+                        .map(parse_neurobit)
+                        .collect::<Result<_, _>>()
+                }))
+            }
+            Command::CreateNeuroBit(bit) => {
+                let request = pb::CreateNeuroBitRequest {
+                    id: Uuid::from(bit.id()).to_string(),
+                    title: bit.title().as_str().to_owned(),
+                    kind: segment_to_proto(bit.kind().segment()).into(),
+                    url: bit.url().map_or("", Url::as_str).to_owned(),
+                    body: bit.body().to_owned(),
+                    topic_ids: topic_ids(bit.topics()),
+                };
+                let result = runtime.block_on(knowledge.create_neuro_bit(request));
+                Reply::NeuroBitCreated(bit.id(), result.map(drop).map_err(user_message))
+            }
+            Command::SaveNeuroBit {
+                bit,
+                expected_version,
+            } => {
+                let request = pb::SaveNeuroBitRequest {
+                    id: Uuid::from(bit.id()).to_string(),
+                    title: bit.title().as_str().to_owned(),
+                    url: bit.url().map_or("", Url::as_str).to_owned(),
+                    body: bit.body().to_owned(),
+                    topic_ids: topic_ids(bit.topics()),
+                    stage: bit.kind().stage().map(|s| stage_to_proto(s).into()),
+                    rating: bit.kind().rating().map(|r| r.get().into()),
+                    expected_version,
+                };
+                let result = runtime.block_on(knowledge.save_neuro_bit(request));
+                Reply::NeuroBitSaved(
+                    bit.id(),
+                    match result {
+                        Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                        Err(status) => Err(SaveError::Refused(user_message(status))),
+                        Ok(response) => {
+                            let bit = response.into_inner().neurobit;
+                            bit.ok_or_else(|| unreadable_neurobit("no NeuroBit".to_owned()))
+                                .and_then(parse_neurobit)
+                                .map_err(SaveError::Refused)
+                        }
+                    },
+                )
+            }
         };
         if replies.send(reply).is_err() {
             return;
@@ -583,6 +719,7 @@ fn run(
 }
 
 const OVERLAP: &str = "These eight weeks share days with another DuoCycle.";
+const DUPLICATE_TOPIC: &str = "Already a Topic.";
 
 /// The Goals of every aspiration, one dashboard at a time: the server has
 /// no call that lists Goals alone.
@@ -1039,6 +1176,127 @@ fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {
         GoalStatus::Completed => pb::GoalStatus::Completed,
         GoalStatus::Dropped => pb::GoalStatus::Dropped,
     }
+}
+
+fn parse_topic(topic: Option<pb::Topic>) -> Result<Topic, String> {
+    let topic = topic.ok_or("no Topic")?;
+    let title = TopicTitle::parse(&topic.title).map_err(|e| format!("bad title: {e}"))?;
+    let id = TopicId::from(parse_uuid(&topic.id)?);
+    Ok(Topic::new(id, title, &topic.description))
+}
+
+fn parse_topic_summary(summary: pb::TopicSummary) -> Result<(Topic, TopicLinkCounts), String> {
+    let counts = TopicLinkCounts {
+        goals: summary.goals,
+        actions: summary.actions,
+        neurobits: summary.neurobits,
+        people: summary.people,
+    };
+    Ok((parse_topic(summary.topic)?, counts))
+}
+
+/// Takes the server's order as it is: the server built the page with
+/// `TopicPage::build`. People wait for the People section.
+fn parse_topic_page(response: pb::GetTopicPageResponse) -> Result<TopicPageView, String> {
+    let actions = |rows: Vec<pb::Action>| {
+        rows.into_iter()
+            .map(parse_action)
+            .collect::<Result<Vec<_>, _>>()
+    };
+    let page = TopicPage {
+        topic: parse_topic(response.topic)?,
+        goals: response
+            .goals
+            .into_iter()
+            .map(parse_goal)
+            .collect::<Result<_, _>>()?,
+        open_actions: actions(response.open_actions)?,
+        recent_done: actions(response.recent_done)?,
+    };
+    let neurobits = response
+        .neurobits
+        .into_iter()
+        .map(parse_neurobit_summary)
+        .collect::<Result<_, _>>()?;
+    Ok(TopicPageView { page, neurobits })
+}
+
+fn unreadable_neurobit(e: String) -> String {
+    format!("The server sent a NeuroBit the client cannot read: {e}")
+}
+
+fn parse_neurobit(bit: pb::NeuroBit) -> Result<NeuroBit, String> {
+    let parse = || -> Result<NeuroBit, String> {
+        Ok(NeuroBit::restore(
+            NeuroBitId::from(parse_uuid(&bit.id)?),
+            parse_title(&bit.title)?,
+            parse_neurobit_kind(bit.kind, bit.stage, bit.rating)?,
+            Url::parse(&bit.url).map_err(|e| format!("bad url: {e}"))?,
+            &bit.body,
+            parse_topics(&bit.topic_ids)?,
+            bit.version,
+        ))
+    };
+    parse().map_err(unreadable_neurobit)
+}
+
+fn parse_neurobit_summary(bit: pb::NeuroBitSummary) -> Result<NeuroBitSummary, String> {
+    Ok(NeuroBitSummary {
+        id: NeuroBitId::from(parse_uuid(&bit.id)?),
+        title: parse_title(&bit.title)?,
+        kind: parse_neurobit_kind(bit.kind, bit.stage, bit.rating)?,
+        url: Url::parse(&bit.url).map_err(|e| format!("bad url: {e}"))?,
+    })
+}
+
+/// Only Media has a stage, and only Completed Media a rating.
+fn parse_neurobit_kind(
+    kind: i32,
+    stage: Option<i32>,
+    rating: Option<u32>,
+) -> Result<NeuroBitKind, String> {
+    let rating = rating
+        .map(|r| Rating::new(r).map_err(|e| e.to_string()))
+        .transpose()?;
+    let stage = stage.map(pb::MediaStage::try_from);
+    Ok(match (pb::NeuroBitKind::try_from(kind), stage, rating) {
+        (Ok(pb::NeuroBitKind::Media), Some(Ok(pb::MediaStage::Plan)), None) => {
+            NeuroBitKind::Media(MediaState::Plan)
+        }
+        (Ok(pb::NeuroBitKind::Media), Some(Ok(pb::MediaStage::Viewing)), None) => {
+            NeuroBitKind::Media(MediaState::Viewing)
+        }
+        (Ok(pb::NeuroBitKind::Media), Some(Ok(pb::MediaStage::Completed)), rating) => {
+            NeuroBitKind::Media(MediaState::Completed { rating })
+        }
+        (Ok(pb::NeuroBitKind::Note), None, None) => NeuroBitKind::Note,
+        (Ok(pb::NeuroBitKind::Document), None, None) => NeuroBitKind::Document,
+        _ => {
+            return Err(format!(
+                "kind {kind} at stage {stage:?} with rating {rating:?}"
+            ));
+        }
+    })
+}
+
+fn segment_to_proto(segment: NeuroBitSegment) -> pb::NeuroBitKind {
+    match segment {
+        NeuroBitSegment::Media => pb::NeuroBitKind::Media,
+        NeuroBitSegment::Note => pb::NeuroBitKind::Note,
+        NeuroBitSegment::Document => pb::NeuroBitKind::Document,
+    }
+}
+
+fn stage_to_proto(stage: MediaStage) -> pb::MediaStage {
+    match stage {
+        MediaStage::Plan => pb::MediaStage::Plan,
+        MediaStage::Viewing => pb::MediaStage::Viewing,
+        MediaStage::Completed => pb::MediaStage::Completed,
+    }
+}
+
+fn topic_ids(topics: &TopicSet) -> Vec<String> {
+    topics.iter().map(|id| Uuid::from(id).to_string()).collect()
 }
 
 fn parse_uuid(raw: &str) -> Result<Uuid, String> {

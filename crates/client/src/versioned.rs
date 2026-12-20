@@ -7,7 +7,7 @@
 
 use std::mem;
 
-use domain::{DailyEntry, DuoCycle, WeeklyReview};
+use domain::{DailyEntry, DuoCycle, NeuroBit, WeeklyReview};
 
 use crate::worker::SaveError;
 
@@ -31,6 +31,12 @@ impl Versioned for WeeklyReview {
 impl Versioned for DuoCycle {
     fn version(&self) -> i64 {
         DuoCycle::version(self)
+    }
+}
+
+impl Versioned for NeuroBit {
+    fn version(&self) -> i64 {
+        NeuroBit::version(self)
     }
 }
 
