@@ -366,8 +366,14 @@ async fn the_last_day_of_a_year_and_the_first_of_the_next_list_in_their_own_year
     let december = mark(&mut c, &items.goal, "2026-12-31", "").await;
     let january = mark(&mut c, &items.person, "2027-01-01", "").await;
 
-    assert_eq!(list(&mut c, Some(2026)).await, [december.clone()]);
-    assert_eq!(list(&mut c, Some(2027)).await, [january.clone()]);
+    assert_eq!(
+        list(&mut c, Some(2026)).await,
+        std::slice::from_ref(&december)
+    );
+    assert_eq!(
+        list(&mut c, Some(2027)).await,
+        std::slice::from_ref(&january)
+    );
     assert_eq!(list(&mut c, None).await, [january, december]);
     assert_status(
         c.knowledge
