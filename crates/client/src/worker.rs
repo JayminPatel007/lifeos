@@ -11,10 +11,11 @@ use domain::{
     DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus,
     Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage,
     MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable,
-    NotableEntry, NotableId, NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText, PillarsAndPurpose, Priority, Project,
-    ProjectHealth, ProjectId, ProjectStatus, Rating, ReviewStep, Routine, RoutineId, RoutineStatus,
-    StarredAction, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
-    Url, WeekRollup, WeekStart, WeeklyReview,
+    NotableEntry, NotableId, NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName,
+    PersonPage, PillarText, PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId,
+    ProjectStatus, Rating, ReviewStep, Routine, RoutineId, RoutineStatus, StarredAction, Timing,
+    Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle, Url, WeekRollup,
+    WeekStart, WeeklyReview,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -873,7 +874,9 @@ fn run(
                         .into_iter()
                         .map(parse_notable)
                         .collect::<Result<_, _>>()
-                        .map_err(|e| format!("The server sent a Notable the client cannot read: {e}"))
+                        .map_err(|e| {
+                            format!("The server sent a Notable the client cannot read: {e}")
+                        })
                 }))
             }
             Command::MarkNotable {

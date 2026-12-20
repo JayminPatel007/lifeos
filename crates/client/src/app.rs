@@ -266,13 +266,18 @@ impl eframe::App for App {
                     Zone::Focus => self.focus_zone.ui(ui, worker, today, topics, notables),
                     Zone::Alignment => {
                         let routine_actions = self.focus_zone.routine_actions();
-                        self.alignment_zone
-                            .ui(ui, worker, today, routine_actions, topics, notables);
+                        self.alignment_zone.ui(
+                            ui,
+                            worker,
+                            today,
+                            routine_actions,
+                            topics,
+                            notables,
+                        );
                     }
                     Zone::Cycles => self.cycles_zone.ui(ui, worker, today),
                     Zone::Knowledge => {
-                        self.knowledge_zone
-                            .ui(ui, worker, topics, notables, today);
+                        self.knowledge_zone.ui(ui, worker, topics, notables, today);
                     }
                 }
             });

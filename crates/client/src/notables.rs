@@ -18,11 +18,11 @@ use crate::worker::{Command, Worker};
 
 /// The marker's color: warm, and apart from the success star's gold.
 pub const MARKER_COLOR: Color32 = Color32::from_rgb(232, 121, 160);
-/// The space a marker takes after a title.
-const MARKER_SPACE: f32 = 16.0;
-const HEADING_MARKER_SPACE: f32 = 22.0;
+/// The space a marker takes after a title: a gap, then the spark.
+const MARKER_SPACE: f32 = 18.0;
+const HEADING_MARKER_SPACE: f32 = 26.0;
 /// The spark's radius as a share of the space it sits in.
-const MARKER_SHARE: f32 = 0.36;
+const MARKER_SHARE: f32 = 0.3;
 const NOTE_FIELD_WIDTH: f32 = 280.0;
 const MARK_NOTABLE: &str = "Mark notable…";
 const UNMARK_NOTABLE: &str = "Unmark notable";
@@ -199,13 +199,23 @@ impl Notables {
                 let Some(id) = self.of(item).map(Notable::id) else {
                     return;
                 };
-                self.send(item, Request::Unmark, Command::UnmarkNotable { id, item }, worker);
+                self.send(
+                    item,
+                    Request::Unmark,
+                    Command::UnmarkNotable { id, item },
+                    worker,
+                );
             }
             NotableAsk::Edit(item, note) => {
                 let Some(id) = self.of(item).map(Notable::id) else {
                     return;
                 };
-                self.send(item, Request::Edit, Command::EditNotable { id, item, note }, worker);
+                self.send(
+                    item,
+                    Request::Edit,
+                    Command::EditNotable { id, item, note },
+                    worker,
+                );
             }
         }
     }
@@ -408,11 +418,12 @@ pub fn heading_marker(ui: &mut Ui, heading: &Response, notable: Option<&Notable>
     let Some(notable) = notable else {
         return;
     };
-    let size = vec2(HEADING_MARKER_SPACE, heading.rect.height());
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    // The layout's spacing already sits between the heading and this space.
+    let width = HEADING_MARKER_SPACE - ui.spacing().item_spacing.x;
+    ui.allocate_exact_size(vec2(width, heading.rect.height()), Sense::hover());
     let titled = Titled {
         id: heading.id,
-        title_end: rect.left_center(),
+        title_end: heading.rect.right_center(),
     };
     paint_marker(ui, &titled, notable, HEADING_MARKER_SPACE);
 }
@@ -427,7 +438,8 @@ fn marker(ui: &Ui, titled: &Titled, notable: &Notable) {
 
 /// The marker centered in `space` after the title.
 fn paint_marker(ui: &Ui, titled: &Titled, notable: &Notable, space: f32) {
-    let center = titled.title_end + vec2(space / 2.0, 0.0);
+    // Right of center, so the gap before the spark is wider than after it.
+    let center = titled.title_end + vec2(space * 0.58, 0.0);
     let rect = Rect::from_center_size(center, Vec2::splat(space));
     if !ui.is_rect_visible(rect) {
         return;
@@ -460,10 +472,7 @@ fn describe(notable: &Notable) -> String {
 }
 
 fn marked_on(notable: &Notable) -> String {
-    format!(
-        "Notable since {}",
-        notable.marked_on().format("%-d %b %Y")
-    )
+    format!("Notable since {}", notable.marked_on().format("%-d %b %Y"))
 }
 
 /// A filled four-pointed spark of `radius` around `center`: long points up,
