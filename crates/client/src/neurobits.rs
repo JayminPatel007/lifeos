@@ -17,10 +17,11 @@ use egui::{
 
 use crate::aspiration_dashboard::{ACTIVE_COLOR, COMPLETED_COLOR};
 use crate::daily_entry::{STAR_COLOR, paint_outline, paint_star};
+use crate::topic_chips::{PICKER_CHIP_HEIGHT, topic_picker};
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{
-    ERROR_COLOR, PillStyle, SEGMENT_HEIGHT, fitted_label, pending_label, pill, row_button,
-    segmented, title_label, title_with_note,
+    ERROR_COLOR, PillStyle, SEGMENT_HEIGHT, fitted_label, form_label, pending_label, pill,
+    row_button, segmented, title_label, title_with_note,
 };
 use crate::worker::{Command, SaveError, Worker};
 
@@ -33,9 +34,6 @@ const ROW_PADDING: f32 = 10.0;
 const STAR_SIDE: f32 = 15.0;
 const SMALL_STAR_SIDE: f32 = 12.0;
 const STAR_GAP: f32 = 3.0;
-/// Fits "Topics" beside the New NeuroBit form's fields.
-const FORM_LABEL_WIDTH: f32 = 52.0;
-const CHIP_HEIGHT: f32 = 22.0;
 const PLAN_COLOR: Color32 = Color32::from_rgb(130, 150, 175);
 const SEGMENTS: [NeuroBitSegment; 3] = [
     NeuroBitSegment::Media,
@@ -819,7 +817,7 @@ impl NewForm {
                 });
                 let mut entered = false;
                 ui.horizontal(|ui| {
-                    let label = form_label(ui, "Title", CHIP_HEIGHT);
+                    let label = form_label(ui, "Title", PICKER_CHIP_HEIGHT);
                     let field = ui
                         .add(
                             TextEdit::singleline(&mut self.title)
@@ -836,7 +834,7 @@ impl NewForm {
                 });
                 if self.takes_url() {
                     ui.horizontal(|ui| {
-                        let label = form_label(ui, "URL", CHIP_HEIGHT);
+                        let label = form_label(ui, "URL", PICKER_CHIP_HEIGHT);
                         let field = ui
                             .add(
                                 TextEdit::singleline(&mut self.url)
@@ -848,7 +846,7 @@ impl NewForm {
                     });
                 } else {
                     ui.horizontal_top(|ui| {
-                        let label = form_label(ui, "Body", CHIP_HEIGHT);
+                        let label = form_label(ui, "Body", PICKER_CHIP_HEIGHT);
                         ui.add(
                             TextEdit::multiline(&mut self.body)
                                 .hint_text("Your own thinking, in your own words")
@@ -859,8 +857,8 @@ impl NewForm {
                     });
                 }
                 ui.horizontal_top(|ui| {
-                    form_label(ui, "Topics", CHIP_HEIGHT);
-                    self.topic_chips(ui, topics);
+                    form_label(ui, "Topics", PICKER_CHIP_HEIGHT);
+                    topic_picker(ui, topics, &mut self.topics, "A NeuroBit");
                 });
                 let after = (
                     self.segment,
@@ -888,99 +886,6 @@ impl NewForm {
                 });
             });
     }
-
-    /// One chip per Topic to link, up to five.
-    fn topic_chips(&mut self, ui: &mut Ui, topics: &[Topic]) {
-        if topics.is_empty() {
-            ui.label(RichText::new("No Topics yet. Add them under Topics.").weak());
-            return;
-        }
-        let full = self.topics.len() >= TopicSet::MAX;
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            for topic in topics {
-                let on = self.topics.contains(&topic.id());
-                if topic_chip(ui, topic.title().as_str(), on, on || !full) {
-                    if on {
-                        self.topics.remove(&topic.id());
-                    } else {
-                        self.topics.insert(topic.id());
-                    }
-                }
-            }
-        });
-    }
-}
-
-/// A form field's label in a column of its own, as tall as the field
-/// beside it so the two line up.
-fn form_label(ui: &mut Ui, text: &str, height: f32) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(FORM_LABEL_WIDTH, height), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
-    ui.painter().text(
-        rect.left_center(),
-        Align2::LEFT_CENTER,
-        text,
-        FontId::proportional(12.5),
-        ui.visuals().weak_text_color(),
-    );
-    response
-}
-
-/// A Topic to link, as a checkbox named "Topic <title>". Disabled once five
-/// are linked. Returns whether it was clicked.
-fn topic_chip(ui: &mut Ui, title: &str, on: bool, enabled: bool) -> bool {
-    let font = FontId::proportional(13.0);
-    let galley = ui
-        .painter()
-        .layout_no_wrap(title.to_owned(), font, Color32::PLACEHOLDER);
-    let size = vec2(galley.size().x + 20.0, CHIP_HEIGHT);
-    let sense = if enabled {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
-    response.widget_info(|| {
-        WidgetInfo::selected(Role::CheckBox, enabled, on, format!("Topic {title}"))
-    });
-    let visuals = ui.visuals();
-    let hot = enabled && (response.hovered() || response.has_focus());
-    let accent = visuals.selection.bg_fill;
-    let (fill, stroke, text) = if on {
-        (
-            accent.gamma_multiply(0.45),
-            Stroke::new(1.0, accent),
-            visuals.strong_text_color(),
-        )
-    } else if hot {
-        (
-            visuals.widgets.hovered.weak_bg_fill,
-            visuals.widgets.hovered.bg_stroke,
-            visuals.text_color(),
-        )
-    } else {
-        let text = if enabled {
-            visuals.text_color()
-        } else {
-            visuals.weak_text_color().gamma_multiply(0.6)
-        };
-        (
-            Color32::TRANSPARENT,
-            visuals.widgets.noninteractive.bg_stroke,
-            text,
-        )
-    };
-    ui.painter()
-        .rect(rect, CHIP_HEIGHT / 2.0, fill, stroke, StrokeKind::Inside);
-    ui.painter()
-        .galley(rect.center() - galley.size() / 2.0, galley, text);
-    let response = if enabled {
-        response
-    } else {
-        response.on_hover_text("A NeuroBit links to five Topics at most.")
-    };
-    response.clicked()
 }
 
 #[cfg(test)]

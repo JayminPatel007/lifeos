@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use chrono::{Days, NaiveDate};
 use domain::{
     Action, ActionId, ActionLink, DailyEntry, FocusView, LinkTitles, Priority, Project, ProjectId,
-    RoutineId, Timing, Title,
+    RoutineId, Timing, Title, Topic, TopicSet,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -12,6 +12,7 @@ use egui::{
 };
 
 use crate::daily_entry::{STAR_SIZE, Star, TodayEntry, star_button};
+use crate::topic_chips::{RowTopics, row_topics};
 use crate::widgets::{
     ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, row_button_space,
     title_label, title_with_note,
@@ -50,6 +51,8 @@ const STAR_GAP: f32 = 2.0;
 const TITLE_GAP: f32 = 6.0;
 /// Fits "YYYY-MM-DD" in the row's Move to field.
 const DATE_FIELD_WIDTH: f32 = 96.0;
+/// The widest a row's Topic chips get, so the title keeps its room.
+const CHIPS_MAX_WIDTH: f32 = 150.0;
 
 /// The daily dashboard: what would make today a success, a form that creates
 /// an Action for today, then today's open Actions and the ones completed
@@ -129,6 +132,7 @@ enum Request {
     Complete,
     Reopen,
     Link,
+    Topics,
 }
 
 impl Change {
@@ -147,6 +151,7 @@ impl Request {
             Request::Complete => "Completing…",
             Request::Reopen => "Reopening…",
             Request::Link => "Linking…",
+            Request::Topics => "Saving…",
         }
     }
 }
@@ -173,6 +178,7 @@ enum RowEvent {
     Reopen,
     /// Link the Action to this Project, or unlink it.
     Link(Option<ProjectId>),
+    SetTopics(TopicSet),
     ToggleStar,
 }
 
@@ -319,7 +325,8 @@ impl FocusZone {
         self.entry.reload_if_failed(worker);
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
+    /// `topics` is every Topic by title, for the rows' Topics… menus.
+    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate, topics: &[Topic]) {
         ui.label(RichText::new("Focus Zone").size(26.0).strong());
         ui.label(RichText::new(today.format("%A, %-d %B %Y").to_string()).weak());
         ui.add_space(10.0);
@@ -340,7 +347,7 @@ impl FocusZone {
                 ..Margin::ZERO
             }))
             .show(ui, |ui| self.entry.end_of_day(ui, worker));
-        self.rows(ui, worker, today);
+        self.rows(ui, worker, today, topics);
     }
 
     fn form(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
@@ -430,7 +437,7 @@ impl FocusZone {
         }
     }
 
-    fn rows(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
+    fn rows(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate, topics: &[Topic]) {
         let no_titles = LinkTitles::new();
         let (open, completed, titles) = match &self.list {
             List::Loading => (&[][..], &[][..], &no_titles),
@@ -517,6 +524,7 @@ impl FocusZone {
                         action,
                         project,
                         projects,
+                        topics,
                         star,
                     };
                     if let Some(event) = row(ui, row_view, state) {
@@ -578,6 +586,9 @@ impl FocusZone {
             RowEvent::Complete => (Request::Complete, Command::CompleteAction { id, on: today }),
             RowEvent::Reopen => (Request::Reopen, Command::ReopenAction(id)),
             RowEvent::Link(project) => (Request::Link, Command::LinkAction { id, project }),
+            RowEvent::SetTopics(topics) => {
+                (Request::Topics, Command::SetActionTopics { id, topics })
+            }
             RowEvent::ToggleStar => {
                 if let List::Loaded(view, _) = &self.list {
                     let open = view.open.iter().map(|(action, _)| action);
@@ -600,6 +611,8 @@ struct RowView<'a> {
     project: Option<&'a str>,
     /// The Active Projects the Link menu offers.
     projects: &'a [Project],
+    /// Every Topic, which the Topics… menu offers.
+    topics: &'a [Topic],
     star: Star,
 }
 
@@ -635,7 +648,11 @@ fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> 
                 }
                 RowState::Open { timing, change } => {
                     let pending = change.as_deref().and_then(Change::pending);
+                    let at_rest = matches!(change.as_deref(), None | Some(Change::Failed(_)));
                     asked = controls(ui, &view, change);
+                    if let Some(set) = topics_control(ui, &view, at_rest) {
+                        asked = Some(RowEvent::SetTopics(set));
+                    }
                     if timing == Timing::Backlog {
                         ui.add_space(4.0);
                         let color = ui.visuals().warn_fg_color;
@@ -677,6 +694,7 @@ fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> 
                         }
                         Some(Change::EditingDate { .. }) | None => reopen,
                     };
+                    topics_control(ui, &view, false);
                     (check, RichText::new(title).weak().strikethrough())
                 }
             };
@@ -893,6 +911,24 @@ fn link_menu(ui: &mut Ui, view: &RowView<'_>) -> Option<RowEvent> {
         }
     });
     (chosen != current).then_some(RowEvent::Link(chosen))
+}
+
+/// The Action's Topics as chips, or **Topics…** when it has none, which
+/// open the menu that sets them while the row is `at_rest`. A busy or done
+/// row only shows its chips. Returns the Topics the user chose.
+fn topics_control(ui: &mut Ui, view: &RowView<'_>, at_rest: bool) -> Option<TopicSet> {
+    let chosen = row_topics(
+        ui,
+        RowTopics {
+            all: view.topics,
+            set: view.action.topics(),
+            title: view.action.title().as_str(),
+            noun: "An Action",
+            max_width: CHIPS_MAX_WIDTH,
+            enabled: at_rest,
+        },
+    );
+    chosen.filter(|set| set != view.action.topics())
 }
 
 const ROUTINE_TAG: &str = "Routine";

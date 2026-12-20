@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use domain::{
     ActionId, Activity, AspirationDashboard, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration,
     LifeAspirationId, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Routine,
-    RoutineId, RoutineStatus, Title,
+    RoutineId, RoutineStatus, Title, Topic, TopicSet,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -13,6 +13,7 @@ use egui::{
 };
 
 use crate::focus_zone::RoutineActions;
+use crate::topic_chips::{RowTopics, row_topics};
 use crate::widgets::{
     ERROR_COLOR, PILL_SIZE, PillStyle, back_link, pending_label, pill, row_button, title_label,
 };
@@ -40,6 +41,8 @@ pub const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
 pub const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
 const IDLE_COLOR: Color32 = Color32::from_rgb(140, 140, 140);
 const ON_HOLD_COLOR: Color32 = Color32::from_rgb(230, 145, 56);
+/// The widest a Goal's Topic chips get, so its title keeps its room.
+const CHIPS_MAX_WIDTH: f32 = 130.0;
 /// The priority of the Action that **Add today** makes, the Focus Zone's default.
 const ROUTINE_PRIORITY: Priority = Priority::P2;
 
@@ -143,6 +146,8 @@ enum Request {
     Status,
     /// Make today's Action from a Routine.
     AddToday,
+    /// Set a Goal's Topics.
+    Topics,
 }
 
 impl Request {
@@ -150,6 +155,7 @@ impl Request {
         match self {
             Request::Status => "Updating…",
             Request::AddToday => "Adding…",
+            Request::Topics => "Saving…",
         }
     }
 }
@@ -159,6 +165,7 @@ enum Event {
     Back,
     AddGoal,
     SetStatus(StatusChange),
+    SetTopics(GoalId, TopicSet),
     AddToday(RoutineId),
     OpenForm(GoalId, Child),
     CloseForm,
@@ -349,13 +356,15 @@ impl Dashboard {
     }
 
     /// Returns true when the user asked to go back to the list. `routine_actions`
-    /// tells which Routines already have an Action on `today`.
+    /// tells which Routines already have an Action on `today`. `topics` is
+    /// every Topic by title, for the Goals' Topics… menus.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
         worker: &Worker,
         today: NaiveDate,
         routine_actions: &RoutineActions,
+        topics: &[Topic],
     ) -> bool {
         let mut asked = None;
         if back_link(ui, "Alignment Zone").clicked() {
@@ -369,7 +378,7 @@ impl Dashboard {
         }
         ui.add_space(8.0);
         ui.separator();
-        if let Some(event) = self.goals(ui, today, routine_actions) {
+        if let Some(event) = self.goals(ui, today, routine_actions, topics) {
             asked = Some(event);
         }
         match asked {
@@ -451,6 +460,7 @@ impl Dashboard {
         ui: &mut Ui,
         today: NaiveDate,
         routine_actions: &RoutineActions,
+        topics: &[Topic],
     ) -> Option<Event> {
         let goals: &[GoalSection] = match &self.view {
             View::Loaded(dashboard) => &dashboard.goals,
@@ -482,7 +492,7 @@ impl Dashboard {
                 let mut form = form.as_mut().filter(|f| f.goal == goal.id());
                 let open = form.as_ref().map(|f| f.child);
                 let change = changes.get(&Item::Goal(goal.id()));
-                if let Some(event) = goal_row(ui, goal, change, open) {
+                if let Some(event) = goal_row(ui, goal, change, open, topics) {
                     asked = Some(event);
                 }
                 for (project, health) in projects {
@@ -560,6 +570,11 @@ impl Dashboard {
                 self.changes
                     .insert(change.item(), Change::Sent(Request::Status));
                 worker.send(change.command());
+            }
+            Event::SetTopics(goal, topics) => {
+                self.changes
+                    .insert(Item::Goal(goal), Change::Sent(Request::Topics));
+                worker.send(Command::SetGoalTopics { id: goal, topics });
             }
             Event::AddToday(routine) => {
                 self.changes
@@ -640,14 +655,15 @@ fn no_active_goal_prompt(ui: &mut Ui) {
         });
 }
 
-/// A Goal's heading row: its status, title, status controls, Add project,
-/// Add routine, and target. `open` is the form open under the Goal, whose
-/// button hides. Returns what the user asked of it this frame.
+/// A Goal's heading row: its status, title, Topics, status controls, Add
+/// project, Add routine, and target. `open` is the form open under the
+/// Goal, whose button hides. Returns what the user asked of it this frame.
 fn goal_row(
     ui: &mut Ui,
     goal: &Goal,
     change: Option<&Change>,
     open: Option<Child>,
+    topics: &[Topic],
 ) -> Option<Event> {
     let size = vec2(ui.available_width(), GOAL_ROW_HEIGHT);
     if skip_hidden_row(ui, size) {
@@ -679,6 +695,20 @@ fn goal_row(
         let next = goal.status().allowed_next();
         if let Some(to) = status_controls(ui, title, change, next, goal_verb) {
             asked = Some(Event::SetStatus(StatusChange::Goal(goal.id(), to)));
+        }
+        let chosen = row_topics(
+            ui,
+            RowTopics {
+                all: topics,
+                set: goal.topics(),
+                title,
+                noun: "A Goal",
+                max_width: CHIPS_MAX_WIDTH,
+                enabled: matches!(change, None | Some(Change::Failed(_))),
+            },
+        );
+        if let Some(set) = chosen.filter(|set| set != goal.topics()) {
+            asked = Some(Event::SetTopics(goal.id(), set));
         }
         let fixed = ROW_PADDING + PILL_SIZE.x + TITLE_GAP + 2.0 * ui.spacing().item_spacing.x;
         title_label(

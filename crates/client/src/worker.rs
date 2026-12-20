@@ -9,11 +9,12 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, DailyEntry,
     DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus,
-    LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit, NeuroBitId,
-    NeuroBitKind, NeuroBitSegment, NeuroBitSummary, PillarText, PillarsAndPurpose, Priority,
-    Project, ProjectHealth, ProjectId, ProjectStatus, Rating, ReviewStep, Routine, RoutineId,
-    RoutineStatus, StarredAction, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage,
-    TopicSet, TopicTitle, Url, WeekRollup, WeekStart, WeeklyReview,
+    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage,
+    MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Person,
+    PersonId, PersonName, PersonPage, PillarText, PillarsAndPurpose, Priority, Project,
+    ProjectHealth, ProjectId, ProjectStatus, Rating, ReviewStep, Routine, RoutineId, RoutineStatus,
+    StarredAction, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
+    Url, WeekRollup, WeekStart, WeeklyReview,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -76,6 +77,16 @@ pub enum Command {
     },
     ListFocus {
         today: NaiveDate,
+    },
+    /// Replaces the Action's Topics with `topics`.
+    SetActionTopics {
+        id: ActionId,
+        topics: TopicSet,
+    },
+    /// Replaces the Goal's Topics with `topics`.
+    SetGoalTopics {
+        id: GoalId,
+        topics: TopicSet,
     },
     /// Stores a new Active aspiration.
     CreateAspiration(LifeAspiration),
@@ -162,6 +173,20 @@ pub enum Command {
         bit: NeuroBit,
         expected_version: i64,
     },
+    /// Every Person with the date of their last interaction.
+    ListPeople,
+    CreatePerson(Person),
+    /// Replaces the stored Person with `person`, if the stored version is
+    /// still `expected_version`.
+    SavePerson {
+        person: Person,
+        expected_version: i64,
+    },
+    /// The Person and their interactions, newest first.
+    GetPerson(PersonId),
+    AddInteraction(Interaction),
+    /// Replaces the stored interaction's date and note with `interaction`'s.
+    EditInteraction(Interaction),
 }
 
 /// Why a save that carries the version it read did not store.
@@ -187,8 +212,8 @@ pub enum Reply {
     GoalCreated(GoalId, Result<(), String>),
     ProjectCreated(ProjectId, Result<(), String>),
     RoutineCreated(RoutineId, Result<(), String>),
-    /// A Goal's, Project's or Routine's status change.
-    StatusSet(Item, Result<(), String>),
+    /// A Goal's, Project's or Routine's status change, or a Goal's Topics.
+    ItemChanged(Item, Result<(), String>),
     RoutineAddedToday(RoutineId, Result<(), String>),
     Aspirations(Result<Vec<LifeAspiration>, String>),
     Dashboard(LifeAspirationId, Result<AspirationDashboard, String>),
@@ -211,6 +236,12 @@ pub enum Reply {
     NeuroBits(Result<Vec<NeuroBit>, String>),
     NeuroBitCreated(NeuroBitId, Result<(), String>),
     NeuroBitSaved(NeuroBitId, Result<NeuroBit, SaveError>),
+    People(Result<Vec<(Person, Option<NaiveDate>)>, String>),
+    PersonCreated(PersonId, Result<(), String>),
+    PersonSaved(PersonId, Result<Person, SaveError>),
+    PersonPage(PersonId, Result<PersonPage, String>),
+    /// An interaction added to or edited on the Person.
+    InteractionSaved(PersonId, InteractionId, Result<(), String>),
 }
 
 /// A thread that owns a tokio runtime and the gRPC client. The UI hands it
@@ -314,6 +345,22 @@ fn run(
                     })
                 }))
             }
+            Command::SetActionTopics { id, topics } => {
+                let request = pb::SetActionTopicsRequest {
+                    action_id: Uuid::from(id).to_string(),
+                    topic_ids: topic_ids(&topics),
+                };
+                let result = runtime.block_on(knowledge.set_action_topics(request));
+                Reply::ActionChanged(id, result.map(drop).map_err(user_message))
+            }
+            Command::SetGoalTopics { id, topics } => {
+                let request = pb::SetGoalTopicsRequest {
+                    goal_id: Uuid::from(id).to_string(),
+                    topic_ids: topic_ids(&topics),
+                };
+                let result = runtime.block_on(knowledge.set_goal_topics(request));
+                Reply::ItemChanged(Item::Goal(id), result.map(drop).map_err(user_message))
+            }
             Command::CreateAspiration(aspiration) => {
                 let request = pb::CreateAspirationRequest {
                     id: Uuid::from(aspiration.id()).to_string(),
@@ -349,7 +396,7 @@ fn run(
                     status: goal_status_to_proto(to).into(),
                 };
                 let result = runtime.block_on(alignment.set_goal_status(request));
-                Reply::StatusSet(Item::Goal(id), result.map(drop).map_err(user_message))
+                Reply::ItemChanged(Item::Goal(id), result.map(drop).map_err(user_message))
             }
             Command::SetProjectStatus { id, to } => {
                 let request = pb::SetProjectStatusRequest {
@@ -357,7 +404,7 @@ fn run(
                     status: project_status_to_proto(to).into(),
                 };
                 let result = runtime.block_on(alignment.set_project_status(request));
-                Reply::StatusSet(Item::Project(id), result.map(drop).map_err(user_message))
+                Reply::ItemChanged(Item::Project(id), result.map(drop).map_err(user_message))
             }
             Command::CreateRoutine(routine) => {
                 let request = pb::CreateRoutineRequest {
@@ -374,7 +421,7 @@ fn run(
                     status: routine_status_to_proto(to).into(),
                 };
                 let result = runtime.block_on(alignment.set_routine_status(request));
-                Reply::StatusSet(Item::Routine(id), result.map(drop).map_err(user_message))
+                Reply::ItemChanged(Item::Routine(id), result.map(drop).map_err(user_message))
             }
             Command::AddRoutineToday {
                 routine,
@@ -708,6 +755,89 @@ fn run(
                                 .map_err(SaveError::Refused)
                         }
                     },
+                )
+            }
+            Command::ListPeople => {
+                let result = runtime.block_on(knowledge.list_people(pb::ListPeopleRequest {}));
+                Reply::People(result.map_err(user_message).and_then(|response| {
+                    response
+                        .into_inner()
+                        .people
+                        .into_iter()
+                        .map(parse_person_summary)
+                        .collect::<Result<_, _>>()
+                        .map_err(unreadable_person)
+                }))
+            }
+            Command::CreatePerson(person) => {
+                let request = pb::CreatePersonRequest {
+                    id: Uuid::from(person.id()).to_string(),
+                    name: person.name().as_str().to_owned(),
+                    note: person.note().to_owned(),
+                    topic_ids: topic_ids(person.topics()),
+                };
+                let result = runtime.block_on(knowledge.create_person(request));
+                Reply::PersonCreated(person.id(), result.map(drop).map_err(user_message))
+            }
+            Command::SavePerson {
+                person,
+                expected_version,
+            } => {
+                let request = pb::SavePersonRequest {
+                    id: Uuid::from(person.id()).to_string(),
+                    name: person.name().as_str().to_owned(),
+                    note: person.note().to_owned(),
+                    topic_ids: topic_ids(person.topics()),
+                    expected_version,
+                };
+                let result = runtime.block_on(knowledge.save_person(request));
+                Reply::PersonSaved(
+                    person.id(),
+                    match result {
+                        Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                        Err(status) => Err(SaveError::Refused(user_message(status))),
+                        Ok(response) => parse_person(response.into_inner().person)
+                            .map_err(|e| SaveError::Refused(unreadable_person(e))),
+                    },
+                )
+            }
+            Command::GetPerson(id) => {
+                let request = pb::GetPersonRequest {
+                    id: Uuid::from(id).to_string(),
+                };
+                let result = runtime.block_on(knowledge.get_person(request));
+                Reply::PersonPage(
+                    id,
+                    result.map_err(user_message).and_then(|response| {
+                        parse_person_page(response.into_inner()).map_err(unreadable_person)
+                    }),
+                )
+            }
+            Command::AddInteraction(interaction) => {
+                let request = pb::AddInteractionRequest {
+                    id: Uuid::from(interaction.id()).to_string(),
+                    person_id: Uuid::from(interaction.person()).to_string(),
+                    on: format_date(interaction.on()),
+                    note: interaction.note().to_owned(),
+                };
+                let result = runtime.block_on(knowledge.add_interaction(request));
+                Reply::InteractionSaved(
+                    interaction.person(),
+                    interaction.id(),
+                    result.map(drop).map_err(user_message),
+                )
+            }
+            Command::EditInteraction(interaction) => {
+                let request = pb::EditInteractionRequest {
+                    id: Uuid::from(interaction.id()).to_string(),
+                    on: format_date(interaction.on()),
+                    note: interaction.note().to_owned(),
+                };
+                let result = runtime.block_on(knowledge.edit_interaction(request));
+                Reply::InteractionSaved(
+                    interaction.person(),
+                    interaction.id(),
+                    result.map(drop).map_err(user_message),
                 )
             }
         };
@@ -1196,7 +1326,7 @@ fn parse_topic_summary(summary: pb::TopicSummary) -> Result<(Topic, TopicLinkCou
 }
 
 /// Takes the server's order as it is: the server built the page with
-/// `TopicPage::build`. People wait for the People section.
+/// `TopicPage::build`.
 fn parse_topic_page(response: pb::GetTopicPageResponse) -> Result<TopicPageView, String> {
     let actions = |rows: Vec<pb::Action>| {
         rows.into_iter()
@@ -1218,7 +1348,62 @@ fn parse_topic_page(response: pb::GetTopicPageResponse) -> Result<TopicPageView,
         .into_iter()
         .map(parse_neurobit_summary)
         .collect::<Result<_, _>>()?;
-    Ok(TopicPageView { page, neurobits })
+    let people = response
+        .people
+        .into_iter()
+        .map(parse_person_summary)
+        .collect::<Result<_, _>>()?;
+    Ok(TopicPageView {
+        page,
+        neurobits,
+        people,
+    })
+}
+
+fn unreadable_person(e: String) -> String {
+    format!("The server sent a Person the client cannot read: {e}")
+}
+
+fn parse_person(person: Option<pb::Person>) -> Result<Person, String> {
+    let person = person.ok_or("no Person")?;
+    let name = PersonName::parse(&person.name).map_err(|e| format!("bad name: {e}"))?;
+    Ok(Person::restore(
+        PersonId::from(parse_uuid(&person.id)?),
+        name,
+        &person.note,
+        parse_topics(&person.topic_ids)?,
+        person.version,
+    ))
+}
+
+fn parse_person_summary(summary: pb::PersonSummary) -> Result<(Person, Option<NaiveDate>), String> {
+    let last = summary
+        .last_interaction
+        .as_deref()
+        .map(parse_date)
+        .transpose()?;
+    Ok((parse_person(summary.person)?, last))
+}
+
+/// Takes the server's order as it is: newest first.
+fn parse_person_page(response: pb::GetPersonResponse) -> Result<PersonPage, String> {
+    let person = parse_person(response.person)?;
+    let interactions = response
+        .interactions
+        .into_iter()
+        .map(|i| {
+            Ok(Interaction::new(
+                InteractionId::from(parse_uuid(&i.id)?),
+                PersonId::from(parse_uuid(&i.person_id)?),
+                parse_date(&i.on)?,
+                &i.note,
+            ))
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(PersonPage {
+        person,
+        interactions,
+    })
 }
 
 fn unreadable_neurobit(e: String) -> String {
