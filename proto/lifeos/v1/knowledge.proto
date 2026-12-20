@@ -33,6 +33,31 @@ service KnowledgeService {
   // The Topic and everything linked to it, computed on every read. An
   // unknown Topic fails with NOT_FOUND.
   rpc GetTopicPage(GetTopicPageRequest) returns (GetTopicPageResponse);
+  // Stores a new NeuroBit at version 1. New Media is in Plan. The title is
+  // trimmed and must be 1 to 200 characters, the kind must be set, a url
+  // must be blank or an absolute http or https URL, and more than 5 Topics
+  // fail, each with INVALID_ARGUMENT. An unknown Topic fails with NOT_FOUND
+  // and nothing is stored. A retry with the same id and kind returns the
+  // stored NeuroBit as it is now. The same id with another kind fails with
+  // ALREADY_EXISTS.
+  rpc CreateNeuroBit(CreateNeuroBitRequest) returns (CreateNeuroBitResponse);
+  // Replaces everything but the kind, which is fixed at create. Media needs
+  // a stage. Plan moves to Viewing or Completed, Viewing to Completed, and
+  // Completed back to Viewing; nothing returns to Plan. Only Completed Media
+  // takes a rating of 1 to 5, and an unset rating clears it. A Note or a
+  // Document takes neither. A missing stage, a stage or rating where none
+  // belongs, or a bad title, url, rating, or Topic set fails with
+  // INVALID_ARGUMENT. A stage change the pipeline does not allow, or a
+  // rating on Media that is not Completed, fails with FAILED_PRECONDITION.
+  // ABORTED when expected_version is not the stored version, and nothing
+  // changes. A save that changes something adds 1 to the version. A save
+  // equal to the stored NeuroBit changes nothing and keeps the version. An
+  // unknown id or Topic fails with NOT_FOUND.
+  rpc SaveNeuroBit(SaveNeuroBitRequest) returns (SaveNeuroBitResponse);
+  // NeuroBits by title with case ignored, then creation order. An unset
+  // kind lists every kind. A stage lists only Media at that stage, so a
+  // stage with the kind Note or Document fails with INVALID_ARGUMENT.
+  rpc ListNeuroBits(ListNeuroBitsRequest) returns (ListNeuroBitsResponse);
 }
 
 message Topic {
@@ -102,5 +127,85 @@ message GetTopicPageResponse {
   // Actions completed in the 30 days that end on `today`, newest completion
   // first, then creation order.
   repeated Action recent_done = 4;
-  // Field 5 is for NeuroBits and field 6 for People.
+  // NeuroBits of every kind, by title with case ignored, then creation order.
+  repeated NeuroBit neurobits = 5;
+  // Field 6 is for People.
+}
+
+// NeuroBits
+
+// The server rejects UNSPECIFIED where a kind is required.
+enum NeuroBitKind {
+  NEURO_BIT_KIND_UNSPECIFIED = 0;
+  NEURO_BIT_KIND_MEDIA = 1;
+  NEURO_BIT_KIND_NOTE = 2;
+  NEURO_BIT_KIND_DOCUMENT = 3;
+}
+
+// Where Media is in the media pipeline. The server rejects UNSPECIFIED.
+enum MediaStage {
+  MEDIA_STAGE_UNSPECIFIED = 0;
+  MEDIA_STAGE_PLAN = 1;
+  MEDIA_STAGE_VIEWING = 2;
+  MEDIA_STAGE_COMPLETED = 3;
+}
+
+message NeuroBit {
+  string id = 1;
+  string title = 2;
+  NeuroBitKind kind = 3;
+  // Set for Media only.
+  optional MediaStage stage = 4;
+  // 1 to 5, set only on Completed Media that was rated.
+  optional uint32 rating = 5;
+  // An http or https URL as written, or empty for none.
+  string url = 6;
+  // Free text, kept as written. May be empty.
+  string body = 7;
+  repeated string topic_ids = 8;
+  int64 version = 9;
+}
+
+message CreateNeuroBitRequest {
+  string id = 1;
+  string title = 2;
+  NeuroBitKind kind = 3;
+  // Blank for none.
+  string url = 4;
+  string body = 5;
+  repeated string topic_ids = 6;
+}
+
+message CreateNeuroBitResponse {
+  NeuroBit neurobit = 1;
+}
+
+message SaveNeuroBitRequest {
+  string id = 1;
+  string title = 2;
+  // Blank for none.
+  string url = 3;
+  string body = 4;
+  // Empty unlinks every Topic.
+  repeated string topic_ids = 5;
+  // Required for Media, unset for a Note or a Document.
+  optional MediaStage stage = 6;
+  // Unset for no rating.
+  optional uint32 rating = 7;
+  int64 expected_version = 8;
+}
+
+message SaveNeuroBitResponse {
+  NeuroBit neurobit = 1;
+}
+
+message ListNeuroBitsRequest {
+  // Unset lists every kind.
+  optional NeuroBitKind kind = 1;
+  // Unset lists every stage.
+  optional MediaStage stage = 2;
+}
+
+message ListNeuroBitsResponse {
+  repeated NeuroBit neurobits = 1;
 }
