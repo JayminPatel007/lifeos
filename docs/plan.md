@@ -521,70 +521,70 @@ P4.1 and P4.3 are independent and can be built at the same time.
 
 ### P4.1 Daily entries on the server
 
-- [ ] Depends on: main.
-- [ ] Files: `crates/domain/src/{cycles.rs,week.rs}`, `crates/domain/tests/daily_entry.rs`, `crates/server/migrations/0007_daily_entries.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/src/app/focus.rs`, `crates/server/tests/daily_entries.rs`.
-- [ ] Change: the `DailyEntry` aggregate, one row per date, and a new `CycleService` with `GetDailyEntry(date)` and `SaveDailyEntry(date, success_ids, reflection, expected_version)`. A date with no row reads as empty at version 0. `RescheduleAction` removes the moved Action's star in the same transaction.
-- [ ] Unit: a fourth star fails with `TooMany`. Starring an Action whose Do Date is another day fails with `WrongDay`. Starring twice keeps one star. `WeekStart::of` returns the Monday for each of the seven days.
-- [ ] Live: in `crates/server/tests/daily_entries.rs`, through gRPC only:
+- [x] Depends on: main.
+- [x] Files: `crates/domain/src/{cycles.rs,week.rs}`, `crates/domain/tests/daily_entry.rs`, `crates/server/migrations/0007_daily_entries.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/src/app/focus.rs`, `crates/server/tests/daily_entries.rs`.
+- [x] Change: the `DailyEntry` aggregate, one row per date, and a new `CycleService` with `GetDailyEntry(date)` and `SaveDailyEntry(date, success_ids, reflection, expected_version)`. A date with no row reads as empty at version 0. `RescheduleAction` removes the moved Action's star in the same transaction.
+- [x] Unit: a fourth star fails with `TooMany`. Starring an Action whose Do Date is another day fails with `WrongDay`. Starring twice keeps one star. `WeekStart::of` returns the Monday for each of the seven days.
+- [x] Live: in `crates/server/tests/daily_entries.rs`, through gRPC only:
   - An empty day reads at version 0. Saving 2 stars and a reflection returns version 1.
   - A stale save gets `ABORTED`, and nothing changes.
   - A star on an unknown Action gets `NOT_FOUND`.
   - Rescheduling a starred Action to tomorrow removes its star.
   - The entry survives a restart.
-- [ ] Perf: n/a. One row per day.
+- [x] Perf: n/a. One row per day.
 
 ### P4.2 The daily entry in the Focus Zone
 
-- [ ] Depends on: P4.1.
-- [ ] Files: `crates/client/src/{focus_zone.rs,daily_entry.rs,worker.rs}`, `crates/e2e/tests/cycles.rs`, `crates/e2e/src/lib.rs`.
-- [ ] Change: each of today's rows gets a star. Starred Actions show in a "Today a success if…" strip above the list. A fourth star shows "Three is the most for one day." Below the list, **End of day** opens the reflection field, which saves when you leave it or press **Save**.
-- [ ] Live: `scripts/e2e.sh cycles`, part `daily`. Pass conditions:
+- [x] Depends on: P4.1.
+- [x] Files: `crates/client/src/{focus_zone.rs,daily_entry.rs,worker.rs}`, `crates/e2e/tests/cycles.rs`, `crates/e2e/src/lib.rs`.
+- [x] Change: each of today's rows gets a star. Starred Actions show in a "Today a success if…" strip above the list. A fourth star shows "Three is the most for one day." Below the list, **End of day** opens the reflection field, which saves when you leave it or press **Save**.
+- [x] Live: `scripts/e2e.sh cycles`, part `daily`. Pass conditions:
   - Create three Actions, star two, and see them in the strip in priority order. Screenshot `01-success-strip.png`.
   - A third star works, and a fourth shows the limit message and stores nothing.
   - Complete a starred Action. It stays in the strip, struck through.
   - Write the reflection "Good run, slow start." and rebuild the App. The strip and reflection are unchanged. Screenshot `02-reflection.png`.
-- [ ] Perf: the Focus Zone frame probe with 3 starred rows. Gate 93.6 microseconds.
-- [ ] Review: you see the two screenshots before merge.
+- [x] Perf: the Focus Zone frame probe with 3 starred rows. Gate 93.6 microseconds.
+- [x] Review: you see the two screenshots before merge.
 
 ### P4.3 DuoCycles on the server
 
-- [ ] Depends on: main.
-- [ ] Files: `crates/domain/src/duo_cycle.rs`, `crates/domain/tests/duo_cycle.rs`, `crates/server/migrations/0008_duo_cycles.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/tests/duo_cycles.rs`.
-- [ ] Change: the `DuoCycle` aggregate and table. `CreateDuoCycle(id, start)` refuses a start that is not a Monday or that overlaps another cycle. `SaveDuoCycle` carries the version. `CurrentDuoCycle(today)` returns the cycle that contains today and its week number, or none.
-- [ ] Unit: 0 and 4 priorities fail. Changing priorities on the first day of week 2 fails with `Locked`, and the last day of week 1 succeeds. `mark_achieved` works when locked. `weeks()` returns eight Mondays.
-- [ ] Live: in `crates/server/tests/duo_cycles.rs`, through gRPC only:
+- [x] Depends on: main.
+- [x] Files: `crates/domain/src/duo_cycle.rs`, `crates/domain/tests/duo_cycle.rs`, `crates/server/migrations/0008_duo_cycles.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/tests/duo_cycles.rs`.
+- [x] Change: the `DuoCycle` aggregate and table. `CreateDuoCycle(id, start)` refuses a start that is not a Monday or that overlaps another cycle. `SaveDuoCycle` carries the version. `CurrentDuoCycle(today)` returns the cycle that contains today and its week number, or none.
+- [x] Unit: 0 and 4 priorities fail. Changing priorities on the first day of week 2 fails with `Locked`, and the last day of week 1 succeeds. `mark_achieved` works when locked. `weeks()` returns eight Mondays.
+- [x] Live: in `crates/server/tests/duo_cycles.rs`, through gRPC only:
   - An overlapping start gets `FAILED_PRECONDITION`. A Tuesday start gets `INVALID_ARGUMENT`.
   - Repeating a create is idempotent.
   - `CurrentDuoCycle` on the start date returns week 1, and on the 56th day returns week 8. The day after returns none.
   - A stale save gets `ABORTED`. A save after week 1 that changes priorities gets `FAILED_PRECONDITION`.
-- [ ] Perf: n/a.
+- [x] Perf: n/a.
 
 ### P4.4 Weekly reviews on the server
 
-- [ ] Depends on: P4.1, P4.3.
-- [ ] Files: `crates/domain/src/weekly_review.rs`, `crates/domain/tests/weekly_review.rs`, `crates/server/migrations/0009_weekly_reviews.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/tests/weekly_reviews.rs`, `crates/server/tests/cycles_perf.rs`.
-- [ ] Change: the `WeeklyReview` aggregate and table. `GetWeeklyReview(week)` returns the review and its `WeekRollup`: per day, the count of completed Actions, the starred Actions and whether each is done, and the reflection. It also counts aspirations with no active Goal and Active Projects with no open Action, and gives the DuoCycle week. `SaveWeeklyReview` carries the version. A completed review refuses changes until reopened.
-- [ ] Unit: a completed review refuses a checklist change. Reopen then allows it. `WeekRollup` puts each completed Action on the day it was completed, not its Do Date.
-- [ ] Live: in `crates/server/tests/weekly_reviews.rs`, through gRPC only:
+- [x] Depends on: P4.1, P4.3.
+- [x] Files: `crates/domain/src/weekly_review.rs`, `crates/domain/tests/weekly_review.rs`, `crates/server/migrations/0009_weekly_reviews.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/cycles.rs`, `crates/server/tests/weekly_reviews.rs`, `crates/server/tests/cycles_perf.rs`.
+- [x] Change: the `WeeklyReview` aggregate and table. `GetWeeklyReview(week)` returns the review and its `WeekRollup`: per day, the count of completed Actions, the starred Actions and whether each is done, and the reflection. It also counts aspirations with no active Goal and Active Projects with no open Action, and gives the DuoCycle week. `SaveWeeklyReview` carries the version. A completed review refuses changes until reopened.
+- [x] Unit: a completed review refuses a checklist change. Reopen then allows it. `WeekRollup` puts each completed Action on the day it was completed, not its Do Date.
+- [x] Live: in `crates/server/tests/weekly_reviews.rs`, through gRPC only:
   - Seed a week: Actions completed on Monday and Wednesday, stars on Wednesday, a reflection on Friday, one Active aspiration with no active Goal, and one stalled Project. The roll-up matches each day and count exactly.
   - Completing an Action changes the next read of the roll-up.
   - Check off two steps and complete. A further change gets `FAILED_PRECONDITION`. Reopen and change succeed.
   - The review survives a restart.
-- [ ] Perf: in `cycles_perf.rs`, seed a year (365 daily entries, 3,000 Actions, 6 DuoCycles) and time `GetWeeklyReview`. p95 must be 10 ms or less. Explain the number against Ping.
+- [x] Perf: in `cycles_perf.rs`, seed a year (365 daily entries, 3,000 Actions, 6 DuoCycles) and time `GetWeeklyReview`. p95 must be 10 ms or less. Explain the number against Ping.
 
 ### P4.5 The Cycles tab and the full scenario
 
-- [ ] Depends on: P4.2, P4.4.
-- [ ] Files: `crates/client/src/{cycles_zone.rs,nav.rs,app.rs,worker.rs}`, `crates/e2e/tests/cycles.rs`, `crates/e2e/tests/cycles_perf.rs`.
-- [ ] Change: a third tab, **Cycles**. It shows this week, named by its dates, with **‹** and **›** to move between weeks. Below are seven day rows with their completed counts, stars, and reflections. Then come the five checklist steps, with live counts on the two "check" steps, then the notes, then **Complete** or **Reopen**. A DuoCycle panel shows "Week 3 of 8", the priorities with achieved checkboxes, and **New DuoCycle** when none is current.
-- [ ] Live: the full `scripts/e2e.sh cycles` scenario runs `daily`, `duo`, and `weekly` in one test. The `duo` and `weekly` parts pass these conditions:
+- [x] Depends on: P4.2, P4.4.
+- [x] Files: `crates/client/src/{cycles_zone.rs,nav.rs,app.rs,worker.rs}`, `crates/e2e/tests/cycles.rs`, `crates/e2e/tests/cycles_perf.rs`.
+- [x] Change: a third tab, **Cycles**. It shows this week, named by its dates, with **‹** and **›** to move between weeks. Below are seven day rows with their completed counts, stars, and reflections. Then come the five checklist steps, with live counts on the two "check" steps, then the notes, then **Complete** or **Reopen**. A DuoCycle panel shows "Week 3 of 8", the priorities with achieved checkboxes, and **New DuoCycle** when none is current.
+- [x] Live: the full `scripts/e2e.sh cycles` scenario runs `daily`, `duo`, and `weekly` in one test. The `duo` and `weekly` parts pass these conditions:
   - With no DuoCycle, the panel offers **New DuoCycle**. Create one starting this Monday with the priorities "Run a 10K under 60 minutes" (linked to the Goal "Run a 10K") and "Ship LifeOS phase 4". Screenshot `03-duo-cycle.png`.
   - Open this week's review. Monday shows the Actions completed in the `daily` part and its stars. Screenshot `04-weekly-rollup.png`.
   - Check off all five steps, write notes, and press **Complete**. The checklist locks. Screenshot `05-review-complete.png`.
   - Mark the first priority achieved.
   - Move back one week with **‹**. It shows an empty review. Move forward again.
   - Restart the server and rebuild the App. The review, the DuoCycle, and today's strip are unchanged. Screenshot `06-after-restart.png`.
-- [ ] Perf: the Cycles tab frame probe with a full week (7 days, 21 stars, reflections). Gate: median 500 microseconds or less. Re-run the Focus Zone probe.
+- [x] Perf: the Cycles tab frame probe with a full week (7 days, 21 stars, reflections). Gate: median 500 microseconds or less. Re-run the Focus Zone probe. Measured on 2026-12-21: Cycles tab median 126.5 to 131 microseconds with a full week, Focus Zone 87.2 to 88.4.
 - [ ] Review: you see the four screenshots. Slice 4 is done when you approve them.
 
 ## Later phases (outline)
