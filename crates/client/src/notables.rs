@@ -132,6 +132,8 @@ impl Notables {
         }
     }
 
+    /// Reads the Notables again either way: a mark refused as "Already
+    /// Notable" means another client marked the item, which then shows.
     pub fn changed(&mut self, item: NotableItem, result: Result<(), String>, worker: &Worker) {
         match result {
             Ok(()) => {
@@ -139,12 +141,12 @@ impl Notables {
                     let request = *request;
                     self.changes.insert(item, Change::Stored(request));
                 }
-                self.reload(worker);
             }
             Err(message) => {
                 self.changes.insert(item, Change::Failed(message));
             }
         }
+        self.reload(worker);
     }
 
     /// Newest first.
