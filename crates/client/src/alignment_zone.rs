@@ -12,6 +12,7 @@ use egui::{
 use crate::aspiration_dashboard::{Dashboard, Item, activity_pill};
 use crate::focus_zone::RoutineActions;
 use crate::pillars::{Pillars, StoredPillars};
+use crate::notables::Notables;
 use crate::widgets::{ERROR_COLOR, PillStyle, pill, title_label};
 use crate::worker::{Command, SaveError, Worker};
 
@@ -174,9 +175,10 @@ impl AlignmentZone {
         today: NaiveDate,
         routine_actions: &RoutineActions,
         topics: &[Topic],
+        notables: &mut Notables,
     ) {
         if let Some(dashboard) = &mut self.open {
-            if dashboard.ui(ui, worker, today, routine_actions, topics) {
+            if dashboard.ui(ui, worker, today, routine_actions, topics, notables) {
                 self.open = None;
             }
             return;

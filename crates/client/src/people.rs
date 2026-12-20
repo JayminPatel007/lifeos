@@ -8,12 +8,14 @@ use std::mem;
 
 use chrono::{Datelike, NaiveDate};
 use domain::{
-    Interaction, InteractionId, Person, PersonId, PersonName, PersonPage, Topic, TopicId, TopicSet,
+    Interaction, InteractionId, NotableItem, Person, PersonId, PersonName, PersonPage, Topic,
+    TopicId, TopicSet,
 };
 use egui::accesskit::Role;
 use egui::{Align, Frame, Id, Key, Layout, Margin, Rect, RichText, ScrollArea, TextEdit, Ui, vec2};
 
 use crate::knowledge_zone::nav_row;
+use crate::notables::{NotableAsk, Notables, heading_marker};
 use crate::topic_chips::{PICKER_CHIP_HEIGHT, topic_chips, topic_picker};
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{
@@ -168,23 +170,26 @@ impl People {
         }
     }
 
-    /// The open Person's page in place of the whole tab. Returns false when
-    /// no page is open, so the tab shows the list.
+    /// The open Person's page in place of the whole tab, and what the user
+    /// asked of the Person's Notable. Returns false when no page is open, so
+    /// the tab shows the list.
     pub fn page_ui(
         &mut self,
         ui: &mut Ui,
         worker: &Worker,
         topics: &[Topic],
+        notables: &Notables,
         today: NaiveDate,
-    ) -> bool {
+    ) -> (bool, Option<NotableAsk>) {
         let Some(screen) = &mut self.open else {
-            return false;
+            return (false, None);
         };
-        if screen.ui(ui, worker, topics, today) {
+        let (back, asked) = screen.ui(ui, worker, topics, notables, today);
+        if back {
             self.open = None;
             worker.send(Command::ListPeople);
         }
-        true
+        (true, asked)
     }
 
     /// The list with its New person form.
@@ -596,9 +601,18 @@ impl PersonScreen {
         }
     }
 
-    /// Returns true when the user asked to go back to the list.
-    fn ui(&mut self, ui: &mut Ui, worker: &Worker, topics: &[Topic], today: NaiveDate) -> bool {
+    /// Returns true when the user asked to go back to the list, and what
+    /// they asked of the Person's Notable.
+    fn ui(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        topics: &[Topic],
+        notables: &Notables,
+        today: NaiveDate,
+    ) -> (bool, Option<NotableAsk>) {
         let mut events = Vec::new();
+        let mut asked = None;
         if back_link(ui, "People").clicked() {
             events.push(Event::Back);
         }
@@ -610,7 +624,7 @@ impl PersonScreen {
                     events.push(Event::Edit(event));
                 }
             }
-            None => self.header(ui, topics, &mut events),
+            None => asked = self.header(ui, topics, notables, &mut events),
         }
         if let Some(notice) = &self.notice {
             ui.add_space(6.0);
@@ -623,27 +637,37 @@ impl PersonScreen {
         for event in events {
             back |= self.handle(event, ui, worker, today);
         }
-        back
+        (back, asked)
     }
 
-    fn header(&self, ui: &mut Ui, topics: &[Topic], events: &mut Vec<Event>) {
+    /// The name with **Notable** and **Edit** on its right, then the note
+    /// and the Topics. Returns what the user asked of the Notable.
+    fn header(
+        &self,
+        ui: &mut Ui,
+        topics: &[Topic],
+        notables: &Notables,
+        events: &mut Vec<Event>,
+    ) -> Option<NotableAsk> {
         let shown = self.person.shown();
+        let item = NotableItem::Person(self.id);
+        let mut asked = None;
         ui.horizontal(|ui| {
             let name = shown.map_or(&self.name, Person::name).as_str();
-            ui.label(RichText::new(name).size(26.0).strong());
+            let heading = ui.label(RichText::new(name).size(26.0).strong());
+            heading_marker(ui, &heading, notables.of(item));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if self.person.is_saving() {
                     pending_label(ui, "Saving…");
-                } else if shown.is_some()
-                    && row_button(ui, "Edit", || format!("Edit {name}")).clicked()
-                {
-                    events.push(Event::OpenEdit);
+                } else if shown.is_some() {
+                    if row_button(ui, "Edit", || format!("Edit {name}")).clicked() {
+                        events.push(Event::OpenEdit);
+                    }
+                    asked = notables.button(ui, item, name);
                 }
             });
         });
-        let Some(person) = shown else {
-            return;
-        };
+        let person = shown?;
         if !person.note().is_empty() {
             ui.label(RichText::new(person.note()).size(15.0).weak().italics());
         }
@@ -651,6 +675,7 @@ impl PersonScreen {
             ui.add_space(6.0);
             topic_chips(ui, topics, person.topics(), CHIPS_WIDTH);
         }
+        asked
     }
 
     fn history(&mut self, ui: &mut Ui, events: &mut Vec<Event>) {

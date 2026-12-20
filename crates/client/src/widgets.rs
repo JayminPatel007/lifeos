@@ -6,9 +6,9 @@ use std::sync::Arc;
 use egui::accesskit::Role;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align, Align2, Color32, CursorIcon, FontId, FontSelection, Galley, Id, Rect, Response,
+    Align, Align2, Color32, CursorIcon, FontId, FontSelection, Galley, Id, Pos2, Rect, Response,
     RichText, Sense, Stroke, StrokeKind, TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText,
-    vec2,
+    pos2, vec2,
 };
 
 /// Softer than egui's pure red, and readable on both themes.
@@ -26,13 +26,36 @@ const FORM_LABEL_WIDTH: f32 = 52.0;
 /// because a `Label` needs a nested layout to sit left of the row's controls.
 /// `role` is what a screen reader calls it, such as a heading.
 pub fn title_label(ui: &mut Ui, text: RichText, width: f32, role: Role) {
-    text_in_width(ui, text.into(), width, role, str::to_owned);
+    row_title(ui, text, None, width, role, 0.0);
 }
 
-/// Like `title_label`, with `note`, such as the name of the row's Project,
-/// after the title in smaller weak text. The two are elided as one. A
-/// screen reader hears "<title>, <note>".
-pub fn title_with_note(ui: &mut Ui, title: RichText, note: &str, width: f32, role: Role) {
+/// Where `row_title` put its title.
+pub struct Titled {
+    /// The title's widget, which a screen reader reads.
+    pub id: Id,
+    /// The right end of the title's own text, before any note, at the
+    /// text's vertical center.
+    pub title_end: Pos2,
+}
+
+/// `title_label`, with `note`, if any, such as the name of the row's
+/// Project, after the title in smaller weak text. The two are elided as
+/// one, and a screen reader hears "<title>, <note>". `gap` stays free right
+/// after the title's own text, such as for a marker, and the text is elided
+/// `gap` sooner, so the gap always fits in `width`.
+pub fn row_title(
+    ui: &mut Ui,
+    title: RichText,
+    note: Option<&str>,
+    width: f32,
+    role: Role,
+    gap: f32,
+) -> Titled {
+    let Some(note) = note else {
+        return text_in_width(ui, title.into(), width, gap, None, role, str::to_owned);
+    };
+    // Only a row that keeps a gap asks where its title ends.
+    let title_chars = (gap > 0.0).then(|| title.text().chars().count());
     let mut job = LayoutJob::default();
     title.append_to(&mut job, ui.style(), FontSelection::Default, Align::Center);
     let title_end = job.text.len();
@@ -42,10 +65,10 @@ pub fn title_with_note(ui: &mut Ui, title: RichText, note: &str, width: f32, rol
         valign: Align::Center,
         ..TextFormat::default()
     };
-    job.append(note, NOTE_GAP, format);
-    text_in_width(ui, job.into(), width, role, |text| {
+    job.append(note, NOTE_GAP + gap, format);
+    text_in_width(ui, job.into(), width, gap, title_chars, role, |text| {
         format!("{}, {}", &text[..title_end], &text[title_end..])
-    });
+    })
 }
 
 /// `text` on one line at its own width, read as `role`, such as a
@@ -65,19 +88,31 @@ pub fn fitted_label(ui: &mut Ui, text: RichText, role: Role) {
     }
 }
 
-/// Paints `text` on one line in `width`, elided when it does not fit, and
-/// names it `name(<laid out text>)` for screen readers and the hover text.
+/// Paints `text` on one line in `width`, elided `gap` before its end when
+/// it does not fit, and names it `name(<laid out text>)` for screen readers
+/// and the hover text.
 fn text_in_width(
     ui: &mut Ui,
     text: WidgetText,
     width: f32,
+    gap: f32,
+    title_chars: Option<usize>,
     role: Role,
     name: impl Fn(&str) -> String,
-) {
+) -> Titled {
     let width = width.max(0.0);
-    let galley = text.into_galley(ui, Some(TextWrapMode::Truncate), width, TextStyle::Body);
+    let galley = text.into_galley(
+        ui,
+        Some(TextWrapMode::Truncate),
+        (width - gap).max(0.0),
+        TextStyle::Body,
+    );
     let (rect, response) = ui.allocate_exact_size(vec2(width, galley.size().y), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(role, true, name(galley.text())));
+    let titled = Titled {
+        id: response.id,
+        title_end: pos2(rect.left() + own_width(&galley, title_chars), rect.center().y),
+    };
     if ui.is_rect_visible(rect) {
         let response = if galley.elided {
             response.on_hover_text(name(galley.text()))
@@ -87,6 +122,24 @@ fn text_in_width(
         ui.painter()
             .galley(response.rect.left_top(), galley, ui.visuals().text_color());
     }
+    titled
+}
+
+/// How wide the galley's title is laid out: all of it, or its first
+/// `title_chars` glyphs when a note follows. A title elided before its note
+/// takes the whole galley.
+fn own_width(galley: &Galley, title_chars: Option<usize>) -> f32 {
+    let Some(n) = title_chars.filter(|n| *n > 0) else {
+        return galley.size().x;
+    };
+    let mut glyphs = galley
+        .rows
+        .iter()
+        .flat_map(|placed| placed.row.glyphs.iter().map(|g| placed.pos.x + g.max_x()));
+    match (glyphs.nth(n - 1), glyphs.next()) {
+        (Some(title_end), Some(_)) => title_end,
+        _ => galley.size().x,
+    }
 }
 
 /// A weak text button that shows its frame only under the pointer or focus,
@@ -94,6 +147,17 @@ fn text_in_width(
 /// itself, like `pill`, because `egui::Button` costs about 1.4 µs a frame
 /// and every visible row has two. `name` is what a screen reader says.
 pub fn row_button(ui: &mut Ui, text: &str, name: impl Fn() -> String) -> Response {
+    tinted_row_button(ui, text, None, name)
+}
+
+/// A `row_button` whose text at rest is `tint` instead of weak, such as a
+/// control that is on.
+pub fn tinted_row_button(
+    ui: &mut Ui,
+    text: &str,
+    tint: Option<Color32>,
+    name: impl Fn() -> String,
+) -> Response {
     let galley = row_button_galley(ui, text);
     let size = row_button_size(ui, galley.size());
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -108,9 +172,9 @@ pub fn row_button(ui: &mut Ui, text: &str, name: impl Fn() -> String) -> Respons
                 visuals.bg_stroke,
                 StrokeKind::Inside,
             );
-            visuals.text_color()
+            tint.unwrap_or_else(|| visuals.text_color())
         } else {
-            ui.visuals().weak_text_color()
+            tint.unwrap_or_else(|| ui.visuals().weak_text_color())
         };
         let top_left = rect.center() - galley.size() / 2.0;
         ui.painter().galley(top_left, galley, color);

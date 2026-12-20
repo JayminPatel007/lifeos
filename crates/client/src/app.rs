@@ -10,6 +10,7 @@ use crate::cycles_zone::CyclesZone;
 use crate::focus_zone::FocusZone;
 use crate::knowledge_zone::KnowledgeZone;
 use crate::nav::{self, Zone};
+use crate::notables::Notables;
 use crate::worker::{Command, Reply, ServerAddr, Worker};
 
 /// The main window's size, which also fits the Focus Zone's list.
@@ -46,6 +47,9 @@ pub struct App {
     /// Every Topic by title, as the server last listed them, for the
     /// Topics… menus and the forms that link to Topics.
     topics: Vec<Topic>,
+    /// Every Notable, for the markers and Notable controls in every zone
+    /// and for Remembrance.
+    notables: Notables,
 }
 
 impl App {
@@ -58,7 +62,8 @@ impl App {
         let focus_zone = FocusZone::new(&worker, clock.today());
         let alignment_zone = AlignmentZone::new(&worker);
         let cycles_zone = CyclesZone::new(&worker, clock.today());
-        let knowledge_zone = KnowledgeZone::new(&worker);
+        let knowledge_zone = KnowledgeZone::new(&worker, clock.today());
+        let notables = Notables::new(&worker);
         App {
             worker,
             connection: Connection::Connecting,
@@ -70,6 +75,7 @@ impl App {
             cycles_zone,
             knowledge_zone,
             topics: Vec::new(),
+            notables,
         }
     }
 
@@ -86,6 +92,7 @@ impl App {
                                 .reload_if_failed(&self.worker, self.clock.today());
                             self.knowledge_zone
                                 .reload_if_failed(&self.worker, self.clock.today());
+                            self.notables.reload_if_failed(&self.worker);
                             Connection::Connected { server_version }
                         }
                         None => Connection::Unreachable,
@@ -184,6 +191,10 @@ impl App {
                     self.knowledge_zone
                         .interaction_saved(person, id, result, &self.worker);
                 }
+                Reply::Notables(result) => self.notables.listed(result),
+                Reply::NotableChanged(item, result) => {
+                    self.notables.changed(item, result, &self.worker);
+                }
                 Reply::RoutineAddedToday(id, result) => {
                     // Asks for the list before the dashboard, so the Routine
                     // reads "Added for today" once the dashboard arrives.
@@ -232,6 +243,8 @@ impl eframe::App for App {
             if self.zone != Zone::Knowledge {
                 self.worker.send(Command::ListTopics);
             }
+            // An item's title, or another client's mark, may have changed.
+            self.notables.reload(&self.worker);
             match self.zone {
                 Zone::Focus => self.focus_zone.reload(&self.worker, self.clock.today()),
                 Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),
@@ -248,17 +261,23 @@ impl eframe::App for App {
             .frame(egui::Frame::central_panel(ui.style()).inner_margin(20))
             .show(ui, |ui| {
                 let (worker, today, topics) = (&self.worker, self.clock.today(), &self.topics[..]);
+                let notables = &mut self.notables;
                 match self.zone {
-                    Zone::Focus => self.focus_zone.ui(ui, worker, today, topics),
+                    Zone::Focus => self.focus_zone.ui(ui, worker, today, topics, notables),
                     Zone::Alignment => {
                         let routine_actions = self.focus_zone.routine_actions();
                         self.alignment_zone
-                            .ui(ui, worker, today, routine_actions, topics);
+                            .ui(ui, worker, today, routine_actions, topics, notables);
                     }
                     Zone::Cycles => self.cycles_zone.ui(ui, worker, today),
-                    Zone::Knowledge => self.knowledge_zone.ui(ui, worker, topics, today),
+                    Zone::Knowledge => {
+                        self.knowledge_zone
+                            .ui(ui, worker, topics, notables, today);
+                    }
                 }
             });
+        self.notables
+            .note_popup(ui.ctx(), &self.worker, self.clock.today());
     }
 }
 

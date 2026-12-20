@@ -4,12 +4,14 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use domain::{Topic, TopicId, TopicSet};
+use domain::{NotableItem, Topic, TopicId, TopicSet};
 use egui::accesskit::Role;
 use egui::{
     Checkbox, Color32, FontId, Galley, Popup, Pos2, Rect, Sense, Stroke, StrokeKind, TextStyle, Ui,
     Vec2, WidgetInfo, vec2,
 };
+
+use crate::notables::{NotableAsk, Notables};
 
 /// The height of a chip in a form, which a form's labels line up with.
 pub const PICKER_CHIP_HEIGHT: f32 = 22.0;
@@ -33,16 +35,26 @@ pub struct RowTopics<'a> {
     pub max_width: f32,
     /// False while the item is changing, when the chips only show.
     pub enabled: bool,
+    /// The item's Notable, marked and unmarked from the end of the menu,
+    /// if the row offers it there.
+    pub notable: Option<(&'a Notables, NotableItem)>,
+}
+
+/// What the user chose in a row's Topics… menu.
+pub enum TopicsAsk {
+    Set(TopicSet),
+    Notable(NotableAsk),
 }
 
 /// The item's Topics as chips, or **Topics…** when it has none. Either
-/// opens a menu of every Topic to check, five at most. Nothing shows while
-/// there are no Topics, nor on a disabled row with none. A screen reader
+/// opens a menu of every Topic to check, five at most, then the item's
+/// Notable entry, if the row offers one. Nothing shows while the menu
+/// would be empty, nor on a disabled row with no Topics. A screen reader
 /// hears a button named "Choose Topics for <title>" whose value names the
-/// Topics. Returns the set the user chose. Only a row whose menu is open
-/// pays for the menu.
-pub fn row_topics(ui: &mut Ui, row: RowTopics<'_>) -> Option<TopicSet> {
-    if row.all.is_empty() || (!row.enabled && row.set.is_empty()) {
+/// Topics. Returns what the user chose. Only a row whose menu is open pays
+/// for the menu.
+pub fn row_topics(ui: &mut Ui, row: RowTopics<'_>) -> Option<TopicsAsk> {
+    if (row.all.is_empty() && row.notable.is_none()) || (!row.enabled && row.set.is_empty()) {
         return None;
     }
     let shown = match layout_chips(ui, row.all, row.set, row.max_width) {
@@ -113,7 +125,15 @@ pub fn row_topics(ui: &mut Ui, row: RowTopics<'_>) -> Option<TopicSet> {
             let checkbox = checkbox
                 .on_disabled_hover_text(format!("{} links to five Topics at most.", row.noun));
             if checkbox.clicked() {
-                chosen = Some(toggled(row.set, topic.id()));
+                chosen = Some(TopicsAsk::Set(toggled(row.set, topic.id())));
+            }
+        }
+        if let Some((notables, item)) = row.notable {
+            if !row.all.is_empty() {
+                ui.separator();
+            }
+            if let Some(ask) = notables.menu_entry(ui, item, row.title, response.rect) {
+                chosen = Some(TopicsAsk::Notable(ask));
             }
         }
     });

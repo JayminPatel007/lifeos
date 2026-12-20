@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{Days, NaiveDate};
 use domain::{
-    Action, ActionId, ActionLink, DailyEntry, FocusView, LinkTitles, Priority, Project, ProjectId,
-    RoutineId, Timing, Title, Topic, TopicSet,
+    Action, ActionId, ActionLink, DailyEntry, FocusView, LinkTitles, NotableItem, Priority, Project,
+    ProjectId, RoutineId, Timing, Title, Topic, TopicSet,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -12,11 +12,9 @@ use egui::{
 };
 
 use crate::daily_entry::{STAR_SIZE, Star, TodayEntry, star_button};
-use crate::topic_chips::{RowTopics, row_topics};
-use crate::widgets::{
-    ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button, row_button_space,
-    title_label, title_with_note,
-};
+use crate::notables::{NotableAsk, NotableState, Notables, marked_title};
+use crate::topic_chips::{RowTopics, TopicsAsk, row_topics};
+use crate::widgets::{ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button};
 use crate::worker::{Command, SaveError, Worker};
 
 /// In Focus Zone sort order, which is also the order of the Priority menu.
@@ -180,6 +178,7 @@ enum RowEvent {
     Link(Option<ProjectId>),
     SetTopics(TopicSet),
     ToggleStar,
+    Notable(NotableAsk),
 }
 
 impl FocusZone {
@@ -326,7 +325,15 @@ impl FocusZone {
     }
 
     /// `topics` is every Topic by title, for the rows' Topics… menus.
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate, topics: &[Topic]) {
+    /// `notables` marks the rows and holds their Link… menus' Notable entry.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        today: NaiveDate,
+        topics: &[Topic],
+        notables: &mut Notables,
+    ) {
         ui.label(RichText::new("Focus Zone").size(26.0).strong());
         ui.label(RichText::new(today.format("%A, %-d %B %Y").to_string()).weak());
         ui.add_space(10.0);
@@ -347,7 +354,7 @@ impl FocusZone {
                 ..Margin::ZERO
             }))
             .show(ui, |ui| self.entry.end_of_day(ui, worker));
-        self.rows(ui, worker, today, topics);
+        self.rows(ui, worker, today, topics, notables);
     }
 
     fn form(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
@@ -437,7 +444,14 @@ impl FocusZone {
         }
     }
 
-    fn rows(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate, topics: &[Topic]) {
+    fn rows(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        today: NaiveDate,
+        topics: &[Topic],
+        notables: &mut Notables,
+    ) {
         let no_titles = LinkTitles::new();
         let (open, completed, titles) = match &self.list {
             List::Loading => (&[][..], &[][..], &no_titles),
@@ -471,11 +485,12 @@ impl FocusZone {
         if total == 0 {
             return;
         }
-        let (saving, changes, projects, entry) = (
+        let (saving, changes, projects, entry, marks) = (
             &self.saving,
             &mut self.changes,
             &self.projects[..],
             &self.entry,
+            &*notables,
         );
         let mut asked = None;
         ScrollArea::vertical()
@@ -516,9 +531,12 @@ impl FocusZone {
                         }),
                         (_, link) => titles.get(&link).map(Title::as_str),
                     };
-                    let star = match state {
-                        RowState::Saving => Star::None,
-                        RowState::Open { .. } | RowState::Done { .. } => entry.star(action),
+                    let (star, notable) = match state {
+                        RowState::Saving => (Star::None, NotableState::AtRest(None)),
+                        RowState::Open { .. } | RowState::Done { .. } => (
+                            entry.star(action),
+                            marks.state(NotableItem::Action(action.id())),
+                        ),
                     };
                     let row_view = RowView {
                         action,
@@ -526,14 +544,18 @@ impl FocusZone {
                         projects,
                         topics,
                         star,
+                        notable,
+                        notables: marks,
                     };
                     if let Some(event) = row(ui, row_view, state) {
                         asked = Some((action.id(), event));
                     }
                 }
             });
-        if let Some((id, event)) = asked {
-            self.row_event(ui.ctx(), id, event, worker, today);
+        match asked {
+            Some((_, RowEvent::Notable(ask))) => notables.ask(ask, ui.ctx(), worker),
+            Some((id, event)) => self.row_event(ui.ctx(), id, event, worker, today),
+            None => {}
         }
     }
 
@@ -589,6 +611,7 @@ impl FocusZone {
             RowEvent::SetTopics(topics) => {
                 (Request::Topics, Command::SetActionTopics { id, topics })
             }
+            RowEvent::Notable(_) => return,
             RowEvent::ToggleStar => {
                 if let List::Loaded(view, _) = &self.list {
                     let open = view.open.iter().map(|(action, _)| action);
@@ -614,6 +637,10 @@ struct RowView<'a> {
     /// Every Topic, which the Topics… menu offers.
     topics: &'a [Topic],
     star: Star,
+    /// The Action's Notable and whether it is changing.
+    notable: NotableState<'a>,
+    /// Where the Link… menu's Notable entry marks and unmarks.
+    notables: &'a Notables,
 }
 
 /// Lays out one row and returns what the user asked of it this frame.
@@ -648,7 +675,9 @@ fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> 
                 }
                 RowState::Open { timing, change } => {
                     let pending = change.as_deref().and_then(Change::pending);
-                    let at_rest = matches!(change.as_deref(), None | Some(Change::Failed(_)));
+                    let notable_pending = matches!(view.notable, NotableState::Pending(_));
+                    let at_rest = matches!(change.as_deref(), None | Some(Change::Failed(_)))
+                        && !notable_pending;
                     asked = controls(ui, &view, change);
                     if let Some(set) = topics_control(ui, &view, at_rest) {
                         asked = Some(RowEvent::SetTopics(set));
@@ -692,7 +721,12 @@ fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> 
                             ui.label(RichText::new(message.as_str()).color(ERROR_COLOR));
                             reopen
                         }
-                        Some(Change::EditingDate { .. }) | None => reopen,
+                        Some(Change::EditingDate { .. }) | None => {
+                            if let Some(event) = notable_controls(ui, &view, LinkOffer::Notable) {
+                                asked = Some(event);
+                            }
+                            reopen
+                        }
                     };
                     topics_control(ui, &view, false);
                     (check, RichText::new(title).weak().strikethrough())
@@ -707,12 +741,18 @@ fn row(ui: &mut Ui, view: RowView<'_>, state: RowState<'_>) -> Option<RowEvent> 
                 + TITLE_GAP
                 + 3.0 * gap;
             let width = ui.available_width() - fixed;
-            match view.project {
-                None => title_label(ui, title_text.size(15.0), width, Role::Label),
-                Some(project) => {
-                    title_with_note(ui, title_text.size(15.0), project, width, Role::Label);
-                }
-            }
+            let notable = match view.notable {
+                NotableState::AtRest(notable) | NotableState::Failed(notable, _) => notable,
+                NotableState::Pending(_) => None,
+            };
+            marked_title(
+                ui,
+                title_text.size(15.0),
+                view.project,
+                width,
+                Role::Label,
+                notable,
+            );
             ui.add_space(TITLE_GAP);
             let priority = action.priority();
             pill(
@@ -858,7 +898,11 @@ fn controls(ui: &mut Ui, view: &RowView<'_>, change: Option<&mut Change>) -> Opt
             }
         }
         Some(Change::Failed(_)) | None => {
-            let link = link_menu(ui, view);
+            if let NotableState::Pending(text) = view.notable {
+                pending_label(ui, text);
+                return None;
+            }
+            let link = notable_controls(ui, view, LinkOffer::ProjectsAndNotable);
             let move_to =
                 row_button(ui, "Move to…", || format!("Move {title} to a date")).clicked();
             let tomorrow =
@@ -879,23 +923,51 @@ fn controls(ui: &mut Ui, view: &RowView<'_>, change: Option<&mut Change>) -> Opt
     }
 }
 
+/// What a row's **Link…** menu offers besides the Notable entry.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LinkOffer {
+    /// An open row's: "No project" and each Active Project, unless the
+    /// Action is a Routine's or there is no Project to choose.
+    ProjectsAndNotable,
+    /// A done row's: only marking and unmarking.
+    Notable,
+}
+
+/// **Link…** with the menu it opens, and why the Action's Notable last
+/// failed to change, if it did. While the Action's Notable is changing, the
+/// row says so in their place.
+fn notable_controls(ui: &mut Ui, view: &RowView<'_>, offer: LinkOffer) -> Option<RowEvent> {
+    match view.notable {
+        NotableState::Pending(text) => {
+            pending_label(ui, text);
+            None
+        }
+        NotableState::AtRest(_) => link_menu(ui, view, offer),
+        NotableState::Failed(_, message) => {
+            let asked = link_menu(ui, view, offer);
+            ui.label(RichText::new(message).color(ERROR_COLOR));
+            asked
+        }
+    }
+}
+
 /// **Link…** and the menu it opens: "No project", then each Active Project,
-/// with the Action's own marked. Hidden while there is nothing to link to.
+/// with the Action's own marked, then "Mark notable…" or "Unmark
+/// notable". The Notable entry is always there, so the button always shows.
 /// A Routine's Action stays its Routine's, so **Add today** still finds it:
-/// its row keeps the button's space empty, which lines its other controls
-/// up with the rows above and below. Returns a change of Project the user
-/// chose.
-fn link_menu(ui: &mut Ui, view: &RowView<'_>) -> Option<RowEvent> {
+/// its menu offers no Projects. Returns what the user chose.
+fn link_menu(ui: &mut Ui, view: &RowView<'_>, offer: LinkOffer) -> Option<RowEvent> {
     const LINK: &str = "Link…";
     let current = match view.action.link() {
-        ActionLink::None | ActionLink::Routine(_) if view.projects.is_empty() => return None,
-        ActionLink::Routine(_) => {
-            row_button_space(ui, LINK);
-            return None;
-        }
-        ActionLink::None => None,
+        ActionLink::None | ActionLink::Routine(_) => None,
         ActionLink::Project(id) => Some(id),
     };
+    let projects = offer == LinkOffer::ProjectsAndNotable
+        && match view.action.link() {
+            ActionLink::Routine(_) => false,
+            ActionLink::None => !view.projects.is_empty(),
+            ActionLink::Project(_) => true,
+        };
     let title = view.action.title().as_str();
     let button = row_button(ui, LINK, || format!("Link {title} to a project"));
     // Only a row whose menu is open pays for the popup.
@@ -903,14 +975,23 @@ fn link_menu(ui: &mut Ui, view: &RowView<'_>) -> Option<RowEvent> {
         return None;
     }
     let mut chosen = current;
+    let mut asked = None;
     Popup::menu(&button).show(|ui| {
         ui.set_min_width(LINK_MENU_MIN_WIDTH);
-        ui.selectable_value(&mut chosen, None, NO_PROJECT);
-        for project in view.projects {
-            ui.selectable_value(&mut chosen, Some(project.id()), project.title().as_str());
+        if projects {
+            ui.selectable_value(&mut chosen, None, NO_PROJECT);
+            for project in view.projects {
+                ui.selectable_value(&mut chosen, Some(project.id()), project.title().as_str());
+            }
+            ui.separator();
         }
+        let item = NotableItem::Action(view.action.id());
+        asked = view.notables.menu_entry(ui, item, title, button.rect);
     });
-    (chosen != current).then_some(RowEvent::Link(chosen))
+    match asked {
+        Some(ask) => Some(RowEvent::Notable(ask)),
+        None => (chosen != current).then_some(RowEvent::Link(chosen)),
+    }
 }
 
 /// The Action's Topics as chips, or **Topics…** when it has none, which
@@ -926,9 +1007,13 @@ fn topics_control(ui: &mut Ui, view: &RowView<'_>, at_rest: bool) -> Option<Topi
             noun: "An Action",
             max_width: CHIPS_MAX_WIDTH,
             enabled: at_rest,
+            notable: None,
         },
     );
-    chosen.filter(|set| set != view.action.topics())
+    match chosen {
+        Some(TopicsAsk::Set(set)) if &set != view.action.topics() => Some(set),
+        Some(TopicsAsk::Set(_) | TopicsAsk::Notable(_)) | None => None,
+    }
 }
 
 const ROUTINE_TAG: &str = "Routine";
