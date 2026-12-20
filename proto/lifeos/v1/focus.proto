@@ -72,6 +72,8 @@ message Action {
   // Set when the Action belongs to a Routine. At most one of `project_id`
   // and `routine_id` is set.
   optional string routine_id = 7;
+  // The Topics the Action links to, 0 to 5, in creation order.
+  repeated string topic_ids = 8;
 }
 
 message CreateActionRequest {

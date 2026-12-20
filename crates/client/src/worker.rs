@@ -11,7 +11,7 @@ use domain::{
     DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus,
     LifeAspiration, LifeAspirationId, LinkTitles, PillarText, PillarsAndPurpose, Priority, Project,
     ProjectHealth, ProjectId, ProjectStatus, ReviewStep, Routine, RoutineId, RoutineStatus,
-    StarredAction, Timing, Title, WeekRollup, WeekStart, WeeklyReview,
+    StarredAction, Timing, Title, TopicId, TopicSet, WeekRollup, WeekStart, WeeklyReview,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -709,6 +709,7 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         priority,
         state,
         link,
+        parse_topics(&action.topic_ids)?,
     ))
 }
 
@@ -976,6 +977,7 @@ fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
         parse_title(&goal.title)?,
         parse_date(&goal.target)?,
         status,
+        parse_topics(&goal.topic_ids)?,
     ))
 }
 
@@ -1041,6 +1043,14 @@ fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {
 
 fn parse_uuid(raw: &str) -> Result<Uuid, String> {
     Uuid::parse_str(raw).map_err(|_| format!("bad id {raw:?}"))
+}
+
+fn parse_topics(raw: &[String]) -> Result<TopicSet, String> {
+    let ids = raw
+        .iter()
+        .map(|id| parse_uuid(id).map(TopicId::from))
+        .collect::<Result<Vec<_>, _>>()?;
+    TopicSet::new(ids).map_err(|e| format!("bad Topics: {e}"))
 }
 
 fn parse_title(raw: &str) -> Result<Title, String> {

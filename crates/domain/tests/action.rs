@@ -1,5 +1,7 @@
 use chrono::NaiveDate;
-use domain::{Action, ActionError, ActionId, ActionLink, ActionState, Priority, ProjectId, Title};
+use domain::{
+    Action, ActionError, ActionId, ActionLink, ActionState, Priority, ProjectId, Title, TopicSet,
+};
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -74,6 +76,7 @@ fn a_restored_action_keeps_its_stored_fields() {
         Priority::P3,
         done,
         link,
+        TopicSet::empty(),
     );
     assert_eq!(
         fields(&a),

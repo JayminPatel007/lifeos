@@ -1,6 +1,6 @@
 use GoalStatus::{Active, Completed, Dropped, NotStarted};
 use chrono::NaiveDate;
-use domain::{Goal, GoalError, GoalId, GoalStatus, LifeAspirationId, Title};
+use domain::{Goal, GoalError, GoalId, GoalStatus, LifeAspirationId, Title, TopicSet};
 
 const ALL: [GoalStatus; 4] = [NotStarted, Active, Completed, Dropped];
 
@@ -25,6 +25,7 @@ fn goal_in(status: GoalStatus) -> Goal {
         Title::parse("Run a 10K").unwrap(),
         date(2027, 6, 30),
         status,
+        TopicSet::empty(),
     )
 }
 

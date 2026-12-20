@@ -174,6 +174,7 @@ async fn add_today_twice_on_one_day_returns_the_same_action_and_stores_one_row()
             completed_on: None,
             project_id: None,
             routine_id: Some(run.id.clone()),
+            topic_ids: vec![],
         }
     );
     let view = list(&mut c, TODAY).await;

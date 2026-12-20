@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 
-use crate::{ActionId, ProjectId, RoutineId, Title};
+use crate::{ActionId, ProjectId, RoutineId, Title, TopicSet};
 
 /// Declared in Focus Zone sort order, so the derived `Ord` is that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -43,9 +43,11 @@ pub struct Action {
     priority: Priority,
     state: ActionState,
     link: ActionLink,
+    topics: TopicSet,
 }
 
 impl Action {
+    /// A new Action is open and has no Topics.
     pub fn create(
         id: ActionId,
         title: Title,
@@ -53,7 +55,15 @@ impl Action {
         priority: Priority,
         link: ActionLink,
     ) -> Self {
-        Self::restore(id, title, do_date, priority, ActionState::Open, link)
+        Self::restore(
+            id,
+            title,
+            do_date,
+            priority,
+            ActionState::Open,
+            link,
+            TopicSet::empty(),
+        )
     }
 
     /// Rebuilds a stored Action. Every combination of valid fields is a valid
@@ -65,6 +75,7 @@ impl Action {
         priority: Priority,
         state: ActionState,
         link: ActionLink,
+        topics: TopicSet,
     ) -> Self {
         Self {
             id,
@@ -73,6 +84,7 @@ impl Action {
             priority,
             state,
             link,
+            topics,
         }
     }
 
@@ -100,9 +112,14 @@ impl Action {
         self.link
     }
 
+    pub fn topics(&self) -> &TopicSet {
+        &self.topics
+    }
+
     /// True when `other` carries the id, title, Do Date, priority and link
     /// that created `self`, so a create of `other` is a retry of that create.
-    /// The state is not compared: a retry after completion still matches.
+    /// The state and the Topics are not compared: a retry after completion
+    /// or after a Topic change still matches.
     pub fn matches_creation(&self, other: &Action) -> bool {
         self.id == other.id
             && self.title == other.title
@@ -134,5 +151,11 @@ impl Action {
     /// Sets or clears what the Action belongs to, open or done.
     pub fn link_to(&mut self, link: ActionLink) {
         self.link = link;
+    }
+
+    /// Replaces the Topics, open or done. The Topics sit beside the link:
+    /// an Action can have a Project and Topics.
+    pub fn set_topics(&mut self, topics: TopicSet) {
+        self.topics = topics;
     }
 }

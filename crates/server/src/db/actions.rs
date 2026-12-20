@@ -1,13 +1,31 @@
+use std::ops::RangeInclusive;
+
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState, ActionUpdate,
-    DailyEntry, DailyEntrySave, LinkTitles, Priority, ProjectId, RoutineId, Title, WeekStart,
+    DailyEntry, DailyEntrySave, LinkTitles, Priority, ProjectId, RoutineId, Title, TopicId,
+    WeekStart,
 };
 use sqlx::postgres::PgQueryResult;
-use sqlx::{PgExecutor, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::db::cycles::store_entry;
+use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
+
+/// The columns of an `ActionRow` for the Action `a`, its Topic ids last.
+macro_rules! action_columns {
+    () => {
+        "a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, a.routine_id, \
+         ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id)"
+    };
+}
+
+const ACTION_TOPICS: TopicLinks = TopicLinks {
+    delete: "DELETE FROM action_topics WHERE action_id = $1",
+    insert: "INSERT INTO action_topics (action_id, topic_id) \
+             SELECT $1, t.id FROM topics t WHERE t.id = ANY($2) RETURNING topic_id",
+};
 
 /// The foreign key from a star to its Action and Do Date.
 const STAR_ON_DAY: &str = "daily_entry_stars_action_on_day";
@@ -28,7 +46,7 @@ pub enum DbError {
     },
 }
 
-/// id, title, do_date, priority, completed_on, project_id, routine_id.
+/// id, title, do_date, priority, completed_on, project_id, routine_id, topic ids.
 type ActionRow = (
     Uuid,
     String,
@@ -37,6 +55,7 @@ type ActionRow = (
     Option<NaiveDate>,
     Option<Uuid>,
     Option<Uuid>,
+    Vec<Uuid>,
 );
 /// An `ActionRow` and the title of the Project or Routine it links to.
 type FocusRow = (
@@ -47,6 +66,7 @@ type FocusRow = (
     Option<NaiveDate>,
     Option<Uuid>,
     Option<Uuid>,
+    Vec<Uuid>,
     Option<String>,
 );
 
@@ -60,10 +80,11 @@ impl ActionRepository for PgActions {
     type Error = DbError;
 
     async fn get(&self, id: ActionId) -> Result<Option<Action>, DbError> {
-        let row: Option<ActionRow> = sqlx::query_as(
-            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
-             FROM actions WHERE id = $1",
-        )
+        let row: Option<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM actions a WHERE a.id = $1"
+        ))
         .bind(Uuid::from(id))
         .fetch_optional(&self.pool)
         .await?;
@@ -73,6 +94,7 @@ impl ActionRepository for PgActions {
     /// `ON CONFLICT (id) DO NOTHING` skips the row before its foreign key and
     /// the Routine's day are checked, so a taken id wins over both.
     async fn insert(&self, action: &Action) -> Result<ActionInsert, DbError> {
+        debug_assert!(action.topics().is_empty(), "a new Action has no Topics");
         let (project, routine) = link_columns(action.link());
         let result = sqlx::query(
             "INSERT INTO actions \
@@ -96,16 +118,27 @@ impl ActionRepository for PgActions {
         })
     }
 
+    /// Only a Topic change needs a transaction: the row's UPDATE takes the
+    /// row lock that keeps two Topic changes of one Action from interleaving.
     async fn update(&self, action: &Action, loaded: &Action) -> Result<ActionUpdate, DbError> {
-        update_row(&self.pool, action, loaded).await
+        if action.topics() == loaded.topics() {
+            return update_row(&self.pool, action, loaded).await;
+        }
+        let mut tx = self.pool.begin().await?;
+        let updated = update_with_topics(&mut tx, action, loaded).await?;
+        if updated == ActionUpdate::Stored {
+            tx.commit().await?;
+        }
+        Ok(updated)
     }
 
     async fn get_many(&self, ids: &[ActionId]) -> Result<Vec<Action>, DbError> {
         let ids: Vec<Uuid> = ids.iter().copied().map(Uuid::from).collect();
-        let rows: Vec<ActionRow> = sqlx::query_as(
-            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
-             FROM actions WHERE id = ANY($1)",
-        )
+        let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM actions a WHERE a.id = ANY($1)"
+        ))
         .bind(&ids)
         .fetch_all(&self.pool)
         .await?;
@@ -130,7 +163,7 @@ impl ActionRepository for PgActions {
                 }
             }
         }
-        let updated = update_row(&mut *tx, action, loaded).await?;
+        let updated = update_with_topics(&mut tx, action, loaded).await?;
         if updated == ActionUpdate::Stored {
             tx.commit().await?;
         }
@@ -141,21 +174,33 @@ impl ActionRepository for PgActions {
         &self,
         today: NaiveDate,
     ) -> Result<(Vec<Action>, LinkTitles), DbError> {
-        let rows: Vec<FocusRow> = sqlx::query_as(
-            "SELECT a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, \
-             a.routine_id, COALESCE(p.title, r.title) \
+        let rows: Vec<FocusRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            ", COALESCE(p.title, r.title) \
              FROM actions a \
              LEFT JOIN projects p ON p.id = a.project_id \
              LEFT JOIN routines r ON r.id = a.routine_id \
-             WHERE (a.completed_on IS NULL AND a.do_date <= $1) OR a.completed_on = $1",
-        )
+             WHERE (a.completed_on IS NULL AND a.do_date <= $1) OR a.completed_on = $1"
+        ))
         .bind(today)
         .fetch_all(&self.pool)
         .await?;
         let mut actions = Vec::with_capacity(rows.len());
         let mut link_titles = LinkTitles::new();
-        for (id, title, do_date, priority, completed_on, project, routine, link_title) in rows {
-            let action = parse_row((id, title, do_date, priority, completed_on, project, routine))?;
+        for (id, title, do_date, priority, completed_on, project, routine, topics, link_title) in
+            rows
+        {
+            let action = parse_row((
+                id,
+                title,
+                do_date,
+                priority,
+                completed_on,
+                project,
+                routine,
+                topics,
+            ))?;
             if let Some(link_title) = link_title {
                 let link_title = Title::parse(&link_title).map_err(|e| DbError::BadRow {
                     id,
@@ -174,10 +219,11 @@ impl ActionRepository for PgActions {
         routine: RoutineId,
         day: NaiveDate,
     ) -> Result<Option<Action>, DbError> {
-        let row: Option<ActionRow> = sqlx::query_as(
-            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
-             FROM actions WHERE routine_id = $1 AND do_date = $2",
-        )
+        let row: Option<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM actions a WHERE a.routine_id = $1 AND a.do_date = $2"
+        ))
         .bind(Uuid::from(routine))
         .bind(day)
         .fetch_optional(&self.pool)
@@ -188,21 +234,58 @@ impl ActionRepository for PgActions {
     /// Each half uses an index: completed_on's, and the stars' primary key.
     async fn completed_or_starred_in(&self, week: WeekStart) -> Result<Vec<Action>, DbError> {
         let [monday, .., sunday] = week.days();
-        let rows: Vec<ActionRow> = sqlx::query_as(
-            "SELECT id, title, do_date, priority, completed_on, project_id, routine_id \
-             FROM actions WHERE completed_on BETWEEN $1 AND $2 \
+        let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM actions a WHERE a.completed_on BETWEEN $1 AND $2 \
              UNION \
-             SELECT a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, \
-             a.routine_id \
-             FROM daily_entry_stars s JOIN actions a ON a.id = s.action_id \
-             WHERE s.date BETWEEN $1 AND $2",
-        )
+             SELECT ",
+            action_columns!(),
+            " FROM daily_entry_stars s JOIN actions a ON a.id = s.action_id \
+             WHERE s.date BETWEEN $1 AND $2"
+        ))
         .bind(monday)
         .bind(sunday)
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(parse_row).collect()
     }
+
+    /// Starts from the Topic's links, through their index on `topic_id`.
+    async fn on_topic(
+        &self,
+        topic: TopicId,
+        done_in: RangeInclusive<NaiveDate>,
+    ) -> Result<Vec<Action>, DbError> {
+        let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM action_topics t JOIN actions a ON a.id = t.action_id \
+             WHERE t.topic_id = $1 \
+             AND (a.completed_on IS NULL OR a.completed_on BETWEEN $2 AND $3)"
+        ))
+        .bind(Uuid::from(topic))
+        .bind(done_in.start())
+        .bind(done_in.end())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_row).collect()
+    }
+}
+
+/// `update_row` inside `conn`'s transaction, then, if the row was stored and
+/// the Topics changed, the Topics. The caller commits only on `Stored`.
+async fn update_with_topics(
+    conn: &mut PgConnection,
+    action: &Action,
+    loaded: &Action,
+) -> Result<ActionUpdate, DbError> {
+    let updated = update_row(&mut *conn, action, loaded).await?;
+    if updated != ActionUpdate::Stored || action.topics() == loaded.topics() {
+        return Ok(updated);
+    }
+    let missing = replace_topics(conn, &ACTION_TOPICS, action.id().into(), action.topics()).await?;
+    Ok(missing.map_or(ActionUpdate::Stored, ActionUpdate::TopicMissing))
 }
 
 /// Stores `action` over the row that still holds `loaded`.
@@ -270,7 +353,7 @@ fn written(result: Result<PgQueryResult, sqlx::Error>) -> Result<Written, DbErro
 /// The one place a stored row becomes an `Action`. A row the domain rejects
 /// is an error for the request, not a panic.
 fn parse_row(
-    (id, title, do_date, priority, completed_on, project, routine): ActionRow,
+    (id, title, do_date, priority, completed_on, project, routine, topics): ActionRow,
 ) -> Result<Action, DbError> {
     let bad = |field, reason: String| DbError::BadRow { id, field, reason };
     let title = Title::parse(&title).map_err(|e| bad("title", e.to_string()))?;
@@ -286,6 +369,7 @@ fn parse_row(
         (None, Some(routine)) => ActionLink::Routine(RoutineId::from(routine)),
         (Some(_), Some(_)) => return Err(bad("link", "both a Project and a Routine".into())),
     };
+    let topics = topic_set(topics).map_err(|reason| bad("topics", reason))?;
     Ok(Action::restore(
         id.into(),
         title,
@@ -293,6 +377,7 @@ fn parse_row(
         priority,
         state,
         link,
+        topics,
     ))
 }
 

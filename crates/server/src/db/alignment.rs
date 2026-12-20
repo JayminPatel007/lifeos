@@ -3,11 +3,27 @@ use domain::{
     Activity, ChildInsert, Goal, GoalId, GoalRepository, GoalStatus, LifeAspiration,
     LifeAspirationId, LifeAspirationRepository, OpenActionCounts, PillarText, PillarsAndPurpose,
     PillarsRepository, Project, ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId,
-    RoutineRepository, RoutineStatus, Title,
+    RoutineRepository, RoutineStatus, Title, TopicId, TopicsSave,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
 use uuid::Uuid;
+
+use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
+
+/// The columns of a `GoalRow` for the Goal `g`, its Topic ids last.
+macro_rules! goal_columns {
+    () => {
+        "g.id, g.aspiration_id, g.title, g.target, g.status, \
+         ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id)"
+    };
+}
+
+const GOAL_TOPICS: TopicLinks = TopicLinks {
+    delete: "DELETE FROM goal_topics WHERE goal_id = $1",
+    insert: "INSERT INTO goal_topics (goal_id, topic_id) \
+             SELECT $1, t.id FROM topics t WHERE t.id = ANY($2) RETURNING topic_id",
+};
 
 pub struct PgAspirations {
     pool: PgPool,
@@ -41,8 +57,10 @@ pub enum DbError {
 }
 
 type AspirationRow = (Uuid, String, String, String);
-/// A Goal's or a Project's row: id, parent id, title, target, status.
+/// A Project's row: id, Goal id, title, target, status.
 type ChildRow = (Uuid, Uuid, String, NaiveDate, String);
+/// A Goal's row: id, aspiration id, title, target, status, topic ids.
+type GoalRow = (Uuid, Uuid, String, NaiveDate, String, Vec<Uuid>);
 
 impl PgAspirations {
     pub fn new(pool: PgPool) -> Self {
@@ -108,9 +126,11 @@ impl GoalRepository for PgGoals {
     type Error = DbError;
 
     async fn get(&self, id: GoalId) -> Result<Option<Goal>, DbError> {
-        let row: Option<ChildRow> = sqlx::query_as(
-            "SELECT id, aspiration_id, title, target, status FROM goals WHERE id = $1",
-        )
+        let row: Option<GoalRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            goal_columns!(),
+            " FROM goals g WHERE g.id = $1"
+        ))
         .bind(Uuid::from(id))
         .fetch_optional(&self.pool)
         .await?;
@@ -118,6 +138,7 @@ impl GoalRepository for PgGoals {
     }
 
     async fn insert(&self, goal: &Goal) -> Result<ChildInsert, DbError> {
+        debug_assert!(goal.topics().is_empty(), "a new Goal has no Topics");
         let result = sqlx::query(
             "INSERT INTO goals (id, aspiration_id, title, target, status) \
              VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING",
@@ -146,9 +167,11 @@ impl GoalRepository for PgGoals {
         &self,
         aspiration: LifeAspirationId,
     ) -> Result<Vec<Goal>, DbError> {
-        let rows: Vec<ChildRow> = sqlx::query_as(
-            "SELECT id, aspiration_id, title, target, status FROM goals WHERE aspiration_id = $1",
-        )
+        let rows: Vec<GoalRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            goal_columns!(),
+            " FROM goals g WHERE g.aspiration_id = $1"
+        ))
         .bind(Uuid::from(aspiration))
         .fetch_all(&self.pool)
         .await?;
@@ -156,10 +179,40 @@ impl GoalRepository for PgGoals {
     }
 
     async fn list(&self) -> Result<Vec<Goal>, DbError> {
-        let rows: Vec<ChildRow> =
-            sqlx::query_as("SELECT id, aspiration_id, title, target, status FROM goals")
+        let rows: Vec<GoalRow> =
+            sqlx::query_as(concat!("SELECT ", goal_columns!(), " FROM goals g"))
                 .fetch_all(&self.pool)
                 .await?;
+        rows.into_iter().map(parse_goal).collect()
+    }
+
+    /// Locks the Goal's row first, so two replaces of its Topics never interleave.
+    async fn save_topics(&self, goal: &Goal) -> Result<TopicsSave, DbError> {
+        let mut tx = self.pool.begin().await?;
+        let id = Uuid::from(goal.id());
+        let locked = sqlx::query("SELECT 1 FROM goals WHERE id = $1 FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+        if locked.is_none() {
+            return Ok(TopicsSave::OwnerMissing);
+        }
+        if let Some(topic) = replace_topics(&mut tx, &GOAL_TOPICS, id, goal.topics()).await? {
+            return Ok(TopicsSave::TopicMissing(topic));
+        }
+        tx.commit().await?;
+        Ok(TopicsSave::Stored)
+    }
+
+    async fn on_topic(&self, topic: TopicId) -> Result<Vec<Goal>, DbError> {
+        let rows: Vec<GoalRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            goal_columns!(),
+            " FROM goal_topics t JOIN goals g ON g.id = t.goal_id WHERE t.topic_id = $1"
+        ))
+        .bind(Uuid::from(topic))
+        .fetch_all(&self.pool)
+        .await?;
         rows.into_iter().map(parse_goal).collect()
     }
 }
@@ -397,16 +450,23 @@ fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
         .collect()
 }
 
-fn parse_goal((id, aspiration, title, target, status): ChildRow) -> Result<Goal, DbError> {
+fn parse_goal((id, aspiration, title, target, status, topics): GoalRow) -> Result<Goal, DbError> {
     const KIND: &str = "Goal";
     let title = parse_title(KIND, id, &title)?;
     let status = parse_goal_status(&status).ok_or_else(|| bad_word(KIND, id, "status", &status))?;
+    let topics = topic_set(topics).map_err(|reason| DbError::BadRow {
+        kind: KIND,
+        id,
+        field: "topics",
+        reason,
+    })?;
     Ok(Goal::restore(
         id.into(),
         aspiration.into(),
         title,
         target,
         status,
+        topics,
     ))
 }
 

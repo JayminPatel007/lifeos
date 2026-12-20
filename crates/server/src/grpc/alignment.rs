@@ -7,7 +7,7 @@ use proto::lifeos::v1::alignment_service_server::AlignmentService;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
-use super::{format_date, invalid, parse_date, parse_uuid};
+use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::alignment::{AlignmentError, AlignmentZone};
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 
@@ -293,13 +293,14 @@ fn aspiration_to_proto(aspiration: &domain::LifeAspiration) -> pb::LifeAspiratio
     }
 }
 
-fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
+pub(super) fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
     pb::Goal {
         id: Uuid::from(goal.id()).to_string(),
         aspiration_id: Uuid::from(goal.aspiration()).to_string(),
         title: goal.title().as_str().to_owned(),
         target: format_date(goal.target()),
         status: goal_status_to_proto(goal.status()).into(),
+        topic_ids: topic_ids(goal.topics()),
     }
 }
 

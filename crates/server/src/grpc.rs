@@ -10,6 +10,7 @@ use std::io;
 use std::net::SocketAddr;
 
 use chrono::NaiveDate;
+use domain::TopicSet;
 use proto::lifeos::v1::alignment_service_server::AlignmentServiceServer;
 use proto::lifeos::v1::cycle_service_server::CycleServiceServer;
 use proto::lifeos::v1::focus_service_server::FocusServiceServer;
@@ -110,4 +111,8 @@ fn parse_date(field: &str, raw: &str) -> Result<NaiveDate, Status> {
 
 fn format_date(date: NaiveDate) -> String {
     date.format("%Y-%m-%d").to_string()
+}
+
+fn topic_ids(topics: &TopicSet) -> Vec<String> {
+    topics.iter().map(|id| Uuid::from(id).to_string()).collect()
 }

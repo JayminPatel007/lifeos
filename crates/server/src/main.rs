@@ -11,6 +11,7 @@ mod db {
     pub mod alignment;
     pub mod cycles;
     pub mod duo_cycles;
+    pub mod knowledge;
     pub mod weekly_reviews;
 }
 mod grpc;
