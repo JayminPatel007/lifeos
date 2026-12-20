@@ -130,9 +130,8 @@ fn status(e: NeuroBitsError) -> Status {
         NeuroBitsError::AlreadyExists(_) => Status::already_exists(format!("id: {e}")),
         NeuroBitsError::NotFound(_) => Status::not_found(format!("id: {e}")),
         NeuroBitsError::TopicNotFound(_) => Status::not_found(format!("topic_ids: {e}")),
-        NeuroBitsError::NeuroBit(NeuroBitError::NotMedia | NeuroBitError::StageMissing) => {
-            invalid("stage", e)
-        }
+        NeuroBitsError::NeuroBit(NeuroBitError::NotMedia) => invalid("kind", e),
+        NeuroBitsError::NeuroBit(NeuroBitError::StageMissing) => invalid("stage", e),
         NeuroBitsError::NeuroBit(NeuroBitError::InvalidTransition { .. }) => {
             Status::failed_precondition(format!("stage: {e}"))
         }
