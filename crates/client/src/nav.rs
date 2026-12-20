@@ -8,17 +8,19 @@ pub enum Zone {
     Focus,
     Alignment,
     Cycles,
+    Knowledge,
 }
 
 impl Zone {
     /// In the order the tabs show.
-    const ALL: [Zone; 3] = [Zone::Focus, Zone::Alignment, Zone::Cycles];
+    const ALL: [Zone; 4] = [Zone::Focus, Zone::Alignment, Zone::Cycles, Zone::Knowledge];
 
     fn label(self) -> &'static str {
         match self {
             Zone::Focus => "Focus Zone",
             Zone::Alignment => "Alignment Zone",
             Zone::Cycles => "Cycles",
+            Zone::Knowledge => "Knowledge",
         }
     }
 }

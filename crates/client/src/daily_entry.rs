@@ -25,7 +25,7 @@ const STRIP_HEADING: &str = "Today a success if…";
 const NO_STARS: &str = "Star up to three of today's Actions.";
 const REFLECTION_HINT: &str = "How did today go?";
 /// Readable on both themes, and apart from every priority color.
-const STAR_COLOR: Color32 = Color32::from_rgb(236, 178, 46);
+pub const STAR_COLOR: Color32 = Color32::from_rgb(236, 178, 46);
 /// The side of a row's star.
 pub const STAR_SIZE: f32 = 16.0;
 const CHIP_HEIGHT: f32 = 24.0;
@@ -496,7 +496,7 @@ pub fn star_button(ui: &mut Ui, on: bool, title: &str, strength: f32) -> bool {
 
 /// A filled five-pointed star of `radius` around `center`: a fan of
 /// triangles from the center, edged by an anti-aliased outline.
-fn paint_star(painter: &Painter, center: Pos2, radius: f32, fill: Color32) {
+pub fn paint_star(painter: &Painter, center: Pos2, radius: f32, fill: Color32) {
     let points = star_points(center, radius);
     let mut mesh = Mesh::default();
     mesh.colored_vertex(center, fill);
@@ -511,7 +511,7 @@ fn paint_star(painter: &Painter, center: Pos2, radius: f32, fill: Color32) {
     painter.add(Shape::closed_line(points, Stroke::new(1.0, fill)));
 }
 
-fn paint_outline(painter: &Painter, center: Pos2, radius: f32, color: Color32) {
+pub fn paint_outline(painter: &Painter, center: Pos2, radius: f32, color: Color32) {
     painter.add(Shape::closed_line(
         star_points(center, radius - 0.5),
         Stroke::new(1.2, color),

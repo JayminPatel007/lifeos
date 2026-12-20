@@ -6,6 +6,7 @@ use crate::aspiration_dashboard::Item;
 use crate::clock::Clock;
 use crate::cycles_zone::CyclesZone;
 use crate::focus_zone::FocusZone;
+use crate::knowledge_zone::KnowledgeZone;
 use crate::nav::{self, Zone};
 use crate::worker::{Command, Reply, ServerAddr, Worker};
 
@@ -39,6 +40,7 @@ pub struct App {
     focus_zone: FocusZone,
     alignment_zone: AlignmentZone,
     cycles_zone: CyclesZone,
+    knowledge_zone: KnowledgeZone,
 }
 
 impl App {
@@ -51,6 +53,7 @@ impl App {
         let focus_zone = FocusZone::new(&worker, clock.today());
         let alignment_zone = AlignmentZone::new(&worker);
         let cycles_zone = CyclesZone::new(&worker, clock.today());
+        let knowledge_zone = KnowledgeZone::new(&worker);
         App {
             worker,
             connection: Connection::Connecting,
@@ -60,6 +63,7 @@ impl App {
             focus_zone,
             alignment_zone,
             cycles_zone,
+            knowledge_zone,
         }
     }
 
@@ -73,6 +77,8 @@ impl App {
                                 .reload_if_failed(&self.worker, self.clock.today());
                             self.alignment_zone.reload_if_failed(&self.worker);
                             self.cycles_zone
+                                .reload_if_failed(&self.worker, self.clock.today());
+                            self.knowledge_zone
                                 .reload_if_failed(&self.worker, self.clock.today());
                             Connection::Connected { server_version }
                         }
@@ -137,6 +143,21 @@ impl App {
                     self.alignment_zone
                         .change_answered(item, result, &self.worker);
                 }
+                Reply::Topics(result) => self.knowledge_zone.topics_listed(result),
+                Reply::TopicCreated(id, result) => {
+                    self.knowledge_zone.topic_created(id, result, &self.worker);
+                }
+                Reply::TopicPage(id, result) => self.knowledge_zone.page_loaded(id, result),
+                Reply::NeuroBits(result) => {
+                    self.knowledge_zone.neurobits_listed(result, &self.worker);
+                }
+                Reply::NeuroBitCreated(id, result) => {
+                    self.knowledge_zone
+                        .neurobit_created(id, result, &self.worker);
+                }
+                Reply::NeuroBitSaved(id, result) => {
+                    self.knowledge_zone.neurobit_saved(id, result, &self.worker);
+                }
                 Reply::RoutineAddedToday(id, result) => {
                     // Asks for the list before the dashboard, so the Routine
                     // reads "Added for today" once the dashboard arrives.
@@ -184,6 +205,9 @@ impl eframe::App for App {
                 Zone::Focus => self.focus_zone.reload(&self.worker, self.clock.today()),
                 Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),
                 Zone::Cycles => self.cycles_zone.reload(&self.worker, self.clock.today()),
+                Zone::Knowledge => {
+                    self.knowledge_zone.reload(&self.worker, self.clock.today());
+                }
             }
         }
         egui::Panel::bottom("status").show(ui, |ui| {
@@ -199,6 +223,9 @@ impl eframe::App for App {
                         .ui(ui, &self.worker, self.clock.today(), routine_actions);
                 }
                 Zone::Cycles => self.cycles_zone.ui(ui, &self.worker, self.clock.today()),
+                Zone::Knowledge => {
+                    self.knowledge_zone.ui(ui, &self.worker, self.clock.today());
+                }
             });
     }
 }

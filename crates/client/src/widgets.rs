@@ -6,8 +6,9 @@ use std::sync::Arc;
 use egui::accesskit::Role;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align, Align2, Color32, FontId, FontSelection, Galley, Response, RichText, Sense, Stroke,
-    StrokeKind, TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText, vec2,
+    Align, Align2, Color32, CursorIcon, FontId, FontSelection, Galley, Id, Rect, Response,
+    RichText, Sense, Stroke, StrokeKind, TextStyle, TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText,
+    vec2,
 };
 
 /// Softer than egui's pure red, and readable on both themes.
@@ -143,4 +144,101 @@ pub fn pill(ui: &mut Ui, text: &str, color: Color32, style: PillStyle) {
         color,
     );
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+}
+
+/// "‹ <to>" in weak text with no padding, so it lines up with the heading
+/// under it. A screen reader hears "Back to <to>".
+pub fn back_link(ui: &mut Ui, to: &str) -> Response {
+    let galley = ui.painter().layout_no_wrap(
+        format!("‹ {to}"),
+        TextStyle::Button.resolve(ui.style()),
+        Color32::PLACEHOLDER,
+    );
+    let size = vec2(galley.size().x, ui.spacing().interact_size.y);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Link, true, format!("Back to {to}")));
+    let color = if response.hovered() || response.has_focus() {
+        ui.visuals().strong_text_color()
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    let top_left = Align2::LEFT_CENTER
+        .anchor_size(rect.left_center(), galley.size())
+        .min;
+    ui.painter().galley(top_left, galley, color);
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+const SEGMENT_HEIGHT: f32 = 26.0;
+const SEGMENT_PADDING: f32 = 12.0;
+/// The space between the frame of a segmented control and its chosen fill.
+const SEGMENT_INSET: f32 = 2.0;
+
+/// One choice among a few, as labels side by side in one rounded frame with
+/// the chosen one filled, such as a zone's sections. Each option reads as
+/// `role` with its selected state, named `name(label)`. Returns the option
+/// clicked this frame.
+pub fn segmented<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    options: &[(T, &str)],
+    chosen: T,
+    role: Role,
+    name: impl Fn(&str) -> String,
+) -> Option<T> {
+    let font = FontId::proportional(13.5);
+    let galleys: Vec<Arc<Galley>> = options
+        .iter()
+        .map(|(_, label)| {
+            ui.painter()
+                .layout_no_wrap((*label).to_owned(), font.clone(), Color32::PLACEHOLDER)
+        })
+        .collect();
+    let widths: Vec<f32> = galleys
+        .iter()
+        .map(|g| g.size().x + 2.0 * SEGMENT_PADDING)
+        .collect();
+    let size = vec2(widths.iter().sum(), SEGMENT_HEIGHT);
+    let (frame, _) = ui.allocate_exact_size(size, Sense::hover());
+    let visuals = ui.visuals();
+    let (fill, stroke) = (
+        visuals.faint_bg_color,
+        visuals.widgets.noninteractive.bg_stroke,
+    );
+    ui.painter()
+        .rect(frame, 7.0, fill, stroke, StrokeKind::Inside);
+    let mut clicked = None;
+    let mut left = frame.left();
+    for (((option, label), galley), width) in options.iter().zip(galleys).zip(widths) {
+        let rect = Rect::from_min_size(egui::pos2(left, frame.top()), vec2(width, size.y));
+        left += width;
+        let name = name(label);
+        let response = ui.interact(rect, Id::unique(("segment", name.as_str())), Sense::click());
+        let selected = *option == chosen;
+        if role == Role::Tab {
+            response.widget_info(|| WidgetInfo::labeled(Role::Tab, true, &name));
+            ui.ctx()
+                .accesskit_node_builder(response.id, |node| node.set_selected(selected));
+        } else {
+            response.widget_info(|| WidgetInfo::selected(role, true, selected, &name));
+        }
+        let visuals = ui.visuals();
+        let color = if selected {
+            ui.painter().rect_filled(
+                rect.shrink(SEGMENT_INSET),
+                5.0,
+                visuals.selection.bg_fill.gamma_multiply(0.45),
+            );
+            visuals.strong_text_color()
+        } else if response.hovered() || response.has_focus() {
+            visuals.text_color()
+        } else {
+            visuals.weak_text_color()
+        };
+        let top_left = rect.center() - galley.size() / 2.0;
+        ui.painter().galley(top_left, galley, color);
+        if response.clicked() {
+            clicked = Some(*option);
+        }
+    }
+    clicked
 }
