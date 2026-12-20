@@ -38,3 +38,4 @@ id!(ProjectId);
 id!(RoutineId);
 id!(DuoCycleId);
 id!(TopicId);
+id!(NeuroBitId);
