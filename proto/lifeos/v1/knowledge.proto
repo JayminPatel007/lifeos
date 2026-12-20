@@ -45,8 +45,8 @@ service KnowledgeService {
   // a stage. Plan moves to Viewing or Completed, Viewing to Completed, and
   // Completed back to Viewing; nothing returns to Plan. Only Completed Media
   // takes a rating of 1 to 5, and an unset rating clears it. A Note or a
-  // Document takes neither. A missing stage, a stage or rating where none
-  // belongs, or a bad title, url, rating, or Topic set fails with
+  // Document takes neither. A missing stage, a stage or rating on a Note or
+  // a Document, or a bad title, url, rating, or Topic set fails with
   // INVALID_ARGUMENT. A stage change the pipeline does not allow, or a
   // rating on Media that is not Completed, fails with FAILED_PRECONDITION.
   // ABORTED when expected_version is not the stored version, and nothing

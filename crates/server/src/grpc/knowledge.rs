@@ -117,10 +117,7 @@ impl KnowledgeService for Knowledge {
             async { self.topics.topic_page(id, today).await.map_err(status) },
             self.neurobits.on_topic(id),
         )?;
-        Ok(Response::new(pb::GetTopicPageResponse {
-            neurobits,
-            ..page_to_proto(&page)
-        }))
+        Ok(Response::new(page_to_proto(&page, neurobits)))
     }
 
     async fn create_neuro_bit(
@@ -193,12 +190,12 @@ fn topic_to_proto(topic: &Topic) -> pb::Topic {
     }
 }
 
-fn page_to_proto(page: &TopicPage) -> pb::GetTopicPageResponse {
+fn page_to_proto(page: &TopicPage, neurobits: Vec<pb::NeuroBit>) -> pb::GetTopicPageResponse {
     pb::GetTopicPageResponse {
         topic: Some(topic_to_proto(&page.topic)),
         goals: page.goals.iter().map(goal_to_proto).collect(),
         open_actions: page.open_actions.iter().map(action_to_proto).collect(),
         recent_done: page.recent_done.iter().map(action_to_proto).collect(),
-        neurobits: Vec::new(),
+        neurobits,
     }
 }
