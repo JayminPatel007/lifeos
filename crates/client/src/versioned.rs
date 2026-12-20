@@ -7,11 +7,31 @@
 
 use std::mem;
 
+use domain::{DailyEntry, DuoCycle, WeeklyReview};
+
 use crate::worker::SaveError;
 
 pub trait Versioned: Clone {
     /// Goes up with every change, so a changed copy has another version.
     fn version(&self) -> i64;
+}
+
+impl Versioned for DailyEntry {
+    fn version(&self) -> i64 {
+        DailyEntry::version(self)
+    }
+}
+
+impl Versioned for WeeklyReview {
+    fn version(&self) -> i64 {
+        WeeklyReview::version(self)
+    }
+}
+
+impl Versioned for DuoCycle {
+    fn version(&self) -> i64 {
+        DuoCycle::version(self)
+    }
 }
 
 /// One change the user made, applied with the domain's rules. An edit that
