@@ -1,30 +1,34 @@
-//! GetWeeklyReview latency over a seeded year: 365 daily entries with
-//! stars and reflections, 3,000 Actions, 6 DuoCycles, and 10 aspirations
-//! with 20 Goals and 60 Projects. Run it with
-//! `cargo test -p server --release --test cycles_perf -- --ignored --nocapture`.
+//! GetWeeklyReview and GetAnnualReview latency over a seeded year: 365
+//! daily entries with stars and reflections, 3,000 Actions, 6 DuoCycles,
+//! and 10 aspirations with 20 Goals and 60 Projects. The annual probe adds
+//! 100 Notables, 52 complete weekly reviews, and 5 Completed Goals. Run it
+//! with `cargo test -p server --release --test cycles_perf -- --ignored --nocapture`.
 //!
 //! Latency is client-observed over loopback, so it upper-bounds the server's
-//! own time. Each round also times Ping and the review of a week outside the
-//! year, interleaved with a full week, so the printout splits the number
-//! into the RPC floor, the eight-query floor, and the cost of a week's rows.
+//! own time. Each round also times Ping and the review of a period with no
+//! rows, interleaved with a full one, so the printout splits the number
+//! into the RPC floor, the query floor, and the cost of the period's rows.
 
 mod common;
 
 use std::time::{Duration, Instant};
 
-use chrono::{Days, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 use common::{ServerProcess, TestDatabase};
 use prost::Message;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
+use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use proto::lifeos::v1::{
     CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateDuoCycleRequest,
-    CreateGoalRequest, CreateProjectRequest, DuoPriority, GetWeeklyReviewRequest, GoalStatus,
-    PingRequest, Priority, ProjectStatus, SaveDailyEntryRequest, SetGoalStatusRequest,
+    CreateGoalRequest, CreateProjectRequest, DuoPriority, GetAnnualReviewRequest,
+    GetWeeklyReviewRequest, GoalStatus, MarkNotableRequest, NotableItem, NotableKind, PingRequest,
+    Priority, ProjectStatus, SaveDailyEntryRequest, SaveWeeklyReviewRequest, SetGoalStatusRequest,
     SetProjectStatusRequest,
 };
+use tonic::transport::Channel;
 use uuid::Uuid;
 
 const DAYS: u64 = 365;
@@ -33,6 +37,7 @@ const DUO_CYCLES: u64 = 6;
 const ASPIRATIONS: usize = 10;
 const GOALS_PER_ASPIRATION: usize = 2;
 const PROJECTS_PER_GOAL: usize = 3;
+const NOTABLES: usize = 100;
 const CALLS: usize = 200;
 const WARMUP: usize = 20;
 const P95_BUDGET: Duration = Duration::from_millis(10);
@@ -51,126 +56,12 @@ fn day(n: u64) -> String {
 async fn weekly_review_p95_over_a_seeded_year_is_within_budget() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
-    let url = format!("http://{}", server.addr);
-    let mut alignment = AlignmentServiceClient::connect(url.clone()).await.unwrap();
-    let mut focus = FocusServiceClient::connect(url.clone()).await.unwrap();
-    let mut cycles = CycleServiceClient::connect(url.clone()).await.unwrap();
-    let mut system = SystemServiceClient::connect(url).await.unwrap();
-
-    // Every other aspiration has an Active Goal, and every other Project is
-    // Active, so both checklist counts have rows to count and rows to skip.
-    let mut projects = Vec::new();
-    for a in 0..ASPIRATIONS {
-        let aspiration = Uuid::now_v7().to_string();
-        alignment
-            .create_aspiration(CreateAspirationRequest {
-                id: aspiration.clone(),
-                title: format!("Seeded aspiration {a}"),
-                why: String::new(),
-            })
-            .await
-            .expect("seed CreateAspiration");
-        for g in 0..GOALS_PER_ASPIRATION {
-            let goal = Uuid::now_v7().to_string();
-            alignment
-                .create_goal(CreateGoalRequest {
-                    id: goal.clone(),
-                    aspiration_id: aspiration.clone(),
-                    title: format!("Seeded Goal {a}.{g}"),
-                    target: "2027-12-31".into(),
-                })
-                .await
-                .expect("seed CreateGoal");
-            if a % 2 == 0 && g == 0 {
-                alignment
-                    .set_goal_status(SetGoalStatusRequest {
-                        goal_id: goal.clone(),
-                        status: GoalStatus::Active.into(),
-                    })
-                    .await
-                    .expect("seed SetGoalStatus");
-            }
-            for p in 0..PROJECTS_PER_GOAL {
-                let project = Uuid::now_v7().to_string();
-                alignment
-                    .create_project(CreateProjectRequest {
-                        id: project.clone(),
-                        goal_id: goal.clone(),
-                        title: format!("Seeded Project {a}.{g}.{p}"),
-                        target: "2027-12-31".into(),
-                    })
-                    .await
-                    .expect("seed CreateProject");
-                if p % 2 == 0 {
-                    alignment
-                        .set_project_status(SetProjectStatusRequest {
-                            project_id: project.clone(),
-                            status: ProjectStatus::Active.into(),
-                        })
-                        .await
-                        .expect("seed SetProjectStatus");
-                }
-                projects.push(project);
-            }
-        }
-    }
-
-    // Actions spread evenly over the year. Two in three are done, half of
-    // those the day after their Do Date, and every fourth links to a Project.
-    let mut by_day: Vec<Vec<String>> = vec![Vec::new(); DAYS as usize];
-    for i in 0..ACTIONS {
-        let n = i as u64 % DAYS;
-        let id = Uuid::now_v7().to_string();
-        focus
-            .create_action(CreateActionRequest {
-                id: id.clone(),
-                title: format!("Seeded Action {i}"),
-                do_date: day(n),
-                priority: Priority::P2.into(),
-                project_id: i
-                    .is_multiple_of(4)
-                    .then(|| projects[i / 4 % projects.len()].clone()),
-            })
-            .await
-            .expect("seed CreateAction");
-        if !i.is_multiple_of(3) {
-            focus
-                .complete_action(CompleteActionRequest {
-                    id: id.clone(),
-                    on: day(n + u64::from(i.is_multiple_of(2))),
-                })
-                .await
-                .expect("seed CompleteAction");
-        }
-        by_day[n as usize].push(id);
-    }
-    for (n, ids) in by_day.iter().enumerate() {
-        cycles
-            .save_daily_entry(SaveDailyEntryRequest {
-                date: day(n as u64),
-                success_ids: ids.iter().take(3).cloned().collect(),
-                reflection: format!("Seeded reflection for day {n}, a sentence or two long."),
-                expected_version: 0,
-            })
-            .await
-            .expect("seed SaveDailyEntry");
-    }
-    for c in 0..DUO_CYCLES {
-        cycles
-            .create_duo_cycle(CreateDuoCycleRequest {
-                id: Uuid::now_v7().to_string(),
-                start: day(c * 56),
-                priorities: (0..3)
-                    .map(|p| DuoPriority {
-                        title: format!("Seeded priority {c}.{p}"),
-                        goal_id: None,
-                        achieved: false,
-                    })
-                    .collect(),
-            })
-            .await
-            .expect("seed CreateDuoCycle");
-    }
+    let Seeded {
+        mut cycles,
+        mut system,
+        projects,
+        ..
+    } = seed_year(&format!("http://{}", server.addr)).await;
 
     // Each round reviews the next of the 48 weeks inside a DuoCycle.
     let week = |round: usize| GetWeeklyReviewRequest {
@@ -236,6 +127,280 @@ async fn weekly_review_p95_over_a_seeded_year_is_within_budget() {
         "GetWeeklyReview p95 {:?} is over the {P95_BUDGET:?} budget",
         full.p95
     );
+}
+
+#[tokio::test]
+#[ignore = "perf probe; run with --release --ignored --nocapture"]
+async fn annual_review_p95_over_a_seeded_year_is_within_budget() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let Seeded {
+        mut alignment,
+        mut cycles,
+        mut knowledge,
+        mut system,
+        actions,
+        resting_goals,
+        ..
+    } = seed_year(&format!("http://{}", server.addr)).await;
+
+    for goal in &resting_goals {
+        for status in [GoalStatus::Active, GoalStatus::Completed] {
+            alignment
+                .set_goal_status(SetGoalStatusRequest {
+                    goal_id: goal.clone(),
+                    status: status.into(),
+                })
+                .await
+                .expect("seed SetGoalStatus");
+        }
+    }
+    for w in 0..52 {
+        cycles
+            .save_weekly_review(SaveWeeklyReviewRequest {
+                week: day(7 * w),
+                done_steps: vec![],
+                notes: format!("Seeded notes for week {w}."),
+                completed: true,
+                expected_version: 0,
+            })
+            .await
+            .expect("seed SaveWeeklyReview");
+    }
+    for (i, action) in actions.iter().step_by(ACTIONS / NOTABLES).enumerate() {
+        knowledge
+            .mark_notable(MarkNotableRequest {
+                id: Uuid::now_v7().to_string(),
+                item: Some(NotableItem {
+                    kind: NotableKind::Action.into(),
+                    id: action.clone(),
+                }),
+                today: day(3 * i as u64),
+                note: format!("Seeded note {i}"),
+            })
+            .await
+            .expect("seed MarkNotable");
+    }
+    // The seed's completions that land in 2027; the rest land in 2028.
+    let completed_in_2027 = (0..ACTIONS)
+        .filter(|i| !i.is_multiple_of(3))
+        .filter(|i| {
+            let on = first_day()
+                + Days::new((i % DAYS as usize + usize::from(i.is_multiple_of(2))) as u64);
+            on.year() == 2027
+        })
+        .count() as u32;
+
+    let mut ping = Vec::with_capacity(CALLS);
+    let mut empty = Vec::with_capacity(CALLS);
+    let mut full = Vec::with_capacity(CALLS);
+    let mut full_bytes = 0;
+    for round in 0..WARMUP + CALLS {
+        let started = Instant::now();
+        system.ping(PingRequest {}).await.expect("Ping");
+        let ping_took = started.elapsed();
+
+        let started = Instant::now();
+        let none = cycles
+            .get_annual_review(GetAnnualReviewRequest { year: 2030 })
+            .await
+            .expect("GetAnnualReview");
+        let empty_took = started.elapsed();
+        let none = none.into_inner().rollup.unwrap();
+        assert_eq!(none.actions_completed, 0);
+        assert!(none.duo_cycles.is_empty());
+
+        let started = Instant::now();
+        let response = cycles
+            .get_annual_review(GetAnnualReviewRequest { year: 2027 })
+            .await
+            .expect("GetAnnualReview");
+        let full_took = started.elapsed();
+        let response = response.into_inner();
+        let rollup = response.rollup.as_ref().unwrap();
+        assert_eq!(rollup.actions_completed, completed_in_2027);
+        assert_eq!(rollup.goals_completed.len(), resting_goals.len());
+        assert_eq!(rollup.duo_cycles.len(), DUO_CYCLES as usize);
+        assert_eq!((rollup.weekly_reviews_completed, rollup.weeks), (52, 52));
+        assert_eq!(rollup.notables_by_kind[0].count, NOTABLES as u32);
+        full_bytes = response.encoded_len();
+
+        if round >= WARMUP {
+            ping.push(ping_took);
+            empty.push(empty_took);
+            full.push(full_took);
+        }
+    }
+
+    println!(
+        "GetAnnualReview over loopback, client-observed: {completed_in_2027} Actions completed \
+         in the year of {ACTIONS}, {NOTABLES} Notables, 52 weekly reviews, {DUO_CYCLES} \
+         DuoCycles; a full year is {full_bytes} bytes; {CALLS} calls after {WARMUP} warmup"
+    );
+    let full = Summary::of(full);
+    println!("  Annual review, the seeded year:   {full}");
+    println!("  Annual review, a year of no rows: {}", Summary::of(empty));
+    println!("  Ping (SELECT 1):                  {}", Summary::of(ping));
+    assert!(
+        full.p95 <= P95_BUDGET,
+        "GetAnnualReview p95 {:?} is over the {P95_BUDGET:?} budget",
+        full.p95
+    );
+}
+
+/// The clients that seeded the year, and the ids the annual probe builds on.
+struct Seeded {
+    alignment: AlignmentServiceClient<Channel>,
+    cycles: CycleServiceClient<Channel>,
+    knowledge: KnowledgeServiceClient<Channel>,
+    system: SystemServiceClient<Channel>,
+    projects: Vec<String>,
+    actions: Vec<String>,
+    /// The first Goal of every other aspiration, left NotStarted.
+    resting_goals: Vec<String>,
+}
+
+/// Seeds the year that both probes read, as P4.4 does.
+async fn seed_year(url: &str) -> Seeded {
+    let mut alignment = AlignmentServiceClient::connect(url.to_owned())
+        .await
+        .unwrap();
+    let mut focus = FocusServiceClient::connect(url.to_owned()).await.unwrap();
+    let mut cycles = CycleServiceClient::connect(url.to_owned()).await.unwrap();
+    let knowledge = KnowledgeServiceClient::connect(url.to_owned())
+        .await
+        .unwrap();
+    let system = SystemServiceClient::connect(url.to_owned()).await.unwrap();
+
+    // Every other aspiration has an Active Goal, and every other Project is
+    // Active, so both checklist counts have rows to count and rows to skip.
+    let mut projects = Vec::new();
+    let mut resting_goals = Vec::new();
+    for a in 0..ASPIRATIONS {
+        let aspiration = Uuid::now_v7().to_string();
+        alignment
+            .create_aspiration(CreateAspirationRequest {
+                id: aspiration.clone(),
+                title: format!("Seeded aspiration {a}"),
+                why: String::new(),
+            })
+            .await
+            .expect("seed CreateAspiration");
+        for g in 0..GOALS_PER_ASPIRATION {
+            let goal = Uuid::now_v7().to_string();
+            alignment
+                .create_goal(CreateGoalRequest {
+                    id: goal.clone(),
+                    aspiration_id: aspiration.clone(),
+                    title: format!("Seeded Goal {a}.{g}"),
+                    target: "2027-12-31".into(),
+                })
+                .await
+                .expect("seed CreateGoal");
+            if a % 2 == 0 && g == 0 {
+                alignment
+                    .set_goal_status(SetGoalStatusRequest {
+                        goal_id: goal.clone(),
+                        status: GoalStatus::Active.into(),
+                    })
+                    .await
+                    .expect("seed SetGoalStatus");
+            } else if g == 0 {
+                resting_goals.push(goal.clone());
+            }
+            for p in 0..PROJECTS_PER_GOAL {
+                let project = Uuid::now_v7().to_string();
+                alignment
+                    .create_project(CreateProjectRequest {
+                        id: project.clone(),
+                        goal_id: goal.clone(),
+                        title: format!("Seeded Project {a}.{g}.{p}"),
+                        target: "2027-12-31".into(),
+                    })
+                    .await
+                    .expect("seed CreateProject");
+                if p % 2 == 0 {
+                    alignment
+                        .set_project_status(SetProjectStatusRequest {
+                            project_id: project.clone(),
+                            status: ProjectStatus::Active.into(),
+                        })
+                        .await
+                        .expect("seed SetProjectStatus");
+                }
+                projects.push(project);
+            }
+        }
+    }
+
+    // Actions spread evenly over the year. Two in three are done, half of
+    // those the day after their Do Date, and every fourth links to a Project.
+    let mut by_day: Vec<Vec<String>> = vec![Vec::new(); DAYS as usize];
+    let mut actions = Vec::with_capacity(ACTIONS);
+    for i in 0..ACTIONS {
+        let n = i as u64 % DAYS;
+        let id = Uuid::now_v7().to_string();
+        focus
+            .create_action(CreateActionRequest {
+                id: id.clone(),
+                title: format!("Seeded Action {i}"),
+                do_date: day(n),
+                priority: Priority::P2.into(),
+                project_id: i
+                    .is_multiple_of(4)
+                    .then(|| projects[i / 4 % projects.len()].clone()),
+            })
+            .await
+            .expect("seed CreateAction");
+        if !i.is_multiple_of(3) {
+            focus
+                .complete_action(CompleteActionRequest {
+                    id: id.clone(),
+                    on: day(n + u64::from(i.is_multiple_of(2))),
+                })
+                .await
+                .expect("seed CompleteAction");
+        }
+        by_day[n as usize].push(id.clone());
+        actions.push(id);
+    }
+    for (n, ids) in by_day.iter().enumerate() {
+        cycles
+            .save_daily_entry(SaveDailyEntryRequest {
+                date: day(n as u64),
+                success_ids: ids.iter().take(3).cloned().collect(),
+                reflection: format!("Seeded reflection for day {n}, a sentence or two long."),
+                expected_version: 0,
+            })
+            .await
+            .expect("seed SaveDailyEntry");
+    }
+    for c in 0..DUO_CYCLES {
+        cycles
+            .create_duo_cycle(CreateDuoCycleRequest {
+                id: Uuid::now_v7().to_string(),
+                start: day(c * 56),
+                priorities: (0..3)
+                    .map(|p| DuoPriority {
+                        title: format!("Seeded priority {c}.{p}"),
+                        goal_id: None,
+                        achieved: false,
+                    })
+                    .collect(),
+            })
+            .await
+            .expect("seed CreateDuoCycle");
+    }
+
+    Seeded {
+        alignment,
+        cycles,
+        knowledge,
+        system,
+        projects,
+        actions,
+        resting_goals,
+    }
 }
 
 struct Summary {
