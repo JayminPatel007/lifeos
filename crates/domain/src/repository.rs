@@ -5,8 +5,8 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, LifeAspiration,
-    LifeAspirationId, LinkTitles, OpenActionCounts, PillarsAndPurpose, Project, ProjectId,
-    ProjectStatus, Routine, RoutineId, Topic, TopicId, WeekStart, WeeklyReview,
+    LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, OpenActionCounts, PillarsAndPurpose,
+    Project, ProjectId, ProjectStatus, Routine, RoutineId, Topic, TopicId, WeekStart, WeeklyReview,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -438,4 +438,59 @@ pub trait TopicRepository {
 
     /// Every Topic, by title key, then creation order.
     fn list(&self) -> impl Future<Output = Result<Vec<Topic>, Self::Error>> + Send;
+}
+
+/// What happened when a new NeuroBit was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NeuroBitInsert {
+    Stored,
+    /// A NeuroBit with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// The NeuroBit links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
+}
+
+/// What happened when a changed NeuroBit was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NeuroBitSave {
+    Stored,
+    /// The NeuroBit is gone or another save landed since it was loaded.
+    /// Nothing changed.
+    Stale,
+    /// The NeuroBit links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
+}
+
+/// Loads and stores whole `NeuroBit` aggregates, Topics included.
+pub trait NeuroBitRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(
+        &self,
+        id: NeuroBitId,
+    ) -> impl Future<Output = Result<Option<NeuroBit>, Self::Error>> + Send;
+
+    /// Stores a new NeuroBit and its Topics together. A taken id wins over a
+    /// missing Topic, so a retry finds its id taken.
+    fn insert(
+        &self,
+        bit: &NeuroBit,
+    ) -> impl Future<Output = Result<NeuroBitInsert, Self::Error>> + Send;
+
+    /// Stores `bit` and its Topics together if the stored version is still
+    /// `loaded`, the version `bit` was loaded with.
+    fn save(
+        &self,
+        bit: &NeuroBit,
+        loaded: i64,
+    ) -> impl Future<Output = Result<NeuroBitSave, Self::Error>> + Send;
+
+    /// Every NeuroBit, by title with case ignored, then creation order.
+    fn list(&self) -> impl Future<Output = Result<Vec<NeuroBit>, Self::Error>> + Send;
+
+    /// The NeuroBits that link to `topic`, in `list` order.
+    fn on_topic(
+        &self,
+        topic: TopicId,
+    ) -> impl Future<Output = Result<Vec<NeuroBit>, Self::Error>> + Send;
 }

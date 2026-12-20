@@ -8,3 +8,4 @@ publish.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
 uuid = { workspace = true, features = ["v7"] }
+url.workspace = true
