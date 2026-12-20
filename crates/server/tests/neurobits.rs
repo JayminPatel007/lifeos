@@ -297,17 +297,18 @@ async fn of_concurrent_saves_at_one_version_exactly_one_lands() {
     let mut c = connect(server.addr).await;
     let note = create(&mut c, new_bit("Cadence drills", NeuroBitKind::Note)).await;
 
-    let saves = (0..8).map(|i| {
-        let mut c = c.clone();
+    let mut saves = tokio::task::JoinSet::new();
+    for i in 0..16 {
+        let mut client = connect(server.addr).await;
         let req = SaveNeuroBitRequest {
             title: format!("Cadence drills {i}"),
             ..same(&note)
         };
-        tokio::spawn(async move { try_save(&mut c, req).await })
-    });
+        saves.spawn(async move { try_save(&mut client, req).await });
+    }
     let mut landed = Vec::new();
-    for save in saves {
-        match save.await.unwrap() {
+    while let Some(result) = saves.join_next().await {
+        match result.unwrap() {
             Ok(bit) => landed.push(bit),
             Err(status) => assert_eq!(status.code(), Code::Aborted, "{status:?}"),
         }
