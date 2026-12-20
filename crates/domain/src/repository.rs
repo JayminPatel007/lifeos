@@ -4,8 +4,8 @@ use std::ops::RangeInclusive;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, Interaction,
-    InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
+    Action, ActionId, AnnualReview, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus,
+    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
     NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind, OpenActionCounts, Person,
     PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine, RoutineId, Topic,
     TopicId, TopicLinkCounts, WeekStart, WeeklyReview, Year,
@@ -107,6 +107,12 @@ pub trait ActionRepository {
     fn completed_or_starred_in(
         &self,
         week: WeekStart,
+    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+
+    /// Every Action completed on a day in `days`, in no set order.
+    fn completed_in(
+        &self,
+        days: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 
     /// The Actions that link to `topic` and are open or were completed on a
@@ -375,6 +381,12 @@ pub trait DuoCycleRepository {
         &self,
         day: NaiveDate,
     ) -> impl Future<Output = Result<Option<DuoCycle>, Self::Error>> + Send;
+
+    /// The DuoCycles that start on a day in `days`, in no set order.
+    fn starting_in(
+        &self,
+        days: RangeInclusive<NaiveDate>,
+    ) -> impl Future<Output = Result<Vec<DuoCycle>, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `WeeklyReview` aggregates, one per week.
@@ -393,6 +405,33 @@ pub trait WeeklyReviewRepository {
     fn save(
         &self,
         review: &WeeklyReview,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// The stored reviews of the weeks whose Monday is in `mondays`, in no
+    /// set order. A week never saved has none.
+    fn of_weeks_in(
+        &self,
+        mondays: RangeInclusive<NaiveDate>,
+    ) -> impl Future<Output = Result<Vec<WeeklyReview>, Self::Error>> + Send;
+}
+
+/// Loads and stores whole `AnnualReview` aggregates, one per year.
+pub trait AnnualReviewRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored review, or `None` for a year that was never saved.
+    fn get(
+        &self,
+        year: Year,
+    ) -> impl Future<Output = Result<Option<AnnualReview>, Self::Error>> + Send;
+
+    /// Stores `review` if the stored version is still `loaded`, the version
+    /// `review` was loaded with. Returns `false` and changes nothing when
+    /// another save got there first.
+    fn save(
+        &self,
+        review: &AnnualReview,
         loaded: i64,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }

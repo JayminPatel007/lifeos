@@ -1,5 +1,6 @@
 mod action;
 mod alignment;
+mod annual_review;
 mod aspiration;
 mod daily_entry;
 mod duo_cycle;
@@ -22,6 +23,10 @@ mod year;
 
 pub use action::{Action, ActionError, ActionLink, ActionState, Priority};
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
+pub use annual_review::{
+    AnnualReflection, AnnualReview, AnnualReviewError, ReflectionText, ReflectionTextError,
+    YearData, YearRollup,
+};
 pub use aspiration::{Activity, LifeAspiration};
 pub use daily_entry::{DailyEntry, DailyEntryError};
 pub use duo_cycle::{DuoCycle, DuoCycleError, DuoPriority};
@@ -41,12 +46,13 @@ pub use person::{Person, PersonName, PersonNameError, PersonPage};
 pub use pillars::{PillarText, PillarTextError, PillarsAndPurpose, PillarsError};
 pub use project::{Project, ProjectError, ProjectHealth, ProjectStatus};
 pub use repository::{
-    ActionInsert, ActionRepository, ActionUpdate, ChildInsert, DailyEntryRepository,
-    DailyEntrySave, DuoCycleInsert, DuoCycleRepository, DuoCycleSave, GoalRepository,
-    InteractionInsert, InteractionRepository, LifeAspirationRepository, NeuroBitInsert,
-    NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository, PersonInsert,
-    PersonRepository, PersonSave, PillarsRepository, ProjectRepository, RoutineRepository,
-    TopicInsert, TopicRepository, TopicUpdate, TopicsSave, WeeklyReviewRepository,
+    ActionInsert, ActionRepository, ActionUpdate, AnnualReviewRepository, ChildInsert,
+    DailyEntryRepository, DailyEntrySave, DuoCycleInsert, DuoCycleRepository, DuoCycleSave,
+    GoalRepository, InteractionInsert, InteractionRepository, LifeAspirationRepository,
+    NeuroBitInsert, NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository,
+    PersonInsert, PersonRepository, PersonSave, PillarsRepository, ProjectRepository,
+    RoutineRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
+    WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use title::{Title, TitleError};

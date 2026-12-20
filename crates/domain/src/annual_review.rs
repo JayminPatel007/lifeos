@@ -1,0 +1,223 @@
+use std::ops::RangeInclusive;
+
+use chrono::{Datelike, Weekday};
+
+use crate::{Action, ActionState, DuoCycle, Goal, GoalStatus, NotableKind, WeeklyReview, Year};
+
+/// The text of one reflection field: free text over any number of lines,
+/// trimmed, possibly empty, and at most 10,000 characters.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Default)]
+pub struct ReflectionText(String);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ReflectionTextError {
+    #[error("the text is longer than {} characters", ReflectionText::MAX_CHARS)]
+    TooLong,
+}
+
+impl ReflectionText {
+    /// About four pages, far more than one prompt of a year's reflection
+    /// needs, and small enough that a review of three full fields stays a
+    /// small row and a small reply.
+    pub const MAX_CHARS: usize = 10_000;
+
+    pub fn parse(raw: &str) -> Result<Self, ReflectionTextError> {
+        let trimmed = raw.trim();
+        if trimmed.chars().count() > Self::MAX_CHARS {
+            return Err(ReflectionTextError::TooLong);
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// The three prompts of the annual review.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AnnualReflection {
+    pub highlights: ReflectionText,
+    pub lessons: ReflectionText,
+    pub next_focus: ReflectionText,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum AnnualReviewError {
+    #[error(
+        "an annual review's year is {} to {}, not {year}",
+        AnnualReview::YEARS.start(),
+        AnnualReview::YEARS.end()
+    )]
+    YearOutOfRange { year: i32 },
+    #[error("the annual review is complete; reopen it to change it")]
+    Completed,
+}
+
+/// The review of one calendar year: its reflection and whether it is
+/// complete. A complete review refuses changes until it is reopened.
+/// `version` counts the saves that changed something, so a year that was
+/// never saved is empty at version 0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnnualReview {
+    year: Year,
+    reflection: AnnualReflection,
+    completed: bool,
+    version: i64,
+}
+
+impl AnnualReview {
+    /// The years a `YYYY` date names, leaving out year 0.
+    pub const YEARS: RangeInclusive<i32> = 1..=9999;
+
+    /// A year outside `YEARS` has no review.
+    pub fn empty(year: Year) -> Result<Self, AnnualReviewError> {
+        if !Self::YEARS.contains(&year.get()) {
+            return Err(AnnualReviewError::YearOutOfRange { year: year.get() });
+        }
+        Ok(Self::restore(year, AnnualReflection::default(), false, 0))
+    }
+
+    pub fn restore(
+        year: Year,
+        reflection: AnnualReflection,
+        completed: bool,
+        version: i64,
+    ) -> Self {
+        Self {
+            year,
+            reflection,
+            completed,
+            version,
+        }
+    }
+
+    pub fn year(&self) -> Year {
+        self.year
+    }
+
+    pub fn reflection(&self) -> &AnnualReflection {
+        &self.reflection
+    }
+
+    pub fn completed(&self) -> bool {
+        self.completed
+    }
+
+    pub fn version(&self) -> i64 {
+        self.version
+    }
+
+    /// Makes the review match one save, like `WeeklyReview::replace`: it
+    /// reopens first when `completed` is false, then writes the reflection,
+    /// then completes when `completed` is true. A save that changes a
+    /// complete review's reflection without reopening it fails with
+    /// `Completed` and changes nothing. The version goes up by one only
+    /// when something changed.
+    pub fn replace(
+        &mut self,
+        reflection: AnnualReflection,
+        completed: bool,
+    ) -> Result<(), AnnualReviewError> {
+        let mut next = self.clone();
+        next.completed &= completed;
+        if next.reflection != reflection {
+            if next.completed {
+                return Err(AnnualReviewError::Completed);
+            }
+            next.reflection = reflection;
+        }
+        next.completed = completed;
+        if next != *self {
+            next.version = self.version + 1;
+            *self = next;
+        }
+        Ok(())
+    }
+}
+
+/// What the annual review looks back on. It is computed on every read and
+/// never stored, so it follows every later change.
+#[derive(Debug, Clone)]
+pub struct YearRollup {
+    /// The Actions completed on a day of the year, whatever their Do Date.
+    pub actions_completed: u32,
+    /// The Completed Goals whose target date falls in the year, by target
+    /// date, then title. A Goal keeps no completion date, so its target
+    /// date places it in a year.
+    pub goals_completed: Vec<Goal>,
+    /// The DuoCycles that start in the year, by start, each with how many
+    /// of its priorities are achieved.
+    pub duo_cycles: Vec<(DuoCycle, u8)>,
+    /// The complete weekly reviews of the weeks whose Monday is in the year.
+    pub weekly_reviews_completed: u32,
+    /// The weeks whose Monday is in the year: 52 or 53.
+    pub weeks: u32,
+    /// In `NotableKind::ALL` order.
+    pub notables_by_kind: [(NotableKind, u32); 5],
+}
+
+/// What `YearRollup::build` reads. Each list may hold more than the year
+/// needs, and the build leaves out what does not belong to the year.
+pub struct YearData<'a> {
+    /// Must hold every Action completed in the year.
+    pub actions: &'a [Action],
+    /// Must hold every Completed Goal with a target date in the year.
+    pub goals: &'a [Goal],
+    /// Must hold every DuoCycle that starts in the year.
+    pub duo_cycles: &'a [DuoCycle],
+    /// Must hold the stored review of every week whose Monday is in the year.
+    pub weekly_reviews: &'a [WeeklyReview],
+    /// The Notables marked in the year, counted by kind.
+    pub notables_by_kind: [(NotableKind, u32); 5],
+}
+
+impl YearRollup {
+    pub fn build(year: Year, data: YearData<'_>) -> Self {
+        let in_year = |date| Year::of(date) == year;
+        let actions_completed = data
+            .actions
+            .iter()
+            .filter(|a| matches!(a.state(), ActionState::Done { completed_on } if in_year(completed_on)))
+            .count();
+        let mut goals_completed: Vec<Goal> = data
+            .goals
+            .iter()
+            .filter(|g| g.status() == GoalStatus::Completed && in_year(g.target()))
+            .cloned()
+            .collect();
+        goals_completed.sort_by(|a, b| {
+            (a.target(), a.title().as_str()).cmp(&(b.target(), b.title().as_str()))
+        });
+        let mut duo_cycles: Vec<(DuoCycle, u8)> = data
+            .duo_cycles
+            .iter()
+            .filter(|c| in_year(c.start().monday()))
+            .map(|c| {
+                let achieved = c.priorities().iter().filter(|p| p.achieved).count();
+                (c.clone(), achieved as u8)
+            })
+            .collect();
+        duo_cycles.sort_by_key(|(c, _)| c.start());
+        let weekly_reviews_completed = data
+            .weekly_reviews
+            .iter()
+            .filter(|r| r.completed() && in_year(r.week().monday()))
+            .count();
+        let days = year.days();
+        let weeks = days
+            .start()
+            .iter_days()
+            .take_while(|d| d <= days.end())
+            .filter(|d| d.weekday() == Weekday::Mon)
+            .count();
+        YearRollup {
+            actions_completed: u32::try_from(actions_completed).unwrap_or(u32::MAX),
+            goals_completed,
+            duo_cycles,
+            weekly_reviews_completed: u32::try_from(weekly_reviews_completed).unwrap_or(u32::MAX),
+            weeks: weeks as u32,
+            notables_by_kind: data.notables_by_kind,
+        }
+    }
+}
