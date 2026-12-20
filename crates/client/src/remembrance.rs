@@ -5,11 +5,11 @@ use chrono::NaiveDate;
 use domain::{NotableEntry, NotableItem, NotableKind, NotableNote, Year};
 use egui::accesskit::Role;
 use egui::{
-    Align, Key, Layout, Rect, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder, WidgetInfo,
-    pos2, vec2,
+    Align, Align2, FontId, Key, Layout, Rect, RichText, ScrollArea, Sense, TextEdit, Ui, UiBuilder,
+    WidgetInfo, pos2, vec2,
 };
 
-use crate::notables::{NotableAsk, NotableState, Notables, marked_title};
+use crate::notables::{NotableAsk, NotableState, Notables};
 use crate::widgets::{
     ERROR_COLOR, fitted_label, pending_label, row_button, row_button_space, title_label, weak_note,
 };
@@ -26,6 +26,7 @@ const NOTE_SIZE: f32 = 14.0;
 /// Fits "Marked 30 Sep" so every row's day lines up.
 const MARKED_WIDTH: f32 = 96.0;
 const YEAR_WIDTH: f32 = 52.0;
+const ARROW_WIDTH: f32 = 26.0;
 
 pub struct Remembrance {
     year: Year,
@@ -62,7 +63,9 @@ impl Remembrance {
     pub fn ui(&mut self, ui: &mut Ui, notables: &Notables, today: NaiveDate) -> Option<NotableAsk> {
         let mut events = Vec::new();
         ui.horizontal(|ui| {
-            ui.label(RichText::new("What you marked Notable, to reflect on in your reviews.").weak());
+            ui.label(
+                RichText::new("What you marked Notable, to reflect on in your reviews.").weak(),
+            );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(year) = year_switcher(ui, self.year, Year::of(today)) {
                     events.push(Event::Year(year));
@@ -85,7 +88,10 @@ impl Remembrance {
                 .iter()
                 .filter(move |e| e.notable.year() == year && e.notable.item().kind() == kind)
         };
-        if NotableKind::ALL.iter().all(|k| in_year(*k).next().is_none()) {
+        if NotableKind::ALL
+            .iter()
+            .all(|k| in_year(*k).next().is_none())
+        {
             if notables.failure().is_none() {
                 empty_year(ui, year);
             }
@@ -145,18 +151,15 @@ impl Remembrance {
 }
 
 /// "‹ 2027 ›". There is no year after today's, since a Notable belongs to
-/// the day it is marked. Returns the year the user moved to.
+/// the day it is marked, so › fades there. Returns the year the user moved
+/// to.
 fn year_switcher(ui: &mut Ui, year: Year, this_year: Year) -> Option<Year> {
-    let mut chosen = None;
+    let next = Year::new(year.get() + 1)
+        .ok()
+        .filter(|next| next.get() <= this_year.get());
+    let previous = Year::new(year.get() - 1).ok();
     // Right to left.
-    match Year::new(year.get() + 1) {
-        Ok(next) if next.get() <= this_year.get() => {
-            if row_button(ui, "›", || format!("Show {}", next.get())).clicked() {
-                chosen = Some(next);
-            }
-        }
-        _ => row_button_space(ui, "›"),
-    }
+    let mut chosen = arrow(ui, "›", next);
     let (rect, response) = ui.allocate_exact_size(
         vec2(YEAR_WIDTH, ui.spacing().interact_size.y),
         Sense::hover(),
@@ -165,20 +168,56 @@ fn year_switcher(ui: &mut Ui, year: Year, this_year: Year) -> Option<Year> {
     response.widget_info(|| WidgetInfo::labeled(Role::Heading, true, &text));
     ui.painter().text(
         rect.center(),
-        egui::Align2::CENTER_CENTER,
+        Align2::CENTER_CENTER,
         &text,
-        egui::FontId::proportional(16.0),
+        FontId::proportional(16.0),
         ui.visuals().strong_text_color(),
     );
-    match Year::new(year.get() - 1) {
-        Ok(previous) => {
-            if row_button(ui, "‹", || format!("Show {}", previous.get())).clicked() {
-                chosen = Some(previous);
-            }
-        }
-        Err(_) => row_button_space(ui, "‹"),
+    if let Some(year) = arrow(ui, "‹", previous) {
+        chosen = Some(year);
     }
     chosen
+}
+
+/// One of the year switcher's arrows, named "Show <year>", or faded with
+/// no name when there is no `to`. Returns `to` once clicked.
+fn arrow(ui: &mut Ui, text: &str, to: Option<Year>) -> Option<Year> {
+    let Some(to) = to else {
+        let size = vec2(ARROW_WIDTH, ui.spacing().interact_size.y);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let color = ui.visuals().weak_text_color().gamma_multiply(0.4);
+        ui.painter().text(
+            rect.center(),
+            Align2::CENTER_CENTER,
+            text,
+            arrow_font(),
+            color,
+        );
+        return None;
+    };
+    let size = vec2(ARROW_WIDTH, ui.spacing().interact_size.y);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Show {}", to.get())));
+    let visuals = ui.style().interact(&response);
+    let color = if response.hovered() || response.has_focus() {
+        ui.painter()
+            .rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+        visuals.text_color()
+    } else {
+        ui.visuals().text_color()
+    };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        text,
+        arrow_font(),
+        color,
+    );
+    response.clicked().then_some(to)
+}
+
+fn arrow_font() -> FontId {
+    FontId::proportional(20.0)
 }
 
 fn empty_year(ui: &mut Ui, year: Year) {
@@ -233,7 +272,14 @@ fn row(
     let mut asked = None;
     let first = Rect::from_min_size(
         pos2(rect.left() + ROW_PADDING, rect.top() + 4.0),
-        vec2(rect.width() - 2.0 * ROW_PADDING, if height == ROW_HEIGHT { height - 8.0 } else { LINE_HEIGHT + 4.0 }),
+        vec2(
+            rect.width() - 2.0 * ROW_PADDING,
+            if height == ROW_HEIGHT {
+                height - 8.0
+            } else {
+                LINE_HEIGHT + 4.0
+            },
+        ),
     );
     let mut top = ui.new_child(
         UiBuilder::new()
@@ -246,15 +292,16 @@ fn row(
             if row_button(&mut top, "Unmark", || format!("Unmark {title}")).clicked() {
                 asked = Some(Event::Unmark(item));
             }
-            if editing.is_none() {
-                let (text, name) = if note.is_empty() {
-                    ("Add note", format!("Add a note to {title}"))
-                } else {
-                    ("Edit note", format!("Edit the note on {title}"))
-                };
-                if row_button(&mut top, text, || name.clone()).clicked() {
-                    asked = Some(Event::OpenNote(item, note.to_owned()));
-                }
+            let (text, name) = if note.is_empty() {
+                ("Add note", format!("Add a note to {title}"))
+            } else {
+                ("Edit note", format!("Edit the note on {title}"))
+            };
+            // An open note keeps its button's space, so the day stays in line.
+            if editing.is_some() {
+                row_button_space(&mut top, text);
+            } else if row_button(&mut top, text, || name.clone()).clicked() {
+                asked = Some(Event::OpenNote(item, note.to_owned()));
             }
             if let NotableState::Failed(_, message) = state {
                 top.label(RichText::new(message).color(ERROR_COLOR));
@@ -271,7 +318,7 @@ fn row(
     let width = top.available_width();
     top.with_layout(Layout::left_to_right(Align::Center), |ui| {
         let text = RichText::new(title).size(TITLE_SIZE).strong();
-        marked_title(ui, text, None, width, Role::ListItem, Some(notable));
+        title_label(ui, text, width, Role::ListItem);
     });
     if height == ROW_HEIGHT {
         return asked;
@@ -298,8 +345,8 @@ fn row(
                 format!("Cancel editing the note on {title}")
             })
             .clicked();
-            let save = row_button(&mut under, "Save", || format!("Save the note on {title}"))
-                .clicked();
+            let save =
+                row_button(&mut under, "Save", || format!("Save the note on {title}")).clicked();
             if let Some(error) = &edit.error {
                 under.label(RichText::new(error.as_str()).color(ERROR_COLOR));
             }

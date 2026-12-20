@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use chrono::{Days, NaiveDate};
 use domain::{
-    Action, ActionId, ActionLink, DailyEntry, FocusView, LinkTitles, NotableItem, Priority, Project,
-    ProjectId, RoutineId, Timing, Title, Topic, TopicSet,
+    Action, ActionId, ActionLink, DailyEntry, FocusView, LinkTitles, NotableItem, Priority,
+    Project, ProjectId, RoutineId, Timing, Title, Topic, TopicSet,
 };
 use egui::accesskit::Role;
 use egui::{

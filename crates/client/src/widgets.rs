@@ -111,7 +111,10 @@ fn text_in_width(
     response.widget_info(|| WidgetInfo::labeled(role, true, name(galley.text())));
     let titled = Titled {
         id: response.id,
-        title_end: pos2(rect.left() + own_width(&galley, title_chars), rect.center().y),
+        title_end: pos2(
+            rect.left() + own_width(&galley, title_chars),
+            rect.center().y,
+        ),
     };
     if ui.is_rect_visible(rect) {
         let response = if galley.elided {

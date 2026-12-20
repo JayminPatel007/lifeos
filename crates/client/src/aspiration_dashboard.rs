@@ -3,8 +3,8 @@ use std::collections::HashMap;
 use chrono::NaiveDate;
 use domain::{
     ActionId, Activity, AspirationDashboard, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration,
-    LifeAspirationId, NotableItem, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Routine,
-    RoutineId, RoutineStatus, Title, Topic, TopicSet,
+    LifeAspirationId, NotableItem, Priority, Project, ProjectHealth, ProjectId, ProjectStatus,
+    Routine, RoutineId, RoutineStatus, Title, Topic, TopicSet,
 };
 use egui::accesskit::Role;
 use egui::{

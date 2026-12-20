@@ -98,7 +98,9 @@ fn mark_each(harness: &mut Harness<'_, App>) {
     open_tab(harness, "Knowledge");
     select_tab(harness, "NeuroBits");
     wait_for_label(harness, &format!("Mark {BOOK} notable…"), WAIT);
-    harness.get_by_label(&format!("Mark {BOOK} notable…")).click();
+    harness
+        .get_by_label(&format!("Mark {BOOK} notable…"))
+        .click();
     mark_with_note(harness, BOOK, "");
     wait_for_marker(harness, BOOK, None);
     harness.get_by_label(&format!("Unmark {BOOK}"));
@@ -108,7 +110,9 @@ fn mark_each(harness: &mut Harness<'_, App>) {
     wait_for_label(harness, &open, WAIT);
     harness.get_by_label(&open).click();
     wait_for_label(harness, &format!("Mark {MAYA} notable…"), WAIT);
-    harness.get_by_label(&format!("Mark {MAYA} notable…")).click();
+    harness
+        .get_by_label(&format!("Mark {MAYA} notable…"))
+        .click();
     mark_with_note(harness, MAYA, "");
     wait_for_marker(harness, MAYA, None);
     harness.get_by_label("Back to People").click();
@@ -140,7 +144,9 @@ fn remembrance(harness: &mut Harness<'_, App>) {
             .is_some()
     });
     type_into(harness, &format!("Note on {GOAL}"), GOAL_NOTE);
-    harness.get_by_label(&format!("Save the note on {GOAL}")).click();
+    harness
+        .get_by_label(&format!("Save the note on {GOAL}"))
+        .click();
     wait_until(harness, "the Goal's saved note", WAIT, |h| {
         settled(h) && h.query_by_label(GOAL_NOTE).is_some()
     });
@@ -201,7 +207,12 @@ fn rebuilt(stack: &Stack) {
         })
         .collect();
     let want = |kind: NotableKind, title: &str, note: &str| {
-        (kind.into(), title.to_owned(), TODAY.to_owned(), note.to_owned())
+        (
+            kind.into(),
+            title.to_owned(),
+            TODAY.to_owned(),
+            note.to_owned(),
+        )
     };
     // Marked in this order on the same day, so the last one marked lists first.
     assert_eq!(
@@ -244,7 +255,9 @@ fn mark_with_note(harness: &mut Harness<'_, App>, title: &str, note: &str) {
     if !note.is_empty() {
         type_into(harness, &field, note);
     }
-    harness.get_by_label(&format!("Mark {title} notable")).click();
+    harness
+        .get_by_label(&format!("Mark {title} notable"))
+        .click();
     harness.step();
 }
 
@@ -274,39 +287,29 @@ fn open_remembrance(harness: &mut Harness<'_, App>) {
 }
 
 /// Waits until Remembrance lists exactly the titles of `rows`, top to
-/// bottom, each under its kind's heading, and each with its marker.
+/// bottom, each under its kind's heading.
 fn wait_for_remembrance(harness: &mut Harness<'_, App>, rows: &[(&str, &str)]) {
-    wait_until(
-        harness,
-        &format!("Remembrance with {rows:?}"),
-        WAIT,
-        |h| {
-            let by_top = |role: Role| {
-                let mut nodes: Vec<(f32, String, Option<String>)> = h
-                    .query_all_by_role(role)
-                    .filter_map(|n| {
-                        let node = n.accesskit_node();
-                        Some((n.rect().top(), node.label()?, node.description()))
-                    })
-                    .collect();
-                nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
-                nodes
-            };
-            let listed = by_top(Role::ListItem);
-            let headings = by_top(Role::Heading);
-            settled(h)
-                && listed.len() == rows.len()
-                && listed
-                    .iter()
-                    .zip(rows)
-                    .all(|((top, title, marked), (heading, want))| {
-                        let above = headings.iter().rfind(|(at, ..)| at < top);
-                        title == want
-                            && marked.is_some()
-                            && above.is_some_and(|(_, h, _)| h == heading)
-                    })
-        },
-    );
+    wait_until(harness, &format!("Remembrance with {rows:?}"), WAIT, |h| {
+        let by_top = |role: Role| {
+            let mut nodes: Vec<(f32, String)> = h
+                .query_all_by_role(role)
+                .filter_map(|n| Some((n.rect().top(), n.accesskit_node().label()?)))
+                .collect();
+            nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
+            nodes
+        };
+        let listed = by_top(Role::ListItem);
+        let headings = by_top(Role::Heading);
+        settled(h)
+            && listed.len() == rows.len()
+            && listed
+                .iter()
+                .zip(rows)
+                .all(|((top, title), (heading, want))| {
+                    let above = headings.iter().rfind(|(at, _)| at < top);
+                    title == want && above.is_some_and(|(_, h)| h == heading)
+                })
+    });
 }
 
 /// A fresh client `App` against the stack's server, with its clock on TODAY.
