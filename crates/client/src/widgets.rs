@@ -46,6 +46,23 @@ pub fn title_with_note(ui: &mut Ui, title: RichText, note: &str, width: f32, rol
     });
 }
 
+/// `text` on one line at its own width, read as `role`, such as a
+/// section's heading.
+pub fn fitted_label(ui: &mut Ui, text: RichText, role: Role) {
+    let galley = WidgetText::from(text).into_galley(
+        ui,
+        Some(TextWrapMode::Extend),
+        f32::INFINITY,
+        TextStyle::Body,
+    );
+    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(role, true, galley.text()));
+    if ui.is_rect_visible(rect) {
+        ui.painter()
+            .galley(rect.min, galley, ui.visuals().text_color());
+    }
+}
+
 /// Paints `text` on one line in `width`, elided when it does not fit, and
 /// names it `name(<laid out text>)` for screen readers and the hover text.
 fn text_in_width(
@@ -169,7 +186,7 @@ pub fn back_link(ui: &mut Ui, to: &str) -> Response {
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-const SEGMENT_HEIGHT: f32 = 26.0;
+pub const SEGMENT_HEIGHT: f32 = 26.0;
 const SEGMENT_PADDING: f32 = 12.0;
 /// The space between the frame of a segmented control and its chosen fill.
 const SEGMENT_INSET: f32 = 2.0;

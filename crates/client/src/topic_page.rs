@@ -8,11 +8,13 @@ use domain::{
     TopicPage,
 };
 use egui::accesskit::Role;
-use egui::{Align, Layout, Rect, RichText, ScrollArea, Ui, Vec2, WidgetInfo, vec2};
+use egui::{Align, Layout, Rect, RichText, ScrollArea, Ui, Vec2, vec2};
 
 use crate::aspiration_dashboard::{column_text, goal_status_look};
 use crate::neurobits::{rating_label, segment_name, stage_pill};
-use crate::widgets::{ERROR_COLOR, PILL_SIZE, PillStyle, back_link, pill, title_label};
+use crate::widgets::{
+    ERROR_COLOR, PILL_SIZE, PillStyle, back_link, fitted_label, pill, title_label,
+};
 use crate::worker::{Command, Worker};
 
 const ROW_HEIGHT: f32 = 30.0;
@@ -191,9 +193,8 @@ fn sections(ui: &mut Ui, view: &TopicPageView) {
 fn heading(ui: &mut Ui, text: &str, count: usize) {
     ui.add_space(SECTION_GAP);
     ui.horizontal(|ui| {
-        ui.label(RichText::new(text).size(15.5).strong())
-            .widget_info(|| WidgetInfo::labeled(Role::Heading, true, text));
-        ui.label(RichText::new(count.to_string()).weak());
+        fitted_label(ui, RichText::new(text).size(15.5).strong(), Role::Heading);
+        fitted_label(ui, RichText::new(count.to_string()).weak(), Role::Label);
     });
     ui.add_space(4.0);
 }
@@ -203,8 +204,7 @@ fn subheading(ui: &mut Ui, text: &str) {
     ui.add_space(6.0);
     ui.horizontal(|ui| {
         ui.add_space(ROW_PADDING);
-        ui.label(RichText::new(text).size(13.0).weak())
-            .widget_info(|| WidgetInfo::labeled(Role::Heading, true, text));
+        fitted_label(ui, RichText::new(text).size(13.0).weak(), Role::Heading);
     });
     ui.add_space(2.0);
 }

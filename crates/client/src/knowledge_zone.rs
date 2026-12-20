@@ -5,8 +5,8 @@ use chrono::NaiveDate;
 use domain::{NeuroBit, NeuroBitId, Topic, TopicId, TopicLinkCounts, TopicTitle};
 use egui::accesskit::Role;
 use egui::{
-    Align, Align2, FontId, Id, Key, Layout, RichText, ScrollArea, Sense, Shape, TextEdit, Ui,
-    UiBuilder, WidgetInfo, vec2,
+    Align, Align2, FontId, Id, Key, Layout, Rect, RichText, ScrollArea, Sense, Shape, TextEdit,
+    TextStyle, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 
 use crate::neurobits::NeuroBits;
@@ -21,6 +21,9 @@ const ROW_PADDING: f32 = 10.0;
 const CHEVRON_WIDTH: f32 = 24.0;
 /// The space between a row's title and its link counts.
 const COUNTS_GAP: f32 = 16.0;
+const TITLE_SIZE: f32 = 15.5;
+/// The space between a Topic's title and its description.
+const LINE_GAP: f32 = 2.0;
 /// What the New topic row keeps free beside its two fields for Create.
 const FORM_BUTTON_WIDTH: f32 = 70.0;
 const TITLE_FIELD_SHARE: f32 = 0.4;
@@ -348,20 +351,31 @@ fn topic_row(ui: &mut Ui, topic: &Topic, counts: Option<&TopicLinkCounts>) -> bo
     weak_note(&mut content, right);
     content.add_space(COUNTS_GAP);
     let width = content.available_width();
-    content.vertical(|ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
-        let text = RichText::new(title).size(15.5);
-        let text = if counts.is_some() {
-            text.strong()
-        } else {
-            text.weak()
-        };
-        title_label(ui, text, width, Role::Label);
-        if !topic.description().is_empty() {
-            let description = RichText::new(topic.description()).weak();
-            title_label(ui, description, width, Role::Label);
-        }
-    });
+    // The title, and the description under it, centered as one block.
+    let title_font = FontId::proportional(TITLE_SIZE);
+    let mut height = ui.fonts_mut(|f| f.row_height(&title_font));
+    if !topic.description().is_empty() {
+        height += LINE_GAP + ui.text_style_height(&TextStyle::Body);
+    }
+    let top = rect.center().y - height / 2.0;
+    let text_rect = Rect::from_min_size(pos2(rect.left() + ROW_PADDING, top), vec2(width, height));
+    let mut text = ui.new_child(
+        UiBuilder::new()
+            .max_rect(text_rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    text.spacing_mut().item_spacing.y = LINE_GAP;
+    let title_text = RichText::new(title).font(title_font);
+    let title_text = if counts.is_some() {
+        title_text.strong()
+    } else {
+        title_text.weak()
+    };
+    title_label(&mut text, title_text, width, Role::Label);
+    if !topic.description().is_empty() {
+        let description = RichText::new(topic.description()).weak();
+        title_label(&mut text, description, width, Role::Label);
+    }
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
     ui.painter().hline(rect.x_range(), rect.bottom(), line);
     if counts.is_none() {
