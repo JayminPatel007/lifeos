@@ -261,16 +261,20 @@ impl CycleApi {
     }
 
     /// Stores a DuoCycle from the Monday `start` with one priority per
-    /// title, none linked to a Goal.
-    pub fn create_duo_cycle(&mut self, start: &str, titles: &[&str]) -> DuoCycle {
+    /// title, each toward the Goal whose id is beside it, if any.
+    pub fn create_duo_cycle(
+        &mut self,
+        start: &str,
+        priorities: &[(&str, Option<&str>)],
+    ) -> DuoCycle {
         let request = CreateDuoCycleRequest {
             id: Uuid::now_v7().to_string(),
             start: start.to_owned(),
-            priorities: titles
+            priorities: priorities
                 .iter()
-                .map(|title| DuoPriority {
+                .map(|(title, goal)| DuoPriority {
                     title: (*title).to_owned(),
-                    goal_id: None,
+                    goal_id: goal.map(str::to_owned),
                     achieved: false,
                 })
                 .collect(),
