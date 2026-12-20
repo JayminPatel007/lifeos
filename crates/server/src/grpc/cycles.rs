@@ -4,6 +4,7 @@ use proto::lifeos::v1::cycle_service_server::CycleService;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
+use super::annual_reviews::AnnualReviewRpcs;
 use super::duo_cycles::DuoCycleRpcs;
 use super::weekly_reviews::WeeklyReviewRpcs;
 use super::{format_date, invalid, parse_date, parse_uuid};
@@ -17,11 +18,22 @@ pub struct Cycles {
     zone: Zone,
     duo: DuoCycleRpcs,
     weekly: WeeklyReviewRpcs,
+    annual: AnnualReviewRpcs,
 }
 
 impl Cycles {
-    pub fn new(zone: Zone, duo: DuoCycleRpcs, weekly: WeeklyReviewRpcs) -> Self {
-        Cycles { zone, duo, weekly }
+    pub fn new(
+        zone: Zone,
+        duo: DuoCycleRpcs,
+        weekly: WeeklyReviewRpcs,
+        annual: AnnualReviewRpcs,
+    ) -> Self {
+        Cycles {
+            zone,
+            duo,
+            weekly,
+            annual,
+        }
     }
 }
 
@@ -101,6 +113,26 @@ impl CycleService for Cycles {
         request: Request<pb::SaveWeeklyReviewRequest>,
     ) -> Result<Response<pb::SaveWeeklyReviewResponse>, Status> {
         self.weekly
+            .save(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn get_annual_review(
+        &self,
+        request: Request<pb::GetAnnualReviewRequest>,
+    ) -> Result<Response<pb::GetAnnualReviewResponse>, Status> {
+        self.annual
+            .get(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn save_annual_review(
+        &self,
+        request: Request<pb::SaveAnnualReviewRequest>,
+    ) -> Result<Response<pb::SaveAnnualReviewResponse>, Status> {
+        self.annual
             .save(request.into_inner())
             .await
             .map(Response::new)

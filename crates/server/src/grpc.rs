@@ -1,4 +1,5 @@
 mod alignment;
+mod annual_reviews;
 mod cycles;
 mod duo_cycles;
 mod focus;
@@ -28,6 +29,7 @@ use tonic::transport::server::TcpIncoming;
 use uuid::Uuid;
 
 use crate::app::alignment::AlignmentZone;
+use crate::app::annual_reviews::AnnualReviews;
 use crate::app::cycles::CyclesZone;
 use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
@@ -38,6 +40,7 @@ use crate::app::people::People;
 use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
+use crate::db::annual_reviews::PgAnnualReviews;
 use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycles::PgDuoCycles;
 use crate::db::knowledge::PgTopics;
@@ -82,6 +85,14 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgGoals::new(pool.clone()),
                 PgProjects::new(pool.clone()),
                 PgDuoCycles::new(pool.clone()),
+            )),
+            annual_reviews::AnnualReviewRpcs::new(AnnualReviews::new(
+                PgAnnualReviews::new(pool.clone()),
+                PgActions::new(pool.clone()),
+                PgGoals::new(pool.clone()),
+                PgDuoCycles::new(pool.clone()),
+                PgWeeklyReviews::new(pool.clone()),
+                PgNotables::new(pool.clone()),
             )),
         )))
         .add_service(KnowledgeServiceServer::new(knowledge::Knowledge::new(

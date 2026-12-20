@@ -2,8 +2,10 @@ syntax = "proto3";
 
 package lifeos.v1;
 
-// Cycles: the review rhythm below the annual review, from the daily entry
-// of each day to the eight-week DuoCycle.
+import "lifeos/v1/knowledge.proto";
+
+// Cycles: the review rhythm, from the daily entry of each day through the
+// eight-week DuoCycle and the weekly review to the annual review.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-01-04".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -54,6 +56,23 @@ service CycleService {
   // A `week` that is not a Monday, or an unspecified step, fails with
   // INVALID_ARGUMENT.
   rpc SaveWeeklyReview(SaveWeeklyReviewRequest) returns (SaveWeeklyReviewResponse);
+
+  // Annual review
+  // The review of one calendar year and its roll-up. A year that was never
+  // saved has empty fields, is open, and is at version 0. The roll-up is
+  // computed on every read from the data as it is now. A `year` outside 1
+  // to 9999 fails with INVALID_ARGUMENT.
+  rpc GetAnnualReview(GetAnnualReviewRequest) returns (GetAnnualReviewResponse);
+  // Replaces the three fields and completion together. ABORTED when
+  // expected_version is not the stored version, and nothing changes. A save
+  // that changes something adds 1 to the version. A save equal to the stored
+  // review succeeds, changes nothing, and keeps the version.
+  // A complete review is read-only: a save that keeps `completed` true and
+  // changes a field fails with FAILED_PRECONDITION. A save with `completed`
+  // false reopens it, and may change the fields at once.
+  // A `year` outside 1 to 9999, or a field over 10,000 characters after
+  // trimming, fails with INVALID_ARGUMENT.
+  rpc SaveAnnualReview(SaveAnnualReviewRequest) returns (SaveAnnualReviewResponse);
 }
 
 message DailyEntry {
@@ -218,4 +237,81 @@ message SaveWeeklyReviewRequest {
 
 message SaveWeeklyReviewResponse {
   WeeklyReview weekly_review = 1;
+}
+
+// Annual review
+
+message AnnualReview {
+  int32 year = 1;
+  // Free text, trimmed, 0 to 10,000 characters each.
+  string highlights = 2;
+  string lessons = 3;
+  // Next year's focus.
+  string next_focus = 4;
+  // True when the review is complete and read-only.
+  bool completed = 5;
+  // The version to send as expected_version on the next save.
+  int64 version = 6;
+}
+
+// A Completed Goal as the year's roll-up shows it.
+message CompletedGoal {
+  string id = 1;
+  string title = 2;
+  // The target date, which places the Goal in a year. A Goal keeps no
+  // completion date.
+  string target = 3;
+}
+
+// A DuoCycle that starts in the year.
+message YearDuoCycle {
+  DuoCycle duo_cycle = 1;
+  // How many of its priorities are achieved.
+  uint32 achieved = 2;
+}
+
+message NotableCount {
+  NotableKind kind = 1;
+  uint32 count = 2;
+}
+
+message YearRollup {
+  // Actions completed on a day of the year, whatever their Do Date.
+  uint32 actions_completed = 1;
+  // Completed Goals whose target date falls in the year, by target date,
+  // then title.
+  repeated CompletedGoal goals_completed = 2;
+  // By start.
+  repeated YearDuoCycle duo_cycles = 3;
+  // Complete weekly reviews of the weeks whose Monday is in the year.
+  uint32 weekly_reviews_completed = 4;
+  // The weeks whose Monday is in the year: 52 or 53.
+  uint32 weeks = 5;
+  // Notables marked in the year, one count per kind in kind order, zero
+  // counts included.
+  repeated NotableCount notables_by_kind = 6;
+}
+
+message GetAnnualReviewRequest {
+  int32 year = 1;
+}
+
+message GetAnnualReviewResponse {
+  AnnualReview annual_review = 1;
+  YearRollup rollup = 2;
+}
+
+message SaveAnnualReviewRequest {
+  int32 year = 1;
+  // Free text. The server trims each. Each may be empty.
+  string highlights = 2;
+  string lessons = 3;
+  string next_focus = 4;
+  bool completed = 5;
+  // The version you read.
+  int64 expected_version = 6;
+}
+
+message SaveAnnualReviewResponse {
+  AnnualReview annual_review = 1;
 }

@@ -335,6 +335,13 @@ mod tests {
         ) -> Result<Vec<Action>, Infallible> {
             unreachable!("a change never reads a Topic page")
         }
+
+        async fn completed_in(
+            &self,
+            _: std::ops::RangeInclusive<NaiveDate>,
+        ) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change never reads a year")
+        }
     }
 
     /// The changes under test never touch a Routine.
