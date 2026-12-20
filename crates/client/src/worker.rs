@@ -7,15 +7,15 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, DailyEntry,
-    DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus,
-    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage,
-    MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable,
-    NotableEntry, NotableId, NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName,
-    PersonPage, PillarText, PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId,
-    ProjectStatus, Rating, ReviewStep, Routine, RoutineId, RoutineStatus, StarredAction, Timing,
-    Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle, Url, WeekRollup,
-    WeekStart, WeeklyReview,
+    Action, ActionId, ActionLink, ActionState, Activity, AnnualReflection, AnnualReview,
+    AspirationDashboard, DailyEntry, DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal,
+    GoalId, GoalSection, GoalStatus, Interaction, InteractionId, LifeAspiration, LifeAspirationId,
+    LinkTitles, MediaStage, MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment,
+    NeuroBitSummary, Notable, NotableEntry, NotableId, NotableItem, NotableKind, NotableNote,
+    Person, PersonId, PersonName, PersonPage, PillarText, PillarsAndPurpose, Priority, Project,
+    ProjectHealth, ProjectId, ProjectStatus, Rating, ReflectionText, ReviewStep, Routine,
+    RoutineId, RoutineStatus, StarredAction, Timing, Title, Topic, TopicId, TopicLinkCounts,
+    TopicPage, TopicSet, TopicTitle, Url, WeekRollup, WeekStart, WeeklyReview, Year,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -30,6 +30,7 @@ use uuid::Uuid;
 use crate::aspiration_dashboard::Item;
 use crate::pillars::StoredPillars;
 use crate::topic_page::TopicPageView;
+use crate::year_review::{CompletedGoal, YearRollupView};
 
 /// Bounds every call so a dead server reads as unreachable well inside two seconds.
 const CALL_TIMEOUT: Duration = Duration::from_millis(500);
@@ -144,6 +145,14 @@ pub enum Command {
         review: WeeklyReview,
         expected_version: i64,
     },
+    /// The year's annual review and its roll-up.
+    GetAnnualReview(Year),
+    /// Replaces the stored review of `review`'s year with `review`, if the
+    /// stored version is still `expected_version`.
+    SaveAnnualReview {
+        review: AnnualReview,
+        expected_version: i64,
+    },
     CurrentDuoCycle {
         today: NaiveDate,
     },
@@ -245,6 +254,9 @@ pub enum Reply {
     /// The roll-up is boxed: its seven days would make every reply large.
     WeeklyReview(WeekStart, Result<(WeeklyReview, Box<WeekRollup>), String>),
     WeeklyReviewSaved(WeekStart, Result<WeeklyReview, SaveError>),
+    /// The roll-up is boxed, like the week's.
+    AnnualReview(Year, Result<(AnnualReview, Box<YearRollupView>), String>),
+    AnnualReviewSaved(Year, Result<AnnualReview, SaveError>),
     /// The DuoCycle that holds today and which of its weeks today is in.
     CurrentDuoCycle(Result<Option<(DuoCycle, u8)>, String>),
     DuoCycleCreated(Result<DuoCycle, String>),
@@ -607,6 +619,45 @@ fn run(
                         Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
                         Err(status) => Err(SaveError::Refused(user_message(status))),
                         Ok(response) => parse_weekly_review(response.into_inner().weekly_review)
+                            .map_err(SaveError::Refused),
+                    },
+                )
+            }
+            Command::GetAnnualReview(year) => {
+                let request = pb::GetAnnualReviewRequest { year: year.get() };
+                let result = runtime.block_on(cycles.get_annual_review(request));
+                Reply::AnnualReview(
+                    year,
+                    result.map_err(user_message).and_then(|response| {
+                        let response = response.into_inner();
+                        Ok((
+                            parse_annual_review(response.annual_review)?,
+                            Box::new(parse_year_rollup(response.rollup)?),
+                        ))
+                    }),
+                )
+            }
+            Command::SaveAnnualReview {
+                review,
+                expected_version,
+            } => {
+                let year = review.year();
+                let reflection = review.reflection();
+                let request = pb::SaveAnnualReviewRequest {
+                    year: year.get(),
+                    highlights: reflection.highlights.as_str().to_owned(),
+                    lessons: reflection.lessons.as_str().to_owned(),
+                    next_focus: reflection.next_focus.as_str().to_owned(),
+                    completed: review.completed(),
+                    expected_version,
+                };
+                let result = runtime.block_on(cycles.save_annual_review(request));
+                Reply::AnnualReviewSaved(
+                    year,
+                    match result {
+                        Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                        Err(status) => Err(SaveError::Refused(user_message(status))),
+                        Ok(response) => parse_annual_review(response.into_inner().annual_review)
                             .map_err(SaveError::Refused),
                     },
                 )
@@ -1228,6 +1279,66 @@ fn parse_day_rollup(day: pb::DayRollup) -> Result<DayRollup, String> {
     })
 }
 
+fn parse_annual_review(review: Option<pb::AnnualReview>) -> Result<AnnualReview, String> {
+    let unreadable =
+        |e: String| format!("The server sent an annual review the client cannot read: {e}");
+    let review = review.ok_or_else(|| unreadable("no annual review".to_owned()))?;
+    let year = Year::new(review.year).map_err(|e| unreadable(e.to_string()))?;
+    let text = |raw: &str| ReflectionText::parse(raw).map_err(|e| unreadable(e.to_string()));
+    let reflection = AnnualReflection {
+        highlights: text(&review.highlights)?,
+        lessons: text(&review.lessons)?,
+        next_focus: text(&review.next_focus)?,
+    };
+    Ok(AnnualReview::restore(
+        year,
+        reflection,
+        review.completed,
+        review.version,
+    ))
+}
+
+fn parse_year_rollup(rollup: Option<pb::YearRollup>) -> Result<YearRollupView, String> {
+    let unreadable =
+        |e: String| format!("The server sent a year roll-up the client cannot read: {e}");
+    let rollup = rollup.ok_or_else(|| unreadable("no roll-up".to_owned()))?;
+    let goals_completed = rollup
+        .goals_completed
+        .iter()
+        .map(|g| {
+            Ok(CompletedGoal {
+                title: parse_title(&g.title)?,
+                target: parse_date(&g.target)?,
+            })
+        })
+        .collect::<Result<_, String>>()
+        .map_err(unreadable)?;
+    let duo_cycles = rollup
+        .duo_cycles
+        .into_iter()
+        .map(|c| {
+            let achieved =
+                u8::try_from(c.achieved).map_err(|_| unreadable_cycle(c.achieved.to_string()))?;
+            Ok((parse_duo_cycle(c.duo_cycle)?, achieved))
+        })
+        .collect::<Result<_, String>>()?;
+    let mut notables_by_kind = NotableKind::ALL.map(|kind| (kind, 0));
+    for count in &rollup.notables_by_kind {
+        let kind = parse_notable_kind(count.kind).map_err(unreadable)?;
+        if let Some(slot) = notables_by_kind.iter_mut().find(|(k, _)| *k == kind) {
+            slot.1 = count.count;
+        }
+    }
+    Ok(YearRollupView {
+        actions_completed: rollup.actions_completed,
+        goals_completed,
+        duo_cycles,
+        weekly_reviews_completed: rollup.weekly_reviews_completed,
+        weeks: rollup.weeks,
+        notables_by_kind,
+    })
+}
+
 fn unreadable_cycle(e: String) -> String {
     format!("The server sent a DuoCycle the client cannot read: {e}")
 }
@@ -1565,16 +1676,7 @@ fn stage_to_proto(stage: MediaStage) -> pb::MediaStage {
 
 fn parse_notable(notable: pb::Notable) -> Result<NotableEntry, String> {
     let item = notable.item.ok_or("no item")?;
-    let kind = match pb::NotableKind::try_from(item.kind) {
-        Ok(pb::NotableKind::Action) => NotableKind::Action,
-        Ok(pb::NotableKind::Goal) => NotableKind::Goal,
-        Ok(pb::NotableKind::Project) => NotableKind::Project,
-        Ok(pb::NotableKind::NeuroBit) => NotableKind::NeuroBit,
-        Ok(pb::NotableKind::Person) => NotableKind::Person,
-        Ok(pb::NotableKind::Unspecified) | Err(_) => {
-            return Err(format!("item kind {}", item.kind));
-        }
-    };
+    let kind = parse_notable_kind(item.kind)?;
     let note = NotableNote::parse(&notable.note).map_err(|e| e.to_string())?;
     Ok(NotableEntry {
         notable: Notable::new(
@@ -1584,6 +1686,17 @@ fn parse_notable(notable: pb::Notable) -> Result<NotableEntry, String> {
             note,
         ),
         title: notable.item_title,
+    })
+}
+
+fn parse_notable_kind(raw: i32) -> Result<NotableKind, String> {
+    Ok(match pb::NotableKind::try_from(raw) {
+        Ok(pb::NotableKind::Action) => NotableKind::Action,
+        Ok(pb::NotableKind::Goal) => NotableKind::Goal,
+        Ok(pb::NotableKind::Project) => NotableKind::Project,
+        Ok(pb::NotableKind::NeuroBit) => NotableKind::NeuroBit,
+        Ok(pb::NotableKind::Person) => NotableKind::Person,
+        Ok(pb::NotableKind::Unspecified) | Err(_) => return Err(format!("item kind {raw}")),
     })
 }
 
