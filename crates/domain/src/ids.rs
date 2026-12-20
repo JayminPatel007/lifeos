@@ -41,3 +41,4 @@ id!(TopicId);
 id!(NeuroBitId);
 id!(PersonId);
 id!(InteractionId);
+id!(NotableId);
