@@ -1,6 +1,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use domain::Topic;
+
 use crate::alignment_zone::AlignmentZone;
 use crate::aspiration_dashboard::Item;
 use crate::clock::Clock;
@@ -41,6 +43,9 @@ pub struct App {
     alignment_zone: AlignmentZone,
     cycles_zone: CyclesZone,
     knowledge_zone: KnowledgeZone,
+    /// Every Topic by title, as the server last listed them, for the
+    /// Topics… menus and the forms that link to Topics.
+    topics: Vec<Topic>,
 }
 
 impl App {
@@ -64,6 +69,7 @@ impl App {
             alignment_zone,
             cycles_zone,
             knowledge_zone,
+            topics: Vec::new(),
         }
     }
 
@@ -139,11 +145,17 @@ impl App {
                     self.alignment_zone
                         .routine_created(id, result, &self.worker);
                 }
-                Reply::StatusSet(item, result) => {
+                Reply::ItemChanged(item, result) => {
                     self.alignment_zone
                         .change_answered(item, result, &self.worker);
                 }
-                Reply::Topics(result) => self.knowledge_zone.topics_listed(result),
+                Reply::Topics(result) => {
+                    // A failed read keeps the Topics already shown.
+                    if let Ok(listed) = &result {
+                        self.topics = listed.iter().map(|(t, _)| t.clone()).collect();
+                    }
+                    self.knowledge_zone.topics_listed(result);
+                }
                 Reply::TopicCreated(id, result) => {
                     self.knowledge_zone.topic_created(id, result, &self.worker);
                 }
@@ -157,6 +169,20 @@ impl App {
                 }
                 Reply::NeuroBitSaved(id, result) => {
                     self.knowledge_zone.neurobit_saved(id, result, &self.worker);
+                }
+                Reply::People(result) => self.knowledge_zone.people_listed(result),
+                Reply::PersonCreated(id, result) => {
+                    self.knowledge_zone.person_created(id, result, &self.worker);
+                }
+                Reply::PersonPage(id, result) => {
+                    self.knowledge_zone.person_loaded(id, result, &self.worker);
+                }
+                Reply::PersonSaved(id, result) => {
+                    self.knowledge_zone.person_saved(id, result, &self.worker);
+                }
+                Reply::InteractionSaved(person, id, result) => {
+                    self.knowledge_zone
+                        .interaction_saved(person, id, result, &self.worker);
                 }
                 Reply::RoutineAddedToday(id, result) => {
                     // Asks for the list before the dashboard, so the Routine
@@ -201,6 +227,11 @@ impl eframe::App for App {
             if shown == Zone::Cycles {
                 self.cycles_zone.leave(&self.worker);
             }
+            // A Topic made in the Knowledge tab shows in the other zones'
+            // menus. The Knowledge tab asks for its own Topics.
+            if self.zone != Zone::Knowledge {
+                self.worker.send(Command::ListTopics);
+            }
             match self.zone {
                 Zone::Focus => self.focus_zone.reload(&self.worker, self.clock.today()),
                 Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),
@@ -215,16 +246,17 @@ impl eframe::App for App {
         });
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(ui.style()).inner_margin(20))
-            .show(ui, |ui| match self.zone {
-                Zone::Focus => self.focus_zone.ui(ui, &self.worker, self.clock.today()),
-                Zone::Alignment => {
-                    let routine_actions = self.focus_zone.routine_actions();
-                    self.alignment_zone
-                        .ui(ui, &self.worker, self.clock.today(), routine_actions);
-                }
-                Zone::Cycles => self.cycles_zone.ui(ui, &self.worker, self.clock.today()),
-                Zone::Knowledge => {
-                    self.knowledge_zone.ui(ui, &self.worker, self.clock.today());
+            .show(ui, |ui| {
+                let (worker, today, topics) = (&self.worker, self.clock.today(), &self.topics[..]);
+                match self.zone {
+                    Zone::Focus => self.focus_zone.ui(ui, worker, today, topics),
+                    Zone::Alignment => {
+                        let routine_actions = self.focus_zone.routine_actions();
+                        self.alignment_zone
+                            .ui(ui, worker, today, routine_actions, topics);
+                    }
+                    Zone::Cycles => self.cycles_zone.ui(ui, worker, today),
+                    Zone::Knowledge => self.knowledge_zone.ui(ui, worker, topics, today),
                 }
             });
     }

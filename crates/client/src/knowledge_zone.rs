@@ -2,7 +2,10 @@
 //! A Topic opens its page in place of the Topic list.
 
 use chrono::NaiveDate;
-use domain::{NeuroBit, NeuroBitId, Topic, TopicId, TopicLinkCounts, TopicTitle};
+use domain::{
+    InteractionId, NeuroBit, NeuroBitId, Person, PersonId, PersonPage, Topic, TopicId,
+    TopicLinkCounts, TopicTitle,
+};
 use egui::accesskit::Role;
 use egui::{
     Align, Align2, FontId, Id, Key, Layout, Rect, RichText, ScrollArea, Sense, Shape, TextEdit,
@@ -10,19 +13,20 @@ use egui::{
 };
 
 use crate::neurobits::NeuroBits;
+use crate::people::People;
 use crate::topic_page::{TopicPageView, TopicScreen};
-use crate::widgets::{ERROR_COLOR, segmented, title_label};
+use crate::widgets::{ERROR_COLOR, segmented, title_label, weak_note};
 use crate::worker::{Command, SaveError, Worker};
 
 const ROW_HEIGHT: f32 = 56.0;
 /// Space inside a row at either end.
 const ROW_PADDING: f32 = 10.0;
-/// What a Topic row keeps free at its right end for the chevron.
+/// What a row that opens a page keeps free at its right end for the chevron.
 const CHEVRON_WIDTH: f32 = 24.0;
-/// The space between a row's title and its link counts.
+/// The space between a row's title and the weak text on its right.
 const COUNTS_GAP: f32 = 16.0;
 const TITLE_SIZE: f32 = 15.5;
-/// The space between a Topic's title and its description.
+/// The space between a row's title and the line under it.
 const LINE_GAP: f32 = 2.0;
 /// What the New topic row keeps free beside its two fields for Create.
 const FORM_BUTTON_WIDTH: f32 = 70.0;
@@ -39,6 +43,7 @@ pub struct KnowledgeZone {
     section: Section,
     topics: Topics,
     neurobits: NeuroBits,
+    people: People,
 }
 
 /// The Topics section: the list with its New topic form, or one Topic's
@@ -66,8 +71,8 @@ struct Draft {
 }
 
 impl KnowledgeZone {
-    /// Asks the server for the Topics and the NeuroBits right away, so the
-    /// tab is ready the first time the user opens it.
+    /// Asks the server for the Topics, the NeuroBits, and the People right
+    /// away, so the tab is ready the first time the user opens it.
     pub fn new(worker: &Worker) -> Self {
         worker.send(Command::ListTopics);
         KnowledgeZone {
@@ -79,6 +84,7 @@ impl KnowledgeZone {
                 open: None,
             },
             neurobits: NeuroBits::new(worker),
+            people: People::new(worker),
         }
     }
 
@@ -91,6 +97,7 @@ impl KnowledgeZone {
             page.reload(worker, today);
         }
         self.neurobits.reload(worker);
+        self.people.reload(worker);
     }
 
     pub fn reload_if_failed(&self, worker: &Worker, today: NaiveDate) {
@@ -101,6 +108,7 @@ impl KnowledgeZone {
             page.reload_if_failed(worker, today);
         }
         self.neurobits.reload_if_failed(worker);
+        self.people.reload_if_failed(worker);
     }
 
     pub fn topics_listed(&mut self, result: Result<Vec<(Topic, TopicLinkCounts)>, String>) {
@@ -167,14 +175,54 @@ impl KnowledgeZone {
         self.neurobits.saved(id, result, worker);
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
+    pub fn people_listed(&mut self, result: Result<Vec<(Person, Option<NaiveDate>)>, String>) {
+        self.people.listed(result);
+    }
+
+    pub fn person_created(&mut self, id: PersonId, result: Result<(), String>, worker: &Worker) {
+        self.people.created(id, result, worker);
+    }
+
+    pub fn person_loaded(
+        &mut self,
+        id: PersonId,
+        result: Result<PersonPage, String>,
+        worker: &Worker,
+    ) {
+        self.people.page_loaded(id, result, worker);
+    }
+
+    pub fn person_saved(
+        &mut self,
+        id: PersonId,
+        result: Result<Person, SaveError>,
+        worker: &Worker,
+    ) {
+        self.people.saved(id, result, worker);
+    }
+
+    pub fn interaction_saved(
+        &mut self,
+        person: PersonId,
+        id: InteractionId,
+        result: Result<(), String>,
+        worker: &Worker,
+    ) {
+        self.people.interaction_saved(person, id, result, worker);
+    }
+
+    /// `topics` is every Topic by title, for the forms that link to them.
+    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, topics: &[Topic], today: NaiveDate) {
         if self.section == Section::Topics
             && let Some(page) = &self.topics.open
         {
-            if page.ui(ui) {
+            if page.ui(ui, today) {
                 self.topics.open = None;
                 worker.send(Command::ListTopics);
             }
+            return;
+        }
+        if self.section == Section::People && self.people.page_ui(ui, worker, topics, today) {
             return;
         }
         let shown = self.section;
@@ -205,22 +253,8 @@ impl KnowledgeZone {
                     self.topics.open = Some(TopicScreen::open(topic, worker, today));
                 }
             }
-            Section::NeuroBits => {
-                let topics: Vec<Topic> = match &self.topics.list {
-                    List::Loaded(listed) => listed.iter().map(|(t, _)| t.clone()).collect(),
-                    List::Loading | List::Failed(_) => Vec::new(),
-                };
-                self.neurobits.ui(ui, worker, &topics);
-            }
-            Section::People => {
-                ui.label(
-                    RichText::new(
-                        "People you keep in touch with will list here, each with the day you \
-                         last spoke.",
-                    )
-                    .weak(),
-                );
-            }
+            Section::NeuroBits => self.neurobits.ui(ui, worker, topics),
+            Section::People => self.people.ui(ui, worker, topics, today),
         }
     }
 }
@@ -326,10 +360,23 @@ impl Topics {
 }
 
 /// One Topic: its title and description on the left and what links to it
-/// on the right, as one button that opens its page. Returns whether it was
+/// on the right, as one row that opens its page. Returns whether it was
 /// clicked. A Topic still saving has no `counts` and cannot open yet.
 fn topic_row(ui: &mut Ui, topic: &Topic, counts: Option<&TopicLinkCounts>) -> bool {
-    let title = topic.title().as_str();
+    let right = match counts {
+        None => "Saving…".to_owned(),
+        Some(counts) => link_counts(counts).unwrap_or_else(|| "Nothing linked yet".to_owned()),
+    };
+    let id = counts.map(|_| Id::unique(("topic", topic.id())));
+    nav_row(ui, topic.title().as_str(), topic.description(), right, id)
+}
+
+/// A row that opens a page, such as a Topic's: `title` and the `line`
+/// under it, if any, on the left, and `right` in weak text before a
+/// chevron. It reads as a button named "Open <title>". A row with no `id`
+/// is still saving: its title is weak and it does not open. Returns whether
+/// it was clicked.
+pub fn nav_row(ui: &mut Ui, title: &str, line: &str, right: String, id: Option<Id>) -> bool {
     let size = vec2(ui.available_width(), ROW_HEIGHT);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     if !ui.is_rect_visible(rect) {
@@ -344,17 +391,13 @@ fn topic_row(ui: &mut Ui, topic: &Topic, counts: Option<&TopicLinkCounts>) -> bo
             .layout(Layout::right_to_left(Align::Center)),
     );
     content.add_space(CHEVRON_WIDTH);
-    let right = match counts {
-        None => "Saving…".to_owned(),
-        Some(counts) => link_counts(counts).unwrap_or_else(|| "Nothing linked yet".to_owned()),
-    };
     weak_note(&mut content, right);
     content.add_space(COUNTS_GAP);
     let width = content.available_width();
-    // The title, and the description under it, centered as one block.
+    // The title, and the line under it, centered as one block.
     let title_font = FontId::proportional(TITLE_SIZE);
     let mut height = ui.fonts_mut(|f| f.row_height(&title_font));
-    if !topic.description().is_empty() {
+    if !line.is_empty() {
         height += LINE_GAP + ui.text_style_height(&TextStyle::Body);
     }
     let top = rect.center().y - height / 2.0;
@@ -366,22 +409,21 @@ fn topic_row(ui: &mut Ui, topic: &Topic, counts: Option<&TopicLinkCounts>) -> bo
     );
     text.spacing_mut().item_spacing.y = LINE_GAP;
     let title_text = RichText::new(title).font(title_font);
-    let title_text = if counts.is_some() {
+    let title_text = if id.is_some() {
         title_text.strong()
     } else {
         title_text.weak()
     };
     title_label(&mut text, title_text, width, Role::Label);
-    if !topic.description().is_empty() {
-        let description = RichText::new(topic.description()).weak();
-        title_label(&mut text, description, width, Role::Label);
+    if !line.is_empty() {
+        title_label(&mut text, RichText::new(line).weak(), width, Role::Label);
     }
-    let line = ui.visuals().widgets.noninteractive.bg_stroke;
-    ui.painter().hline(rect.x_range(), rect.bottom(), line);
-    if counts.is_none() {
+    let separator = ui.visuals().widgets.noninteractive.bg_stroke;
+    ui.painter().hline(rect.x_range(), rect.bottom(), separator);
+    let Some(id) = id else {
         return false;
-    }
-    let response = ui.interact(rect, Id::unique(("topic", topic.id())), Sense::click());
+    };
+    let response = ui.interact(rect, id, Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Open {title}")));
     let visuals = ui.visuals();
     let highlighted = response.hovered() || response.has_focus();
@@ -404,17 +446,6 @@ fn topic_row(ui: &mut Ui, topic: &Topic, counts: Option<&TopicLinkCounts>) -> bo
         chevron,
     );
     response.clicked()
-}
-
-/// Small weak text that reads as a label, such as a Topic's link counts.
-fn weak_note(ui: &mut Ui, text: String) {
-    let color = ui.visuals().weak_text_color();
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text, FontId::proportional(13.0), color);
-    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, galley.text()));
-    ui.painter().galley(rect.min, galley, color);
 }
 
 /// "3 Goals · 5 Actions · 2 NeuroBits · 1 Person", leaving out each kind

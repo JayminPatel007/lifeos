@@ -18,6 +18,8 @@ pub const PILL_SIZE: Vec2 = vec2(76.0, 20.0);
 const NOTE_SIZE: f32 = 13.0;
 /// The space between a title and its note.
 const NOTE_GAP: f32 = 10.0;
+/// Fits "Topics" beside a form's fields.
+const FORM_LABEL_WIDTH: f32 = 52.0;
 
 /// A row's title in `width`, elided with "…" when it does not fit, with the
 /// full title on hover. It lays out like `Label::truncate` but paints itself,
@@ -258,4 +260,31 @@ pub fn segmented<T: Copy + PartialEq>(
         }
     }
     clicked
+}
+
+/// A form field's label in a column of its own, as tall as the field
+/// beside it so the two line up.
+pub fn form_label(ui: &mut Ui, text: &str, height: f32) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(FORM_LABEL_WIDTH, height), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    ui.painter().text(
+        rect.left_center(),
+        Align2::LEFT_CENTER,
+        text,
+        FontId::proportional(12.5),
+        ui.visuals().weak_text_color(),
+    );
+    response
+}
+
+/// Small weak text on one line that reads as a label, such as a Topic's
+/// link counts.
+pub fn weak_note(ui: &mut Ui, text: String) {
+    let color = ui.visuals().weak_text_color();
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text, FontId::proportional(13.0), color);
+    let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, galley.text()));
+    ui.painter().galley(rect.min, galley, color);
 }

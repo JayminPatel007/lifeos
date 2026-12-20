@@ -1,6 +1,7 @@
 use chrono::NaiveDate;
 use domain::{
     AspirationDashboard, GoalId, LifeAspiration, LifeAspirationId, ProjectId, RoutineId, Title,
+    Topic,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -158,7 +159,8 @@ impl AlignmentZone {
         }
     }
 
-    /// The server's answer to a status change or an **Add today**.
+    /// The server's answer to a status change, a Goal's Topics, or an
+    /// **Add today**.
     pub fn change_answered(&mut self, item: Item, result: Result<(), String>, worker: &Worker) {
         if let Some(dashboard) = self.dashboard(None) {
             dashboard.change_answered(item, result, worker);
@@ -171,9 +173,10 @@ impl AlignmentZone {
         worker: &Worker,
         today: NaiveDate,
         routine_actions: &RoutineActions,
+        topics: &[Topic],
     ) {
         if let Some(dashboard) = &mut self.open {
-            if dashboard.ui(ui, worker, today, routine_actions) {
+            if dashboard.ui(ui, worker, today, routine_actions, topics) {
                 self.open = None;
             }
             return;

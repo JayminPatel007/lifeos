@@ -1,19 +1,20 @@
 //! One Topic's page: its description, then the Goals, open Actions,
-//! recently done Actions, and NeuroBits that link to it, as the server last
-//! computed them.
+//! recently done Actions, NeuroBits, and People that link to it, as the
+//! server last computed them.
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionState, Goal, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Topic, TopicId,
-    TopicPage,
+    Action, ActionState, Goal, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Person, Topic,
+    TopicId, TopicPage,
 };
 use egui::accesskit::Role;
 use egui::{Align, Layout, Rect, RichText, ScrollArea, Ui, Vec2, vec2};
 
 use crate::aspiration_dashboard::{column_text, goal_status_look};
 use crate::neurobits::{rating_label, segment_name, stage_pill};
+use crate::people::last_spoke;
 use crate::widgets::{
-    ERROR_COLOR, PILL_SIZE, PillStyle, back_link, fitted_label, pill, title_label,
+    ERROR_COLOR, PILL_SIZE, PillStyle, back_link, fitted_label, pill, title_label, weak_note,
 };
 use crate::worker::{Command, Worker};
 
@@ -25,11 +26,12 @@ const TITLE_GAP: f32 = 6.0;
 /// Space above each section's heading.
 const SECTION_GAP: f32 = 14.0;
 
-/// A Topic page as the server sends it. People join it with the People
-/// section.
+/// A Topic page as the server sends it.
 pub struct TopicPageView {
     pub page: TopicPage,
     pub neurobits: Vec<NeuroBitSummary>,
+    /// Each with the date of their last interaction.
+    pub people: Vec<(Person, Option<NaiveDate>)>,
 }
 
 /// The open Topic page, in place of the Topic list.
@@ -91,7 +93,7 @@ impl TopicScreen {
     }
 
     /// Returns true when the user asked to go back to the Topics.
-    pub fn ui(&self, ui: &mut Ui) -> bool {
+    pub fn ui(&self, ui: &mut Ui, today: NaiveDate) -> bool {
         let back = back_link(ui, "Topics").clicked();
         ui.add_space(4.0);
         ui.label(
@@ -118,18 +120,23 @@ impl TopicScreen {
                         .color(ERROR_COLOR),
                 );
             }
-            View::Loaded(view) => sections(ui, view),
+            View::Loaded(view) => sections(ui, view, today),
         }
         back
     }
 }
 
-fn sections(ui: &mut Ui, view: &TopicPageView) {
-    let TopicPageView { page, neurobits } = view;
+fn sections(ui: &mut Ui, view: &TopicPageView, today: NaiveDate) {
+    let TopicPageView {
+        page,
+        neurobits,
+        people,
+    } = view;
     let empty = page.goals.is_empty()
         && page.open_actions.is_empty()
         && page.recent_done.is_empty()
-        && neurobits.is_empty();
+        && neurobits.is_empty()
+        && people.is_empty();
     if empty {
         ui.add_space(10.0);
         ui.label(
@@ -183,6 +190,12 @@ fn sections(ui: &mut Ui, view: &TopicPageView) {
                 for bit in kind {
                     neurobit_row(ui, bit);
                 }
+            }
+        }
+        if !people.is_empty() {
+            heading(ui, "People", people.len());
+            for (person, last) in people {
+                person_row(ui, person, *last, today);
             }
         }
         ui.add_space(SECTION_GAP);
@@ -261,6 +274,15 @@ fn neurobit_row(ui: &mut Ui, bit: &NeuroBitSummary) {
             ui.add_space(TITLE_GAP);
             stage_pill(ui, stage);
         }
+    });
+}
+
+/// A Person by name, with the day you last spoke on the right.
+fn person_row(ui: &mut Ui, person: &Person, last: Option<NaiveDate>, today: NaiveDate) {
+    row(ui, |ui| {
+        weak_note(ui, last_spoke(last, today));
+        let name = RichText::new(person.name().as_str()).size(14.5);
+        title_label(ui, name, title_width(ui, Vec2::ZERO), Role::ListItem);
     });
 }
 
