@@ -23,6 +23,8 @@ const FIELD_GAP: f32 = 14.0;
 const TILE_GAP: f32 = 10.0;
 const TILE_VALUE_SIZE: f32 = 22.0;
 const SECTION_GAP: f32 = 12.0;
+/// Sets each DuoCycle's dates apart from the priorities above them.
+const CYCLE_GAP: f32 = 6.0;
 const ITEM_HEIGHT: f32 = 20.0;
 const ITEM_SIZE: f32 = 13.5;
 const NOTE_SIZE: f32 = 12.5;
@@ -459,7 +461,10 @@ impl YearReview {
                 }
 
                 heading(ui, "DuoCycles", rollup.duo_cycles.len(), false);
-                for (cycle, achieved) in &rollup.duo_cycles {
+                for (i, (cycle, achieved)) in rollup.duo_cycles.iter().enumerate() {
+                    if i > 0 {
+                        ui.add_space(CYCLE_GAP);
+                    }
                     duo_cycle(ui, cycle, *achieved);
                 }
 

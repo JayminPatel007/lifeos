@@ -1,12 +1,15 @@
 //! Cycles tab frame time with a full week: each of the seven days has
 //! three success Actions, two of them done that day, and a reflection, and
-//! the current DuoCycle has three priorities, two toward a Goal. Run it with
-//! `cargo test -p e2e --release --test cycles_perf -- --ignored --nocapture`.
+//! the current DuoCycle has three priorities, two toward a Goal. A second
+//! probe times the Year view with a full roll-up: eight Completed Goals,
+//! six DuoCycles of three priorities with two achieved, 40 complete weekly
+//! reviews, Notables of every kind, and the three fields written. Run them
+//! with `cargo test -p e2e --release --test cycles_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
-//! update, without GPU rendering. The probe also times an empty Cycles tab,
-//! a week with no data and no DuoCycle, so the printout splits the frame
-//! into the fixed cost and the cost of the week.
+//! update, without GPU rendering. Each probe also times an empty view, a
+//! week or a year with no data, so the printout splits the frame into the
+//! fixed cost and the cost of the week or year.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -17,7 +20,7 @@ use e2e::{Stack, wait_for_label, wait_until};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use proto::lifeos::v1::Priority;
+use proto::lifeos::v1::{GoalStatus, NeuroBitKind, NotableKind, Priority};
 
 /// A Monday.
 const TODAY: &str = "2027-01-11";
@@ -28,6 +31,30 @@ const WARMUP: usize = 20;
 const FRAMES: usize = 100;
 const MEDIAN_BUDGET: Duration = Duration::from_micros(500);
 const WAIT: Duration = Duration::from_secs(10);
+/// Late in the year the Year probe fills.
+const YEAR_TODAY: &str = "2027-12-20";
+/// A year with nothing in it.
+const EMPTY_YEAR_TODAY: &str = "2031-06-02";
+const GOALS: usize = 8;
+/// Every eighth Monday of 2027 from the first, so none overlap.
+const DUO_STARTS: [&str; 6] = [
+    "2027-01-04",
+    "2027-03-01",
+    "2027-04-26",
+    "2027-06-21",
+    "2027-08-16",
+    "2027-10-11",
+];
+const WEEKLY_REVIEWS: u64 = 40;
+const ACTIONS_COMPLETED: usize = 20;
+/// Notables marked in the year, by kind.
+const NOTABLES: [(NotableKind, usize); 5] = [
+    (NotableKind::Action, 6),
+    (NotableKind::Goal, 4),
+    (NotableKind::Project, 2),
+    (NotableKind::NeuroBit, 3),
+    (NotableKind::Person, 2),
+];
 
 #[test]
 #[ignore = "perf probe; run with --release -- --ignored --nocapture"]
@@ -91,6 +118,157 @@ fn cycles_tab_median_frame_with_a_full_week_is_within_budget() {
         median <= MEDIAN_BUDGET,
         "median frame {median:?} is over the {MEDIAN_BUDGET:?} budget"
     );
+}
+
+#[test]
+#[ignore = "perf probe; run with --release -- --ignored --nocapture"]
+fn year_view_median_frame_with_a_full_rollup_is_within_budget() {
+    let stack = Stack::start();
+    seed_year(&stack);
+    let (empty, _) = year_frame_times(&stack, EMPTY_YEAR_TODAY, "Actions completed: 0");
+    let (full, shown) = year_frame_times(&stack, YEAR_TODAY, "Notable People: 2");
+    report("empty Year view", &empty);
+    report(
+        &format!(
+            "full year, {} Goals, {} DuoCycles, {} achieved priorities, and {} Notable kinds shown",
+            shown.goals, shown.duo_cycles, shown.achieved, shown.notable_kinds
+        ),
+        &full,
+    );
+    assert_eq!(
+        shown,
+        YearShown {
+            goals: GOALS,
+            duo_cycles: DUO_STARTS.len(),
+            achieved: 2 * DUO_STARTS.len(),
+            notable_kinds: NOTABLES.len(),
+        },
+        "the probe timed the whole roll-up"
+    );
+    let median = full[FRAMES / 2];
+    assert!(
+        median <= MEDIAN_BUDGET,
+        "median frame {median:?} is over the {MEDIAN_BUDGET:?} budget"
+    );
+}
+
+/// Fills 2027 as the Year probe's doc comment says.
+fn seed_year(stack: &Stack) {
+    let mut focus = stack.focus_api();
+    let mut alignment = stack.alignment_api();
+    let mut cycles = stack.cycle_api();
+    let mut knowledge = stack.knowledge_api();
+    let on = "2027-06-15";
+    let actions: Vec<String> = (0..ACTIONS_COMPLETED)
+        .map(|n| {
+            let id = focus.create_action(&format!("Finished thing {n}"), on, Priority::P2);
+            focus.complete_action(&id, on);
+            id
+        })
+        .collect();
+    let health = alignment.create_aspiration("Health that lasts", "");
+    let goals: Vec<String> = (0..GOALS)
+        .map(|n| {
+            let target = format!("2027-{:02}-28", n + 2);
+            let title = format!("Year goal number {n} with a title long enough to be cut short");
+            let id = alignment.create_goal(&health, &title, &target);
+            alignment.set_goal_status(&id, GoalStatus::Active);
+            alignment.set_goal_status(&id, GoalStatus::Completed);
+            id
+        })
+        .collect();
+    for start in DUO_STARTS {
+        cycles.create_duo_cycle_achieved(
+            start,
+            &[
+                (
+                    "Run a 10K under 60 minutes, then a little faster",
+                    Some(&goals[0]),
+                    true,
+                ),
+                ("Ship the next phase of LifeOS on time", None, true),
+                ("Read two books on training", None, false),
+            ],
+        );
+    }
+    let first = date("2027-01-04");
+    for week in 0..WEEKLY_REVIEWS {
+        let monday = first + Days::new(7 * week);
+        cycles.complete_weekly_review(&monday.format("%Y-%m-%d").to_string());
+    }
+    let projects: Vec<String> = (0..2)
+        .map(|n| alignment.create_project(&goals[0], &format!("Project {n}"), "2027-05-01"))
+        .collect();
+    let bits: Vec<String> = (0..3)
+        .map(|n| {
+            let url = format!("https://example.com/{n}");
+            let title = format!("Book {n}");
+            knowledge
+                .create_neurobit(&title, NeuroBitKind::Media, (&url, ""), &[])
+                .id
+        })
+        .collect();
+    let people: Vec<String> = (0..2)
+        .map(|n| knowledge.create_person(&format!("Person {n}"), "", &[]).id)
+        .collect();
+    for (kind, count) in NOTABLES {
+        let ids = match kind {
+            NotableKind::Action => &actions,
+            NotableKind::Goal => &goals,
+            NotableKind::Project => &projects,
+            NotableKind::NeuroBit => &bits,
+            NotableKind::Person | NotableKind::Unspecified => &people,
+        };
+        for id in &ids[..count] {
+            knowledge.mark_notable(kind, id, on, "");
+        }
+    }
+    let paragraph = "A long year of steady work, with a slow spring, a strong summer of \
+                     training, and an autumn spent shipping what mattered most.";
+    cycles.write_annual_review(2027, [paragraph, paragraph, paragraph]);
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct YearShown {
+    goals: usize,
+    duo_cycles: usize,
+    achieved: usize,
+    notable_kinds: usize,
+}
+
+/// Sorted step times of the Year view of an App whose clock reads `today`,
+/// once `ready` shows, and what the last frame showed of the roll-up.
+fn year_frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, YearShown) {
+    let server = stack.addr().into();
+    let today = date(today);
+    let mut harness = Harness::builder()
+        .with_size(egui::Vec2::from(WINDOW_SIZE))
+        .build_eframe(|cc| App::new(cc, server, Arc::new(FixedClock(today))));
+    wait_for_label(&mut harness, "Connected to server v", WAIT);
+    harness.get_by_role_and_label(Role::Tab, "Cycles").click();
+    wait_for_label(&mut harness, "Week of", WAIT);
+    harness.get_by_role_and_label(Role::Tab, "Year").click();
+    wait_for_label(&mut harness, ready, WAIT);
+    wait_until(&mut harness, "the three fields", WAIT, |h| {
+        h.query_all_by_role(Role::MultilineTextInput).count() == 3
+    });
+    harness.run_steps(WARMUP);
+    let mut times: Vec<Duration> = (0..FRAMES)
+        .map(|_| {
+            let start = Instant::now();
+            harness.step();
+            start.elapsed()
+        })
+        .collect();
+    times.sort();
+    let count = |part: &str| harness.query_all_by_label_contains(part).count();
+    let shown = YearShown {
+        goals: count(", target "),
+        duo_cycles: count("DuoCycle "),
+        achieved: count("Achieved: "),
+        notable_kinds: count("Notable "),
+    };
+    (times, shown)
 }
 
 /// Sorted step times of the Cycles tab of an App whose clock reads `today`,
