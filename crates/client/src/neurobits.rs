@@ -19,8 +19,8 @@ use crate::aspiration_dashboard::{ACTIVE_COLOR, COMPLETED_COLOR};
 use crate::daily_entry::{STAR_COLOR, paint_outline, paint_star};
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{
-    ERROR_COLOR, PillStyle, pending_label, pill, row_button, segmented, title_label,
-    title_with_note,
+    ERROR_COLOR, PillStyle, SEGMENT_HEIGHT, fitted_label, pending_label, pill, row_button,
+    segmented, title_label, title_with_note,
 };
 use crate::worker::{Command, SaveError, Worker};
 
@@ -335,10 +335,8 @@ impl NeuroBits {
                         ui.add_space(18.0);
                     }
                     first = false;
-                    ui.label(RichText::new(segment_name(*segment)).size(15.5).strong())
-                        .widget_info(|| {
-                            WidgetInfo::labeled(Role::Heading, true, segment_name(*segment))
-                        });
+                    let heading = RichText::new(segment_name(*segment)).size(15.5).strong();
+                    fitted_label(ui, heading, Role::Heading);
                     ui.add_space(8.0);
                     match segment {
                         NeuroBitSegment::Media => pipeline(ui, kind, events),
@@ -807,7 +805,7 @@ impl NewForm {
                     self.body.len(),
                 );
                 ui.horizontal(|ui| {
-                    form_label(ui, "Kind");
+                    form_label(ui, "Kind", SEGMENT_HEIGHT);
                     let kinds = [
                         (NeuroBitSegment::Media, "Media"),
                         (NeuroBitSegment::Note, "Note"),
@@ -821,7 +819,7 @@ impl NewForm {
                 });
                 let mut entered = false;
                 ui.horizontal(|ui| {
-                    let label = form_label(ui, "Title");
+                    let label = form_label(ui, "Title", CHIP_HEIGHT);
                     let field = ui
                         .add(
                             TextEdit::singleline(&mut self.title)
@@ -838,7 +836,7 @@ impl NewForm {
                 });
                 if self.takes_url() {
                     ui.horizontal(|ui| {
-                        let label = form_label(ui, "URL");
+                        let label = form_label(ui, "URL", CHIP_HEIGHT);
                         let field = ui
                             .add(
                                 TextEdit::singleline(&mut self.url)
@@ -850,7 +848,7 @@ impl NewForm {
                     });
                 } else {
                     ui.horizontal_top(|ui| {
-                        let label = form_label(ui, "Body");
+                        let label = form_label(ui, "Body", CHIP_HEIGHT);
                         ui.add(
                             TextEdit::multiline(&mut self.body)
                                 .hint_text("Your own thinking, in your own words")
@@ -861,7 +859,7 @@ impl NewForm {
                     });
                 }
                 ui.horizontal_top(|ui| {
-                    form_label(ui, "Topics");
+                    form_label(ui, "Topics", CHIP_HEIGHT);
                     self.topic_chips(ui, topics);
                 });
                 let after = (
@@ -914,9 +912,10 @@ impl NewForm {
     }
 }
 
-fn form_label(ui: &mut Ui, text: &str) -> Response {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(FORM_LABEL_WIDTH, CHIP_HEIGHT), Sense::hover());
+/// A form field's label in a column of its own, as tall as the field
+/// beside it so the two line up.
+fn form_label(ui: &mut Ui, text: &str, height: f32) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(FORM_LABEL_WIDTH, height), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
     ui.painter().text(
         rect.left_center(),
