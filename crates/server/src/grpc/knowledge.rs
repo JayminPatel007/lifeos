@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::alignment::goal_to_proto;
 use super::focus::to_proto as action_to_proto;
+use super::neurobits::NeuroBitRpcs;
 use super::{invalid, parse_date, parse_uuid};
 use crate::app::knowledge::{KnowledgeError, Topics};
 use crate::db::actions::PgActions;
@@ -16,11 +17,12 @@ type Zone = Topics<PgTopics, PgActions, PgGoals>;
 
 pub struct Knowledge {
     topics: Zone,
+    neurobits: NeuroBitRpcs,
 }
 
 impl Knowledge {
-    pub fn new(topics: Zone) -> Self {
-        Knowledge { topics }
+    pub fn new(topics: Zone, neurobits: NeuroBitRpcs) -> Self {
+        Knowledge { topics, neurobits }
     }
 }
 
@@ -111,8 +113,44 @@ impl KnowledgeService for Knowledge {
         let req = request.into_inner();
         let id = parse_topic_id("id", &req.id)?;
         let today = parse_date("today", &req.today)?;
-        let page = self.topics.topic_page(id, today).await.map_err(status)?;
-        Ok(Response::new(page_to_proto(&page)))
+        let (page, neurobits) = tokio::try_join!(
+            async { self.topics.topic_page(id, today).await.map_err(status) },
+            self.neurobits.on_topic(id),
+        )?;
+        Ok(Response::new(pb::GetTopicPageResponse {
+            neurobits,
+            ..page_to_proto(&page)
+        }))
+    }
+
+    async fn create_neuro_bit(
+        &self,
+        request: Request<pb::CreateNeuroBitRequest>,
+    ) -> Result<Response<pb::CreateNeuroBitResponse>, Status> {
+        self.neurobits
+            .create(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn save_neuro_bit(
+        &self,
+        request: Request<pb::SaveNeuroBitRequest>,
+    ) -> Result<Response<pb::SaveNeuroBitResponse>, Status> {
+        self.neurobits
+            .save(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn list_neuro_bits(
+        &self,
+        request: Request<pb::ListNeuroBitsRequest>,
+    ) -> Result<Response<pb::ListNeuroBitsResponse>, Status> {
+        self.neurobits
+            .list(request.into_inner())
+            .await
+            .map(Response::new)
     }
 }
 
@@ -139,7 +177,7 @@ fn parse_title(raw: &str) -> Result<TopicTitle, Status> {
     TopicTitle::parse(raw).map_err(|e| invalid("title", e))
 }
 
-fn parse_topic_set(raw: &[String]) -> Result<TopicSet, Status> {
+pub(super) fn parse_topic_set(raw: &[String]) -> Result<TopicSet, Status> {
     let ids = raw
         .iter()
         .map(|id| parse_topic_id("topic_ids", id))
@@ -161,5 +199,6 @@ fn page_to_proto(page: &TopicPage) -> pb::GetTopicPageResponse {
         goals: page.goals.iter().map(goal_to_proto).collect(),
         open_actions: page.open_actions.iter().map(action_to_proto).collect(),
         recent_done: page.recent_done.iter().map(action_to_proto).collect(),
+        neurobits: Vec::new(),
     }
 }
