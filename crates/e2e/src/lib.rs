@@ -20,17 +20,19 @@ use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::{
-    Action, AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest,
-    CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CreateNeuroBitRequest,
-    CreateProjectRequest, CreateRoutineRequest, CreateTopicRequest, CurrentDuoCycleRequest,
-    CurrentDuoCycleResponse, DailyEntry, DuoCycle, DuoPriority, GetAspirationDashboardRequest,
-    GetAspirationDashboardResponse, GetDailyEntryRequest, GetPillarsRequest, GetTopicPageRequest,
-    GetTopicPageResponse, GetWeeklyReviewRequest, GetWeeklyReviewResponse, GoalStatus,
-    LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
-    ListNeuroBitsRequest, ListTopicsRequest, NeuroBit, NeuroBitKind, PillarsAndPurpose, Priority,
-    ProjectStatus, RoutineStatus, SaveDailyEntryRequest, SaveNeuroBitRequest,
-    SetActionTopicsRequest, SetGoalStatusRequest, SetGoalTopicsRequest, SetPillarsRequest,
-    SetProjectStatusRequest, SetRoutineStatusRequest, TopicSummary,
+    Action, AddInteractionRequest, AddRoutineTodayRequest, CompleteActionRequest,
+    CreateActionRequest, CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest,
+    CreateNeuroBitRequest, CreatePersonRequest, CreateProjectRequest, CreateRoutineRequest,
+    CreateTopicRequest, CurrentDuoCycleRequest, CurrentDuoCycleResponse, DailyEntry, DuoCycle,
+    DuoPriority, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
+    GetDailyEntryRequest, GetPersonRequest, GetPersonResponse, GetPillarsRequest,
+    GetTopicPageRequest, GetTopicPageResponse, GetWeeklyReviewRequest, GetWeeklyReviewResponse,
+    GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
+    ListNeuroBitsRequest, ListPeopleRequest, ListTopicsRequest, NeuroBit, NeuroBitKind, Person,
+    PersonSummary, PillarsAndPurpose, Priority, ProjectStatus, RoutineStatus,
+    SaveDailyEntryRequest, SaveNeuroBitRequest, SetActionTopicsRequest, SetGoalStatusRequest,
+    SetGoalTopicsRequest, SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest,
+    TopicSummary,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -607,6 +609,58 @@ impl KnowledgeApi {
             .into_inner()
             .neurobit
             .expect("SaveNeuroBit returns the NeuroBit")
+    }
+
+    /// Stores a new Person linked to `topic_ids`.
+    pub fn create_person(&mut self, name: &str, note: &str, topic_ids: &[&str]) -> Person {
+        let request = CreatePersonRequest {
+            id: Uuid::now_v7().to_string(),
+            name: name.to_owned(),
+            note: note.to_owned(),
+            topic_ids: topic_ids.iter().map(|id| (*id).to_owned()).collect(),
+        };
+        self.runtime
+            .block_on(self.client.create_person(request))
+            .unwrap_or_else(|e| panic!("create Person {name:?}: {e}"))
+            .into_inner()
+            .person
+            .expect("CreatePerson returns the Person")
+    }
+
+    pub fn add_interaction(&mut self, person_id: &str, on: &str, note: &str) {
+        let request = AddInteractionRequest {
+            id: Uuid::now_v7().to_string(),
+            person_id: person_id.to_owned(),
+            on: on.to_owned(),
+            note: note.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.add_interaction(request))
+            .unwrap_or_else(|e| panic!("add an interaction with {person_id} on {on}: {e}"));
+    }
+
+    /// Everyone, by name, each with their last interaction.
+    pub fn list_people(&mut self) -> Vec<PersonSummary> {
+        self.runtime
+            .block_on(self.client.list_people(ListPeopleRequest {}))
+            .unwrap_or_else(|e| panic!("list People: {e}"))
+            .into_inner()
+            .people
+    }
+
+    /// The stored Person named `name` with their interactions, newest first.
+    pub fn person(&mut self, name: &str) -> GetPersonResponse {
+        let id = self
+            .list_people()
+            .into_iter()
+            .filter_map(|s| s.person)
+            .find(|p| p.name == name)
+            .unwrap_or_else(|| panic!("a Person named {name:?} is stored"))
+            .id;
+        self.runtime
+            .block_on(self.client.get_person(GetPersonRequest { id }))
+            .unwrap_or_else(|e| panic!("get Person {name:?}: {e}"))
+            .into_inner()
     }
 }
 
