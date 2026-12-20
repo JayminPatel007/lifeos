@@ -24,16 +24,16 @@ use proto::lifeos::v1::{
     CreateActionRequest, CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest,
     CreateNeuroBitRequest, CreatePersonRequest, CreateProjectRequest, CreateRoutineRequest,
     CreateTopicRequest, CurrentDuoCycleRequest, CurrentDuoCycleResponse, DailyEntry, DuoCycle,
-    DuoPriority, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
-    GetDailyEntryRequest, GetPersonRequest, GetPersonResponse, GetPillarsRequest,
-    GetTopicPageRequest, GetTopicPageResponse, GetWeeklyReviewRequest, GetWeeklyReviewResponse,
-    GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
-    ListNeuroBitsRequest, ListNotablesRequest, ListPeopleRequest, ListTopicsRequest,
-    MarkNotableRequest, NeuroBit, NeuroBitKind, Notable, NotableItem, NotableKind, Person,
-    PersonSummary, PillarsAndPurpose, Priority, ProjectStatus, RoutineStatus,
-    SaveDailyEntryRequest, SaveNeuroBitRequest, SetActionTopicsRequest, SetGoalStatusRequest,
-    SetGoalTopicsRequest, SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest,
-    TopicSummary,
+    DuoPriority, GetAnnualReviewRequest, GetAnnualReviewResponse, GetAspirationDashboardRequest,
+    GetAspirationDashboardResponse, GetDailyEntryRequest, GetPersonRequest, GetPersonResponse,
+    GetPillarsRequest, GetTopicPageRequest, GetTopicPageResponse, GetWeeklyReviewRequest,
+    GetWeeklyReviewResponse, GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest,
+    ListFocusResponse, ListNeuroBitsRequest, ListNotablesRequest, ListPeopleRequest,
+    ListTopicsRequest, MarkNotableRequest, NeuroBit, NeuroBitKind, Notable, NotableItem,
+    NotableKind, Person, PersonSummary, PillarsAndPurpose, Priority, ProjectStatus, ReviewStep,
+    RoutineStatus, SaveAnnualReviewRequest, SaveDailyEntryRequest, SaveNeuroBitRequest,
+    SaveWeeklyReviewRequest, SetActionTopicsRequest, SetGoalStatusRequest, SetGoalTopicsRequest,
+    SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest, TopicSummary,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -284,15 +284,28 @@ impl CycleApi {
         start: &str,
         priorities: &[(&str, Option<&str>)],
     ) -> DuoCycle {
+        let priorities: Vec<(&str, Option<&str>, bool)> = priorities
+            .iter()
+            .map(|(title, goal)| (*title, *goal, false))
+            .collect();
+        self.create_duo_cycle_achieved(start, &priorities)
+    }
+
+    /// `create_duo_cycle` with each priority achieved or not.
+    pub fn create_duo_cycle_achieved(
+        &mut self,
+        start: &str,
+        priorities: &[(&str, Option<&str>, bool)],
+    ) -> DuoCycle {
         let request = CreateDuoCycleRequest {
             id: Uuid::now_v7().to_string(),
             start: start.to_owned(),
             priorities: priorities
                 .iter()
-                .map(|(title, goal)| DuoPriority {
+                .map(|(title, goal, achieved)| DuoPriority {
                     title: (*title).to_owned(),
                     goal_id: goal.map(str::to_owned),
-                    achieved: false,
+                    achieved: *achieved,
                 })
                 .collect(),
         };
@@ -312,6 +325,58 @@ impl CycleApi {
             .block_on(self.client.current_duo_cycle(request))
             .unwrap_or_else(|e| panic!("the DuoCycle of {today}: {e}"))
             .into_inner()
+    }
+
+    /// Checks every step of the week that starts on the Monday `week` and
+    /// completes its review, over whatever the server holds now.
+    pub fn complete_weekly_review(&mut self, week: &str) {
+        let stored = self.weekly_review(week).weekly_review;
+        let request = SaveWeeklyReviewRequest {
+            week: week.to_owned(),
+            done_steps: [
+                ReviewStep::Pillars,
+                ReviewStep::AspirationsWithoutGoal,
+                ReviewStep::StalledProjects,
+                ReviewStep::DuoCyclePriorities,
+                ReviewStep::PlanNextWeek,
+            ]
+            .map(i32::from)
+            .to_vec(),
+            notes: String::new(),
+            completed: true,
+            expected_version: stored.map_or(0, |r| r.version),
+        };
+        self.runtime
+            .block_on(self.client.save_weekly_review(request))
+            .unwrap_or_else(|e| panic!("complete the weekly review of {week}: {e}"));
+    }
+
+    /// The year's annual review with its roll-up.
+    pub fn annual_review(&mut self, year: i32) -> GetAnnualReviewResponse {
+        self.runtime
+            .block_on(
+                self.client
+                    .get_annual_review(GetAnnualReviewRequest { year }),
+            )
+            .unwrap_or_else(|e| panic!("the annual review of {year}: {e}"))
+            .into_inner()
+    }
+
+    /// Writes the year's highlights, lessons, and next year's focus, open,
+    /// over whatever the server holds now.
+    pub fn write_annual_review(&mut self, year: i32, [highlights, lessons, next_focus]: [&str; 3]) {
+        let stored = self.annual_review(year).annual_review;
+        let request = SaveAnnualReviewRequest {
+            year,
+            highlights: highlights.to_owned(),
+            lessons: lessons.to_owned(),
+            next_focus: next_focus.to_owned(),
+            completed: false,
+            expected_version: stored.map_or(0, |r| r.version),
+        };
+        self.runtime
+            .block_on(self.client.save_annual_review(request))
+            .unwrap_or_else(|e| panic!("write the annual review of {year}: {e}"));
     }
 
     /// The review of the week that starts on the Monday `week`, with its roll-up.
