@@ -391,8 +391,10 @@ fn goal_buttons(harness: &Harness<'_, App>) -> Vec<String> {
         .filter_map(|b| {
             let label = b.accesskit_node().label()?;
             let verb = label.strip_suffix(&suffix)?;
-            (!verb.starts_with("Add") && !verb.starts_with("Close"))
-                .then(|| (b.rect().left(), verb.to_owned()))
+            let status = ["Add", "Close", "Choose Topics"]
+                .iter()
+                .all(|other| !verb.starts_with(other));
+            status.then(|| (b.rect().left(), verb.to_owned()))
         })
         .collect();
     buttons.sort_by(|a, b| a.0.total_cmp(&b.0));

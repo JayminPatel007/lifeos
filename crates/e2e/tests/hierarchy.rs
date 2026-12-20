@@ -11,8 +11,8 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use client::{App, FixedClock, WINDOW_SIZE};
 use e2e::{Stack, choose, shot, wait_for_label, wait_until};
-use egui::Rangef;
 use egui::accesskit::Role;
+use egui::{Key, Rangef};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use proto::lifeos::v1::{Action, GoalStatus, Priority, ProjectStatus, RoutineStatus};
@@ -169,7 +169,11 @@ fn projects(stack: &Stack) -> String {
         wait_for_buttons(
             &mut harness,
             project,
-            &[&format!("Activate {project}"), &format!("Hold {project}")],
+            &[
+                &format!("Activate {project}"),
+                &format!("Hold {project}"),
+                &format!("Mark {project} notable…"),
+            ],
         );
     }
     for project in [SHOES, PLAN] {
@@ -184,7 +188,11 @@ fn projects(stack: &Stack) -> String {
         wait_for_buttons(
             &mut harness,
             project,
-            &[&format!("Hold {project}"), &format!("Complete {project}")],
+            &[
+                &format!("Hold {project}"),
+                &format!("Complete {project}"),
+                &format!("Mark {project} notable…"),
+            ],
         );
         assert!(row_labels(&harness, project).contains(&"Active".to_owned()));
     }
@@ -312,12 +320,29 @@ fn routines(stack: &mut Stack, aspiration: &str) {
     switch_to(&mut harness, "Focus Zone");
     let routine_row = format!("{ROUTINE}, Routine");
     wait_for_row(&mut harness, &routine_row);
-    assert!(
-        harness
-            .query_by_label(&format!("Link {ROUTINE} to a project"))
-            .is_none(),
+    // Link… offers only marking the Action Notable: a Routine's Action
+    // stays its Routine's.
+    harness
+        .get_by_label(&format!("Link {ROUTINE} to a project"))
+        .click();
+    wait_until(
+        &mut harness,
+        "the Routine Action's Link… menu",
+        WAIT,
+        |h| {
+            h.query_by_role_and_label(Role::Button, "Mark notable…")
+                .is_some()
+        },
+    );
+    assert_eq!(
+        harness.query_all_by_label("No project").count(),
+        0,
         "a Routine's Action stays its Routine's"
     );
+    harness.key_press(Key::Escape);
+    wait_until(&mut harness, "the menu closed", WAIT, |h| {
+        h.query_by_label("Mark notable…").is_none()
+    });
     shot(&mut harness, SCENARIO, "routine-action");
 
     let again = focus.add_routine_today(&routine_id, TODAY, Priority::P1);
