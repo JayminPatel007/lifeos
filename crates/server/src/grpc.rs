@@ -2,6 +2,7 @@ mod alignment;
 mod cycles;
 mod duo_cycles;
 mod focus;
+mod knowledge;
 mod system;
 mod weekly_reviews;
 
@@ -14,6 +15,7 @@ use domain::TopicSet;
 use proto::lifeos::v1::alignment_service_server::AlignmentServiceServer;
 use proto::lifeos::v1::cycle_service_server::CycleServiceServer;
 use proto::lifeos::v1::focus_service_server::FocusServiceServer;
+use proto::lifeos::v1::knowledge_service_server::KnowledgeServiceServer;
 use proto::lifeos::v1::system_service_server::SystemServiceServer;
 use sqlx::PgPool;
 use tokio::signal::unix::{SignalKind, signal};
@@ -26,11 +28,13 @@ use crate::app::alignment::AlignmentZone;
 use crate::app::cycles::CyclesZone;
 use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
+use crate::app::knowledge::Topics;
 use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycles::PgDuoCycles;
+use crate::db::knowledge::PgTopics;
 use crate::db::weekly_reviews::PgWeeklyReviews;
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
@@ -68,8 +72,15 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgAspirations::new(pool.clone()),
                 PgGoals::new(pool.clone()),
                 PgProjects::new(pool.clone()),
-                PgDuoCycles::new(pool),
+                PgDuoCycles::new(pool.clone()),
             )),
+        )))
+        .add_service(KnowledgeServiceServer::new(knowledge::Knowledge::new(
+            Topics::new(
+                PgTopics::new(pool.clone()),
+                PgActions::new(pool.clone()),
+                PgGoals::new(pool),
+            ),
         )))
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await?;

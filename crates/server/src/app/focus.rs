@@ -7,7 +7,7 @@ use domain::{
 
 /// How many times a change reloads an Action that another request changed
 /// after the load.
-const SAVE_ATTEMPTS: usize = 3;
+pub(crate) const SAVE_ATTEMPTS: usize = 3;
 
 /// The Focus Zone use cases. Callers pass already-parsed domain values.
 pub struct FocusZone<A, R, E> {

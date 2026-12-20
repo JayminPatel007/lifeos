@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package lifeos.v1;
+
+import "lifeos/v1/alignment.proto";
+import "lifeos/v1/focus.proto";
+
+// The Knowledge Zone: Topics, and the Topic page that gathers what links to one.
+//
+// Every date is a string in YYYY-MM-DD form, such as "2027-01-11".
+// Every id is a UUID string that the client creates, so a retried create lands once.
+// `today` is the client's local date. The server never reads a clock for it.
+service KnowledgeService {
+  // Stores a new Topic. The title is trimmed and must be 1 to 60 characters,
+  // else INVALID_ARGUMENT. A retry with the same id and fields returns the
+  // stored Topic. The same id with other fields fails with ALREADY_EXISTS.
+  // A title that another Topic has, when case is ignored, fails with
+  // ALREADY_EXISTS and a message that starts with `title: `.
+  rpc CreateTopic(CreateTopicRequest) returns (CreateTopicResponse);
+  // Replaces a Topic's title and description. The last update wins. An
+  // unknown id fails with NOT_FOUND. A title another Topic has, when case
+  // is ignored, fails with ALREADY_EXISTS like CreateTopic.
+  rpc UpdateTopic(UpdateTopicRequest) returns (UpdateTopicResponse);
+  // Every Topic, by title with case ignored.
+  rpc ListTopics(ListTopicsRequest) returns (ListTopicsResponse);
+  // Replaces an open or done Action's Topics. A repeated id counts once.
+  // More than 5 Topics fail with INVALID_ARGUMENT. An unknown Action or
+  // Topic fails with NOT_FOUND, and nothing changes. Setting the Topics it
+  // has succeeds and changes nothing.
+  rpc SetActionTopics(SetActionTopicsRequest) returns (SetActionTopicsResponse);
+  // Replaces a Goal's Topics, like SetActionTopics.
+  rpc SetGoalTopics(SetGoalTopicsRequest) returns (SetGoalTopicsResponse);
+  // The Topic and everything linked to it, computed on every read. An
+  // unknown Topic fails with NOT_FOUND.
+  rpc GetTopicPage(GetTopicPageRequest) returns (GetTopicPageResponse);
+}
+
+message Topic {
+  string id = 1;
+  string title = 2;
+  // May be empty.
+  string description = 3;
+}
+
+message CreateTopicRequest {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+}
+
+message CreateTopicResponse {
+  Topic topic = 1;
+}
+
+message UpdateTopicRequest {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+}
+
+message UpdateTopicResponse {
+  Topic topic = 1;
+}
+
+message ListTopicsRequest {}
+
+message ListTopicsResponse {
+  repeated Topic topics = 1;
+}
+
+message SetActionTopicsRequest {
+  string action_id = 1;
+  // Empty unlinks every Topic.
+  repeated string topic_ids = 2;
+}
+
+message SetActionTopicsResponse {
+  Action action = 1;
+}
+
+message SetGoalTopicsRequest {
+  string goal_id = 1;
+  // Empty unlinks every Topic.
+  repeated string topic_ids = 2;
+}
+
+message SetGoalTopicsResponse {
+  Goal goal = 1;
+}
+
+message GetTopicPageRequest {
+  string id = 1;
+  string today = 2;
+}
+
+message GetTopicPageResponse {
+  Topic topic = 1;
+  // With their status, by target date, then creation order.
+  repeated Goal goals = 2;
+  // Open Actions by Do Date, then priority, then creation order.
+  repeated Action open_actions = 3;
+  // Actions completed in the 30 days that end on `today`, newest completion
+  // first, then creation order.
+  repeated Action recent_done = 4;
+  // Field 5 is for NeuroBits and field 6 for People.
+}

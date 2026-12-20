@@ -1,6 +1,106 @@
-use domain::{TopicId, TopicSet};
-use sqlx::PgConnection;
+use domain::{Topic, TopicId, TopicInsert, TopicRepository, TopicSet, TopicTitle, TopicUpdate};
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
+
+/// The unique constraint on `topics.title_key`.
+const TITLE_TAKEN: &str = "topics_title_taken";
+
+pub struct PgTopics {
+    pool: PgPool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbError {
+    #[error(transparent)]
+    Sqlx(#[from] sqlx::Error),
+    #[error("stored Topic {id} has a bad title: {reason}")]
+    BadTitle { id: Uuid, reason: String },
+}
+
+type TopicRow = (Uuid, String, String);
+
+impl PgTopics {
+    pub fn new(pool: PgPool) -> Self {
+        PgTopics { pool }
+    }
+}
+
+impl TopicRepository for PgTopics {
+    type Error = DbError;
+
+    async fn get(&self, id: TopicId) -> Result<Option<Topic>, DbError> {
+        let row: Option<TopicRow> =
+            sqlx::query_as("SELECT id, title, description FROM topics WHERE id = $1")
+                .bind(Uuid::from(id))
+                .fetch_optional(&self.pool)
+                .await?;
+        row.map(parse_topic).transpose()
+    }
+
+    /// `ON CONFLICT (id) DO NOTHING` skips the row before the title's
+    /// constraint is checked, so a taken id wins over a taken title.
+    async fn insert(&self, topic: &Topic) -> Result<TopicInsert, DbError> {
+        let result = sqlx::query(
+            "INSERT INTO topics (id, title, title_key, description) \
+             VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING",
+        )
+        .bind(Uuid::from(topic.id()))
+        .bind(topic.title().as_str())
+        .bind(topic.title().key())
+        .bind(topic.description())
+        .execute(&self.pool)
+        .await;
+        Ok(match title_taken(result)? {
+            None => TopicInsert::TitleTaken,
+            Some(1) => TopicInsert::Stored,
+            Some(_) => TopicInsert::IdTaken,
+        })
+    }
+
+    async fn update(&self, topic: &Topic) -> Result<TopicUpdate, DbError> {
+        let result = sqlx::query(
+            "UPDATE topics SET title = $2, title_key = $3, description = $4 WHERE id = $1",
+        )
+        .bind(Uuid::from(topic.id()))
+        .bind(topic.title().as_str())
+        .bind(topic.title().key())
+        .bind(topic.description())
+        .execute(&self.pool)
+        .await;
+        Ok(match title_taken(result)? {
+            None => TopicUpdate::TitleTaken,
+            Some(1) => TopicUpdate::Stored,
+            Some(_) => TopicUpdate::Missing,
+        })
+    }
+
+    async fn list(&self) -> Result<Vec<Topic>, DbError> {
+        let rows: Vec<TopicRow> =
+            sqlx::query_as("SELECT id, title, description FROM topics ORDER BY title_key, id")
+                .fetch_all(&self.pool)
+                .await?;
+        rows.into_iter().map(parse_topic).collect()
+    }
+}
+
+/// The rows written, or `None` when another Topic has the title's key.
+fn title_taken(
+    result: Result<sqlx::postgres::PgQueryResult, sqlx::Error>,
+) -> Result<Option<u64>, DbError> {
+    match result {
+        Ok(done) => Ok(Some(done.rows_affected())),
+        Err(sqlx::Error::Database(e)) if e.constraint() == Some(TITLE_TAKEN) => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn parse_topic((id, title, description): TopicRow) -> Result<Topic, DbError> {
+    let title = TopicTitle::parse(&title).map_err(|e| DbError::BadTitle {
+        id,
+        reason: e.to_string(),
+    })?;
+    Ok(Topic::new(id.into(), title, &description))
+}
 
 /// One kind's join table of Topic links, such as `action_topics`. Each kind
 /// that holds Topics names its table in a `const` beside its other queries.
