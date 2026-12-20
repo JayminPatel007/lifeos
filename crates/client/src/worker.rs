@@ -10,8 +10,8 @@ use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, DailyEntry,
     DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus,
     Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage,
-    MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Person,
-    PersonId, PersonName, PersonPage, PillarText, PillarsAndPurpose, Priority, Project,
+    MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable,
+    NotableEntry, NotableId, NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText, PillarsAndPurpose, Priority, Project,
     ProjectHealth, ProjectId, ProjectStatus, Rating, ReviewStep, Routine, RoutineId, RoutineStatus,
     StarredAction, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
     Url, WeekRollup, WeekStart, WeeklyReview,
@@ -187,6 +187,26 @@ pub enum Command {
     AddInteraction(Interaction),
     /// Replaces the stored interaction's date and note with `interaction`'s.
     EditInteraction(Interaction),
+    /// Every Notable of every year, newest first.
+    ListNotables,
+    /// Marks `item` Notable on `today`, as the Notable `id`.
+    MarkNotable {
+        id: NotableId,
+        item: NotableItem,
+        today: NaiveDate,
+        note: NotableNote,
+    },
+    /// Replaces the note of `item`'s Notable `id`.
+    EditNotable {
+        id: NotableId,
+        item: NotableItem,
+        note: NotableNote,
+    },
+    /// Removes `item`'s Notable `id`.
+    UnmarkNotable {
+        id: NotableId,
+        item: NotableItem,
+    },
 }
 
 /// Why a save that carries the version it read did not store.
@@ -242,6 +262,9 @@ pub enum Reply {
     PersonPage(PersonId, Result<PersonPage, String>),
     /// An interaction added to or edited on the Person.
     InteractionSaved(PersonId, InteractionId, Result<(), String>),
+    Notables(Result<Vec<NotableEntry>, String>),
+    /// A mark, note edit, or unmark of the item's Notable.
+    NotableChanged(NotableItem, Result<(), String>),
 }
 
 /// A thread that owns a tokio runtime and the gRPC client. The UI hands it
@@ -840,6 +863,62 @@ fn run(
                     result.map(drop).map_err(user_message),
                 )
             }
+            Command::ListNotables => {
+                let request = pb::ListNotablesRequest { year: None };
+                let result = runtime.block_on(knowledge.list_notables(request));
+                Reply::Notables(result.map_err(user_message).and_then(|response| {
+                    response
+                        .into_inner()
+                        .notables
+                        .into_iter()
+                        .map(parse_notable)
+                        .collect::<Result<_, _>>()
+                        .map_err(|e| format!("The server sent a Notable the client cannot read: {e}"))
+                }))
+            }
+            Command::MarkNotable {
+                id,
+                item,
+                today,
+                note,
+            } => {
+                let request = pb::MarkNotableRequest {
+                    id: Uuid::from(id).to_string(),
+                    item: Some(notable_item_to_proto(item)),
+                    today: format_date(today),
+                    note: note.as_str().to_owned(),
+                };
+                let result = runtime.block_on(knowledge.mark_notable(request));
+                Reply::NotableChanged(
+                    item,
+                    match result {
+                        // Another client marked it first.
+                        Err(status)
+                            if status.code() == Code::AlreadyExists
+                                && status.message().starts_with("item") =>
+                        {
+                            Err(ALREADY_NOTABLE.to_owned())
+                        }
+                        Err(status) => Err(user_message(status)),
+                        Ok(_) => Ok(()),
+                    },
+                )
+            }
+            Command::EditNotable { id, item, note } => {
+                let request = pb::EditNotableRequest {
+                    id: Uuid::from(id).to_string(),
+                    note: note.as_str().to_owned(),
+                };
+                let result = runtime.block_on(knowledge.edit_notable(request));
+                Reply::NotableChanged(item, result.map(drop).map_err(user_message))
+            }
+            Command::UnmarkNotable { id, item } => {
+                let request = pb::UnmarkNotableRequest {
+                    id: Uuid::from(id).to_string(),
+                };
+                let result = runtime.block_on(knowledge.unmark_notable(request));
+                Reply::NotableChanged(item, result.map(drop).map_err(user_message))
+            }
         };
         if replies.send(reply).is_err() {
             return;
@@ -850,6 +929,7 @@ fn run(
 
 const OVERLAP: &str = "These eight weeks share days with another DuoCycle.";
 const DUPLICATE_TOPIC: &str = "Already a Topic.";
+const ALREADY_NOTABLE: &str = "Already Notable.";
 
 /// The Goals of every aspiration, one dashboard at a time: the server has
 /// no call that lists Goals alone.
@@ -1477,6 +1557,44 @@ fn stage_to_proto(stage: MediaStage) -> pb::MediaStage {
         MediaStage::Plan => pb::MediaStage::Plan,
         MediaStage::Viewing => pb::MediaStage::Viewing,
         MediaStage::Completed => pb::MediaStage::Completed,
+    }
+}
+
+fn parse_notable(notable: pb::Notable) -> Result<NotableEntry, String> {
+    let item = notable.item.ok_or("no item")?;
+    let kind = match pb::NotableKind::try_from(item.kind) {
+        Ok(pb::NotableKind::Action) => NotableKind::Action,
+        Ok(pb::NotableKind::Goal) => NotableKind::Goal,
+        Ok(pb::NotableKind::Project) => NotableKind::Project,
+        Ok(pb::NotableKind::NeuroBit) => NotableKind::NeuroBit,
+        Ok(pb::NotableKind::Person) => NotableKind::Person,
+        Ok(pb::NotableKind::Unspecified) | Err(_) => {
+            return Err(format!("item kind {}", item.kind));
+        }
+    };
+    let note = NotableNote::parse(&notable.note).map_err(|e| e.to_string())?;
+    Ok(NotableEntry {
+        notable: Notable::new(
+            NotableId::from(parse_uuid(&notable.id)?),
+            NotableItem::of(kind, parse_uuid(&item.id)?),
+            parse_date(&notable.marked_on)?,
+            note,
+        ),
+        title: notable.item_title,
+    })
+}
+
+fn notable_item_to_proto(item: NotableItem) -> pb::NotableItem {
+    let kind = match item.kind() {
+        NotableKind::Action => pb::NotableKind::Action,
+        NotableKind::Goal => pb::NotableKind::Goal,
+        NotableKind::Project => pb::NotableKind::Project,
+        NotableKind::NeuroBit => pb::NotableKind::NeuroBit,
+        NotableKind::Person => pb::NotableKind::Person,
+    };
+    pb::NotableItem {
+        kind: kind.into(),
+        id: item.id().to_string(),
     }
 }
 

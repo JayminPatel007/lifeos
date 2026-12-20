@@ -1,4 +1,5 @@
-//! The Knowledge tab: Topics, NeuroBits, and People, one section at a time.
+//! The Knowledge tab: Topics, NeuroBits, People, and Remembrance, one
+//! section at a time.
 //! A Topic opens its page in place of the Topic list.
 
 use chrono::NaiveDate;
@@ -13,7 +14,9 @@ use egui::{
 };
 
 use crate::neurobits::NeuroBits;
+use crate::notables::{NotableAsk, Notables};
 use crate::people::People;
+use crate::remembrance::Remembrance;
 use crate::topic_page::{TopicPageView, TopicScreen};
 use crate::widgets::{ERROR_COLOR, segmented, title_label, weak_note};
 use crate::worker::{Command, SaveError, Worker};
@@ -37,6 +40,7 @@ enum Section {
     Topics,
     NeuroBits,
     People,
+    Remembrance,
 }
 
 pub struct KnowledgeZone {
@@ -44,6 +48,7 @@ pub struct KnowledgeZone {
     topics: Topics,
     neurobits: NeuroBits,
     people: People,
+    remembrance: Remembrance,
 }
 
 /// The Topics section: the list with its New topic form, or one Topic's
@@ -73,7 +78,7 @@ struct Draft {
 impl KnowledgeZone {
     /// Asks the server for the Topics, the NeuroBits, and the People right
     /// away, so the tab is ready the first time the user opens it.
-    pub fn new(worker: &Worker) -> Self {
+    pub fn new(worker: &Worker, today: NaiveDate) -> Self {
         worker.send(Command::ListTopics);
         KnowledgeZone {
             section: Section::Topics,
@@ -85,6 +90,7 @@ impl KnowledgeZone {
             },
             neurobits: NeuroBits::new(worker),
             people: People::new(worker),
+            remembrance: Remembrance::new(today),
         }
     }
 
@@ -212,7 +218,29 @@ impl KnowledgeZone {
     }
 
     /// `topics` is every Topic by title, for the forms that link to them.
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, topics: &[Topic], today: NaiveDate) {
+    /// `notables` marks the NeuroBits and People, and fills Remembrance.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        topics: &[Topic],
+        notables: &mut Notables,
+        today: NaiveDate,
+    ) {
+        let asked = self.section_ui(ui, worker, topics, notables, today);
+        if let Some(ask) = asked {
+            notables.ask(ask, ui.ctx(), worker);
+        }
+    }
+
+    fn section_ui(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        topics: &[Topic],
+        notables: &Notables,
+        today: NaiveDate,
+    ) -> Option<NotableAsk> {
         if self.section == Section::Topics
             && let Some(page) = &self.topics.open
         {
@@ -220,10 +248,13 @@ impl KnowledgeZone {
                 self.topics.open = None;
                 worker.send(Command::ListTopics);
             }
-            return;
+            return None;
         }
-        if self.section == Section::People && self.people.page_ui(ui, worker, topics, today) {
-            return;
+        if self.section == Section::People {
+            let (shown, asked) = self.people.page_ui(ui, worker, topics, notables, today);
+            if shown {
+                return asked;
+            }
         }
         let shown = self.section;
         ui.horizontal(|ui| {
@@ -233,6 +264,7 @@ impl KnowledgeZone {
                     (Section::Topics, "Topics"),
                     (Section::NeuroBits, "NeuroBits"),
                     (Section::People, "People"),
+                    (Section::Remembrance, "Remembrance"),
                 ];
                 if let Some(section) =
                     segmented(ui, &sections, self.section, Role::Tab, str::to_owned)
@@ -245,6 +277,7 @@ impl KnowledgeZone {
         // Topics in the Topic list's counts.
         if self.section != shown {
             self.reload(worker, today);
+            notables.reload(worker);
         }
         ui.add_space(12.0);
         match self.section {
@@ -252,9 +285,14 @@ impl KnowledgeZone {
                 if let Some(topic) = self.topics.ui(ui, worker) {
                     self.topics.open = Some(TopicScreen::open(topic, worker, today));
                 }
+                None
             }
-            Section::NeuroBits => self.neurobits.ui(ui, worker, topics),
-            Section::People => self.people.ui(ui, worker, topics, today),
+            Section::NeuroBits => self.neurobits.ui(ui, worker, topics, notables),
+            Section::People => {
+                self.people.ui(ui, worker, topics, today);
+                None
+            }
+            Section::Remembrance => self.remembrance.ui(ui, notables, today),
         }
     }
 }

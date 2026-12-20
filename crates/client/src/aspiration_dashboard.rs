@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use chrono::NaiveDate;
 use domain::{
     ActionId, Activity, AspirationDashboard, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration,
-    LifeAspirationId, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Routine,
+    LifeAspirationId, NotableItem, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Routine,
     RoutineId, RoutineStatus, Title, Topic, TopicSet,
 };
 use egui::accesskit::Role;
@@ -13,18 +13,21 @@ use egui::{
 };
 
 use crate::focus_zone::RoutineActions;
-use crate::topic_chips::{RowTopics, row_topics};
+use crate::notables::{NotableAsk, NotableState, Notables, marked_title};
+use crate::topic_chips::{RowTopics, TopicsAsk, row_topics};
 use crate::widgets::{
-    ERROR_COLOR, PILL_SIZE, PillStyle, back_link, pending_label, pill, row_button, title_label,
+    ERROR_COLOR, PILL_SIZE, PillStyle, back_link, pending_label, pill, row_button,
+    row_button_space, title_label,
 };
 use crate::worker::{Command, Worker};
 
-const GOAL_ROW_HEIGHT: f32 = 40.0;
-/// A Goal row's first line, when a line for its Topics follows.
+/// A Goal row's first line, which its Topics line follows.
 const GOAL_TITLE_LINE_HEIGHT: f32 = 36.0;
 const TOPICS_LINE_HEIGHT: f32 = 20.0;
 /// The title line, the Topics line, and space under them.
-const GOAL_ROW_WITH_TOPICS_HEIGHT: f32 = GOAL_TITLE_LINE_HEIGHT + TOPICS_LINE_HEIGHT + 8.0;
+const GOAL_ROW_HEIGHT: f32 = GOAL_TITLE_LINE_HEIGHT + TOPICS_LINE_HEIGHT + 8.0;
+/// A Goal still saving, which has no Topics line yet.
+const SAVING_GOAL_ROW_HEIGHT: f32 = 40.0;
 /// The height of a Project or Routine row.
 const PROJECT_ROW_HEIGHT: f32 = 30.0;
 /// How far a Goal's Projects and Routines sit to the right of the Goal.
@@ -46,6 +49,8 @@ pub const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
 pub const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
 const IDLE_COLOR: Color32 = Color32::from_rgb(140, 140, 140);
 const ON_HOLD_COLOR: Color32 = Color32::from_rgb(230, 145, 56);
+/// The text of a Project row's Notable button, whose space a Routine row keeps.
+const NOTABLE: &str = "Notable";
 /// The priority of the Action that **Add today** makes, the Focus Zone's default.
 const ROUTINE_PRIORITY: Priority = Priority::P2;
 
@@ -174,6 +179,7 @@ enum Event {
     CloseForm,
     /// Submits the open Add project or Add routine form.
     AddChild,
+    Notable(NotableAsk),
 }
 
 impl Draft {
@@ -360,7 +366,8 @@ impl Dashboard {
 
     /// Returns true when the user asked to go back to the list. `routine_actions`
     /// tells which Routines already have an Action on `today`. `topics` is
-    /// every Topic by title, for the Goals' Topics… menus.
+    /// every Topic by title, for the Goals' Topics… menus. `notables` marks
+    /// the Goals and Projects.
     pub fn ui(
         &mut self,
         ui: &mut Ui,
@@ -368,6 +375,7 @@ impl Dashboard {
         today: NaiveDate,
         routine_actions: &RoutineActions,
         topics: &[Topic],
+        notables: &mut Notables,
     ) -> bool {
         let mut asked = None;
         if back_link(ui, "Alignment Zone").clicked() {
@@ -381,11 +389,12 @@ impl Dashboard {
         }
         ui.add_space(8.0);
         ui.separator();
-        if let Some(event) = self.goals(ui, today, routine_actions, topics) {
+        if let Some(event) = self.goals(ui, today, routine_actions, topics, notables) {
             asked = Some(event);
         }
         match asked {
             Some(Event::Back) => return true,
+            Some(Event::Notable(ask)) => notables.ask(ask, ui.ctx(), worker),
             Some(event) => self.handle(ui, event, worker, today),
             None => {}
         }
@@ -464,6 +473,7 @@ impl Dashboard {
         today: NaiveDate,
         routine_actions: &RoutineActions,
         topics: &[Topic],
+        notables: &Notables,
     ) -> Option<Event> {
         let goals: &[GoalSection] = match &self.view {
             View::Loaded(dashboard) => &dashboard.goals,
@@ -495,12 +505,18 @@ impl Dashboard {
                 let mut form = form.as_mut().filter(|f| f.goal == goal.id());
                 let open = form.as_ref().map(|f| f.child);
                 let change = changes.get(&Item::Goal(goal.id()));
-                if let Some(event) = goal_row(ui, goal, change, open, topics) {
+                if let Some(event) = goal_row(ui, goal, change, open, topics, notables) {
                     asked = Some(event);
                 }
                 for (project, health) in projects {
                     let change = changes.get(&Item::Project(project.id()));
-                    if let Some(event) = project_row(ui, project, *health, change) {
+                    let row = ProjectRow {
+                        project,
+                        health: *health,
+                        change,
+                        notables,
+                    };
+                    if let Some(event) = project_row(ui, row) {
                         asked = Some(event);
                     }
                 }
@@ -557,7 +573,7 @@ impl Dashboard {
 
     fn handle(&mut self, ui: &Ui, event: Event, worker: &Worker, today: NaiveDate) {
         match event {
-            Event::Back => {}
+            Event::Back | Event::Notable(_) => {}
             Event::AddGoal => {
                 let Some((title, target)) = self.goal_draft.parse() else {
                     return;
@@ -658,25 +674,22 @@ fn no_active_goal_prompt(ui: &mut Ui) {
         });
 }
 
-/// A Goal's heading row: its status, title, status controls, Add project,
-/// Add routine, and target. Once any Topic exists, a second line under the
-/// title shows the Goal's Topics, or **Topics…** to set them: the first
-/// line has no room left for them beside a title. `open` is the form open
-/// under the Goal, whose button hides. Returns what the user asked of it
-/// this frame.
+/// A Goal's heading row: its status, title with the Notable marker, status
+/// controls, Add project, Add routine, and target. A second line under the
+/// title shows the Goal's Topics, or **Topics…**, whose menu sets them and
+/// marks the Goal Notable: the first line has no room left for them beside
+/// a title. `open` is the form open under the Goal, whose button hides.
+/// Returns what the user asked of it this frame.
 fn goal_row(
     ui: &mut Ui,
     goal: &Goal,
     change: Option<&Change>,
     open: Option<Child>,
     topics: &[Topic],
+    notables: &Notables,
 ) -> Option<Event> {
-    let (title_height, height) = if topics.is_empty() {
-        (GOAL_ROW_HEIGHT, GOAL_ROW_HEIGHT)
-    } else {
-        (GOAL_TITLE_LINE_HEIGHT, GOAL_ROW_WITH_TOPICS_HEIGHT)
-    };
-    let size = vec2(ui.available_width(), height);
+    let item = NotableItem::Goal(goal.id());
+    let size = vec2(ui.available_width(), GOAL_ROW_HEIGHT);
     if skip_hidden_row(ui, size) {
         return None;
     }
@@ -685,7 +698,7 @@ fn goal_row(
         .rect_filled(rect, 6.0, ui.visuals().faint_bg_color);
     let title = goal.title().as_str();
     let mut asked = None;
-    let title_line = Rect::from_min_size(rect.min, vec2(rect.width(), title_height));
+    let title_line = Rect::from_min_size(rect.min, vec2(rect.width(), GOAL_TITLE_LINE_HEIGHT));
     let mut line = ui.new_child(
         UiBuilder::new()
             .max_rect(title_line)
@@ -713,20 +726,19 @@ fn goal_row(
     }
     let gap = line.spacing().item_spacing.x;
     let width = line.available_width() - (ROW_PADDING + PILL_SIZE.x + TITLE_GAP + 2.0 * gap);
-    title_label(
+    marked_title(
         &mut line,
         RichText::new(title).size(16.0).strong(),
+        None,
         width,
         Role::Heading,
+        notables.of(item),
     );
     // Right to left, the cursor now ends where the title starts.
     let title_left = line.cursor().max.x + gap;
     line.add_space(TITLE_GAP);
     let (text, color) = goal_status_look(goal.status());
     pill(&mut line, text, color, PillStyle::Filled);
-    if topics.is_empty() {
-        return asked;
-    }
     let topics_line = Rect::from_min_max(
         pos2(title_left, title_line.bottom()),
         pos2(
@@ -748,17 +760,34 @@ fn goal_row(
             noun: "A Goal",
             max_width: topics_line.width(),
             enabled: matches!(change, None | Some(Change::Failed(_))),
+            notable: Some((notables, item)),
         },
     );
-    if let Some(set) = chosen.filter(|set| set != goal.topics()) {
-        asked = Some(Event::SetTopics(goal.id(), set));
+    match chosen {
+        Some(TopicsAsk::Set(set)) if &set != goal.topics() => {
+            asked = Some(Event::SetTopics(goal.id(), set));
+        }
+        Some(TopicsAsk::Notable(ask)) => asked = Some(Event::Notable(ask)),
+        Some(TopicsAsk::Set(_)) | None => {}
+    }
+    // After the chips, what the Goal's Notable is doing.
+    match notables.state(item) {
+        NotableState::AtRest(_) => {}
+        NotableState::Pending(text) => {
+            line.add_space(8.0);
+            pending_label(&mut line, text);
+        }
+        NotableState::Failed(_, message) => {
+            line.add_space(8.0);
+            line.label(RichText::new(message).color(ERROR_COLOR));
+        }
     }
     asked
 }
 
 /// A Goal sent to the server and not yet in a dashboard from it.
 fn saving_goal_row(ui: &mut Ui, goal: &Goal) {
-    let size = vec2(ui.available_width(), GOAL_ROW_HEIGHT);
+    let size = vec2(ui.available_width(), SAVING_GOAL_ROW_HEIGHT);
     ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
         ui.set_min_size(size);
         ui.add_space(ROW_PADDING);
@@ -808,28 +837,49 @@ where
     chosen
 }
 
-/// A Project under its Goal, with its status buttons. Its title reads as a
-/// list item, so a screen reader hears the Goal's Projects and Routines as
-/// a list under the Goal's heading.
-fn project_row(
-    ui: &mut Ui,
-    project: &Project,
+/// What one Project row shows.
+struct ProjectRow<'a> {
+    project: &'a Project,
     health: ProjectHealth,
-    change: Option<&Change>,
-) -> Option<Event> {
+    change: Option<&'a Change>,
+    notables: &'a Notables,
+}
+
+/// A Project under its Goal, with **Notable** beside its target and its
+/// status buttons. Its title reads as a list item, so a screen reader hears
+/// the Goal's Projects and Routines as a list under the Goal's heading.
+fn project_row(ui: &mut Ui, row: ProjectRow<'_>) -> Option<Event> {
+    let ProjectRow {
+        project,
+        health,
+        change,
+        notables,
+    } = row;
     let (text, color) = project_status_look(project.status());
     let title = project.title().as_str();
+    let item = NotableItem::Project(project.id());
     let mut asked = None;
     indented_row(ui, PROJECT_ROW_HEIGHT, |ui| {
         target_text(ui, project.target());
         ui.add_space(8.0);
+        if let Some(ask) = notables.button(ui, item, title) {
+            asked = Some(Event::Notable(ask));
+        }
         let next = project.status().allowed_next();
         if let Some(to) = status_controls(ui, title, change, next, project_verb) {
             asked = Some(Event::SetStatus(StatusChange::Project(project.id(), to)));
         }
         ui.add_space(8.0);
         health_text(ui, health);
-        title_width_label(ui, RichText::new(title), Role::ListItem);
+        let width = child_title_width(ui);
+        marked_title(
+            ui,
+            RichText::new(title).size(14.5),
+            None,
+            width,
+            Role::ListItem,
+            notables.of(item),
+        );
         ui.add_space(TITLE_GAP);
         pill(ui, text, color, PillStyle::Filled);
     });
@@ -860,6 +910,9 @@ fn routine_row(ui: &mut Ui, row: RoutineRow<'_>) -> Option<Event> {
     indented_row(ui, PROJECT_ROW_HEIGHT, |ui| {
         column_text(ui, "Routine");
         ui.add_space(8.0);
+        // A Routine cannot be Notable. Its buttons line up with its Goal's
+        // Projects' all the same.
+        row_button_space(ui, NOTABLE);
         match change {
             Some(Change::Sent(request) | Change::Stored(request)) => {
                 pending_label(ui, request.pending_text());
@@ -1020,9 +1073,16 @@ fn skip_hidden_row(ui: &mut Ui, size: Vec2) -> bool {
 /// A Project's or Routine's title in whatever width the row leaves beside its pill and
 /// the indent.
 fn title_width_label(ui: &mut Ui, text: RichText, role: Role) {
+    let width = child_title_width(ui);
+    title_label(ui, text.size(14.5), width, role);
+}
+
+/// The width a Project's or Routine's row leaves for its title beside its
+/// pill and the indent.
+fn child_title_width(ui: &Ui) -> f32 {
     let fixed =
         PROJECT_INDENT + ROW_PADDING + PILL_SIZE.x + TITLE_GAP + 2.0 * ui.spacing().item_spacing.x;
-    title_label(ui, text.size(14.5), ui.available_width() - fixed, role);
+    ui.available_width() - fixed
 }
 
 /// "2 open Actions", or "No next Action" in the warning color, a gentle

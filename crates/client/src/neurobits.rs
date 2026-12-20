@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use std::mem;
 
 use domain::{
-    MediaStage, NeuroBit, NeuroBitError, NeuroBitId, NeuroBitSegment, Rating, Title, Topic,
-    TopicId, TopicSet, Url,
+    MediaStage, NeuroBit, NeuroBitError, NeuroBitId, NeuroBitSegment, NotableItem, Rating, Title,
+    Topic, TopicId, TopicSet, Url,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -17,11 +17,12 @@ use egui::{
 
 use crate::aspiration_dashboard::{ACTIVE_COLOR, COMPLETED_COLOR};
 use crate::daily_entry::{STAR_COLOR, paint_outline, paint_star};
+use crate::notables::{NotableAsk, Notables, marked_title};
 use crate::topic_chips::{PICKER_CHIP_HEIGHT, topic_picker};
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{
     ERROR_COLOR, PillStyle, SEGMENT_HEIGHT, fitted_label, form_label, pending_label, pill,
-    row_button, segmented, title_label, title_with_note,
+    row_button, segmented, title_label,
 };
 use crate::worker::{Command, SaveError, Worker};
 
@@ -105,6 +106,7 @@ enum Event {
     CloseForm,
     Submit,
     Edit(NeuroBitId, BitEdit),
+    Notable(NotableAsk),
 }
 
 impl NeuroBits {
@@ -204,7 +206,15 @@ impl NeuroBits {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, topics: &[Topic]) {
+    /// `notables` marks the cards and rows. Returns what the user asked of
+    /// a NeuroBit's Notable.
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        worker: &Worker,
+        topics: &[Topic],
+        notables: &Notables,
+    ) -> Option<NotableAsk> {
         let mut events = Vec::new();
         ui.horizontal(|ui| {
             let filters = [
@@ -244,11 +254,16 @@ impl NeuroBits {
                     form.ui(ui, topics, &mut events);
                     ui.add_space(14.0);
                 }
-                self.content(ui, &mut events);
+                self.content(ui, notables, &mut events);
             });
+        let mut asked = None;
         for event in events {
-            self.handle(event, ui, worker);
+            match event {
+                Event::Notable(ask) => asked = Some(ask),
+                event => self.handle(event, ui, worker),
+            }
         }
+        asked
     }
 
     fn handle(&mut self, event: Event, ui: &Ui, worker: &Worker) {
@@ -269,6 +284,7 @@ impl NeuroBits {
                     self.form = None;
                 }
             }
+            Event::Notable(_) => {}
             Event::Edit(id, edit) => {
                 self.notice = None;
                 let Listing::Loaded(cards) = &mut self.list else {
@@ -284,7 +300,7 @@ impl NeuroBits {
         }
     }
 
-    fn content(&self, ui: &mut Ui, events: &mut Vec<Event>) {
+    fn content(&self, ui: &mut Ui, notables: &Notables, events: &mut Vec<Event>) {
         let cards: &[Card] = match &self.list {
             Listing::Loading => return,
             Listing::Loaded(cards) => cards,
@@ -308,13 +324,15 @@ impl NeuroBits {
                 .collect(),
         };
         match self.filter {
-            Some(NeuroBitSegment::Media) => pipeline(ui, &of(NeuroBitSegment::Media), events),
+            Some(NeuroBitSegment::Media) => {
+                pipeline(ui, &of(NeuroBitSegment::Media), notables, events);
+            }
             Some(segment) => {
                 let kind = of(segment);
                 if kind.is_empty() {
                     ui.label(RichText::new(format!("No {} yet.", segment_name(segment))).weak());
                 }
-                plain_list(ui, &kind);
+                plain_list(ui, &kind, notables, events);
             }
             None => {
                 let kinds = SEGMENTS.map(|segment| (segment, of(segment)));
@@ -337,8 +355,10 @@ impl NeuroBits {
                     fitted_label(ui, heading, Role::Heading);
                     ui.add_space(8.0);
                     match segment {
-                        NeuroBitSegment::Media => pipeline(ui, kind, events),
-                        NeuroBitSegment::Note | NeuroBitSegment::Document => plain_list(ui, kind),
+                        NeuroBitSegment::Media => pipeline(ui, kind, notables, events),
+                        NeuroBitSegment::Note | NeuroBitSegment::Document => {
+                            plain_list(ui, kind, notables, events);
+                        }
                     }
                 }
             }
@@ -400,7 +420,7 @@ impl Kind<'_> {
 
 /// Media as three columns, Plan, Viewing, and Completed, each card under
 /// the stage it shows.
-fn pipeline(ui: &mut Ui, media: &Kind<'_>, events: &mut Vec<Event>) {
+fn pipeline(ui: &mut Ui, media: &Kind<'_>, notables: &Notables, events: &mut Vec<Event>) {
     let width = (ui.available_width() - 2.0 * COLUMN_GAP) / 3.0;
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = COLUMN_GAP;
@@ -421,7 +441,7 @@ fn pipeline(ui: &mut Ui, media: &Kind<'_>, events: &mut Vec<Event>) {
                 };
                 column_header(ui, stage, cards.len() + saving.len());
                 for card in &cards {
-                    if let Some(event) = media_card(ui, card) {
+                    if let Some(event) = media_card(ui, card, notables) {
                         events.push(event);
                     }
                 }
@@ -499,24 +519,33 @@ fn card_frame(ui: &Ui) -> Frame {
         .inner_margin(Margin::symmetric(10, 8))
 }
 
-/// One piece of Media: its title, where it lives, and the moves its stage
-/// allows. A Completed card shows its rating as stars to click. Returns
-/// what the user asked of it.
-fn media_card(ui: &mut Ui, card: &Card) -> Option<Event> {
+/// One piece of Media: its title with the Notable marker, where it lives,
+/// **Notable**, and the moves its stage allows. A Completed card shows its
+/// rating as stars to click. Returns what the user asked of it.
+fn media_card(ui: &mut Ui, card: &Card, notables: &Notables) -> Option<Event> {
     let bit = card.shown()?;
     let stage = bit.kind().stage()?;
     let title = bit.title().as_str();
+    let item = NotableItem::NeuroBit(bit.id());
     let mut asked = None;
     card_frame(ui).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 2.0;
-        let width = ui.available_width();
-        title_label(
-            ui,
-            RichText::new(title).size(14.5).strong(),
-            width,
-            Role::ListItem,
-        );
+        // Notable sits at the title's right, since the line of moves has
+        // no room left beside a Completed card's stars.
+        let line = vec2(ui.available_width(), ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(line, Layout::right_to_left(Align::Center), |ui| {
+            if !card.is_saving()
+                && let Some(ask) = notables.button(ui, item, title)
+            {
+                asked = Some(Event::Notable(ask));
+            }
+            let width = ui.available_width();
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                let text = RichText::new(title).size(14.5).strong();
+                marked_title(ui, text, None, width, Role::ListItem, notables.of(item));
+            });
+        });
         if let Some(url) = bit.url() {
             link(ui, url);
         }
@@ -563,51 +592,70 @@ fn saving_card(ui: &mut Ui, bit: &NeuroBit) {
 
 /// Notes or Documents, one row each: the title, then a Note's first line
 /// or a Document's link.
-fn plain_list(ui: &mut Ui, kind: &Kind<'_>) {
+fn plain_list(ui: &mut Ui, kind: &Kind<'_>, notables: &Notables, events: &mut Vec<Event>) {
     ui.spacing_mut().item_spacing.y = 0.0;
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
     let top = ui.cursor().top();
     ui.painter().hline(ui.max_rect().x_range(), top, line);
     for card in &kind.cards {
-        if let Some(bit) = card.shown() {
-            list_row(ui, bit, false);
+        if let Some(bit) = card.shown()
+            && let Some(ask) = list_row(ui, bit, Some(notables))
+        {
+            events.push(Event::Notable(ask));
         }
     }
     for bit in &kind.saving {
-        list_row(ui, bit, true);
+        list_row(ui, bit, None);
     }
 }
 
-fn list_row(ui: &mut Ui, bit: &NeuroBit, saving: bool) {
+/// A Note or a Document with its link, if any, and **Notable**. A row with
+/// no `notables` is still saving. Returns what the user asked of its
+/// Notable.
+fn list_row(ui: &mut Ui, bit: &NeuroBit, notables: Option<&Notables>) -> Option<NotableAsk> {
     let size = vec2(ui.available_width(), LIST_ROW_HEIGHT);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
     ui.painter().hline(rect.x_range(), rect.bottom(), line);
     if !ui.is_rect_visible(rect) {
-        return;
+        return None;
     }
     let mut row = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(rect.shrink2(vec2(ROW_PADDING, 0.0)))
             .layout(Layout::right_to_left(Align::Center)),
     );
-    if saving {
-        pending_label(&mut row, "Saving…");
-    } else if let Some(url) = bit.url() {
-        link(&mut row, url);
+    let item = NotableItem::NeuroBit(bit.id());
+    let title = bit.title().as_str();
+    let mut asked = None;
+    match notables {
+        None => pending_label(&mut row, "Saving…"),
+        Some(notables) => {
+            asked = notables.button(&mut row, item, title);
+            if let Some(url) = bit.url() {
+                row.add_space(4.0);
+                link(&mut row, url);
+            }
+        }
     }
     row.add_space(12.0);
     let width = row.available_width();
-    let title = RichText::new(bit.title().as_str()).size(14.5);
-    let title = if saving { title.weak() } else { title.strong() };
-    let first_line = bit.body().lines().find(|l| !l.trim().is_empty());
-    row.with_layout(
-        Layout::left_to_right(Align::Center),
-        |ui| match first_line {
-            Some(line) => title_with_note(ui, title, line.trim(), width, Role::ListItem),
-            None => title_label(ui, title, width, Role::ListItem),
-        },
-    );
+    let text = RichText::new(title).size(14.5);
+    let text = if notables.is_some() {
+        text.strong()
+    } else {
+        text.weak()
+    };
+    let first_line = bit
+        .body()
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .map(str::trim);
+    let notable = notables.and_then(|n| n.of(item));
+    row.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        marked_title(ui, text, first_line, width, Role::ListItem, notable);
+    });
+    asked
 }
 
 /// Where a URL points, such as "example.com", as a link that opens it.
