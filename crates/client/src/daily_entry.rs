@@ -29,13 +29,35 @@ const STAR_COLOR: Color32 = Color32::from_rgb(236, 178, 46);
 /// The side of a row's star.
 pub const STAR_SIZE: f32 = 16.0;
 const CHIP_HEIGHT: f32 = 24.0;
-const CHIP_PADDING: f32 = 10.0;
-const CHIP_STAR_SIZE: f32 = 12.0;
-const CHIP_GAP: f32 = 6.0;
+pub const CHIP_GAP: f32 = 6.0;
 /// A long title in the strip is cut short with "…" past this width.
 const CHIP_MAX_TEXT_WIDTH: f32 = 190.0;
 /// How strongly a done success Action shows, like a completed row's pill.
 const DONE_STRENGTH: f32 = 0.55;
+
+/// How big a success chip is drawn.
+pub struct ChipSize {
+    height: f32,
+    font: f32,
+    star: f32,
+    padding: f32,
+}
+
+/// The strip's chips in the Focus Zone.
+const STRIP_CHIP: ChipSize = ChipSize {
+    height: CHIP_HEIGHT,
+    font: 14.0,
+    star: 12.0,
+    padding: 10.0,
+};
+
+/// The chips on a day's row in the Cycles tab.
+pub const DAY_CHIP: ChipSize = ChipSize {
+    height: 20.0,
+    font: 12.5,
+    star: 10.0,
+    padding: 7.0,
+};
 
 /// Today's daily entry as the server last stored it, with the user's
 /// changes that are on their way there.
@@ -397,7 +419,9 @@ impl TodayEntry {
                             for (index, (action, done)) in rows.iter().enumerate() {
                                 let left = (rows.len() - index) as f32;
                                 let share = (ui.available_width() - CHIP_GAP * (left - 1.0)) / left;
-                                success_chip(ui, action, *done, share);
+                                let title = action.title().as_str();
+                                let name = done_name(title, *done);
+                                success_chip(ui, title, *done, share, &STRIP_CHIP, &name);
                             }
                         }
                         (_, None) => pending_label(ui, "Loading…"),
@@ -502,11 +526,25 @@ fn success_rows<'a>(entry: &DailyEntry, view: Option<&'a FocusView>) -> Vec<(&'a
     rows
 }
 
-/// One success Action in the strip: a star and its title in a tinted chip
-/// at most `max_width` wide. A screen reader hears "<title>" or
-/// "<title>, done".
-fn success_chip(ui: &mut Ui, action: &Action, done: bool, max_width: f32) {
-    let title = action.title().as_str();
+/// What a screen reader calls a success Action: "<title>" or "<title>, done".
+pub fn done_name(title: &str, done: bool) -> String {
+    if done {
+        format!("{title}, done")
+    } else {
+        title.to_owned()
+    }
+}
+
+/// One success Action: a star and its title in a tinted chip at most
+/// `max_width` wide, struck through when done. A screen reader hears `name`.
+pub fn success_chip(
+    ui: &mut Ui,
+    title: &str,
+    done: bool,
+    max_width: f32,
+    size: &ChipSize,
+    name: &str,
+) {
     let strength = if done { DONE_STRENGTH } else { 1.0 };
     let text_color = if done {
         ui.visuals().weak_text_color()
@@ -514,7 +552,7 @@ fn success_chip(ui: &mut Ui, action: &Action, done: bool, max_width: f32) {
         ui.visuals().strong_text_color()
     };
     let format = TextFormat {
-        font_id: FontId::proportional(14.0),
+        font_id: FontId::proportional(size.font),
         color: text_color,
         strikethrough: if done {
             Stroke::new(1.0, text_color)
@@ -524,31 +562,26 @@ fn success_chip(ui: &mut Ui, action: &Action, done: bool, max_width: f32) {
         ..TextFormat::default()
     };
     let mut job = LayoutJob::single_section(title.to_owned(), format);
-    let fixed = 2.0 * CHIP_PADDING + CHIP_STAR_SIZE + CHIP_GAP;
+    let fixed = 2.0 * size.padding + size.star + CHIP_GAP;
     job.wrap = TextWrapping::truncate_at_width((max_width - fixed).clamp(0.0, CHIP_MAX_TEXT_WIDTH));
     let galley = ui.painter().layout_job(job);
-    let size = vec2(galley.size().x + fixed, CHIP_HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    let name = if done {
-        format!("{title}, done")
-    } else {
-        title.to_owned()
-    };
-    response.widget_info(|| WidgetInfo::labeled(Role::ListItem, true, &name));
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(galley.size().x + fixed, size.height), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::ListItem, true, name));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         painter.rect_filled(rect, 6.0, STAR_COLOR.gamma_multiply(0.14 * strength));
         let star = Pos2::new(
-            rect.left() + CHIP_PADDING + CHIP_STAR_SIZE / 2.0,
+            rect.left() + size.padding + size.star / 2.0,
             rect.center().y,
         );
         paint_star(
             painter,
             star,
-            CHIP_STAR_SIZE / 2.0,
+            size.star / 2.0,
             STAR_COLOR.gamma_multiply(strength),
         );
-        let text_left = rect.left() + CHIP_PADDING + CHIP_STAR_SIZE + CHIP_GAP;
+        let text_left = rect.left() + size.padding + size.star + CHIP_GAP;
         let top = rect.center().y - galley.size().y / 2.0;
         let elided = galley.elided;
         painter.galley(Pos2::new(text_left, top), galley, text_color);

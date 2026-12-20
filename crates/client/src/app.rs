@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 use crate::alignment_zone::AlignmentZone;
 use crate::aspiration_dashboard::Item;
 use crate::clock::Clock;
+use crate::cycles_zone::CyclesZone;
 use crate::focus_zone::FocusZone;
 use crate::nav::{self, Zone};
 use crate::worker::{Command, Reply, ServerAddr, Worker};
@@ -37,6 +38,7 @@ pub struct App {
     zone: Zone,
     focus_zone: FocusZone,
     alignment_zone: AlignmentZone,
+    cycles_zone: CyclesZone,
 }
 
 impl App {
@@ -48,6 +50,7 @@ impl App {
         let worker = Worker::spawn(server, cc.egui_ctx.clone());
         let focus_zone = FocusZone::new(&worker, clock.today());
         let alignment_zone = AlignmentZone::new(&worker);
+        let cycles_zone = CyclesZone::new(&worker, clock.today());
         App {
             worker,
             connection: Connection::Connecting,
@@ -56,6 +59,7 @@ impl App {
             zone: Zone::Focus,
             focus_zone,
             alignment_zone,
+            cycles_zone,
         }
     }
 
@@ -68,6 +72,8 @@ impl App {
                             self.focus_zone
                                 .reload_if_failed(&self.worker, self.clock.today());
                             self.alignment_zone.reload_if_failed(&self.worker);
+                            self.cycles_zone
+                                .reload_if_failed(&self.worker, self.clock.today());
                             Connection::Connected { server_version }
                         }
                         None => Connection::Unreachable,
@@ -105,6 +111,24 @@ impl App {
                 Reply::DailyEntrySaved(result) => {
                     self.focus_zone.daily_entry_saved(result, &self.worker);
                 }
+                Reply::WeeklyReview(week, result) => {
+                    self.cycles_zone.review_loaded(week, result, &self.worker);
+                }
+                Reply::WeeklyReviewSaved(week, result) => {
+                    self.cycles_zone.review_saved(week, result, &self.worker);
+                }
+                Reply::CurrentDuoCycle(result) => {
+                    self.cycles_zone
+                        .duo_loaded(result, &self.worker, self.clock.today());
+                }
+                Reply::DuoCycleCreated(result) => {
+                    self.cycles_zone.duo_created(result, self.clock.today());
+                }
+                Reply::DuoCycleSaved(result) => {
+                    self.cycles_zone
+                        .duo_saved(result, &self.worker, self.clock.today());
+                }
+                Reply::Goals(result) => self.cycles_zone.goals_listed(result),
                 Reply::RoutineCreated(id, result) => {
                     self.alignment_zone
                         .routine_created(id, result, &self.worker);
@@ -156,6 +180,7 @@ impl eframe::App for App {
             match self.zone {
                 Zone::Focus => self.focus_zone.reload(&self.worker, self.clock.today()),
                 Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),
+                Zone::Cycles => self.cycles_zone.reload(&self.worker, self.clock.today()),
             }
         }
         egui::Panel::bottom("status").show(ui, |ui| {
@@ -170,6 +195,7 @@ impl eframe::App for App {
                     self.alignment_zone
                         .ui(ui, &self.worker, self.clock.today(), routine_actions);
                 }
+                Zone::Cycles => self.cycles_zone.ui(ui, &self.worker, self.clock.today()),
             });
     }
 }
