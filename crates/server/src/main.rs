@@ -3,6 +3,7 @@ mod app {
     pub mod cycles;
     pub mod duo_cycles;
     pub mod focus;
+    pub mod knowledge;
     pub mod weekly_reviews;
 }
 mod config;
