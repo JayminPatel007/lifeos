@@ -8,6 +8,7 @@ mod goal;
 mod ids;
 mod interaction;
 mod neurobit;
+mod notable;
 mod person;
 mod pillars;
 mod project;
@@ -17,6 +18,7 @@ mod title;
 mod topic;
 mod week;
 mod weekly_review;
+mod year;
 
 pub use action::{Action, ActionError, ActionLink, ActionState, Priority};
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
@@ -26,14 +28,15 @@ pub use duo_cycle::{DuoCycle, DuoCycleError, DuoPriority};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalStatus};
 pub use ids::{
-    ActionId, DuoCycleId, GoalId, InteractionId, LifeAspirationId, NeuroBitId, PersonId, ProjectId,
-    RoutineId, TopicId,
+    ActionId, DuoCycleId, GoalId, InteractionId, LifeAspirationId, NeuroBitId, NotableId, PersonId,
+    ProjectId, RoutineId, TopicId,
 };
 pub use interaction::Interaction;
 pub use neurobit::{
     MediaStage, MediaState, NeuroBit, NeuroBitError, NeuroBitFilter, NeuroBitKind,
     NeuroBitRevision, NeuroBitSegment, NeuroBitSummary, Rating, RatingError, Url, UrlError,
 };
+pub use notable::{Notable, NotableEntry, NotableItem, NotableKind, NotableNote, NotableNoteError};
 pub use person::{Person, PersonName, PersonNameError, PersonPage};
 pub use pillars::{PillarText, PillarTextError, PillarsAndPurpose, PillarsError};
 pub use project::{Project, ProjectError, ProjectHealth, ProjectStatus};
@@ -41,9 +44,9 @@ pub use repository::{
     ActionInsert, ActionRepository, ActionUpdate, ChildInsert, DailyEntryRepository,
     DailyEntrySave, DuoCycleInsert, DuoCycleRepository, DuoCycleSave, GoalRepository,
     InteractionInsert, InteractionRepository, LifeAspirationRepository, NeuroBitInsert,
-    NeuroBitRepository, NeuroBitSave, PersonInsert, PersonRepository, PersonSave,
-    PillarsRepository, ProjectRepository, RoutineRepository, TopicInsert, TopicRepository,
-    TopicUpdate, TopicsSave, WeeklyReviewRepository,
+    NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository, PersonInsert,
+    PersonRepository, PersonSave, PillarsRepository, ProjectRepository, RoutineRepository,
+    TopicInsert, TopicRepository, TopicUpdate, TopicsSave, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use title::{Title, TitleError};
@@ -54,3 +57,4 @@ pub use week::{WeekStart, WeekStartError};
 pub use weekly_review::{
     DayRollup, ReviewStep, StarredAction, WeekData, WeekRollup, WeeklyReview, WeeklyReviewError,
 };
+pub use year::{Year, YearError};

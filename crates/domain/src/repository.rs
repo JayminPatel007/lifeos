@@ -6,8 +6,9 @@ use chrono::NaiveDate;
 use crate::{
     Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, Interaction,
     InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
-    NeuroBitSummary, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId,
-    ProjectStatus, Routine, RoutineId, Topic, TopicId, TopicLinkCounts, WeekStart, WeeklyReview,
+    NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind, OpenActionCounts, Person,
+    PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine, RoutineId, Topic,
+    TopicId, TopicLinkCounts, WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -594,4 +595,60 @@ pub trait InteractionRepository {
         &self,
         person: PersonId,
     ) -> impl Future<Output = Result<Vec<Interaction>, Self::Error>> + Send;
+}
+
+/// What happened when a new Notable was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotableInsert {
+    Stored,
+    /// A Notable with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// Another Notable marks the same item. Nothing changed.
+    ItemTaken,
+    /// The item is not stored. Nothing changed.
+    ItemMissing,
+}
+
+/// Loads and stores whole `Notable` aggregates. The store, not the caller,
+/// keeps an item to one Notable, so two racing marks cannot both land.
+pub trait NotableRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The Notable and its item's title.
+    fn get(
+        &self,
+        id: NotableId,
+    ) -> impl Future<Output = Result<Option<NotableEntry>, Self::Error>> + Send;
+
+    /// Stores a new Notable. A taken id wins over a taken or missing item,
+    /// so a retry finds its id taken.
+    fn insert(
+        &self,
+        notable: &Notable,
+    ) -> impl Future<Output = Result<NotableInsert, Self::Error>> + Send;
+
+    /// Stores `notable`'s note over the stored one. The last edit wins.
+    /// Returns `false` and changes nothing when none has the id.
+    fn save_note(
+        &self,
+        notable: &Notable,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Removes the Notable if it is stored.
+    fn delete(&self, id: NotableId) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// The Notables marked in `year`, or every Notable when `None`, each
+    /// with its item's title, by day marked, newest first, then the one
+    /// marked later first.
+    fn list(
+        &self,
+        year: Option<Year>,
+    ) -> impl Future<Output = Result<Vec<NotableEntry>, Self::Error>> + Send;
+
+    /// How many Notables of each kind were marked in `year`, in
+    /// `NotableKind::ALL` order, zero counts included.
+    fn count_by_kind(
+        &self,
+        year: Year,
+    ) -> impl Future<Output = Result<[(NotableKind, u32); 5], Self::Error>> + Send;
 }
