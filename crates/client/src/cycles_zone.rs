@@ -18,22 +18,23 @@ use egui::{
 use crate::aspiration_dashboard::ACTIVE_COLOR;
 use crate::daily_entry::{CHIP_GAP, DAY_CHIP, done_name, success_chip};
 use crate::versioned::{Draft, Edit, Effect, Versioned, Why};
-use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button, title_with_note};
+use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button};
 use crate::worker::{Command, SaveError, Worker};
 
 /// The DuoCycle panel and the review steps.
-const RIGHT_WIDTH: f32 = 290.0;
+const RIGHT_WIDTH: f32 = 260.0;
 const COLUMN_GAP: f32 = 20.0;
 const DAY_ROW_HEIGHT: f32 = 40.0;
 /// The date at the start of a day's row.
-const DATE_WIDTH: f32 = 44.0;
-const DATE_GAP: f32 = 12.0;
-/// The completed count at the end of a day's row.
-const COUNT_WIDTH: f32 = 56.0;
+const DATE_WIDTH: f32 = 40.0;
+const DATE_GAP: f32 = 10.0;
+/// The space before the completed count at the end of a day's row.
+const COUNT_GAP: f32 = 10.0;
 /// Keeps the arrows still while the week's name changes length.
 const WEEK_NAME_WIDTH: f32 = 196.0;
-const GOAL_MENU_WIDTH: f32 = 92.0;
 const START_FIELD_WIDTH: f32 = 96.0;
+/// Fits "Starts" and "Goal" in the New DuoCycle form.
+const FORM_LABEL_WIDTH: f32 = 40.0;
 const NO_GOAL: &str = "No Goal";
 const NOTES_HINT: &str = "What did this week teach you?";
 
@@ -246,6 +247,12 @@ impl CyclesZone {
         worker.send(Command::GetWeeklyReview(self.week));
         worker.send(Command::CurrentDuoCycle { today });
         worker.send(Command::ListGoals);
+    }
+
+    /// Saves the notes being written, since the field never sees itself
+    /// lose focus once another tab shows.
+    pub fn leave(&mut self, worker: &Worker) {
+        self.commit_notes(worker);
     }
 
     pub fn reload_if_failed(&self, worker: &Worker, today: NaiveDate) {
@@ -795,14 +802,14 @@ impl DuoForm {
         };
         ui.label(RichText::new(heading).strong());
         ui.label(
-            RichText::new("What would make these eight weeks a success?")
+            RichText::new("What would make it a success?")
                 .size(12.5)
                 .weak(),
         );
         ui.add_space(4.0);
         if creating {
             ui.horizontal(|ui| {
-                let label = ui.label("Starts");
+                let label = form_label(ui, "Starts");
                 let field = ui.add(
                     TextEdit::singleline(&mut self.start)
                         .hint_text("YYYY-MM-DD")
@@ -816,23 +823,26 @@ impl DuoForm {
             .iter()
             .filter(|g| matches!(g.status(), GoalStatus::NotStarted | GoalStatus::Active))
             .collect();
+        // Each title takes the panel's width, with its Goal under it as the
+        // panel shows a priority's Goal.
         for (i, row) in self.rows.iter_mut().enumerate() {
             let name = format!("Priority {}", i + 1);
+            ui.add_space(2.0);
+            ui.add(
+                TextEdit::singleline(&mut row.title)
+                    .hint_text(name.as_str())
+                    .desired_width(f32::INFINITY),
+            )
+            .accessible_name(name.as_str());
             ui.horizontal(|ui| {
-                let width = ui.available_width() - GOAL_MENU_WIDTH - ui.spacing().item_spacing.x;
-                ui.add(
-                    TextEdit::singleline(&mut row.title)
-                        .hint_text(name.as_str())
-                        .desired_width(width),
-                )
-                .accessible_name(name.as_str());
+                let label = form_label(ui, "Goal");
                 let chosen = row
                     .goal
                     .and_then(|id| goal_title(goals, id))
                     .unwrap_or(NO_GOAL);
                 ComboBox::from_id_salt(("priority goal", i))
                     .selected_text(chosen)
-                    .width(GOAL_MENU_WIDTH)
+                    .width(ui.available_width())
                     .truncate()
                     .show_ui(ui, |ui| {
                         ui.selectable_value(&mut row.goal, None, NO_GOAL);
@@ -845,6 +855,7 @@ impl DuoForm {
                         }
                     })
                     .response
+                    .labelled_by(label.id)
                     .accessible_name(format!("Goal of priority {}", i + 1));
             });
         }
@@ -892,6 +903,20 @@ impl DuoForm {
     }
 }
 
+/// A form field's label in a column of its own, so the fields after the
+/// labels line up.
+fn form_label(ui: &mut Ui, text: &str) -> egui::Response {
+    ui.allocate_ui_with_layout(
+        vec2(FORM_LABEL_WIDTH, ui.spacing().interact_size.y),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            ui.set_width(FORM_LABEL_WIDTH);
+            ui.label(RichText::new(text).size(12.5).weak())
+        },
+    )
+    .inner
+}
+
 fn parse_start(raw: &str) -> Result<WeekStart, &'static str> {
     let date = NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d")
         .map_err(|_| "Write the start as YYYY-MM-DD.")?;
@@ -931,35 +956,37 @@ fn current_cycle(
             if week == 1 && row_button(ui, "Edit", || "Edit priorities".to_owned()).clicked() {
                 events.push(Event::OpenEditForm);
             }
+            if saving {
+                pending_label(ui, "Saving…");
+            }
         });
     });
     week_bar(ui, week);
     ui.label(RichText::new(cycle_range(cycle)).size(12.5).weak());
-    ui.add_space(4.0);
+    ui.add_space(6.0);
+    // Laid out like the review steps, so the two lists read alike.
+    ui.spacing_mut().item_spacing.y = 2.0;
+    ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
     for (i, priority) in cycle.priorities().iter().enumerate() {
         let title = priority.title.as_str();
-        ui.horizontal(|ui| {
-            let mut achieved = priority.achieved;
-            let response = ui
-                .add(Checkbox::without_text(&mut achieved))
-                .accessible_name(format!("Mark {title} achieved"));
-            if response.clicked() {
-                events.push(Event::Achieved(i, achieved));
-            }
-            let text = if priority.achieved {
-                RichText::new(title).weak().strikethrough()
-            } else {
-                RichText::new(title)
-            };
-            let width = ui.available_width();
-            match priority.goal.and_then(|id| goal_title(goals, id)) {
-                Some(goal) => title_with_note(ui, text, goal, width, Role::Label),
-                None => crate::widgets::title_label(ui, text, width, Role::Label),
-            }
-        });
-    }
-    if saving {
-        pending_label(ui, "Saving…");
+        let mut achieved = priority.achieved;
+        let text = if priority.achieved {
+            RichText::new(title).weak().strikethrough()
+        } else {
+            RichText::new(title)
+        };
+        let response = ui
+            .add(Checkbox::new(&mut achieved, text))
+            .accessible_name(format!("Mark {title} achieved"));
+        if response.clicked() {
+            events.push(Event::Achieved(i, achieved));
+        }
+        if let Some(goal) = priority.goal.and_then(|id| goal_title(goals, id)) {
+            ui.horizontal(|ui| {
+                ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
+                ui.label(RichText::new(format!("Goal: {goal}")).size(12.5).weak());
+            });
+        }
     }
 }
 
@@ -1031,27 +1058,35 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<&DayRollup>, today: bool) {
     let Some(day) = day else {
         return;
     };
+    // The count takes only the width of its text, so a day's chips get
+    // the rest of the row.
+    let mut middle_right = rect.right();
     if day.completed > 0 {
-        let count_rect = Rect::from_min_max(
-            egui::pos2(rect.right() - COUNT_WIDTH, rect.top()),
-            rect.right_bottom(),
-        );
-        let response = ui.interact(count_rect, Id::unique(("done", date)), Sense::hover());
         let text = format!("{} done", day.completed);
-        response
-            .widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("{weekday}: {text}")));
-        ui.painter().text(
-            egui::pos2(count_rect.right(), count_rect.center().y),
-            Align2::RIGHT_CENTER,
-            text,
+        let galley = ui.painter().layout_no_wrap(
+            text.clone(),
             FontId::proportional(12.5),
             visuals.weak_text_color(),
         );
+        let count_rect = Rect::from_min_max(
+            egui::pos2(rect.right() - galley.size().x, rect.top()),
+            rect.right_bottom(),
+        );
+        let response = ui.interact(count_rect, Id::unique(("done", date)), Sense::hover());
+        response
+            .widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("{weekday}: {text}")));
+        let top = count_rect.center().y - galley.size().y / 2.0;
+        ui.painter().galley(
+            egui::pos2(count_rect.left(), top),
+            galley,
+            Color32::PLACEHOLDER,
+        );
+        middle_right = count_rect.left() - COUNT_GAP;
     }
 
     let middle = Rect::from_min_max(
         egui::pos2(rect.left() + DATE_WIDTH + DATE_GAP, rect.top() + 3.0),
-        egui::pos2(rect.right() - COUNT_WIDTH - 8.0, rect.bottom() - 3.0),
+        egui::pos2(middle_right, rect.bottom() - 3.0),
     );
     let has_reflection = !day.reflection.is_empty();
     let mut ui = ui.new_child(

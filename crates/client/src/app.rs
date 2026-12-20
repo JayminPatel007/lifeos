@@ -177,6 +177,9 @@ impl eframe::App for App {
         // Each zone shows what the other changed, such as an Action
         // completed in the Focus Zone on its Project in the Alignment Zone.
         if self.zone != shown {
+            if shown == Zone::Cycles {
+                self.cycles_zone.leave(&self.worker);
+            }
             match self.zone {
                 Zone::Focus => self.focus_zone.reload(&self.worker, self.clock.today()),
                 Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),

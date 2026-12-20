@@ -56,7 +56,7 @@ pub const DAY_CHIP: ChipSize = ChipSize {
     height: 20.0,
     font: 12.5,
     star: 10.0,
-    padding: 7.0,
+    padding: 6.0,
 };
 
 /// Today's daily entry as the server last stored it, with the user's
