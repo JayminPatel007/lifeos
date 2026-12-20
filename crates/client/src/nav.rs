@@ -7,16 +7,18 @@ use egui::{Align2, Color32, FontId, Sense, Stroke, Ui, WidgetInfo, vec2};
 pub enum Zone {
     Focus,
     Alignment,
+    Cycles,
 }
 
 impl Zone {
     /// In the order the tabs show.
-    const ALL: [Zone; 2] = [Zone::Focus, Zone::Alignment];
+    const ALL: [Zone; 3] = [Zone::Focus, Zone::Alignment, Zone::Cycles];
 
     fn label(self) -> &'static str {
         match self {
             Zone::Focus => "Focus Zone",
             Zone::Alignment => "Alignment Zone",
+            Zone::Cycles => "Cycles",
         }
     }
 }

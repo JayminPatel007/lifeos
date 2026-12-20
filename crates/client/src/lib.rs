@@ -4,10 +4,12 @@ mod alignment_zone;
 mod app;
 mod aspiration_dashboard;
 mod clock;
+mod cycles_zone;
 mod daily_entry;
 mod focus_zone;
 mod nav;
 mod pillars;
+mod versioned;
 mod widgets;
 mod worker;
 

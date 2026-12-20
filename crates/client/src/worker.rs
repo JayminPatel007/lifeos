@@ -8,9 +8,10 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AspirationDashboard, DailyEntry,
-    FocusView, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration, LifeAspirationId, LinkTitles,
-    PillarText, PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus,
-    Routine, RoutineId, RoutineStatus, Timing, Title,
+    DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus,
+    LifeAspiration, LifeAspirationId, LinkTitles, PillarText, PillarsAndPurpose, Priority, Project,
+    ProjectHealth, ProjectId, ProjectStatus, ReviewStep, Routine, RoutineId, RoutineStatus,
+    StarredAction, Timing, Title, WeekRollup, WeekStart, WeeklyReview,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -119,6 +120,27 @@ pub enum Command {
         entry: DailyEntry,
         expected_version: i64,
     },
+    /// The week's review and its roll-up.
+    GetWeeklyReview(WeekStart),
+    /// Replaces the stored review of `review`'s week with `review`, if the
+    /// stored version is still `expected_version`.
+    SaveWeeklyReview {
+        review: WeeklyReview,
+        expected_version: i64,
+    },
+    CurrentDuoCycle {
+        today: NaiveDate,
+    },
+    CreateDuoCycle(DuoCycle),
+    /// Replaces the stored priorities of `cycle` with its own, if the stored
+    /// version is still `expected_version`.
+    SaveDuoCycle {
+        cycle: DuoCycle,
+        today: NaiveDate,
+        expected_version: i64,
+    },
+    /// Every Goal of every aspiration.
+    ListGoals,
 }
 
 /// Why a save that carries the version it read did not store.
@@ -153,6 +175,14 @@ pub enum Reply {
     PillarsSaved(Result<StoredPillars, SaveError>),
     DailyEntry(Result<DailyEntry, String>),
     DailyEntrySaved(Result<DailyEntry, SaveError>),
+    /// The roll-up is boxed: its seven days would make every reply large.
+    WeeklyReview(WeekStart, Result<(WeeklyReview, Box<WeekRollup>), String>),
+    WeeklyReviewSaved(WeekStart, Result<WeeklyReview, SaveError>),
+    /// The DuoCycle that holds today and which of its weeks today is in.
+    CurrentDuoCycle(Result<Option<(DuoCycle, u8)>, String>),
+    DuoCycleCreated(Result<DuoCycle, String>),
+    DuoCycleSaved(Result<DuoCycle, SaveError>),
+    Goals(Result<Vec<Goal>, String>),
 }
 
 /// A thread that owns a tokio runtime and the gRPC client. The UI hands it
@@ -438,12 +468,150 @@ fn run(
                         .map_err(SaveError::Refused),
                 })
             }
+            Command::GetWeeklyReview(week) => {
+                let request = pb::GetWeeklyReviewRequest {
+                    week: format_date(week.monday()),
+                };
+                let result = runtime.block_on(cycles.get_weekly_review(request));
+                Reply::WeeklyReview(
+                    week,
+                    result.map_err(user_message).and_then(|response| {
+                        let response = response.into_inner();
+                        Ok((
+                            parse_weekly_review(response.weekly_review)?,
+                            Box::new(parse_rollup(week, response.rollup)?),
+                        ))
+                    }),
+                )
+            }
+            Command::SaveWeeklyReview {
+                review,
+                expected_version,
+            } => {
+                let week = review.week();
+                let request = pb::SaveWeeklyReviewRequest {
+                    week: format_date(week.monday()),
+                    done_steps: review
+                        .done_steps()
+                        .iter()
+                        .map(|s| i32::from(review_step_to_proto(*s)))
+                        .collect(),
+                    notes: review.notes().to_owned(),
+                    completed: review.completed(),
+                    expected_version,
+                };
+                let result = runtime.block_on(cycles.save_weekly_review(request));
+                Reply::WeeklyReviewSaved(
+                    week,
+                    match result {
+                        Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                        Err(status) => Err(SaveError::Refused(user_message(status))),
+                        Ok(response) => parse_weekly_review(response.into_inner().weekly_review)
+                            .map_err(SaveError::Refused),
+                    },
+                )
+            }
+            Command::CurrentDuoCycle { today } => {
+                let request = pb::CurrentDuoCycleRequest {
+                    today: format_date(today),
+                };
+                let result = runtime.block_on(cycles.current_duo_cycle(request));
+                Reply::CurrentDuoCycle(result.map_err(user_message).and_then(|response| {
+                    let response = response.into_inner();
+                    let Some(cycle) = response.duo_cycle else {
+                        return Ok(None);
+                    };
+                    let week = u8::try_from(response.week)
+                        .ok()
+                        .filter(|w| (1..=8).contains(w))
+                        .ok_or_else(|| unreadable_cycle(format!("week {}", response.week)))?;
+                    Ok(Some((parse_duo_cycle(Some(cycle))?, week)))
+                }))
+            }
+            Command::CreateDuoCycle(cycle) => {
+                let request = pb::CreateDuoCycleRequest {
+                    id: Uuid::from(cycle.id()).to_string(),
+                    start: format_date(cycle.start().monday()),
+                    priorities: cycle
+                        .priorities()
+                        .iter()
+                        .map(duo_priority_to_proto)
+                        .collect(),
+                };
+                let result = runtime.block_on(cycles.create_duo_cycle(request));
+                Reply::DuoCycleCreated(match result {
+                    // The one precondition of a create: the eight weeks
+                    // are free.
+                    Err(status) if status.code() == Code::FailedPrecondition => {
+                        Err(OVERLAP.to_owned())
+                    }
+                    Err(status) => Err(user_message(status)),
+                    Ok(response) => parse_duo_cycle(response.into_inner().duo_cycle),
+                })
+            }
+            Command::SaveDuoCycle {
+                cycle,
+                today,
+                expected_version,
+            } => {
+                let request = pb::SaveDuoCycleRequest {
+                    id: Uuid::from(cycle.id()).to_string(),
+                    priorities: cycle
+                        .priorities()
+                        .iter()
+                        .map(duo_priority_to_proto)
+                        .collect(),
+                    today: format_date(today),
+                    expected_version,
+                };
+                let result = runtime.block_on(cycles.save_duo_cycle(request));
+                Reply::DuoCycleSaved(match result {
+                    Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                    Err(status) => Err(SaveError::Refused(user_message(status))),
+                    Ok(response) => {
+                        parse_duo_cycle(response.into_inner().duo_cycle).map_err(SaveError::Refused)
+                    }
+                })
+            }
+            Command::ListGoals => Reply::Goals(runtime.block_on(list_goals(&mut alignment))),
         };
         if replies.send(reply).is_err() {
             return;
         }
         ctx.request_repaint();
     }
+}
+
+const OVERLAP: &str = "These eight weeks share days with another DuoCycle.";
+
+/// The Goals of every aspiration, one dashboard at a time: the server has
+/// no call that lists Goals alone.
+async fn list_goals(alignment: &mut AlignmentServiceClient<Channel>) -> Result<Vec<Goal>, String> {
+    let unreadable = |e: String| format!("The server sent a Goal the client cannot read: {e}");
+    let aspirations = alignment
+        .list_aspirations(pb::ListAspirationsRequest {})
+        .await
+        .map_err(user_message)?
+        .into_inner()
+        .aspirations;
+    let mut goals = Vec::new();
+    for aspiration in aspirations {
+        let request = pb::GetAspirationDashboardRequest {
+            aspiration_id: aspiration.id,
+        };
+        let dashboard = alignment
+            .get_aspiration_dashboard(request)
+            .await
+            .map_err(user_message)?
+            .into_inner();
+        for row in dashboard.goals {
+            let goal = row
+                .goal
+                .ok_or_else(|| unreadable("a row has no Goal".to_owned()))?;
+            goals.push(parse_goal(goal).map_err(unreadable)?);
+        }
+    }
+    Ok(goals)
 }
 
 fn connect_lazy(server: ServerAddr) -> Channel {
@@ -634,6 +802,146 @@ fn parse_daily_entry(entry: Option<pb::DailyEntry>) -> Result<DailyEntry, String
         .map_err(unreadable)?;
     DailyEntry::restore(date, success, &entry.reflection, entry.version)
         .map_err(|e| unreadable(e.to_string()))
+}
+
+fn parse_weekly_review(review: Option<pb::WeeklyReview>) -> Result<WeeklyReview, String> {
+    let unreadable =
+        |e: String| format!("The server sent a weekly review the client cannot read: {e}");
+    let review = review.ok_or_else(|| unreadable("no weekly review".to_owned()))?;
+    let week = parse_week(&review.week).map_err(unreadable)?;
+    let done_steps = review
+        .done_steps
+        .iter()
+        .map(|raw| parse_review_step(*raw))
+        .collect::<Result<_, _>>()
+        .map_err(unreadable)?;
+    Ok(WeeklyReview::restore(
+        week,
+        done_steps,
+        &review.notes,
+        review.completed,
+        review.version,
+    ))
+}
+
+fn parse_rollup(week: WeekStart, rollup: Option<pb::WeekRollup>) -> Result<WeekRollup, String> {
+    let unreadable =
+        |e: String| format!("The server sent a week roll-up the client cannot read: {e}");
+    let rollup = rollup.ok_or_else(|| unreadable("no roll-up".to_owned()))?;
+    let days: Vec<DayRollup> = rollup
+        .days
+        .into_iter()
+        .map(parse_day_rollup)
+        .collect::<Result<_, _>>()
+        .map_err(unreadable)?;
+    let days: [DayRollup; 7] = days
+        .try_into()
+        .map_err(|d: Vec<_>| unreadable(format!("{} days", d.len())))?;
+    if days.iter().map(|d| d.date).ne(week.days()) {
+        return Err(unreadable("days that are not the week's".to_owned()));
+    }
+    let duo_cycle = match rollup.duo_cycle_id {
+        None => None,
+        Some(id) => {
+            let id = DuoCycleId::from(parse_uuid(&id).map_err(unreadable)?);
+            let week = u8::try_from(rollup.duo_cycle_week)
+                .map_err(|_| unreadable(format!("week {}", rollup.duo_cycle_week)))?;
+            Some((id, week))
+        }
+    };
+    Ok(WeekRollup {
+        days,
+        aspirations_without_goal: rollup.aspirations_without_goal,
+        stalled_projects: rollup.stalled_projects,
+        duo_cycle,
+    })
+}
+
+fn parse_day_rollup(day: pb::DayRollup) -> Result<DayRollup, String> {
+    let success = day
+        .success
+        .into_iter()
+        .map(|star| {
+            Ok(StarredAction {
+                id: ActionId::from(parse_uuid(&star.id)?),
+                title: parse_title(&star.title)?,
+                done: star.done,
+            })
+        })
+        .collect::<Result<_, String>>()?;
+    Ok(DayRollup {
+        date: parse_date(&day.date)?,
+        completed: day.completed,
+        success,
+        reflection: day.reflection,
+    })
+}
+
+fn unreadable_cycle(e: String) -> String {
+    format!("The server sent a DuoCycle the client cannot read: {e}")
+}
+
+fn parse_duo_cycle(cycle: Option<pb::DuoCycle>) -> Result<DuoCycle, String> {
+    let cycle = cycle.ok_or_else(|| unreadable_cycle("no DuoCycle".to_owned()))?;
+    let parse = || -> Result<DuoCycle, String> {
+        let priorities = cycle
+            .priorities
+            .iter()
+            .map(|p| {
+                Ok(DuoPriority {
+                    title: parse_title(&p.title)?,
+                    goal: p
+                        .goal_id
+                        .as_deref()
+                        .map(parse_uuid)
+                        .transpose()?
+                        .map(GoalId::from),
+                    achieved: p.achieved,
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        DuoCycle::restore(
+            DuoCycleId::from(parse_uuid(&cycle.id)?),
+            parse_week(&cycle.start)?,
+            priorities,
+            cycle.version,
+        )
+        .map_err(|e| e.to_string())
+    };
+    parse().map_err(unreadable_cycle)
+}
+
+fn duo_priority_to_proto(priority: &DuoPriority) -> pb::DuoPriority {
+    pb::DuoPriority {
+        title: priority.title.as_str().to_owned(),
+        goal_id: priority.goal.map(|g| Uuid::from(g).to_string()),
+        achieved: priority.achieved,
+    }
+}
+
+fn parse_week(raw: &str) -> Result<WeekStart, String> {
+    WeekStart::parse(parse_date(raw)?).map_err(|e| format!("{raw}: {e}"))
+}
+
+fn parse_review_step(raw: i32) -> Result<ReviewStep, String> {
+    Ok(match pb::ReviewStep::try_from(raw) {
+        Ok(pb::ReviewStep::Pillars) => ReviewStep::Pillars,
+        Ok(pb::ReviewStep::AspirationsWithoutGoal) => ReviewStep::AspirationsWithoutGoal,
+        Ok(pb::ReviewStep::StalledProjects) => ReviewStep::StalledProjects,
+        Ok(pb::ReviewStep::DuoCyclePriorities) => ReviewStep::DuoCyclePriorities,
+        Ok(pb::ReviewStep::PlanNextWeek) => ReviewStep::PlanNextWeek,
+        Ok(pb::ReviewStep::Unspecified) | Err(_) => return Err(format!("unknown step {raw}")),
+    })
+}
+
+fn review_step_to_proto(step: ReviewStep) -> pb::ReviewStep {
+    match step {
+        ReviewStep::Pillars => pb::ReviewStep::Pillars,
+        ReviewStep::AspirationsWithoutGoal => pb::ReviewStep::AspirationsWithoutGoal,
+        ReviewStep::StalledProjects => pb::ReviewStep::StalledProjects,
+        ReviewStep::DuoCyclePriorities => pb::ReviewStep::DuoCyclePriorities,
+        ReviewStep::PlanNextWeek => pb::ReviewStep::PlanNextWeek,
+    }
 }
 
 fn parse_aspiration(aspiration: pb::LifeAspiration) -> Result<LifeAspiration, String> {

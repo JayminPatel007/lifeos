@@ -36,7 +36,7 @@ const DATE_FIELD_WIDTH: f32 = 96.0;
 /// What the Add goal row keeps free beside the New goal field for the
 /// Target label, the target field, and the button.
 const GOAL_FORM_CONTROLS_WIDTH: f32 = 225.0;
-const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
+pub const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
 const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
 const IDLE_COLOR: Color32 = Color32::from_rgb(140, 140, 140);
 const ON_HOLD_COLOR: Color32 = Color32::from_rgb(230, 145, 56);
