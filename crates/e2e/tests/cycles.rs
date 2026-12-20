@@ -169,7 +169,7 @@ fn duo(stack: &Stack, harness: &mut Harness<'_, App>) {
     // Active and with no Action, so the review counts one stalled Project.
     let shoes = alignment.create_project(&goal, "Buy running shoes", "2027-02-01");
     alignment.set_project_status(&shoes, ProjectStatus::Active);
-    cycles.create_duo_cycle(PAST_START, &["Read twelve books"]);
+    cycles.create_duo_cycle(PAST_START, &[("Read twelve books", None)]);
 
     open_tab(harness, "Cycles");
     wait_for_label(harness, "New DuoCycle", WAIT);
