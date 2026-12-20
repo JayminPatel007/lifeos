@@ -15,7 +15,8 @@ use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 macro_rules! goal_columns {
     () => {
         "g.id, g.aspiration_id, g.title, g.target, g.status, \
-         ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id)"
+         ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id \
+         ORDER BY l.topic_id)"
     };
 }
 
@@ -190,7 +191,7 @@ impl GoalRepository for PgGoals {
     async fn save_topics(&self, goal: &Goal) -> Result<TopicsSave, DbError> {
         let mut tx = self.pool.begin().await?;
         let id = Uuid::from(goal.id());
-        let locked = sqlx::query("SELECT 1 FROM goals WHERE id = $1 FOR UPDATE")
+        let locked = sqlx::query("SELECT 1 FROM goals WHERE id = $1 FOR NO KEY UPDATE")
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
