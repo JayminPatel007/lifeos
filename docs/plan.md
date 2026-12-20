@@ -805,11 +805,11 @@ P6.2 and P6.3 are independent and can be built at the same time.
 
 ### P6.1 Notables on the server
 
-- [ ] Depends on: main.
-- [ ] Files: `crates/domain/src/notable.rs`, `crates/domain/tests/notable.rs`, `crates/server/migrations/0013_notables.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/notables.rs`, `crates/server/tests/notables.rs`.
-- [ ] Change: the `Notable` aggregate and table. `MarkNotable(id, item, today, note)` is idempotent by id, and an item already Notable gets `ALREADY_EXISTS`. `EditNotable(id, note)` changes the note. `UnmarkNotable(id)` removes the mark. `ListNotables(year)` returns that year's Notables newest first, each with its item's title and kind, and `ListNotables` with no year returns every Notable for the client to mark items.
-- [ ] Unit: `year()` is the year of `marked_on`. A Notable of each kind builds.
-- [ ] Live: in `crates/server/tests/notables.rs`, through gRPC only:
+- [x] Depends on: main.
+- [x] Files: `crates/domain/src/notable.rs`, `crates/domain/tests/notable.rs`, `crates/server/migrations/0013_notables.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/notables.rs`, `crates/server/tests/notables.rs`.
+- [x] Change: the `Notable` aggregate and table. `MarkNotable(id, item, today, note)` is idempotent by id, and an item already Notable gets `ALREADY_EXISTS`. `EditNotable(id, note)` changes the note. `UnmarkNotable(id)` removes the mark. `ListNotables(year)` returns that year's Notables newest first, each with its item's title and kind, and `ListNotables` with no year returns every Notable for the client to mark items.
+- [x] Unit: `year()` is the year of `marked_on`. A Notable of each kind builds.
+- [x] Live: in `crates/server/tests/notables.rs`, through gRPC only:
   - Marking one item of each kind lists all five in that year, newest first, with titles.
   - Marking the same item again with a new id gets `ALREADY_EXISTS`. Repeating the same mark returns it.
   - An unknown item gets `NOT_FOUND`.
@@ -817,47 +817,47 @@ P6.2 and P6.3 are independent and can be built at the same time.
   - Unmarking then marking again in the next year moves the item.
   - The database refuses a row with two kinds set.
   - Notables survive a restart.
-- [ ] Perf: in `notables_perf.rs`, seed 500 Notables across 3 years and time `ListNotables(year)`. p95 must be 5 ms or less.
+- [x] Perf: in `notables_perf.rs`, seed 500 Notables across 3 years and time `ListNotables(year)`. p95 must be 5 ms or less.
 
 ### P6.2 Notable controls and Remembrance
 
-- [ ] Depends on: P6.1.
-- [ ] Files: `crates/client/src/{notables.rs,remembrance.rs,focus_zone.rs,aspiration_dashboard.rs,neurobits.rs,people.rs,knowledge_zone.rs,worker.rs,app.rs}`, `crates/e2e/tests/year.rs`, `crates/e2e/src/lib.rs`.
-- [ ] Change:
+- [x] Depends on: P6.1.
+- [x] Files: `crates/client/src/{notables.rs,remembrance.rs,focus_zone.rs,aspiration_dashboard.rs,neurobits.rs,people.rs,knowledge_zone.rs,worker.rs,app.rs}`, `crates/e2e/tests/year.rs`, `crates/e2e/src/lib.rs`.
+- [x] Change:
   - The Notable control goes where the decisions table says. Marking asks for an optional one-line note. A Notable item shows a small painted marker that you can hover to see its note.
   - **Remembrance** in the Knowledge tab has a year switcher and lists Notables grouped by kind, newest first, with the day marked and the note. Each note can be edited inline, and each Notable can be unmarked.
-- [ ] Live: `scripts/e2e.sh year`, part `notables`. Pass conditions:
+- [x] Live: `scripts/e2e.sh year`, part `notables`. Pass conditions:
   - Mark the Action "Order running shoes" from its **Link…** menu with the note "First real running shoes". Mark the Goal "Run a 10K" from **Topics…**, the NeuroBit "Born to Run" from its card, and Coach Maya from her page. Notable rows show the marker. Screenshot `01-notable-marks.png`.
   - Remembrance for this year lists all four under their kinds. Screenshot `02-remembrance.png`.
   - Unmark "Born to Run" from Remembrance. Its card loses the marker.
   - Rebuild the App. Remembrance and the markers are unchanged.
-- [ ] Perf: the Focus Zone probe with half of the rows Notable (gate 119 microseconds, from the 99 microsecond baseline) and a Remembrance frame probe with 100 Notables (gate 500 microseconds).
-- [ ] Review: you see the two screenshots before merge.
+- [x] Perf: the Focus Zone probe with half of the rows Notable (gate 119 microseconds, from the 99 microsecond baseline) and a Remembrance frame probe with 100 Notables (gate 500 microseconds).
+- [x] Review: you see the two screenshots before merge.
 
 ### P6.3 The annual review on the server
 
-- [ ] Depends on: P6.1.
-- [ ] Files: `crates/domain/src/annual_review.rs`, `crates/domain/tests/annual_review.rs`, `crates/server/migrations/0014_annual_reviews.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/annual_reviews.rs`, `crates/server/tests/annual_reviews.rs`, `crates/server/tests/cycles_perf.rs`.
-- [ ] Change: the `AnnualReview` aggregate and table, keyed by year. `GetAnnualReview(year)` returns the review, at version 0 when none is stored, and its `YearRollup`. `SaveAnnualReview` carries a version. A completed review refuses changes until reopened, like the weekly review.
-- [ ] Unit: `YearRollup` puts an Action completed on 31 December in that year and one completed on 1 January in the next. It counts a Goal by its target date, a DuoCycle by its start, and the weeks of a year by their Mondays.
-- [ ] Live: in `crates/server/tests/annual_reviews.rs`, through gRPC only:
+- [x] Depends on: P6.1.
+- [x] Files: `crates/domain/src/annual_review.rs`, `crates/domain/tests/annual_review.rs`, `crates/server/migrations/0014_annual_reviews.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/annual_reviews.rs`, `crates/server/tests/annual_reviews.rs`, `crates/server/tests/cycles_perf.rs`.
+- [x] Change: the `AnnualReview` aggregate and table, keyed by year. `GetAnnualReview(year)` returns the review, at version 0 when none is stored, and its `YearRollup`. `SaveAnnualReview` carries a version. A completed review refuses changes until reopened, like the weekly review.
+- [x] Unit: `YearRollup` puts an Action completed on 31 December in that year and one completed on 1 January in the next. It counts a Goal by its target date, a DuoCycle by its start, and the weeks of a year by their Mondays.
+- [x] Live: in `crates/server/tests/annual_reviews.rs`, through gRPC only:
   - Seed a year with Actions completed across it, two Goals Completed (one with a target date in the next year), a DuoCycle with 2 of 3 priorities achieved, 3 completed weekly reviews, and Notables of three kinds. The roll-up matches every count exactly.
   - A stale save gets `ABORTED`.
   - Complete locks the review, and Reopen unlocks it.
   - The review survives a restart.
-- [ ] Perf: in `cycles_perf.rs`, seed a year as in P4.4 plus 100 Notables, and time `GetAnnualReview`. p95 must be 10 ms or less.
+- [x] Perf: in `cycles_perf.rs`, seed a year as in P4.4 plus 100 Notables, and time `GetAnnualReview`. p95 must be 10 ms or less.
 
 ### P6.4 The Year view and the full scenario
 
-- [ ] Depends on: P6.2, P6.3.
-- [ ] Files: `crates/client/src/{year_review.rs,cycles_zone.rs,worker.rs,versioned.rs}`, `crates/e2e/tests/year.rs`, `crates/e2e/tests/cycles_perf.rs`.
-- [ ] Change: the Cycles tab gains a **Week** and **Year** switcher. The Year view has a year header with **‹** and **›**. It shows the roll-up as a compact summary (Actions completed, Goals completed by title, each DuoCycle with its achieved priorities, weekly reviews done out of the year's weeks, and Notables by kind, linking to Remembrance), then the three reflection fields, then **Complete** or **Reopen**.
-- [ ] Live: the full `scripts/e2e.sh year` scenario runs `notables` and `annual` in one test. The `annual` part passes these conditions:
+- [x] Depends on: P6.2, P6.3.
+- [x] Files: `crates/client/src/{year_review.rs,cycles_zone.rs,worker.rs,versioned.rs}`, `crates/e2e/tests/year.rs`, `crates/e2e/tests/cycles_perf.rs`.
+- [x] Change: the Cycles tab gains a **Week** and **Year** switcher. The Year view has a year header with **‹** and **›**. It shows the roll-up as a compact summary (Actions completed, Goals completed by title, each DuoCycle with its achieved priorities, weekly reviews done out of the year's weeks, and Notables by kind, linking to Remembrance), then the three reflection fields, then **Complete** or **Reopen**.
+- [x] Live: the full `scripts/e2e.sh year` scenario runs `notables` and `annual` in one test. The `annual` part passes these conditions:
   - The roll-up shows the completed Action, the Goal "Run a 10K" once it is Completed, the DuoCycle with its achieved priority, and three Notables after the unmark. Screenshot `03-year-rollup.png`.
   - Write the three fields and press **Complete**. The fields lock. Screenshot `04-annual-review-complete.png`.
   - **‹** shows last year's empty review. **›** comes back.
   - Restart the server and rebuild the App. The review, the roll-up, and Remembrance are unchanged. Screenshot `05-after-restart.png`.
-- [ ] Perf: the Year view frame probe with a full roll-up. Gate: median 500 microseconds or less. Re-run the Cycles week probe.
+- [x] Perf: the Year view frame probe with a full roll-up. Gate: median 500 microseconds or less. Re-run the Cycles week probe. Measured on 2026-12-21: Year view median 90.4 to 90.8 microseconds, Cycles week 130 to 134, Focus Zone 106 to 107.
 - [ ] Review: you see the three screenshots. Slice 6 is done when you approve them.
 
 ## Later phases (outline)
