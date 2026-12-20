@@ -68,6 +68,9 @@ async fn list_topics(c: &mut Clients) -> Vec<Topic> {
         .expect("ListTopics succeeds")
         .into_inner()
         .topics
+        .into_iter()
+        .map(|summary| summary.topic.unwrap())
+        .collect()
 }
 
 /// Stores the aspiration "Health that lasts" and a Goal under it.

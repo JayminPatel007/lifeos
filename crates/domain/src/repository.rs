@@ -7,7 +7,7 @@ use crate::{
     Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, Interaction,
     InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
     OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus,
-    Routine, RoutineId, Topic, TopicId, WeekStart, WeeklyReview,
+    Routine, RoutineId, Topic, TopicId, TopicLinkCounts, WeekStart, WeeklyReview,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -437,8 +437,11 @@ pub trait TopicRepository {
         topic: &Topic,
     ) -> impl Future<Output = Result<TopicUpdate, Self::Error>> + Send;
 
-    /// Every Topic, by title key, then creation order.
-    fn list(&self) -> impl Future<Output = Result<Vec<Topic>, Self::Error>> + Send;
+    /// Every Topic with how many of each kind link to it, by title key,
+    /// then creation order.
+    fn list(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(Topic, TopicLinkCounts)>, Self::Error>> + Send;
 }
 
 /// What happened when a new NeuroBit was offered for storage.

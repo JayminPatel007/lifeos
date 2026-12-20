@@ -1,4 +1,4 @@
-use domain::{ActionId, GoalId, Topic, TopicId, TopicPage, TopicSet, TopicTitle};
+use domain::{ActionId, GoalId, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle};
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::knowledge_service_server::KnowledgeService;
 use tonic::{Request, Response, Status};
@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::alignment::goal_to_proto;
 use super::focus::to_proto as action_to_proto;
 use super::neurobits::NeuroBitRpcs;
+use super::people::PeopleRpcs;
 use super::{invalid, parse_date, parse_uuid};
 use crate::app::knowledge::{KnowledgeError, Topics};
 use crate::db::actions::PgActions;
@@ -18,11 +19,16 @@ type Zone = Topics<PgTopics, PgActions, PgGoals>;
 pub struct Knowledge {
     topics: Zone,
     neurobits: NeuroBitRpcs,
+    people: PeopleRpcs,
 }
 
 impl Knowledge {
-    pub fn new(topics: Zone, neurobits: NeuroBitRpcs) -> Self {
-        Knowledge { topics, neurobits }
+    pub fn new(topics: Zone, neurobits: NeuroBitRpcs, people: PeopleRpcs) -> Self {
+        Knowledge {
+            topics,
+            neurobits,
+            people,
+        }
     }
 }
 
@@ -68,7 +74,10 @@ impl KnowledgeService for Knowledge {
     ) -> Result<Response<pb::ListTopicsResponse>, Status> {
         let topics = self.topics.list_topics().await.map_err(status)?;
         Ok(Response::new(pb::ListTopicsResponse {
-            topics: topics.iter().map(topic_to_proto).collect(),
+            topics: topics
+                .iter()
+                .map(|(topic, counts)| summary_to_proto(topic, counts))
+                .collect(),
         }))
     }
 
@@ -113,11 +122,12 @@ impl KnowledgeService for Knowledge {
         let req = request.into_inner();
         let id = parse_topic_id("id", &req.id)?;
         let today = parse_date("today", &req.today)?;
-        let (page, neurobits) = tokio::try_join!(
+        let (page, neurobits, people) = tokio::try_join!(
             async { self.topics.topic_page(id, today).await.map_err(status) },
             self.neurobits.on_topic(id),
+            self.people.on_topic(id),
         )?;
-        Ok(Response::new(page_to_proto(&page, neurobits)))
+        Ok(Response::new(page_to_proto(&page, neurobits, people)))
     }
 
     async fn create_neuro_bit(
@@ -146,6 +156,63 @@ impl KnowledgeService for Knowledge {
     ) -> Result<Response<pb::ListNeuroBitsResponse>, Status> {
         self.neurobits
             .list(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn create_person(
+        &self,
+        request: Request<pb::CreatePersonRequest>,
+    ) -> Result<Response<pb::CreatePersonResponse>, Status> {
+        self.people
+            .create(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn save_person(
+        &self,
+        request: Request<pb::SavePersonRequest>,
+    ) -> Result<Response<pb::SavePersonResponse>, Status> {
+        self.people
+            .save(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn list_people(
+        &self,
+        _: Request<pb::ListPeopleRequest>,
+    ) -> Result<Response<pb::ListPeopleResponse>, Status> {
+        self.people.list().await.map(Response::new)
+    }
+
+    async fn get_person(
+        &self,
+        request: Request<pb::GetPersonRequest>,
+    ) -> Result<Response<pb::GetPersonResponse>, Status> {
+        self.people
+            .get(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn add_interaction(
+        &self,
+        request: Request<pb::AddInteractionRequest>,
+    ) -> Result<Response<pb::AddInteractionResponse>, Status> {
+        self.people
+            .add_interaction(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn edit_interaction(
+        &self,
+        request: Request<pb::EditInteractionRequest>,
+    ) -> Result<Response<pb::EditInteractionResponse>, Status> {
+        self.people
+            .edit_interaction(request.into_inner())
             .await
             .map(Response::new)
     }
@@ -190,12 +257,27 @@ fn topic_to_proto(topic: &Topic) -> pb::Topic {
     }
 }
 
-fn page_to_proto(page: &TopicPage, neurobits: Vec<pb::NeuroBit>) -> pb::GetTopicPageResponse {
+fn summary_to_proto(topic: &Topic, counts: &TopicLinkCounts) -> pb::TopicSummary {
+    pb::TopicSummary {
+        topic: Some(topic_to_proto(topic)),
+        goals: counts.goals,
+        actions: counts.actions,
+        neurobits: counts.neurobits,
+        people: counts.people,
+    }
+}
+
+fn page_to_proto(
+    page: &TopicPage,
+    neurobits: Vec<pb::NeuroBit>,
+    people: Vec<pb::PersonSummary>,
+) -> pb::GetTopicPageResponse {
     pb::GetTopicPageResponse {
         topic: Some(topic_to_proto(&page.topic)),
         goals: page.goals.iter().map(goal_to_proto).collect(),
         open_actions: page.open_actions.iter().map(action_to_proto).collect(),
         recent_done: page.recent_done.iter().map(action_to_proto).collect(),
         neurobits,
+        people,
     }
 }
