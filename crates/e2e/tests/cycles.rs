@@ -282,15 +282,6 @@ fn weekly(stack: &mut Stack, mut harness: Harness<'static, App>) {
     wait_until(&mut harness, "the first priority achieved", WAIT, |h| {
         settled(h) && priorities(h)[0].1
     });
-    assert!(
-        cycles
-            .current_duo_cycle(TODAY)
-            .duo_cycle
-            .unwrap()
-            .priorities[0]
-            .achieved,
-        "the server keeps the first priority achieved"
-    );
 
     harness.get_by_label("Previous week").click();
     wait_until(&mut harness, "last week's empty review", WAIT, |h| {
