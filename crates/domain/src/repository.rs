@@ -4,9 +4,10 @@ use std::ops::RangeInclusive;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, LifeAspiration,
-    LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, OpenActionCounts, PillarsAndPurpose,
-    Project, ProjectId, ProjectStatus, Routine, RoutineId, Topic, TopicId, WeekStart, WeeklyReview,
+    Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, Interaction,
+    InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
+    OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus,
+    Routine, RoutineId, Topic, TopicId, WeekStart, WeeklyReview,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -493,4 +494,100 @@ pub trait NeuroBitRepository {
         &self,
         topic: TopicId,
     ) -> impl Future<Output = Result<Vec<NeuroBit>, Self::Error>> + Send;
+}
+
+/// What happened when a new Person was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonInsert {
+    Stored,
+    /// A Person with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// The Person links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
+}
+
+/// What happened when a changed Person was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonSave {
+    Stored,
+    /// The Person is gone or another save landed since it was loaded.
+    /// Nothing changed.
+    Stale,
+    /// The Person links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
+}
+
+/// Loads and stores whole `Person` aggregates, each beside the date of its
+/// newest interaction where a list shows it.
+pub trait PersonRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(&self, id: PersonId)
+    -> impl Future<Output = Result<Option<Person>, Self::Error>> + Send;
+
+    /// Stores a new Person with its Topics. A taken id wins over a missing
+    /// Topic, so a retry finds its id taken.
+    fn insert(
+        &self,
+        person: &Person,
+    ) -> impl Future<Output = Result<PersonInsert, Self::Error>> + Send;
+
+    /// Stores `person` if the stored version is still `loaded`, the version
+    /// `person` was loaded with.
+    fn save(
+        &self,
+        person: &Person,
+        loaded: i64,
+    ) -> impl Future<Output = Result<PersonSave, Self::Error>> + Send;
+
+    /// Every Person and the date of their newest interaction, by name with
+    /// case ignored, then creation order.
+    fn list(
+        &self,
+    ) -> impl Future<Output = Result<Vec<(Person, Option<NaiveDate>)>, Self::Error>> + Send;
+
+    /// The People that link to `topic`, ordered and dated like `list`.
+    fn on_topic(
+        &self,
+        topic: TopicId,
+    ) -> impl Future<Output = Result<Vec<(Person, Option<NaiveDate>)>, Self::Error>> + Send;
+}
+
+/// What happened when a new Interaction was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InteractionInsert {
+    Stored,
+    /// An Interaction with the same id is already stored. Nothing changed.
+    IdTaken,
+    /// The Person it belongs to is not stored. Nothing changed.
+    PersonMissing,
+}
+
+/// Loads and stores whole `Interaction` aggregates. None is ever deleted.
+pub trait InteractionRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    fn get(
+        &self,
+        id: InteractionId,
+    ) -> impl Future<Output = Result<Option<Interaction>, Self::Error>> + Send;
+
+    /// Stores a new Interaction. A taken id wins over a missing Person.
+    fn insert(
+        &self,
+        interaction: &Interaction,
+    ) -> impl Future<Output = Result<InteractionInsert, Self::Error>> + Send;
+
+    /// Stores `interaction` over the stored one with its id. The last update
+    /// wins. Returns `false` and changes nothing when none has the id.
+    fn update(
+        &self,
+        interaction: &Interaction,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Every Interaction of `person`, in no set order.
+    fn of_person(
+        &self,
+        person: PersonId,
+    ) -> impl Future<Output = Result<Vec<Interaction>, Self::Error>> + Send;
 }
