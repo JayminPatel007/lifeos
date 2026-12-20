@@ -5,7 +5,7 @@
 use chrono::NaiveDate;
 use domain::{
     InteractionId, NeuroBit, NeuroBitId, Person, PersonId, PersonPage, Topic, TopicId,
-    TopicLinkCounts, TopicTitle,
+    TopicLinkCounts, TopicTitle, Year,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -104,6 +104,12 @@ impl KnowledgeZone {
         }
         self.neurobits.reload(worker);
         self.people.reload(worker);
+    }
+
+    /// Shows Remembrance at `year`. The caller reloads the tab.
+    pub fn show_remembrance(&mut self, year: Year) {
+        self.section = Section::Remembrance;
+        self.remembrance.show(year);
     }
 
     pub fn reload_if_failed(&self, worker: &Worker, today: NaiveDate) {

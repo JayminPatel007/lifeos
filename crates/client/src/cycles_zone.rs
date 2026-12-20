@@ -1,11 +1,11 @@
 //! The Cycles tab: one week's review, with the roll-up of its days, the
 //! five review steps and the notes, beside the current DuoCycle and its
-//! priorities.
+//! priorities. Its Year view holds the annual review.
 
 use chrono::{Datelike, Days, NaiveDate};
 use domain::{
-    DayRollup, DuoCycle, DuoCycleError, DuoCycleId, DuoPriority, Goal, GoalId, GoalStatus,
-    ReviewStep, Title, WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError,
+    AnnualReview, DayRollup, DuoCycle, DuoCycleError, DuoCycleId, DuoPriority, Goal, GoalId,
+    GoalStatus, ReviewStep, Title, WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError, Year,
 };
 use egui::accesskit::Role;
 use egui::text::LayoutJob;
@@ -18,12 +18,13 @@ use egui::{
 use crate::aspiration_dashboard::ACTIVE_COLOR;
 use crate::daily_entry::{CHIP_GAP, DAY_CHIP, done_name, success_chip};
 use crate::versioned::{Draft, Edit, Effect, Why};
-use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button};
+use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button, segmented};
 use crate::worker::{Command, SaveError, Worker};
+use crate::year_review::{YearReview, YearRollupView};
 
-/// The DuoCycle panel and the review steps.
-const RIGHT_WIDTH: f32 = 260.0;
-const COLUMN_GAP: f32 = 20.0;
+/// The DuoCycle panel and the review steps, and the year's roll-up.
+pub const RIGHT_WIDTH: f32 = 260.0;
+pub const COLUMN_GAP: f32 = 20.0;
 const DAY_ROW_HEIGHT: f32 = 40.0;
 /// The date at the start of a day's row.
 const DATE_WIDTH: f32 = 40.0;
@@ -35,6 +36,9 @@ const REFLECTION_SIZE: f32 = 12.5;
 const COUNT_GAP: f32 = 10.0;
 /// Keeps the arrows still while the week's name changes length.
 const WEEK_NAME_WIDTH: f32 = 196.0;
+const YEAR_NAME_WIDTH: f32 = 64.0;
+/// The space between the tab's title and the Week and Year switcher.
+const TITLE_GAP: f32 = 16.0;
 const START_FIELD_WIDTH: f32 = 96.0;
 /// Fits "Starts" and "Goal" in the New DuoCycle form.
 const FORM_LABEL_WIDTH: f32 = 40.0;
@@ -44,6 +48,9 @@ const NOTES_HINT: &str = "What did this week teach you?";
 /// The week's review and the current DuoCycle, each as the server last
 /// stored it with the user's changes on their way there.
 pub struct CyclesZone {
+    view: View,
+    /// The Year view's review and roll-up.
+    year: YearReview,
     /// The week on screen. It opens on the week that holds today.
     week: WeekStart,
     review: Draft<WeeklyReview, ReviewEdit>,
@@ -57,6 +64,13 @@ pub struct CyclesZone {
     duo_notice: Option<Notice>,
     /// Every Goal, to name a priority's Goal and to pick one.
     goals: Vec<Goal>,
+}
+
+/// The period the tab reviews. It opens on the week.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    Week,
+    Year,
 }
 
 struct NotesField {
@@ -171,24 +185,25 @@ struct PriorityRow {
     achieved: bool,
 }
 
-struct Notice {
+pub struct Notice {
     text: String,
     error: bool,
 }
 
 impl Notice {
-    fn warn(text: &str) -> Self {
+    pub fn warn(text: &str) -> Self {
         Notice {
             text: text.to_owned(),
             error: false,
         }
     }
 
-    fn error(text: String) -> Self {
+    /// A refusal shown in the server's own words.
+    pub fn error(text: String) -> Self {
         Notice { text, error: true }
     }
 
-    fn ui(&self, ui: &mut Ui) {
+    pub fn ui(&self, ui: &mut Ui) {
         let color = if self.error {
             ERROR_COLOR
         } else {
@@ -200,7 +215,9 @@ impl Notice {
 
 /// What the user asked of the tab this frame.
 enum Event {
+    View(View),
     GoTo(WeekStart),
+    GoToYear(Year),
     Review(ReviewEdit),
     /// The notes field lost focus.
     CommitNotes,
@@ -213,10 +230,13 @@ enum Event {
 }
 
 impl CyclesZone {
-    /// Asks the server for the week of `today`, the current DuoCycle, and
-    /// the Goals right away, so the tab is ready the first time it opens.
+    /// Asks the server for the week of `today`, the current DuoCycle, the
+    /// Goals, and the review of `today`'s year right away, so the tab and
+    /// its Year view are ready the first time they open.
     pub fn new(worker: &Worker, today: NaiveDate) -> Self {
         let zone = CyclesZone {
+            view: View::Week,
+            year: YearReview::new(today),
             week: WeekStart::of(today),
             review: Draft::loading(),
             rollup: None,
@@ -228,25 +248,33 @@ impl CyclesZone {
             goals: Vec::new(),
         };
         zone.reload(worker, today);
+        zone.year.load(worker);
         zone
     }
 
-    /// Asks again for everything the tab shows, since the roll-up and its
-    /// counts follow changes made in the other zones. What shows stays
-    /// until the answers arrive.
+    /// Asks again for everything the view on screen shows, since the
+    /// roll-ups and their counts follow changes made in the other zones.
+    /// What shows stays until the answers arrive.
     pub fn reload(&self, worker: &Worker, today: NaiveDate) {
-        worker.send(Command::GetWeeklyReview(self.week));
-        worker.send(Command::CurrentDuoCycle { today });
-        worker.send(Command::ListGoals);
+        match self.view {
+            View::Week => {
+                worker.send(Command::GetWeeklyReview(self.week));
+                worker.send(Command::CurrentDuoCycle { today });
+                worker.send(Command::ListGoals);
+            }
+            View::Year => self.year.load(worker),
+        }
     }
 
-    /// Saves the notes being written, since the field never sees itself
-    /// lose focus once another tab shows.
+    /// Saves the text being written, since a field never sees itself lose
+    /// focus once another tab shows.
     pub fn leave(&mut self, worker: &Worker) {
         self.commit_notes(worker);
+        self.year.leave(worker);
     }
 
     pub fn reload_if_failed(&self, worker: &Worker, today: NaiveDate) {
+        self.year.reload_if_failed(worker);
         if self.review.load_error().is_some() {
             worker.send(Command::GetWeeklyReview(self.week));
         }
@@ -284,6 +312,24 @@ impl CyclesZone {
         }
         let effects = self.review.saved(result);
         self.run_review(effects, worker);
+    }
+
+    pub fn year_loaded(
+        &mut self,
+        year: Year,
+        result: Result<(AnnualReview, Box<YearRollupView>), String>,
+        worker: &Worker,
+    ) {
+        self.year.loaded(year, result, worker);
+    }
+
+    pub fn year_saved(
+        &mut self,
+        year: Year,
+        result: Result<AnnualReview, SaveError>,
+        worker: &Worker,
+    ) {
+        self.year.saved(year, result, worker);
     }
 
     pub fn duo_loaded(
@@ -434,10 +480,26 @@ impl CyclesZone {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) {
+    /// Returns the year whose Notables the user asked to see in
+    /// Remembrance.
+    pub fn ui(&mut self, ui: &mut Ui, worker: &Worker, today: NaiveDate) -> Option<Year> {
         let mut events = Vec::new();
         self.header(ui, today, &mut events);
         ui.add_space(12.0);
+        let remembrance = match self.view {
+            View::Week => {
+                self.week_ui(ui, today, &mut events);
+                None
+            }
+            View::Year => self.year.ui(ui, worker),
+        };
+        for event in events {
+            self.handle(event, worker, today);
+        }
+        remembrance
+    }
+
+    fn week_ui(&mut self, ui: &mut Ui, today: NaiveDate, events: &mut Vec<Event>) {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let height = ui.available_height();
             let left_width = ui.available_width() - RIGHT_WIDTH - COLUMN_GAP;
@@ -450,7 +512,7 @@ impl CyclesZone {
                         ui.set_width(left_width);
                         self.days(ui, today);
                         ui.add_space(12.0);
-                        self.notes_ui(ui, &mut events);
+                        self.notes_ui(ui, events);
                     },
                 );
                 ui.allocate_ui_with_layout(
@@ -458,20 +520,23 @@ impl CyclesZone {
                     Layout::top_down(Align::Min),
                     |ui| {
                         ui.set_width(RIGHT_WIDTH);
-                        self.duo_panel(ui, today, &mut events);
+                        self.duo_panel(ui, today, events);
                         ui.add_space(16.0);
-                        self.checklist(ui, &mut events);
+                        self.checklist(ui, events);
                     },
                 );
             });
         });
-        for event in events {
-            self.handle(event, worker, today);
-        }
     }
 
     fn handle(&mut self, event: Event, worker: &Worker, today: NaiveDate) {
         match event {
+            Event::View(view) => {
+                self.leave(worker);
+                self.view = view;
+                self.reload(worker, today);
+            }
+            Event::GoToYear(year) => self.year.go_to(year, worker),
             Event::GoTo(week) => {
                 self.commit_notes(worker);
                 self.week = week;
@@ -585,42 +650,66 @@ impl CyclesZone {
         }
     }
 
-    /// "Cycles", and the week's name between **‹** and **›**.
+    /// "Cycles" with the Week and Year switcher, and the period's name
+    /// between **‹** and **›**.
     fn header(&self, ui: &mut Ui, today: NaiveDate, events: &mut Vec<Event>) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Cycles").size(26.0).strong());
+            ui.add_space(TITLE_GAP);
+            let views = [(View::Week, "Week"), (View::Year, "Year")];
+            if let Some(view) = segmented(ui, &views, self.view, Role::Tab, str::to_owned)
+                && view != self.view
+            {
+                events.push(Event::View(view));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| match self.view {
+                View::Week => self.week_switcher(ui, today, events),
+                View::Year => self.year_switcher(ui, today, events),
+            });
+        });
+    }
+
+    fn week_switcher(&self, ui: &mut Ui, today: NaiveDate, events: &mut Vec<Event>) {
         // Moving away while a save is in flight would drop the edits made
         // after it, so the arrows wait for it.
         let can_move = !self.review.is_saving();
         let this_week = WeekStart::of(today);
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Cycles").size(26.0).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let arrow = |ui: &mut Ui, text: &str, name: &str| {
-                    let button =
-                        Button::new(RichText::new(text).size(18.0)).min_size(vec2(28.0, 26.0));
-                    ui.add_enabled(can_move, button)
-                        .accessible_name(name)
-                        .clicked()
-                };
-                if arrow(ui, "›", "Next week") {
-                    events.push(Event::GoTo(self.week.plus_weeks(1)));
-                }
-                let name = format!("Week of {}", week_range(self.week));
-                ui.allocate_ui_with_layout(
-                    vec2(WEEK_NAME_WIDTH, 26.0),
-                    Layout::centered_and_justified(egui::Direction::LeftToRight),
-                    |ui| ui.label(RichText::new(name).size(15.0).strong()),
-                );
-                if arrow(ui, "‹", "Previous week") {
-                    events.push(Event::GoTo(previous_week(self.week)));
-                }
-                if self.week != this_week
-                    && can_move
-                    && row_button(ui, "This week", || "This week".to_owned()).clicked()
-                {
-                    events.push(Event::GoTo(this_week));
-                }
-            });
-        });
+        if arrow(ui, "›", "Next week", can_move) {
+            events.push(Event::GoTo(self.week.plus_weeks(1)));
+        }
+        let name = format!("Week of {}", week_range(self.week));
+        period_name(ui, name, WEEK_NAME_WIDTH);
+        if arrow(ui, "‹", "Previous week", can_move) {
+            events.push(Event::GoTo(previous_week(self.week)));
+        }
+        if self.week != this_week
+            && can_move
+            && row_button(ui, "This week", || "This week".to_owned()).clicked()
+        {
+            events.push(Event::GoTo(this_week));
+        }
+    }
+
+    /// A year's review looks back on a year that has begun, so **›** fades
+    /// on today's year.
+    fn year_switcher(&self, ui: &mut Ui, today: NaiveDate, events: &mut Vec<Event>) {
+        let can_move = !self.year.is_saving();
+        let (year, this_year) = (self.year.year(), Year::of(today));
+        let next = Year::new(year.get() + 1).ok().filter(|y| *y <= this_year);
+        let previous = Year::new(year.get() - 1).ok();
+        if arrow(ui, "›", "Next year", can_move && next.is_some()) {
+            events.extend(next.map(Event::GoToYear));
+        }
+        period_name(ui, year.get().to_string(), YEAR_NAME_WIDTH);
+        if arrow(ui, "‹", "Previous year", can_move && previous.is_some()) {
+            events.extend(previous.map(Event::GoToYear));
+        }
+        if year != this_year
+            && can_move
+            && row_button(ui, "This year", || "This year".to_owned()).clicked()
+        {
+            events.push(Event::GoToYear(this_year));
+        }
     }
 
     /// Monday to Sunday, each with its completed count, its success
@@ -892,6 +981,25 @@ impl DuoForm {
         }
         Ok(priorities)
     }
+}
+
+/// One of the period switcher's arrows, named `name`. Returns whether it
+/// was clicked.
+fn arrow(ui: &mut Ui, text: &str, name: &str, enabled: bool) -> bool {
+    let button = Button::new(RichText::new(text).size(18.0)).min_size(vec2(28.0, 26.0));
+    ui.add_enabled(enabled, button)
+        .accessible_name(name)
+        .clicked()
+}
+
+/// The week's or year's name, centered in `width` so the arrows keep still
+/// while it changes length.
+fn period_name(ui: &mut Ui, name: String, width: f32) {
+    ui.allocate_ui_with_layout(
+        vec2(width, 26.0),
+        Layout::centered_and_justified(egui::Direction::LeftToRight),
+        |ui| ui.label(RichText::new(name).size(15.0).strong()),
+    );
 }
 
 /// A form field's label in a column of its own, so the fields after the

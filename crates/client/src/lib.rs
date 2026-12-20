@@ -19,6 +19,7 @@ mod topic_page;
 mod versioned;
 mod widgets;
 mod worker;
+mod year_review;
 
 pub use app::{App, WINDOW_SIZE};
 pub use clock::{Clock, FixedClock, SystemClock};

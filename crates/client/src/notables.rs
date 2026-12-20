@@ -479,7 +479,7 @@ fn marked_on(notable: &Notable) -> String {
 
 /// A filled four-pointed spark of `radius` around `center`: long points up,
 /// down, left, and right, with a narrow waist between them.
-fn paint_spark(ui: &Ui, center: Pos2, radius: f32, fill: Color32) {
+pub fn paint_spark(ui: &Ui, center: Pos2, radius: f32, fill: Color32) {
     const WAIST: f32 = 0.34;
     let points: Vec<Pos2> = (0..8)
         .map(|i| {

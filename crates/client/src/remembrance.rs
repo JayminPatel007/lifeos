@@ -59,6 +59,11 @@ impl Remembrance {
         }
     }
 
+    pub fn show(&mut self, year: Year) {
+        self.year = year;
+        self.editing = None;
+    }
+
     /// Returns what the user asked of a Notable.
     pub fn ui(&mut self, ui: &mut Ui, notables: &Notables, today: NaiveDate) -> Option<NotableAsk> {
         let mut events = Vec::new();
@@ -118,10 +123,7 @@ impl Remembrance {
         let mut asked = None;
         for event in events {
             match event {
-                Event::Year(year) => {
-                    self.year = year;
-                    self.editing = None;
-                }
+                Event::Year(year) => self.show(year),
                 Event::OpenNote(item, text) => {
                     self.editing = Some(NoteEdit {
                         item,

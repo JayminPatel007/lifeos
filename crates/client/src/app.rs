@@ -136,6 +136,12 @@ impl App {
                 Reply::WeeklyReviewSaved(week, result) => {
                     self.cycles_zone.review_saved(week, result, &self.worker);
                 }
+                Reply::AnnualReview(year, result) => {
+                    self.cycles_zone.year_loaded(year, result, &self.worker);
+                }
+                Reply::AnnualReviewSaved(year, result) => {
+                    self.cycles_zone.year_saved(year, result, &self.worker);
+                }
                 Reply::CurrentDuoCycle(result) => {
                     self.cycles_zone
                         .duo_loaded(result, &self.worker, self.clock.today());
@@ -208,6 +214,28 @@ impl App {
         }
     }
 
+    /// Each zone shows what the other changed, such as an Action completed
+    /// in the Focus Zone on its Project in the Alignment Zone.
+    fn switched_from(&mut self, shown: Zone) {
+        if shown == Zone::Cycles {
+            self.cycles_zone.leave(&self.worker);
+        }
+        // A Topic made in the Knowledge tab shows in the other zones'
+        // menus. The Knowledge tab asks for its own Topics.
+        if self.zone != Zone::Knowledge {
+            self.worker.send(Command::ListTopics);
+        }
+        // An item's title, or another client's mark, may have changed.
+        self.notables.reload(&self.worker);
+        let today = self.clock.today();
+        match self.zone {
+            Zone::Focus => self.focus_zone.reload(&self.worker, today),
+            Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),
+            Zone::Cycles => self.cycles_zone.reload(&self.worker, today),
+            Zone::Knowledge => self.knowledge_zone.reload(&self.worker, today),
+        }
+    }
+
     fn ping_when_due(&mut self, ctx: &egui::Context) {
         let Heartbeat::Due(at) = self.heartbeat else {
             return;
@@ -232,27 +260,8 @@ impl eframe::App for App {
                 egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 0)),
             )
             .show(ui, |ui| nav::tabs(ui, &mut self.zone));
-        // Each zone shows what the other changed, such as an Action
-        // completed in the Focus Zone on its Project in the Alignment Zone.
         if self.zone != shown {
-            if shown == Zone::Cycles {
-                self.cycles_zone.leave(&self.worker);
-            }
-            // A Topic made in the Knowledge tab shows in the other zones'
-            // menus. The Knowledge tab asks for its own Topics.
-            if self.zone != Zone::Knowledge {
-                self.worker.send(Command::ListTopics);
-            }
-            // An item's title, or another client's mark, may have changed.
-            self.notables.reload(&self.worker);
-            match self.zone {
-                Zone::Focus => self.focus_zone.reload(&self.worker, self.clock.today()),
-                Zone::Alignment => self.alignment_zone.reload_dashboard(&self.worker),
-                Zone::Cycles => self.cycles_zone.reload(&self.worker, self.clock.today()),
-                Zone::Knowledge => {
-                    self.knowledge_zone.reload(&self.worker, self.clock.today());
-                }
-            }
+            self.switched_from(shown);
         }
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.label(status_text(&self.connection));
@@ -262,6 +271,7 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 let (worker, today, topics) = (&self.worker, self.clock.today(), &self.topics[..]);
                 let notables = &mut self.notables;
+                let mut remembrance = None;
                 match self.zone {
                     Zone::Focus => self.focus_zone.ui(ui, worker, today, topics, notables),
                     Zone::Alignment => {
@@ -275,10 +285,17 @@ impl eframe::App for App {
                             notables,
                         );
                     }
-                    Zone::Cycles => self.cycles_zone.ui(ui, worker, today),
+                    Zone::Cycles => remembrance = self.cycles_zone.ui(ui, worker, today),
                     Zone::Knowledge => {
                         self.knowledge_zone.ui(ui, worker, topics, notables, today);
                     }
+                }
+                // A Notable count in the Year view opens its year's
+                // Remembrance.
+                if let Some(year) = remembrance {
+                    self.knowledge_zone.show_remembrance(year);
+                    self.zone = Zone::Knowledge;
+                    self.switched_from(Zone::Cycles);
                 }
             });
         self.notables
