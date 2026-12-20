@@ -5,6 +5,7 @@ mod app {
     pub mod focus;
     pub mod knowledge;
     pub mod neurobits;
+    pub mod notables;
     pub mod people;
     pub mod weekly_reviews;
 }
@@ -16,6 +17,7 @@ mod db {
     pub mod duo_cycles;
     pub mod knowledge;
     pub mod neurobits;
+    pub mod notables;
     pub mod people;
     pub mod weekly_reviews;
 }
