@@ -1,6 +1,6 @@
 use domain::{
     MediaStage, NeuroBit, NeuroBitError, NeuroBitFilter, NeuroBitId, NeuroBitKind,
-    NeuroBitRevision, NeuroBitSegment, Rating, Title, TopicId, Url,
+    NeuroBitRevision, NeuroBitSegment, NeuroBitSummary, Rating, Title, TopicId, Url,
 };
 use proto::lifeos::v1 as pb;
 use tonic::Status;
@@ -88,9 +88,9 @@ impl NeuroBitRpcs {
     }
 
     /// The NeuroBits that a Topic page shows.
-    pub async fn on_topic(&self, topic: TopicId) -> Result<Vec<pb::NeuroBit>, Status> {
+    pub async fn on_topic(&self, topic: TopicId) -> Result<Vec<pb::NeuroBitSummary>, Status> {
         let bits = self.zone.on_topic(topic).await.map_err(status)?;
-        Ok(bits.iter().map(to_proto).collect())
+        Ok(bits.iter().map(summary_to_proto).collect())
     }
 }
 
@@ -147,27 +147,48 @@ fn status(e: NeuroBitsError) -> Status {
 }
 
 fn to_proto(bit: &NeuroBit) -> pb::NeuroBit {
-    let kind = match bit.kind() {
-        NeuroBitKind::Media(_) => pb::NeuroBitKind::Media,
-        NeuroBitKind::Note => pb::NeuroBitKind::Note,
-        NeuroBitKind::Document => pb::NeuroBitKind::Document,
-    };
-    let stage = bit.kind().stage().map(|stage| match stage {
-        MediaStage::Plan => pb::MediaStage::Plan,
-        MediaStage::Viewing => pb::MediaStage::Viewing,
-        MediaStage::Completed => pb::MediaStage::Completed,
-    });
     pb::NeuroBit {
         id: Uuid::from(bit.id()).to_string(),
         title: bit.title().as_str().to_owned(),
-        kind: kind.into(),
-        stage: stage.map(Into::into),
+        kind: kind_to_proto(bit.kind()).into(),
+        stage: stage_to_proto(bit.kind()),
         rating: bit.kind().rating().map(|r| r.get().into()),
-        url: bit
-            .url()
-            .map_or_else(String::new, |url| url.as_str().to_owned()),
+        url: url_to_proto(bit.url()),
         body: bit.body().to_owned(),
         topic_ids: topic_ids(bit.topics()),
         version: bit.version(),
     }
+}
+
+fn summary_to_proto(bit: &NeuroBitSummary) -> pb::NeuroBitSummary {
+    pb::NeuroBitSummary {
+        id: Uuid::from(bit.id).to_string(),
+        title: bit.title.as_str().to_owned(),
+        kind: kind_to_proto(bit.kind).into(),
+        stage: stage_to_proto(bit.kind),
+        rating: bit.kind.rating().map(|r| r.get().into()),
+        url: url_to_proto(bit.url.as_ref()),
+    }
+}
+
+fn kind_to_proto(kind: NeuroBitKind) -> pb::NeuroBitKind {
+    match kind {
+        NeuroBitKind::Media(_) => pb::NeuroBitKind::Media,
+        NeuroBitKind::Note => pb::NeuroBitKind::Note,
+        NeuroBitKind::Document => pb::NeuroBitKind::Document,
+    }
+}
+
+fn stage_to_proto(kind: NeuroBitKind) -> Option<i32> {
+    let stage = kind.stage()?;
+    let stage = match stage {
+        MediaStage::Plan => pb::MediaStage::Plan,
+        MediaStage::Viewing => pb::MediaStage::Viewing,
+        MediaStage::Completed => pb::MediaStage::Completed,
+    };
+    Some(stage.into())
+}
+
+fn url_to_proto(url: Option<&Url>) -> String {
+    url.map_or_else(String::new, |url| url.as_str().to_owned())
 }

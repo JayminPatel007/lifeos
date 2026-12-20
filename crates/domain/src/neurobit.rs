@@ -9,6 +9,14 @@ pub enum MediaStage {
 }
 
 impl MediaStage {
+    /// In pipeline order.
+    pub const ALL: [MediaStage; 3] = [MediaStage::Plan, MediaStage::Viewing, MediaStage::Completed];
+
+    /// The stages Media in this stage can move to, in `ALL` order.
+    pub fn allowed_next(self) -> impl DoubleEndedIterator<Item = MediaStage> {
+        Self::ALL.into_iter().filter(move |to| self.can_become(*to))
+    }
+
     /// The one table of stage changes. Completed goes back to Viewing to
     /// rewatch. Nothing returns to Plan.
     fn can_become(self, to: MediaStage) -> bool {
@@ -183,6 +191,16 @@ pub enum NeuroBitError {
     InvalidTransition { from: MediaStage, to: MediaStage },
     #[error("only Completed Media can be rated")]
     NotCompleted,
+}
+
+/// A NeuroBit as a list of them shows it, without its body, Topics, or
+/// version, such as on a Topic page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NeuroBitSummary {
+    pub id: NeuroBitId,
+    pub title: Title,
+    pub kind: NeuroBitKind,
+    pub url: Option<Url>,
 }
 
 /// Everything a save replaces. The kind's segment is not here: it is fixed

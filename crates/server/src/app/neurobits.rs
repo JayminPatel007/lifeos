@@ -1,6 +1,7 @@
 use domain::{
     NeuroBit, NeuroBitError, NeuroBitFilter, NeuroBitId, NeuroBitInsert, NeuroBitRepository,
-    NeuroBitRevision, NeuroBitSave, NeuroBitSegment, Title, TopicId, TopicSet, Url,
+    NeuroBitRevision, NeuroBitSave, NeuroBitSegment, NeuroBitSummary, Title, TopicId, TopicSet,
+    Url,
 };
 use uuid::Uuid;
 
@@ -93,7 +94,7 @@ impl<R: NeuroBitRepository> NeuroBits<R> {
     }
 
     /// The NeuroBits a Topic page shows, in `list` order.
-    pub async fn on_topic(&self, topic: TopicId) -> Result<Vec<NeuroBit>, NeuroBitsError> {
+    pub async fn on_topic(&self, topic: TopicId) -> Result<Vec<NeuroBitSummary>, NeuroBitsError> {
         self.bits.on_topic(topic).await.map_err(storage)
     }
 }

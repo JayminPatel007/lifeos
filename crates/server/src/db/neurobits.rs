@@ -1,6 +1,6 @@
 use domain::{
     MediaStage, MediaState, NeuroBit, NeuroBitId, NeuroBitInsert, NeuroBitKind, NeuroBitRepository,
-    NeuroBitSave, Rating, Title, TopicId, Url,
+    NeuroBitSave, NeuroBitSummary, Rating, Title, TopicId, Url,
 };
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -50,6 +50,9 @@ type Row = (
     i64,
     Vec<Uuid>,
 );
+
+/// id, title, kind, stage, rating, url.
+type SummaryRow = (Uuid, String, String, Option<String>, Option<i16>, String);
 
 impl PgNeuroBits {
     pub fn new(pool: PgPool) -> Self {
@@ -141,17 +144,17 @@ impl NeuroBitRepository for PgNeuroBits {
         rows.into_iter().map(parse_neurobit).collect()
     }
 
-    async fn on_topic(&self, topic: TopicId) -> Result<Vec<NeuroBit>, DbError> {
-        let rows: Vec<Row> = sqlx::query_as(concat!(
-            "SELECT ",
-            neurobit_columns!(),
-            " FROM neurobit_topics t JOIN neurobits n ON n.id = t.neurobit_id \
-             WHERE t.topic_id = $1 ORDER BY lower(n.title), n.id"
-        ))
+    /// Reads no body and no Topic ids, which the page does not show.
+    async fn on_topic(&self, topic: TopicId) -> Result<Vec<NeuroBitSummary>, DbError> {
+        let rows: Vec<SummaryRow> = sqlx::query_as(
+            "SELECT n.id, n.title, n.kind, n.stage, n.rating, n.url \
+             FROM neurobit_topics t JOIN neurobits n ON n.id = t.neurobit_id \
+             WHERE t.topic_id = $1 ORDER BY lower(n.title), n.id",
+        )
         .bind(Uuid::from(topic))
         .fetch_all(&self.pool)
         .await?;
-        rows.into_iter().map(parse_neurobit).collect()
+        rows.into_iter().map(parse_summary).collect()
     }
 }
 
@@ -184,6 +187,26 @@ fn url_column(bit: &NeuroBit) -> &str {
 fn parse_neurobit(
     (id, title, kind, stage, rating, url, body, version, topics): Row,
 ) -> Result<NeuroBit, DbError> {
+    let summary = parse_summary((id, title, kind, stage, rating, url))?;
+    let topics = topic_set(topics).map_err(|reason| DbError::BadRow {
+        id,
+        field: "topics",
+        reason,
+    })?;
+    Ok(NeuroBit::restore(
+        summary.id,
+        summary.title,
+        summary.kind,
+        summary.url,
+        &body,
+        topics,
+        version,
+    ))
+}
+
+fn parse_summary(
+    (id, title, kind, stage, rating, url): SummaryRow,
+) -> Result<NeuroBitSummary, DbError> {
     let bad = |field: &'static str, reason: String| DbError::BadRow { id, field, reason };
     let title = Title::parse(&title).map_err(|e| bad("title", e.to_string()))?;
     let rating = rating
@@ -206,14 +229,10 @@ fn parse_neurobit(
         }
     };
     let url = Url::parse(&url).map_err(|e| bad("url", e.to_string()))?;
-    let topics = topic_set(topics).map_err(|reason| bad("topics", reason))?;
-    Ok(NeuroBit::restore(
-        id.into(),
+    Ok(NeuroBitSummary {
+        id: id.into(),
         title,
         kind,
         url,
-        &body,
-        topics,
-        version,
-    ))
+    })
 }

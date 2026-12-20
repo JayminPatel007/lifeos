@@ -90,6 +90,33 @@ fn nothing_returns_to_plan() {
 }
 
 #[test]
+fn allowed_next_lists_exactly_the_stages_advance_accepts() {
+    for from in MediaStage::ALL {
+        let accepted: Vec<MediaStage> = MediaStage::ALL
+            .into_iter()
+            .filter(|to| *to != from && media_at(from).advance(*to).is_ok())
+            .collect();
+        assert_eq!(
+            from.allowed_next().collect::<Vec<_>>(),
+            accepted,
+            "{from:?}"
+        );
+    }
+    assert_eq!(
+        MediaStage::Plan.allowed_next().collect::<Vec<_>>(),
+        [MediaStage::Viewing, MediaStage::Completed]
+    );
+    assert_eq!(
+        MediaStage::Viewing.allowed_next().collect::<Vec<_>>(),
+        [MediaStage::Completed]
+    );
+    assert_eq!(
+        MediaStage::Completed.allowed_next().collect::<Vec<_>>(),
+        [MediaStage::Viewing]
+    );
+}
+
+#[test]
 fn advancing_to_the_current_stage_changes_nothing_and_keeps_the_rating() {
     let mut media = media_at(MediaStage::Completed);
     media.rate(rating(4)).unwrap();

@@ -164,7 +164,7 @@ message GetTopicPageResponse {
   // first, then creation order.
   repeated Action recent_done = 4;
   // NeuroBits of every kind, by title with case ignored, then creation order.
-  repeated NeuroBit neurobits = 5;
+  repeated NeuroBitSummary neurobits = 5;
   // People by name with case ignored, then creation order.
   repeated PersonSummary people = 6;
 }
@@ -201,6 +201,20 @@ message NeuroBit {
   string body = 7;
   repeated string topic_ids = 8;
   int64 version = 9;
+}
+
+// A NeuroBit as the Topic page lists it: no body, Topics, or version.
+// Its field numbers are NeuroBit's.
+message NeuroBitSummary {
+  string id = 1;
+  string title = 2;
+  NeuroBitKind kind = 3;
+  // Set for Media only.
+  optional MediaStage stage = 4;
+  // 1 to 5, set only on Completed Media that was rated.
+  optional uint32 rating = 5;
+  // An http or https URL as written, or empty for none.
+  string url = 6;
 }
 
 message CreateNeuroBitRequest {

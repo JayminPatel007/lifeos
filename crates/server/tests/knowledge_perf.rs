@@ -251,6 +251,12 @@ async fn topic_page_and_topic_list_p95_over_a_seeded_zone_are_within_budget() {
         for kind in kinds {
             assert!(response.neurobits.iter().any(|b| b.kind == i32::from(kind)));
         }
+        // The page lists summaries: the stage that Media shows and the URL
+        // ride along, the body stays behind.
+        assert!(response.neurobits.iter().all(|b| {
+            let media = b.kind == i32::from(NeuroBitKind::Media);
+            media == b.stage.is_some() && !b.url.is_empty()
+        }));
         assert_eq!(response.people.len(), PEOPLE / 4);
         assert!(response.people.iter().all(|p| p.last_interaction.is_some()));
         full_bytes = response.encoded_len();
