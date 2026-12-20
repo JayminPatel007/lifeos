@@ -106,7 +106,7 @@ fn status(e: DuoCyclesError) -> Status {
     }
 }
 
-fn cycle_to_proto(cycle: &DuoCycle) -> pb::DuoCycle {
+pub(super) fn cycle_to_proto(cycle: &DuoCycle) -> pb::DuoCycle {
     pb::DuoCycle {
         id: Uuid::from(cycle.id()).to_string(),
         start: format_date(cycle.start().monday()),

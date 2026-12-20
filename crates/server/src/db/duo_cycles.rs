@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use chrono::NaiveDate;
 use domain::{
     DuoCycle, DuoCycleId, DuoCycleInsert, DuoCycleRepository, DuoCycleSave, DuoPriority, GoalId,
@@ -113,6 +115,22 @@ impl DuoCycleRepository for PgDuoCycles {
         .fetch_all(&self.pool)
         .await?;
         parse_cycle(rows)
+    }
+
+    async fn starting_in(&self, days: RangeInclusive<NaiveDate>) -> Result<Vec<DuoCycle>, DbError> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT c.id, c.start_date, c.version, p.title, p.goal_id, p.achieved \
+             FROM duo_cycles c JOIN duo_priorities p ON p.cycle_id = c.id \
+             WHERE c.start_date BETWEEN $1 AND $2 \
+             ORDER BY c.start_date, p.position",
+        )
+        .bind(days.start())
+        .bind(days.end())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.chunk_by(|a, b| a.0 == b.0)
+            .map(|cycle| parse_cycle(cycle.to_vec()).map(|c| c.expect("a chunk has a row")))
+            .collect()
     }
 }
 

@@ -114,7 +114,7 @@ fn parse_note(raw: &str) -> Result<NotableNote, Status> {
     NotableNote::parse(raw).map_err(|e| invalid("note", e))
 }
 
-fn kind_to_proto(kind: NotableKind) -> pb::NotableKind {
+pub(super) fn kind_to_proto(kind: NotableKind) -> pb::NotableKind {
     match kind {
         NotableKind::Action => pb::NotableKind::Action,
         NotableKind::Goal => pb::NotableKind::Goal,

@@ -1,0 +1,114 @@
+use domain::{
+    ActionRepository, AnnualReflection, AnnualReview, AnnualReviewError, AnnualReviewRepository,
+    DuoCycleRepository, GoalRepository, NotableRepository, WeeklyReviewRepository, Year, YearData,
+    YearRollup,
+};
+
+/// The annual review use cases. Callers pass already-parsed domain values.
+pub struct AnnualReviews<R, A, G, D, W, N> {
+    reviews: R,
+    actions: A,
+    goals: G,
+    cycles: D,
+    weekly: W,
+    notables: N,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AnnualReviewsError {
+    #[error(transparent)]
+    AnnualReview(#[from] AnnualReviewError),
+    #[error("the annual review changed since version {0}")]
+    Stale(i64),
+    #[error("storage failed: {0}")]
+    Storage(Box<dyn std::error::Error + Send + Sync>),
+}
+
+impl<R, A, G, D, W, N> AnnualReviews<R, A, G, D, W, N>
+where
+    R: AnnualReviewRepository,
+    A: ActionRepository,
+    G: GoalRepository,
+    D: DuoCycleRepository,
+    W: WeeklyReviewRepository,
+    N: NotableRepository,
+{
+    pub fn new(reviews: R, actions: A, goals: G, cycles: D, weekly: W, notables: N) -> Self {
+        AnnualReviews {
+            reviews,
+            actions,
+            goals,
+            cycles,
+            weekly,
+            notables,
+        }
+    }
+
+    /// The review and its roll-up. The reads run at the same time, each on
+    /// its own connection, so they are not one snapshot. Each part of the
+    /// roll-up comes from one read, so each count is whole.
+    pub async fn get(&self, year: Year) -> Result<(AnnualReview, YearRollup), AnnualReviewsError> {
+        let empty = AnnualReview::empty(year)?;
+        let days = year.days();
+        let (review, actions, goals, cycles, weekly, notables_by_kind) = tokio::try_join!(
+            async { self.reviews.get(year).await.map_err(storage) },
+            async {
+                self.actions
+                    .completed_in(days.clone())
+                    .await
+                    .map_err(storage)
+            },
+            async { self.goals.list().await.map_err(storage) },
+            async { self.cycles.starting_in(days.clone()).await.map_err(storage) },
+            async { self.weekly.of_weeks_in(days.clone()).await.map_err(storage) },
+            async { self.notables.count_by_kind(year).await.map_err(storage) },
+        )?;
+        let rollup = YearRollup::build(
+            year,
+            YearData {
+                actions: &actions,
+                goals: &goals,
+                duo_cycles: &cycles,
+                weekly_reviews: &weekly,
+                notables_by_kind,
+            },
+        );
+        Ok((review.unwrap_or(empty), rollup))
+    }
+
+    /// Replaces the review read at `expected`. The change is checked before
+    /// the version, like the weekly review, so a change to a complete review
+    /// is refused as such even when it is also stale. A save equal to the
+    /// stored review returns it without a write.
+    pub async fn save(
+        &self,
+        year: Year,
+        reflection: AnnualReflection,
+        completed: bool,
+        expected: i64,
+    ) -> Result<AnnualReview, AnnualReviewsError> {
+        let empty = AnnualReview::empty(year)?;
+        let mut review = self
+            .reviews
+            .get(year)
+            .await
+            .map_err(storage)?
+            .unwrap_or(empty);
+        let loaded = review.version();
+        review.replace(reflection, completed)?;
+        if loaded != expected {
+            return Err(AnnualReviewsError::Stale(expected));
+        }
+        if review.version() == loaded {
+            return Ok(review);
+        }
+        if !self.reviews.save(&review, loaded).await.map_err(storage)? {
+            return Err(AnnualReviewsError::Stale(expected));
+        }
+        Ok(review)
+    }
+}
+
+fn storage(e: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> AnnualReviewsError {
+    AnnualReviewsError::Storage(e.into())
+}

@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use chrono::NaiveDate;
 use domain::{ReviewStep, WeekStart, WeeklyReview, WeeklyReviewRepository};
 use sqlx::PgPool;
@@ -33,18 +35,7 @@ impl WeeklyReviewRepository for PgWeeklyReviews {
         let Some((done_steps, notes, completed, version)) = row else {
             return Ok(WeeklyReview::empty(week));
         };
-        let done_steps = done_steps
-            .iter()
-            .map(|column| {
-                parse_step(column).ok_or_else(|| DbError::BadRow {
-                    week: week.monday(),
-                    reason: format!("unknown step {column:?}"),
-                })
-            })
-            .collect::<Result<_, _>>()?;
-        Ok(WeeklyReview::restore(
-            week, done_steps, &notes, completed, version,
-        ))
+        parse_review(week.monday(), done_steps, &notes, completed, version)
     }
 
     /// Version 0 has no row, so its save is an INSERT that skips an existing
@@ -86,6 +77,46 @@ impl WeeklyReviewRepository for PgWeeklyReviews {
         };
         Ok(written.rows_affected() == 1)
     }
+
+    async fn of_weeks_in(
+        &self,
+        mondays: RangeInclusive<NaiveDate>,
+    ) -> Result<Vec<WeeklyReview>, DbError> {
+        let rows: Vec<(NaiveDate, Vec<String>, String, bool, i64)> = sqlx::query_as(
+            "SELECT week, done_steps, notes, completed, version FROM weekly_reviews \
+             WHERE week BETWEEN $1 AND $2",
+        )
+        .bind(mondays.start())
+        .bind(mondays.end())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter()
+            .map(|(week, done_steps, notes, completed, version)| {
+                parse_review(week, done_steps, &notes, completed, version)
+            })
+            .collect()
+    }
+}
+
+fn parse_review(
+    monday: NaiveDate,
+    done_steps: Vec<String>,
+    notes: &str,
+    completed: bool,
+    version: i64,
+) -> Result<WeeklyReview, DbError> {
+    let bad = |reason: String| DbError::BadRow {
+        week: monday,
+        reason,
+    };
+    let week = WeekStart::parse(monday).map_err(|e| bad(e.to_string()))?;
+    let done_steps = done_steps
+        .iter()
+        .map(|column| parse_step(column).ok_or_else(|| bad(format!("unknown step {column:?}"))))
+        .collect::<Result<_, _>>()?;
+    Ok(WeeklyReview::restore(
+        week, done_steps, notes, completed, version,
+    ))
 }
 
 fn step_column(step: ReviewStep) -> &'static str {
