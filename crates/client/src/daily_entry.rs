@@ -37,7 +37,7 @@ const DONE_STRENGTH: f32 = 0.55;
 
 /// How big a success chip is drawn.
 pub struct ChipSize {
-    height: f32,
+    pub height: f32,
     font: f32,
     star: f32,
     padding: f32,

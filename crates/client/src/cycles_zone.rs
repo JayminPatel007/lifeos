@@ -28,6 +28,9 @@ const DAY_ROW_HEIGHT: f32 = 40.0;
 /// The date at the start of a day's row.
 const DATE_WIDTH: f32 = 40.0;
 const DATE_GAP: f32 = 10.0;
+/// The space between a day's chips and its reflection.
+const LINE_GAP: f32 = 1.0;
+const REFLECTION_SIZE: f32 = 12.5;
 /// The space before the completed count at the end of a day's row.
 const COUNT_GAP: f32 = 10.0;
 /// Keeps the arrows still while the week's name changes length.
@@ -1082,13 +1085,28 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<&DayRollup>, today: bool) {
             .max_rect(middle)
             .layout(Layout::top_down(Align::Min)),
     );
-    ui.spacing_mut().item_spacing = vec2(CHIP_GAP, 1.0);
+    ui.spacing_mut().item_spacing = vec2(CHIP_GAP, LINE_GAP);
+    // The chips and the reflection sit in the middle of the row, together
+    // or alone.
+    let chips = if day.success.is_empty() {
+        0.0
+    } else {
+        DAY_CHIP.height
+    };
+    let line = if has_reflection {
+        ui.ctx()
+            .fonts_mut(|f| f.row_height(&FontId::proportional(REFLECTION_SIZE)))
+    } else {
+        0.0
+    };
+    let gap = if chips > 0.0 && line > 0.0 {
+        LINE_GAP
+    } else {
+        0.0
+    };
+    ui.add_space(((middle.height() - chips - gap - line) / 2.0).max(0.0));
     if !day.success.is_empty() {
         ui.horizontal(|ui| {
-            // Centered alone, on top with a reflection under it.
-            if !has_reflection {
-                ui.add_space(0.0);
-            }
             for (index, star) in day.success.iter().enumerate() {
                 let left = (day.success.len() - index) as f32;
                 let share = (ui.available_width() - CHIP_GAP * (left - 1.0)) / left;
@@ -1107,7 +1125,7 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<&DayRollup>, today: bool) {
 /// and whole on hover.
 fn reflection(ui: &mut Ui, weekday: &str, text: &str) {
     let format = TextFormat {
-        font_id: FontId::proportional(12.5),
+        font_id: FontId::proportional(REFLECTION_SIZE),
         color: ui.visuals().weak_text_color(),
         italics: true,
         ..TextFormat::default()
