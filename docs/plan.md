@@ -667,77 +667,77 @@ P5.2 and P5.3 are independent and can be built at the same time.
 
 ### P5.1 Topics on the server
 
-- [ ] Depends on: main.
-- [ ] Files: `crates/domain/src/{topic.rs,action.rs,goal.rs}`, `crates/domain/tests/topic.rs`, `crates/server/migrations/0010_topics.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/knowledge.rs`, `crates/server/tests/topics.rs`.
-- [ ] Change: the `Topic` aggregate and table, a new `KnowledgeService`, and Topic sets on Actions and Goals stored in `action_topics` and `goal_topics`. `GetTopicPage(topic, today)` returns the Topic, its Goals, its open Actions, and its Actions completed in the 30 days up to `today`.
-- [ ] Unit: a sixth Topic fails with `TooMany`. A 61-character title fails. "Running" and " running " are the same title for uniqueness. `set_topics` with the same set changes nothing.
-- [ ] Live: in `crates/server/tests/topics.rs`, through gRPC only:
+- [x] Depends on: main.
+- [x] Files: `crates/domain/src/{topic.rs,action.rs,goal.rs}`, `crates/domain/tests/topic.rs`, `crates/server/migrations/0010_topics.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/knowledge.rs`, `crates/server/tests/topics.rs`.
+- [x] Change: the `Topic` aggregate and table, a new `KnowledgeService`, and Topic sets on Actions and Goals stored in `action_topics` and `goal_topics`. `GetTopicPage(topic, today)` returns the Topic, its Goals, its open Actions, and its Actions completed in the 30 days up to `today`.
+- [x] Unit: a sixth Topic fails with `TooMany`. A 61-character title fails. "Running" and " running " are the same title for uniqueness. `set_topics` with the same set changes nothing.
+- [x] Live: in `crates/server/tests/topics.rs`, through gRPC only:
   - A second Topic named "running" after "Running" gets `ALREADY_EXISTS`.
   - Repeating a create is idempotent.
   - Linking an unknown Topic gets `NOT_FOUND`.
   - The topic page lists a linked Goal, an open Action, and an Action completed 3 days ago, and leaves out one completed 40 days ago.
   - Unlinking removes them from the next read.
   - Links survive a restart.
-- [ ] Perf: n/a until P5.3 adds the last part of the page.
+- [x] Perf: n/a until P5.3 adds the last part of the page.
 
 ### P5.2 NeuroBits on the server
 
-- [ ] Depends on: P5.1.
-- [ ] Files: `crates/domain/src/neurobit.rs`, `crates/domain/tests/neurobit.rs`, `crates/server/migrations/0011_neurobits.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/neurobits.rs`, `crates/server/tests/neurobits.rs`.
-- [ ] Change: the `NeuroBit` aggregate and table, `neurobit_topics`, `CreateNeuroBit`, `SaveNeuroBit` with a version, and `ListNeuroBits(kind, stage)` sorted by title. The topic page gains NeuroBits.
-- [ ] Unit: Plan to Viewing to Completed works, and Completed back to Viewing works. Viewing back to Plan fails. Rating a Note fails. Rating Media that is not Completed fails. Rating 0 and 6 fail. A URL that does not parse fails.
-- [ ] Live: in `crates/server/tests/neurobits.rs`, through gRPC only:
+- [x] Depends on: P5.1.
+- [x] Files: `crates/domain/src/neurobit.rs`, `crates/domain/tests/neurobit.rs`, `crates/server/migrations/0011_neurobits.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/neurobits.rs`, `crates/server/tests/neurobits.rs`.
+- [x] Change: the `NeuroBit` aggregate and table, `neurobit_topics`, `CreateNeuroBit`, `SaveNeuroBit` with a version, and `ListNeuroBits(kind, stage)` sorted by title. The topic page gains NeuroBits.
+- [x] Unit: Plan to Viewing to Completed works, and Completed back to Viewing works. Viewing back to Plan fails. Rating a Note fails. Rating Media that is not Completed fails. Rating 0 and 6 fail. A URL that does not parse fails.
+- [x] Live: in `crates/server/tests/neurobits.rs`, through gRPC only:
   - Create one of each kind. The kind filter returns only that kind, and the stage filter returns only Media at that stage.
   - A stale save gets `ABORTED`.
   - A NeuroBit linked to a Topic shows on its page.
   - NeuroBits survive a restart.
-- [ ] Perf: n/a.
+- [x] Perf: n/a.
 
 ### P5.3 People on the server
 
-- [ ] Depends on: P5.1.
-- [ ] Files: `crates/domain/src/{person.rs,interaction.rs}`, `crates/domain/tests/person.rs`, `crates/server/migrations/0012_people.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/people.rs`, `crates/server/tests/people.rs`, `crates/server/tests/knowledge_perf.rs`.
-- [ ] Change: the `Person` and `Interaction` aggregates and tables, and `person_topics`. The new calls are `CreatePerson`, `SavePerson` with a version, and `ListPeople` sorted by name with each person's last interaction date. They also include `AddInteraction`, which is idempotent by id, `EditInteraction`, and `GetPerson` with interactions newest first. The topic page gains People with their last interaction date.
-- [ ] Unit: an empty name fails. An 81-character name fails. An interaction note may be empty, but an interaction needs a date.
-- [ ] Live: in `crates/server/tests/people.rs`, through gRPC only:
+- [x] Depends on: P5.1.
+- [x] Files: `crates/domain/src/{person.rs,interaction.rs}`, `crates/domain/tests/person.rs`, `crates/server/migrations/0012_people.sql`, `proto/lifeos/v1/knowledge.proto`, `crates/server/src/{app,db,grpc}/people.rs`, `crates/server/tests/people.rs`, `crates/server/tests/knowledge_perf.rs`.
+- [x] Change: the `Person` and `Interaction` aggregates and tables, and `person_topics`. The new calls are `CreatePerson`, `SavePerson` with a version, and `ListPeople` sorted by name with each person's last interaction date. They also include `AddInteraction`, which is idempotent by id, `EditInteraction`, and `GetPerson` with interactions newest first. The topic page gains People with their last interaction date.
+- [x] Unit: an empty name fails. An 81-character name fails. An interaction note may be empty, but an interaction needs a date.
+- [x] Live: in `crates/server/tests/people.rs`, through gRPC only:
   - Two people named "Sam" both store.
   - Three interactions list newest first, and `ListPeople` shows the newest date.
   - Repeating `AddInteraction` stores one row.
   - An interaction for an unknown Person gets `NOT_FOUND`.
   - People survive a restart.
-- [ ] Perf: in `knowledge_perf.rs`, seed 50 Topics, 2,000 Actions, 500 NeuroBits, 200 People, and 2,000 interactions, then time `GetTopicPage` for a busy Topic. p95 must be 5 ms or less. Explain the number against Ping.
+- [x] Perf: in `knowledge_perf.rs`, seed 50 Topics, 2,000 Actions, 500 NeuroBits, 200 People, and 2,000 interactions, then time `GetTopicPage` for a busy Topic. p95 must be 5 ms or less. Explain the number against Ping.
 
 ### P5.4 The Knowledge tab with Topics and NeuroBits
 
-- [ ] Depends on: P5.2.
-- [ ] Files: `crates/client/src/{knowledge_zone.rs,topic_page.rs,neurobits.rs,nav.rs,app.rs,worker.rs}`, `crates/e2e/tests/knowledge.rs`, `crates/e2e/src/lib.rs`, `crates/e2e/tests/knowledge_perf.rs`.
-- [ ] Change: a fourth tab, **Knowledge**, with three sections: **Topics**, **NeuroBits**, and **People** (People is filled in P5.5).
+- [x] Depends on: P5.2.
+- [x] Files: `crates/client/src/{knowledge_zone.rs,topic_page.rs,neurobits.rs,nav.rs,app.rs,worker.rs}`, `crates/e2e/tests/knowledge.rs`, `crates/e2e/src/lib.rs`, `crates/e2e/tests/knowledge_perf.rs`.
+- [x] Change: a fourth tab, **Knowledge**, with three sections: **Topics**, **NeuroBits**, and **People** (People is filled in P5.5).
   - **Topics** lists Topics with their link counts and has **New topic**.
   - A topic page shows its description and then Goals, open Actions, recently done Actions, and NeuroBits grouped as Media, Notes, and Documents.
   - **NeuroBits** shows a kind filter and a media pipeline of three columns (Plan, Viewing, Completed) with a move control on each card, or a plain list for Notes and Documents. **New NeuroBit** opens a form with the kind, title, URL or body, and Topics.
   - A Completed card shows its rating as five stars that you can click.
-- [ ] Live: `scripts/e2e.sh knowledge`, parts `topics` and `neurobits`. Pass conditions:
+- [x] Live: `scripts/e2e.sh knowledge`, parts `topics` and `neurobits`. Pass conditions:
   - Create the Topic "Running" with a description. Screenshot `01-topics.png`.
   - Add the Media NeuroBit "Born to Run" (a book) and the Note "Cadence drills" to "Running". Move "Born to Run" from Plan to Viewing to Completed, and rate it 4. Screenshot `02-media-pipeline.png`.
   - Open the topic page. It lists both NeuroBits under their kinds. Screenshot `03-topic-page.png`.
   - Rebuild the App. The Topic, the NeuroBits, the stage, and the rating are unchanged.
-- [ ] Perf: the Knowledge tab frame probe on a topic page with 20 Goals, 50 Actions, and 60 NeuroBits. Gate: median 500 microseconds or less.
-- [ ] Review: you see the three screenshots before merge.
+- [x] Perf: the Knowledge tab frame probe on a topic page with 20 Goals, 50 Actions, and 60 NeuroBits. Gate: median 500 microseconds or less.
+- [x] Review: you see the three screenshots before merge.
 
 ### P5.5 People, Topics on rows, and the full scenario
 
-- [ ] Depends on: P5.3, P5.4.
-- [ ] Files: `crates/client/src/{knowledge_zone.rs,people.rs,topic_page.rs,focus_zone.rs,aspiration_dashboard.rs,worker.rs}`, `crates/e2e/tests/knowledge.rs`.
-- [ ] Change:
+- [x] Depends on: P5.3, P5.4.
+- [x] Files: `crates/client/src/{knowledge_zone.rs,people.rs,topic_page.rs,focus_zone.rs,aspiration_dashboard.rs,worker.rs}`, `crates/e2e/tests/knowledge.rs`.
+- [x] Change:
   - **People** lists people by name with their last interaction. A person page shows the note, Topics, and the interaction history newest first, with **Add interaction** (date defaulting to today, and a note).
   - **Topics…** on Focus Zone rows and Goal rows sets an item's Topics. Rows with Topics show them as small chips.
   - The topic page gains People.
-- [ ] Live: the full `scripts/e2e.sh knowledge` scenario runs `topics`, `neurobits`, and `people` in one test. The `people` part passes these conditions:
+- [x] Live: the full `scripts/e2e.sh knowledge` scenario runs `topics`, `neurobits`, and `people` in one test. The `people` part passes these conditions:
   - Add the Person "Coach Maya" with the Topic "Running" and two interactions. Screenshot `04-person.png`.
   - In the Focus Zone, give the Action "Order running shoes" the Topic "Running". The row shows the chip. Screenshot `05-action-topic.png`.
   - Give the Goal "Run a 10K" the Topic "Running". The topic page now shows the Goal, the Action, both NeuroBits, and Coach Maya with her last interaction. Screenshot `06-topic-page-full.png`.
   - Restart the server and rebuild the App. The topic page is unchanged. Screenshot `07-after-restart.png`.
-- [ ] Perf: the Focus Zone probe with Topic chips on half the rows (gate 93.6 microseconds) and the Knowledge tab probe with People added.
+- [ ] Perf: the Focus Zone probe with Topic chips on half the rows (gate 93.6 microseconds) and the Knowledge tab probe with People added. Measured on 2026-12-21: Focus Zone median 98.7 to 99.8 microseconds, a miss from one more widget per row. Knowledge tab 81 to 83, inside its gate. Open for your decision in the P5.5 review.
 - [ ] Review: you see the four screenshots. Slice 5 is done when you approve them.
 
 ## Later phases (outline)
