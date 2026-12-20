@@ -18,13 +18,13 @@ use crate::widgets::{
 };
 use crate::worker::{Command, Worker};
 
-const ROW_HEIGHT: f32 = 30.0;
+const ROW_HEIGHT: f32 = 28.0;
 /// Space inside a row at either end.
 const ROW_PADDING: f32 = 10.0;
 /// Extra space between a pill and the title beside it.
 const TITLE_GAP: f32 = 6.0;
 /// Space above each section's heading.
-const SECTION_GAP: f32 = 14.0;
+const SECTION_GAP: f32 = 10.0;
 
 /// A Topic page as the server sends it.
 pub struct TopicPageView {
@@ -209,17 +209,16 @@ fn heading(ui: &mut Ui, text: &str, count: usize) {
         fitted_label(ui, RichText::new(text).size(15.5).strong(), Role::Heading);
         fitted_label(ui, RichText::new(count.to_string()).weak(), Role::Label);
     });
-    ui.add_space(4.0);
+    ui.add_space(2.0);
 }
 
 /// A kind of NeuroBit under the NeuroBits heading, such as "Media".
 fn subheading(ui: &mut Ui, text: &str) {
-    ui.add_space(6.0);
+    ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.add_space(ROW_PADDING);
         fitted_label(ui, RichText::new(text).size(13.0).weak(), Role::Heading);
     });
-    ui.add_space(2.0);
 }
 
 /// A right-to-left row. `add` lays out its content from the right edge.

@@ -9,7 +9,7 @@ use domain::{
 use egui::accesskit::Role;
 use egui::{
     Align, Align2, Color32, CornerRadius, FontId, Frame, Id, Key, Layout, Margin, Rect, RichText,
-    ScrollArea, Sense, Stroke, TextEdit, Ui, Vec2, WidgetInfo, vec2,
+    ScrollArea, Sense, Stroke, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::focus_zone::RoutineActions;
@@ -20,6 +20,11 @@ use crate::widgets::{
 use crate::worker::{Command, Worker};
 
 const GOAL_ROW_HEIGHT: f32 = 40.0;
+/// A Goal row's first line, when a line for its Topics follows.
+const GOAL_TITLE_LINE_HEIGHT: f32 = 36.0;
+const TOPICS_LINE_HEIGHT: f32 = 20.0;
+/// The title line, the Topics line, and space under them.
+const GOAL_ROW_WITH_TOPICS_HEIGHT: f32 = GOAL_TITLE_LINE_HEIGHT + TOPICS_LINE_HEIGHT + 8.0;
 /// The height of a Project or Routine row.
 const PROJECT_ROW_HEIGHT: f32 = 30.0;
 /// How far a Goal's Projects and Routines sit to the right of the Goal.
@@ -41,8 +46,6 @@ pub const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
 pub const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
 const IDLE_COLOR: Color32 = Color32::from_rgb(140, 140, 140);
 const ON_HOLD_COLOR: Color32 = Color32::from_rgb(230, 145, 56);
-/// The widest a Goal's Topic chips get, so its title keeps its room.
-const CHIPS_MAX_WIDTH: f32 = 130.0;
 /// The priority of the Action that **Add today** makes, the Focus Zone's default.
 const ROUTINE_PRIORITY: Priority = Priority::P2;
 
@@ -655,9 +658,12 @@ fn no_active_goal_prompt(ui: &mut Ui) {
         });
 }
 
-/// A Goal's heading row: its status, title, Topics, status controls, Add
-/// project, Add routine, and target. `open` is the form open under the
-/// Goal, whose button hides. Returns what the user asked of it this frame.
+/// A Goal's heading row: its status, title, status controls, Add project,
+/// Add routine, and target. Once any Topic exists, a second line under the
+/// title shows the Goal's Topics, or **Topics…** to set them: the first
+/// line has no room left for them beside a title. `open` is the form open
+/// under the Goal, whose button hides. Returns what the user asked of it
+/// this frame.
 fn goal_row(
     ui: &mut Ui,
     goal: &Goal,
@@ -665,62 +671,88 @@ fn goal_row(
     open: Option<Child>,
     topics: &[Topic],
 ) -> Option<Event> {
-    let size = vec2(ui.available_width(), GOAL_ROW_HEIGHT);
+    let (title_height, height) = if topics.is_empty() {
+        (GOAL_ROW_HEIGHT, GOAL_ROW_HEIGHT)
+    } else {
+        (GOAL_TITLE_LINE_HEIGHT, GOAL_ROW_WITH_TOPICS_HEIGHT)
+    };
+    let size = vec2(ui.available_width(), height);
     if skip_hidden_row(ui, size) {
         return None;
     }
-    let rect = Rect::from_min_size(ui.cursor().min, size);
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     ui.painter()
         .rect_filled(rect, 6.0, ui.visuals().faint_bg_color);
     let title = goal.title().as_str();
     let mut asked = None;
-    ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-        ui.set_min_size(size);
-        ui.add_space(ROW_PADDING);
-        target_text(ui, goal.target());
-        // Right to left, so Add project ends up left of Add routine.
-        for child in [Child::Routine, Child::Project] {
-            if open == Some(child) {
-                continue;
-            }
-            let (text, noun) = match child {
-                Child::Project => ("Add project", "project"),
-                Child::Routine => ("Add routine", "routine"),
-            };
-            if row_button(ui, text, || format!("Add {noun} to {title}")).clicked() {
-                asked = Some(Event::OpenForm(goal.id(), child));
-            }
+    let title_line = Rect::from_min_size(rect.min, vec2(rect.width(), title_height));
+    let mut line = ui.new_child(
+        UiBuilder::new()
+            .max_rect(title_line)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    line.add_space(ROW_PADDING);
+    target_text(&mut line, goal.target());
+    // Right to left, so Add project ends up left of Add routine.
+    for child in [Child::Routine, Child::Project] {
+        if open == Some(child) {
+            continue;
         }
-        ui.add_space(8.0);
-        let next = goal.status().allowed_next();
-        if let Some(to) = status_controls(ui, title, change, next, goal_verb) {
-            asked = Some(Event::SetStatus(StatusChange::Goal(goal.id(), to)));
+        let (text, noun) = match child {
+            Child::Project => ("Add project", "project"),
+            Child::Routine => ("Add routine", "routine"),
+        };
+        if row_button(&mut line, text, || format!("Add {noun} to {title}")).clicked() {
+            asked = Some(Event::OpenForm(goal.id(), child));
         }
-        let chosen = row_topics(
-            ui,
-            RowTopics {
-                all: topics,
-                set: goal.topics(),
-                title,
-                noun: "A Goal",
-                max_width: CHIPS_MAX_WIDTH,
-                enabled: matches!(change, None | Some(Change::Failed(_))),
-            },
-        );
-        if let Some(set) = chosen.filter(|set| set != goal.topics()) {
-            asked = Some(Event::SetTopics(goal.id(), set));
-        }
-        let fixed = ROW_PADDING + PILL_SIZE.x + TITLE_GAP + 2.0 * ui.spacing().item_spacing.x;
-        title_label(
-            ui,
-            RichText::new(title).size(16.0).strong(),
-            ui.available_width() - fixed,
-            Role::Heading,
-        );
-        ui.add_space(TITLE_GAP);
-        let (text, color) = goal_status_look(goal.status());
-        pill(ui, text, color, PillStyle::Filled);
-    });
+    }
+    line.add_space(8.0);
+    let next = goal.status().allowed_next();
+    if let Some(to) = status_controls(&mut line, title, change, next, goal_verb) {
+        asked = Some(Event::SetStatus(StatusChange::Goal(goal.id(), to)));
+    }
+    let gap = line.spacing().item_spacing.x;
+    let width = line.available_width() - (ROW_PADDING + PILL_SIZE.x + TITLE_GAP + 2.0 * gap);
+    title_label(
+        &mut line,
+        RichText::new(title).size(16.0).strong(),
+        width,
+        Role::Heading,
+    );
+    // Right to left, the cursor now ends where the title starts.
+    let title_left = line.cursor().max.x + gap;
+    line.add_space(TITLE_GAP);
+    let (text, color) = goal_status_look(goal.status());
+    pill(&mut line, text, color, PillStyle::Filled);
+    if topics.is_empty() {
+        return asked;
+    }
+    let topics_line = Rect::from_min_max(
+        pos2(title_left, title_line.bottom()),
+        pos2(
+            rect.right() - ROW_PADDING,
+            title_line.bottom() + TOPICS_LINE_HEIGHT,
+        ),
+    );
+    let mut line = ui.new_child(
+        UiBuilder::new()
+            .max_rect(topics_line)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let chosen = row_topics(
+        &mut line,
+        RowTopics {
+            all: topics,
+            set: goal.topics(),
+            title,
+            noun: "A Goal",
+            max_width: topics_line.width(),
+            enabled: matches!(change, None | Some(Change::Failed(_))),
+        },
+    );
+    if let Some(set) = chosen.filter(|set| set != goal.topics()) {
+        asked = Some(Event::SetTopics(goal.id(), set));
+    }
     asked
 }
 
