@@ -20,12 +20,13 @@ use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Action, AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest,
-    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest,
-    DailyEntry, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
-    GetDailyEntryRequest, GetPillarsRequest, GoalStatus, LifeAspiration, ListAspirationsRequest,
-    ListFocusRequest, ListFocusResponse, PillarsAndPurpose, Priority, ProjectStatus, RoutineStatus,
-    SaveDailyEntryRequest, SetGoalStatusRequest, SetPillarsRequest, SetProjectStatusRequest,
-    SetRoutineStatusRequest,
+    CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CreateProjectRequest,
+    CreateRoutineRequest, CurrentDuoCycleRequest, CurrentDuoCycleResponse, DailyEntry, DuoCycle,
+    DuoPriority, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
+    GetDailyEntryRequest, GetPillarsRequest, GetWeeklyReviewRequest, GetWeeklyReviewResponse,
+    GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
+    PillarsAndPurpose, Priority, ProjectStatus, RoutineStatus, SaveDailyEntryRequest,
+    SetGoalStatusRequest, SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest,
 };
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
@@ -257,6 +258,50 @@ impl CycleApi {
             .into_inner()
             .daily_entry
             .expect("SaveDailyEntry returns the entry")
+    }
+
+    /// Stores a DuoCycle from the Monday `start` with one priority per
+    /// title, none linked to a Goal.
+    pub fn create_duo_cycle(&mut self, start: &str, titles: &[&str]) -> DuoCycle {
+        let request = CreateDuoCycleRequest {
+            id: Uuid::now_v7().to_string(),
+            start: start.to_owned(),
+            priorities: titles
+                .iter()
+                .map(|title| DuoPriority {
+                    title: (*title).to_owned(),
+                    goal_id: None,
+                    achieved: false,
+                })
+                .collect(),
+        };
+        self.runtime
+            .block_on(self.client.create_duo_cycle(request))
+            .unwrap_or_else(|e| panic!("create the DuoCycle of {start}: {e}"))
+            .into_inner()
+            .duo_cycle
+            .expect("CreateDuoCycle returns the cycle")
+    }
+
+    pub fn current_duo_cycle(&mut self, today: &str) -> CurrentDuoCycleResponse {
+        let request = CurrentDuoCycleRequest {
+            today: today.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.current_duo_cycle(request))
+            .unwrap_or_else(|e| panic!("the DuoCycle of {today}: {e}"))
+            .into_inner()
+    }
+
+    /// The review of the week that starts on the Monday `week`, with its roll-up.
+    pub fn weekly_review(&mut self, week: &str) -> GetWeeklyReviewResponse {
+        let request = GetWeeklyReviewRequest {
+            week: week.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.get_weekly_review(request))
+            .unwrap_or_else(|e| panic!("the weekly review of {week}: {e}"))
+            .into_inner()
     }
 }
 
