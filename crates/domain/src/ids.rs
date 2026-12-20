@@ -39,3 +39,5 @@ id!(RoutineId);
 id!(DuoCycleId);
 id!(TopicId);
 id!(NeuroBitId);
+id!(PersonId);
+id!(InteractionId);
