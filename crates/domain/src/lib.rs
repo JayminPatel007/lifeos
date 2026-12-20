@@ -32,7 +32,7 @@ pub use ids::{
 pub use interaction::Interaction;
 pub use neurobit::{
     MediaStage, MediaState, NeuroBit, NeuroBitError, NeuroBitFilter, NeuroBitKind,
-    NeuroBitRevision, NeuroBitSegment, Rating, RatingError, Url, UrlError,
+    NeuroBitRevision, NeuroBitSegment, NeuroBitSummary, Rating, RatingError, Url, UrlError,
 };
 pub use person::{Person, PersonName, PersonNameError, PersonPage};
 pub use pillars::{PillarText, PillarTextError, PillarsAndPurpose, PillarsError};

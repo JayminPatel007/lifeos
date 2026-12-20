@@ -6,8 +6,8 @@ use chrono::NaiveDate;
 use crate::{
     Action, ActionId, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus, Interaction,
     InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
-    OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus,
-    Routine, RoutineId, Topic, TopicId, TopicLinkCounts, WeekStart, WeeklyReview,
+    NeuroBitSummary, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId,
+    ProjectStatus, Routine, RoutineId, Topic, TopicId, TopicLinkCounts, WeekStart, WeeklyReview,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -492,11 +492,12 @@ pub trait NeuroBitRepository {
     /// Every NeuroBit, by title with case ignored, then creation order.
     fn list(&self) -> impl Future<Output = Result<Vec<NeuroBit>, Self::Error>> + Send;
 
-    /// The NeuroBits that link to `topic`, in `list` order.
+    /// The NeuroBits that link to `topic`, in `list` order, without their
+    /// bodies.
     fn on_topic(
         &self,
         topic: TopicId,
-    ) -> impl Future<Output = Result<Vec<NeuroBit>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<Vec<NeuroBitSummary>, Self::Error>> + Send;
 }
 
 /// What happened when a new Person was offered for storage.

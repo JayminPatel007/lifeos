@@ -9,7 +9,8 @@ use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::{
     CreateNeuroBitRequest, CreateTopicRequest, GetTopicPageRequest, GetTopicPageResponse,
-    ListNeuroBitsRequest, MediaStage, NeuroBit, NeuroBitKind, SaveNeuroBitRequest, Topic,
+    ListNeuroBitsRequest, MediaStage, NeuroBit, NeuroBitKind, NeuroBitSummary, SaveNeuroBitRequest,
+    Topic,
 };
 use tonic::transport::Channel;
 use tonic::{Code, Status};
@@ -127,6 +128,19 @@ async fn page(c: &mut Client, topic_id: &str) -> GetTopicPageResponse {
 
 fn titles(bits: &[NeuroBit]) -> Vec<&str> {
     bits.iter().map(|b| b.title.as_str()).collect()
+}
+
+/// The NeuroBit as the Topic page lists it: everything but the body, the
+/// Topics, and the version.
+fn summary(bit: &NeuroBit) -> NeuroBitSummary {
+    NeuroBitSummary {
+        id: bit.id.clone(),
+        title: bit.title.clone(),
+        kind: bit.kind,
+        stage: bit.stage,
+        rating: bit.rating,
+        url: bit.url.clone(),
+    }
 }
 
 fn assert_status(result: Result<impl std::fmt::Debug, Status>, code: Code, field: &str) {
@@ -397,12 +411,9 @@ async fn a_neurobit_linked_to_a_topic_shows_on_its_page_until_unlinked() {
 
     assert_eq!(
         page(&mut c, &running.id).await.neurobits,
-        [book.clone(), note.clone()]
+        [summary(&book), summary(&note)]
     );
-    assert_eq!(
-        page(&mut c, &cooking.id).await.neurobits,
-        std::slice::from_ref(&note)
-    );
+    assert_eq!(page(&mut c, &cooking.id).await.neurobits, [summary(&note)]);
 
     let note = save(
         &mut c,
@@ -412,7 +423,7 @@ async fn a_neurobit_linked_to_a_topic_shows_on_its_page_until_unlinked() {
         },
     )
     .await;
-    assert_eq!(page(&mut c, &running.id).await.neurobits, [book]);
+    assert_eq!(page(&mut c, &running.id).await.neurobits, [summary(&book)]);
 
     let unknown_topic = SaveNeuroBitRequest {
         topic_ids: vec![Uuid::now_v7().to_string()],
@@ -423,7 +434,7 @@ async fn a_neurobit_linked_to_a_topic_shows_on_its_page_until_unlinked() {
         Code::NotFound,
         "topic_ids",
     );
-    assert_eq!(page(&mut c, &cooking.id).await.neurobits, [note]);
+    assert_eq!(page(&mut c, &cooking.id).await.neurobits, [summary(&note)]);
 }
 
 #[tokio::test]
@@ -469,8 +480,10 @@ async fn neurobits_survive_a_restart() {
         ),
         ("Born to Run", Some(4), 2)
     );
-    assert_eq!(
-        titles(&page_before.neurobits),
-        ["Born to Run", "Cadence drills"]
-    );
+    let on_page: Vec<_> = page_before
+        .neurobits
+        .iter()
+        .map(|b| b.title.as_str())
+        .collect();
+    assert_eq!(on_page, ["Born to Run", "Cadence drills"]);
 }

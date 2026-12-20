@@ -269,7 +269,7 @@ fn summary_to_proto(topic: &Topic, counts: &TopicLinkCounts) -> pb::TopicSummary
 
 fn page_to_proto(
     page: &TopicPage,
-    neurobits: Vec<pb::NeuroBit>,
+    neurobits: Vec<pb::NeuroBitSummary>,
     people: Vec<pb::PersonSummary>,
 ) -> pb::GetTopicPageResponse {
     pb::GetTopicPageResponse {
