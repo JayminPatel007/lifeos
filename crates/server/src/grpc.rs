@@ -4,6 +4,7 @@ mod duo_cycles;
 mod focus;
 mod knowledge;
 mod neurobits;
+mod notables;
 mod people;
 mod system;
 mod weekly_reviews;
@@ -32,6 +33,7 @@ use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
 use crate::app::knowledge::Topics;
 use crate::app::neurobits::NeuroBits;
+use crate::app::notables::Notables;
 use crate::app::people::People;
 use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
@@ -40,6 +42,7 @@ use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycles::PgDuoCycles;
 use crate::db::knowledge::PgTopics;
 use crate::db::neurobits::PgNeuroBits;
+use crate::db::notables::PgNotables;
 use crate::db::people::{PgInteractions, PgPeople};
 use crate::db::weekly_reviews::PgWeeklyReviews;
 
@@ -90,8 +93,9 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
             neurobits::NeuroBitRpcs::new(NeuroBits::new(PgNeuroBits::new(pool.clone()))),
             people::PeopleRpcs::new(People::new(
                 PgPeople::new(pool.clone()),
-                PgInteractions::new(pool),
+                PgInteractions::new(pool.clone()),
             )),
+            notables::NotableRpcs::new(Notables::new(PgNotables::new(pool))),
         )))
         .serve_with_incoming_shutdown(incoming, shutdown)
         .await?;

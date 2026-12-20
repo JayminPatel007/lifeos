@@ -5,8 +5,8 @@ package lifeos.v1;
 import "lifeos/v1/alignment.proto";
 import "lifeos/v1/focus.proto";
 
-// The Knowledge Zone: Topics, NeuroBits, People, and the Topic page that
-// gathers what links to one.
+// The Knowledge Zone: Topics, NeuroBits, People, the Topic page that
+// gathers what links to one, and the Notables that make up Remembrance.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-01-11".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -85,6 +85,26 @@ service KnowledgeService {
   // Replaces an interaction's date and note. The last edit wins. An unknown
   // id fails with NOT_FOUND. Interactions are never deleted.
   rpc EditInteraction(EditInteractionRequest) returns (EditInteractionResponse);
+  // Marks an item Notable on `today`, which puts it in that year's
+  // Remembrance. The note is trimmed, one line, and at most 200 characters,
+  // else INVALID_ARGUMENT. A missing item, an unset kind, or a bad item id
+  // fails with INVALID_ARGUMENT and a message that starts with `item: `.
+  // An item that is not stored fails with NOT_FOUND and `item: `. An item
+  // that another Notable already marks fails with ALREADY_EXISTS and
+  // `item: `, so an item is Notable at most once. A retry with the same id
+  // and item returns the stored Notable as it is now. The same id with
+  // another item fails with ALREADY_EXISTS and `id: `.
+  rpc MarkNotable(MarkNotableRequest) returns (MarkNotableResponse);
+  // Replaces a Notable's note, checked like MarkNotable. The last edit
+  // wins. An unknown id fails with NOT_FOUND.
+  rpc EditNotable(EditNotableRequest) returns (EditNotableResponse);
+  // Removes a Notable. An id that is not stored succeeds and changes
+  // nothing, so a retry of a removal that landed succeeds.
+  rpc UnmarkNotable(UnmarkNotableRequest) returns (UnmarkNotableResponse);
+  // The Notables marked in `year`, or every Notable when `year` is unset,
+  // by day marked, newest first, then the one marked later first. A year
+  // outside the supported dates fails with INVALID_ARGUMENT.
+  rpc ListNotables(ListNotablesRequest) returns (ListNotablesResponse);
 }
 
 message Topic {
@@ -349,4 +369,68 @@ message EditInteractionRequest {
 
 message EditInteractionResponse {
   Interaction interaction = 1;
+}
+
+// Notables
+
+// The server rejects UNSPECIFIED.
+enum NotableKind {
+  NOTABLE_KIND_UNSPECIFIED = 0;
+  NOTABLE_KIND_ACTION = 1;
+  NOTABLE_KIND_GOAL = 2;
+  NOTABLE_KIND_PROJECT = 3;
+  NOTABLE_KIND_NEURO_BIT = 4;
+  NOTABLE_KIND_PERSON = 5;
+}
+
+// The item a Notable marks: an Action, Goal, Project, NeuroBit, or Person id.
+message NotableItem {
+  NotableKind kind = 1;
+  string id = 2;
+}
+
+message Notable {
+  string id = 1;
+  NotableItem item = 2;
+  // The item's title, or a Person's name, as it is now.
+  string item_title = 3;
+  // The day it was marked, which places it in a year.
+  string marked_on = 4;
+  // One line. May be empty.
+  string note = 5;
+}
+
+message MarkNotableRequest {
+  string id = 1;
+  NotableItem item = 2;
+  string today = 3;
+  string note = 4;
+}
+
+message MarkNotableResponse {
+  Notable notable = 1;
+}
+
+message EditNotableRequest {
+  string id = 1;
+  string note = 2;
+}
+
+message EditNotableResponse {
+  Notable notable = 1;
+}
+
+message UnmarkNotableRequest {
+  string id = 1;
+}
+
+message UnmarkNotableResponse {}
+
+message ListNotablesRequest {
+  // Unset lists every year.
+  optional int32 year = 1;
+}
+
+message ListNotablesResponse {
+  repeated Notable notables = 1;
 }

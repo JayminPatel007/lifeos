@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::alignment::goal_to_proto;
 use super::focus::to_proto as action_to_proto;
 use super::neurobits::NeuroBitRpcs;
+use super::notables::NotableRpcs;
 use super::people::PeopleRpcs;
 use super::{invalid, parse_date, parse_uuid};
 use crate::app::knowledge::{KnowledgeError, Topics};
@@ -20,14 +21,21 @@ pub struct Knowledge {
     topics: Zone,
     neurobits: NeuroBitRpcs,
     people: PeopleRpcs,
+    notables: NotableRpcs,
 }
 
 impl Knowledge {
-    pub fn new(topics: Zone, neurobits: NeuroBitRpcs, people: PeopleRpcs) -> Self {
+    pub fn new(
+        topics: Zone,
+        neurobits: NeuroBitRpcs,
+        people: PeopleRpcs,
+        notables: NotableRpcs,
+    ) -> Self {
         Knowledge {
             topics,
             neurobits,
             people,
+            notables,
         }
     }
 }
@@ -213,6 +221,46 @@ impl KnowledgeService for Knowledge {
     ) -> Result<Response<pb::EditInteractionResponse>, Status> {
         self.people
             .edit_interaction(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn mark_notable(
+        &self,
+        request: Request<pb::MarkNotableRequest>,
+    ) -> Result<Response<pb::MarkNotableResponse>, Status> {
+        self.notables
+            .mark(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn edit_notable(
+        &self,
+        request: Request<pb::EditNotableRequest>,
+    ) -> Result<Response<pb::EditNotableResponse>, Status> {
+        self.notables
+            .edit(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn unmark_notable(
+        &self,
+        request: Request<pb::UnmarkNotableRequest>,
+    ) -> Result<Response<pb::UnmarkNotableResponse>, Status> {
+        self.notables
+            .unmark(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn list_notables(
+        &self,
+        request: Request<pb::ListNotablesRequest>,
+    ) -> Result<Response<pb::ListNotablesResponse>, Status> {
+        self.notables
+            .list(request.into_inner())
             .await
             .map(Response::new)
     }
