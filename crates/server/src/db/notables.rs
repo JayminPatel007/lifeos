@@ -185,3 +185,106 @@ fn parse_entry(
         title,
     })
 }
+
+/// `count_by_kind` has no RPC until the annual review, so these tests run
+/// it against a fresh database of the compose Postgres.
+#[cfg(test)]
+mod tests {
+    use domain::{NeuroBitId, NotableId, PersonId};
+    use sqlx::postgres::PgConnectOptions;
+    use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
+
+    use super::*;
+
+    const POSTGRES: &str = "postgres://lifeos:lifeos@127.0.0.1:55432";
+
+    /// Drops the database when the test ends, pass or fail.
+    struct Fresh(String);
+
+    impl Drop for Fresh {
+        fn drop(&mut self) {
+            let sql = format!("DROP DATABASE IF EXISTS \"{}\" WITH (FORCE)", self.0);
+            let dropped =
+                std::thread::spawn(move || tokio::runtime::Runtime::new()?.block_on(admin(sql)))
+                    .join();
+            if !matches!(dropped, Ok(Ok(()))) {
+                eprintln!("could not drop test database {}", self.0);
+            }
+        }
+    }
+
+    /// Database names come from a UUID, so the SQL built from them is safe.
+    async fn admin(sql: String) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let mut conn = PgConnection::connect(&format!("{POSTGRES}/lifeos")).await?;
+        conn.execute(AssertSqlSafe(sql)).await?;
+        Ok(conn.close().await?)
+    }
+
+    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    fn year(y: i32) -> Year {
+        Year::new(y).unwrap()
+    }
+
+    #[tokio::test]
+    async fn count_by_kind_counts_each_kind_marked_in_the_year() {
+        let fresh = Fresh(format!("lifeos_test_{}", Uuid::new_v4().simple()));
+        admin(format!("CREATE DATABASE \"{}\"", fresh.0))
+            .await
+            .expect("create a test database; is `docker compose up -d --wait` running?");
+        let options: PgConnectOptions = format!("{POSTGRES}/{}", fresh.0).parse().unwrap();
+        crate::migrate::run(&options).await.unwrap();
+        let pool = PgPool::connect_with(options).await.unwrap();
+        let (maya, sam, book) = (PersonId::new(), PersonId::new(), NeuroBitId::new());
+        for (id, name) in [(maya, "Coach Maya"), (sam, "Sam")] {
+            sqlx::query("INSERT INTO people (id, name, note, version) VALUES ($1, $2, '', 1)")
+                .bind(Uuid::from(id))
+                .bind(name)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO neurobits (id, title, kind, url, body, version) \
+             VALUES ($1, 'Born to Run', 'note', '', '', 1)",
+        )
+        .bind(Uuid::from(book))
+        .execute(&pool)
+        .await
+        .unwrap();
+        let notables = PgNotables::new(pool.clone());
+        for (item, on) in [
+            (NotableItem::Person(maya), date(2026, 12, 31)),
+            (NotableItem::Person(sam), date(2027, 1, 1)),
+            (NotableItem::NeuroBit(book), date(2027, 12, 31)),
+        ] {
+            let notable = Notable::new(NotableId::new(), item, on, NotableNote::default());
+            assert_eq!(
+                notables.insert(&notable).await.unwrap(),
+                NotableInsert::Stored
+            );
+        }
+
+        let counts = |action, goal, project, neurobit, person| {
+            NotableKind::ALL
+                .into_iter()
+                .zip([action, goal, project, neurobit, person])
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            notables.count_by_kind(year(2026)).await.unwrap().to_vec(),
+            counts(0, 0, 0, 0, 1)
+        );
+        assert_eq!(
+            notables.count_by_kind(year(2027)).await.unwrap().to_vec(),
+            counts(0, 0, 0, 1, 1)
+        );
+        assert_eq!(
+            notables.count_by_kind(year(2028)).await.unwrap().to_vec(),
+            counts(0, 0, 0, 0, 0)
+        );
+        pool.close().await;
+    }
+}
