@@ -1,0 +1,877 @@
+# LifeOS design
+
+This is the visual design for the whole app. It covers colors, type, spacing, every shared component with its states, the layout of every screen, and what was decided against. You should be able to build from it without asking anything. Terms such as Action, DuoCycle, and NeuroBit are defined in [`GLOSSARY.md`](../GLOSSARY.md).
+
+The layout is called **Lifelines** and the visual style is called **Signal**. The screenshots in [`docs/design/`](design/) come from an HTML prototype at 1200 × 780 points. Sizes in this document are egui points. Where a screenshot and this document disagree, this document wins.
+
+**What was reviewed.** The owner approved the Day, Week, DuoCycle, Year, Life Aspiration, and Knowledge screens. The remaining screens, forms, and states were drawn afterwards to complete the set. [Section 13](#13-settled-while-writing) lists them, with every rule that was settled without a review.
+
+Contents:
+
+1. [Principles](#1-principles)
+2. [Color](#2-color)
+3. [Type](#3-type)
+4. [Spacing, shape, and motion](#4-spacing-shape-and-motion)
+5. [Icons](#5-icons)
+6. [The window](#6-the-window)
+7. [Lines: the shared drawing rules](#7-lines-the-shared-drawing-rules)
+8. [Components and their states](#8-components-and-their-states)
+9. [Screens](#9-screens)
+10. [Behavior on every screen](#10-behavior-on-every-screen)
+11. [Data the design needs](#11-data-the-design-needs)
+12. [Decided against](#12-decided-against)
+13. [Settled while writing](#13-settled-while-writing)
+14. [Building it in egui](#14-building-it-in-egui)
+
+## 1. Principles
+
+1. **Each view answers one question.** Leave out anything that does not help answer it.
+   | View | Question |
+   |---|---|
+   | Day | What do I do now, and what is it for? |
+   | Week | Is every Goal moving? |
+   | DuoCycle | Will the priorities land in the time left? |
+   | Year | Where does each Life Aspiration land? |
+   | Life Aspiration | What feeds each Goal, and what is missing? |
+   | Topics | Is what I know helping a Goal? |
+2. **A line means "this serves that".** Lines join Actions to Goals, Goals to time, and Topics to Goals. Never use a line as decoration.
+3. **Time left is always in view.** Day, Week, DuoCycle, and Life Aspiration open with the days left in the DuoCycle. Year shows the days left in the year.
+4. **What is left out is as visible as what is done.** A Goal with nothing planned gets a dashed line and amber text, and a button that fixes it where there is one.
+5. **Hue belongs to Life Aspirations.** The rest of the interface is neutral. The only other colors are the status colors in section 2.
+
+## 2. Color
+
+The app opens in the dark theme. Both themes use the same token names, so no screen names a hex value.
+
+### Neutrals and status
+
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `bg` | `#121317` | `#f7f7fa` | Window |
+| `panel` | `#1b1d23` | `#ffffff` | Footers, side panels, dialogs, menus, cards, row hover, today's column |
+| `raised` | `#262931` | `#e9eaf0` | Buttons, fields, selected row, selected section tab |
+| `raised_hover` | `#343842` | `#dadce6` | Hover on anything that rests on `raised` |
+| `line` | `#282b34` | `#dfe1e9` | Dividers, row rules, grid lines |
+| `text` | `#f0f1f5` | `#15172a` | Titles and content |
+| `text_2` | `#b7bac5` | `#4a4e61` | Supporting text, idle tabs, days still ahead in the time strip |
+| `text_3` | `#9296a3` | `#5d6175` | Counts, hints, done Actions, checkbox outlines |
+| `accent` | `#f0f1f5` | `#1b1d30` | Primary button, chosen segment, today's header, focus ring |
+| `accent_hover` | `#ffffff` | `#34375a` | Hover on the primary button |
+| `on_accent` | `#15161b` | `#ffffff` | Text on `accent` |
+| `gone` | `#30333d` | `#d9dbe4` | Days that have passed in the time strip |
+| `attention` | `#f3b14f` | `#8f4b00` | Overdue, nothing planned, no active Goal, no next Action. Also the Scheduled priority |
+| `error` | `#ff8379` | `#c0332a` | Failed saves and invalid input. Also the Urgent priority |
+| `done` | `#70cfa0` | `#13734f` | Checked boxes and completed reviews |
+| `star` | `#f5c451` | `#cc930a` | Success stars and ratings |
+| `notable` | `#ee86ac` | `#b83a6c` | The Notable mark |
+| `scrim` | `#07080b` at 72% | `#15172a` at 45% | Behind dialogs |
+| `offline` | `#41292b` | `#ecd0d0` | The "Server unreachable" bar |
+
+Contrast against `bg`, `panel`, and `raised`, worst case of the three:
+
+| Text token | Dark | Light |
+|---|---|---|
+| `text` | 12.9 | 14.7 |
+| `text_2` | 7.5 | 6.9 |
+| `text_3` | 4.9 | 5.1 |
+| `attention` | 7.8 | 5.5 |
+| `error` | 6.1 | 4.7 |
+| `done` | 7.7 | 4.9 |
+
+All pass the 4.5 minimum. `star` and `notable` are for icons only, never for text.
+
+### Life Aspiration hues
+
+A Life Aspiration has no color field. Give hues in the order the aspirations were created, and start again after the eighth. An aspiration keeps its hue on every screen. Anything without a Goal uses `none`.
+
+| Order | Name | Dark | Light |
+|---|---|---|---|
+| 1 | `coral` | `#ff8268` | `#c4402a` |
+| 2 | `indigo` | `#8c9dff` | `#4257d6` |
+| 3 | `violet` | `#cf97ea` | `#9a4fb8` |
+| 4 | `green` | `#4fcb9a` | `#127a52` |
+| 5 | `cyan` | `#4fc3dc` | `#0e7490` |
+| 6 | `lime` | `#a8c653` | `#5b7010` |
+| 7 | `rose` | `#f288b9` | `#b0356f` |
+| 8 | `tan` | `#c9a58a` | `#7d5a43` |
+| – | `none` | `#777c8c` | `#8d91a3` |
+
+Four tints come from each hue. Mix the hue into `panel` in plain sRGB and paint the solid result, not a transparent color.
+
+| Tint | Hue in the mix, dark | Hue in the mix, light | Use |
+|---|---|---|---|
+| `card` | 20% | 13% | Goal card and tree node fill |
+| `chip` | 34% | 34% | Week chip fill |
+| `edge` | 55% | 55% | Goal card outline, and a day with 1 done Action |
+| `strong` | 78% | 78% | A day with 2 done Actions |
+
+The results for the first four hues, to test the mixing code against:
+
+| Hue | `card` dark | `chip` dark | `edge` dark | `strong` dark | `card` light | `chip` light | `edge` light | `strong` light |
+|---|---|---|---|---|---|---|---|---|
+| `coral` | `#493131` | `#693f3a` | `#985549` | `#cd6c59` | `#f7e6e3` | `#ebbeb7` | `#df968a` | `#d16a59` |
+| `indigo` | `#32374f` | `#41496e` | `#59639c` | `#7381cf` | `#e6e9fa` | `#bfc6f1` | `#97a3e8` | `#6c7cdf` |
+| `violet` | `#3f354b` | `#584667` | `#7e6090` | `#a77cbe` | `#f2e8f6` | `#ddc3e7` | `#c79ed8` | `#b076c8` |
+| `green` | `#25403b` | `#2d584b` | `#387d64` | `#44a580` | `#e0eee9` | `#aed2c4` | `#7db6a0` | `#469778` |
+
+Text on a full hue uses `on_hue`, which is `#15161b` in dark and `#ffffff` in light. Text on a tint uses `text` and `text_2`.
+
+Color is never the only signal. Overdue also shows a date, "nothing planned" also has a dashed line and words, and every Goal card names its Life Aspiration.
+
+## 3. Type
+
+One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/google/fonts/tree/main/ofl/archivo), SIL Open Font License). Bundle `Archivo[wdth,wght].ttf` and set the weight per text style. Leave the width at 100.
+
+| Style | Size / line | Weight | Spacing | Use |
+|---|---|---|---|---|
+| `figure` | 46 / 46 | 700 | −1.5 | Days left |
+| `figure_2` | 26 / 30 | 700 | −0.5 | Totals in Year and Annual review |
+| `figure_3` | 20 / 24 | 700 | 0 | Days to target on a Goal card |
+| `purpose` | 26 / 34 | 600 | −0.3 | Purpose |
+| `page` | 24 / 30 | 650 | 0 | The name on a Topic page |
+| `title` | 20 / 26 | 650 | 0 | Day title, dialog title, page header |
+| `panel_title` | 22 / 27 | 650 | 0 | Side panel title, empty-state title |
+| `subtitle` | 18 / 24 | 650 | 0 | Week and Year range, day numbers |
+| `note` | 18 / 25 | 550 | 0 | A Remembrance note |
+| `card_title` | 14.5 / 18 | 650 | 0 | Goal card, person, Tracker |
+| `heading` | 14 / 18 | 650 | 0 | Section headings |
+| `nav` | 14 / 18 | 500, current 650 | 0 | Zone tabs |
+| `read` | 14.5 / 21 | 400 | 0 | NeuroBit body, person note |
+| `body` | 13.5 / 18 | 400, titles 500 | 0 | Default |
+| `label` | 12.5 / 16 | 400, buttons and priorities 600 | 0 | Buttons, chips, secondary lines |
+| `small` | 12 / 16 | 400 | 0 | Axis labels, the aspiration name on a card |
+
+- The smallest text is 12, except the month initials under the Tracker bars, which are 10.
+- Use sentence case everywhere. No all caps, no italics.
+- A count follows its heading after an 8 point gap, in weight 400 and `text_3`: "Backlog 2".
+- Cut a long title with "…" and show the full title on hover. Never shrink text to fit.
+- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take `YYYY-MM-DD`.
+
+## 4. Spacing, shape, and motion
+
+**Spacing.** Use 2, 4, 6, 8, 12, 14, 18, 24, and 40. The window margin is 24 on both sides. Gaps between related controls are 6 or 8. Groups are 18 or more apart.
+
+**Corners.**
+
+| Radius | Use |
+|---|---|
+| 2 to 4 | Strip cells, checkboxes, day squares, small segments |
+| 5 to 6 | Chips, buttons, tags, rows |
+| 8 | Fields, section tabs, the view switch |
+| 9 to 10 | Tree nodes, Goal cards |
+| 12 | Menus and the End of day panel |
+| 14 | Dialogs |
+
+**Outlines.** 1 for dividers, 1.5 for cards, chips, and checkboxes, 2 for focus and selection.
+
+**Shadows.** Only the weekly review drawer has one: 24 to the left, blurred 48, black at 40%. Dialogs use the scrim. Menus use a 1 point `text_3` outline.
+
+**Motion.** Hover fades take 80 ms. The drawer slides in over 160 ms and dialogs fade in over 120 ms, both easing out. Nothing else moves, and nothing animates while idle. If the system asks for reduced motion, use none.
+
+## 5. Icons
+
+[Phosphor](https://github.com/phosphor-icons/core) (MIT), as an icon font. Regular weight, and Fill for the "on" star and the Notable mark. Icons sit beside a word, except for the ones marked below, which need a screen reader name.
+
+| Use | Icon | Code |
+|---|---|---|
+| Back, previous, next | caret-left, caret-right | `e138`, `e13a` |
+| Select, open upward, reorder | caret-down, caret-up | `e136`, `e13c` |
+| Add | plus | `e3d4` |
+| Checked | check | `e182` |
+| Success star, rating (icon only) | star | `e46a` |
+| Notable | sparkle | `e6a2` |
+| Row menu (icon only) | dots-three | `e1fe` |
+| Close, clear (icon only) | x | `e4f6` |
+| Project, Routine | folder, repeat | `e25a`, `e3f6` |
+| Goal, Action | target, check-circle | `e47c`, `e184` |
+| Media, Note, Document | play-circle, pencil-simple, file-text | `e3d2`, `e3b4`, `e23a` |
+| NeuroBits as a count | books | `e758` |
+| Person | user | `e4c2` |
+| Link | link | `e2e2` |
+| Error, offline | warning | `e4e0` |
+| Changed elsewhere | info | `e2ce` |
+| Archived | archive | `e00c` |
+
+Icons are 16 in rows and 12 to 13 in chips and buttons.
+
+## 6. The window
+
+The window opens at 1200 × 780, which is also its minimum. Today's minimum of 720 × 520 is too narrow for seven days with titles.
+
+| Band | Height | Contents |
+|---|---|---|
+| Navigation | 48 | "LifeOS", the four zones, and the view switch at the right |
+| Offline bar | 38 | Only while the server is unreachable. In screens with a time strip it goes under the strip |
+| Time strip | 70 | Day, Week, DuoCycle, Year, Life Aspiration |
+| Header | 46 to 58 | Date, tabs, or page title |
+| Content | the rest | Scrolls vertically. Never scrolls sideways |
+| Footer | 58 to 184 | Differs per screen. Fixed, on `panel`, with a `line` on top |
+
+**Wider windows.** The content width is the window width less 48, and has no maximum. Let `W` be that width, 1152 at the smallest size.
+
+| Fixed | Takes the extra width |
+|---|---|
+| The left gutter of 230 in Week, DuoCycle, and Year | The calendar to its right |
+| The Goal cards of 362 and the 140 gap for curves | The Action or Topic list |
+| Tree columns up to x = 438 in Life Aspiration | The calendar to its right |
+| Side panels of 366 | The main column |
+
+**Taller windows.** Only the scrolling content grows.
+
+**Navigation.** Zones are plain text, 24 apart. The current one is `text` at weight 650, and the others are `text_2`. The view switch holds Day, Week, DuoCycle, and Year.
+
+- **Focus Zone** and **Day** are the same screen.
+- **Cycles** opens the last used of Week, DuoCycle, and Year, starting with Week.
+- **Alignment Zone** opens the last used tab, starting with Overview.
+- In the Alignment Zone and Knowledge, no view is selected in the switch.
+
+**Time strip.** The left 230 points show the `figure` and two lines of `text_2`: "days left / in this DuoCycle". To the right are 8 weeks of 7 cells.
+
+- A cell is 20 high with a radius of 2, and cells are 2 apart. Leave 6 after each week.
+- Past days are `gone`, coming days are `text_2`, and today is `text` with a 2 point ring set 2 away.
+- Under each week is the date of its Monday. The current week says "This week" in `text`, weight 650.
+- On Day, when another day is open, that day also gets a 2 point outline.
+- Clicking a cell opens that day in Day.
+- The number counts the days after today. On the last day it reads "0 days left".
+- Year has 12 months instead of weeks. Each is as wide as its number of days, with the passed part in `gone`.
+
+Other cases of the time strip:
+
+| Case | Figure and words | Cells |
+|---|---|---|
+| No DuoCycle | "0" and "DuoCycles / under way" | 56 cells outlined in `text_3`, with "Pick a Monday" under the first |
+| DuoCycle saved, not begun | Days until it starts, and "days until / your DuoCycle starts" | All cells `text_2`, no today mark |
+| Past year | "0" and "days left / in 2026" | All months `gone` |
+| Coming year | Days until 1 January, and "days until / 2028 starts" | All months `text_2` |
+
+## 7. Lines: the shared drawing rules
+
+![Lines, marks, and other components](design/parts2.png)
+
+| Line | Stroke | Meaning |
+|---|---|---|
+| Solid | 3, hue | Done or planned here |
+| Dotted | 2, hue at 75%, 3 on and 6 off | Nothing planned here |
+| Dotted, `attention` | 2, 3 on and 6 off | An active Project with no next Action, from today to its target |
+| Curve, Action to Goal | 2, hue. Starred 3. Selected 4.5 | This Action serves this Goal |
+| Curve, tree | 2.5, hue. Not active 1.5 at 40% | This Project or Routine is under this Goal |
+| Curve, Topic to Goal | 1 + 0.8 per linked NeuroBit, at most 6 | This Topic feeds this Goal |
+| Today | 2, `text` at 85%, full height | Now |
+| Target | A tick of 2 for a Project and 3 for a Goal | The target date |
+
+- A curve is one cubic Bézier. From (x1, y1) to (x2, y2), both control points sit at the middle x, the first at y1 and the second at y2.
+- When an Action is selected, curves to other Goals fade to 45%. Curves of done Actions are at 60%.
+- Paint order is column tints, grid lines, lines, marks, then labels. A label that crosses a line sits on a patch of the background color with 6 of padding.
+
+| Mark | Drawing |
+|---|---|
+| Actions done in a week | Filled circle in the hue, with the count in `on_hue`. Diameter is 20 + 2 per Action, at most 40 |
+| A past week with none done | Hollow circle, 8 across, 2 point `attention` outline |
+| Planned Action | Hollow circle, 10 across, 2.5 point outline in the hue |
+| Completed Goal | Filled circle, 18 across, with a check |
+| Conversation with a Person | Filled circle, 12 across, `text` |
+
+**When labels collide.** Each line has one row above it (next Action at the left, warning at the right) and one below it (targets). Cut the next Action's label with "…" where the warning begins. When two targets on one row are too close, keep the earlier label and show the other on hover.
+
+**Dates that do not fit the calendar.**
+
+| Case | Drawing |
+|---|---|
+| Target after the last month shown | The line runs to the right edge, with the date and year in the label |
+| Target already passed on an active Goal or Project | A tick at today, labeled "Due 12 Jan, 16 days late" in `attention` |
+
+## 8. Components and their states
+
+![Buttons, fields, and pickers](design/parts.png)
+
+The light theme has the same two boards: [`parts-light.png`](design/parts-light.png) and [`parts2-light.png`](design/parts2-light.png).
+
+**States shared by everything you can click.** Focus is a 2 point `accent` ring set 1 away, and it shows only for keyboard focus. Disabled is 45% opacity and takes no hover. Pressed looks the same as hover.
+
+### Button
+
+24 high, 10 of side padding, radius 6, `label` at weight 600. In footers it is 28 high. In dialogs and page headers it is 32 high with 16 of padding.
+
+| State | Fill | Text |
+|---|---|---|
+| Rest | `raised` | `text` |
+| Hover | `raised_hover` | `text` |
+| Primary | `accent` | `on_accent` |
+| Primary, hover | `accent_hover` | `on_accent` |
+| Disabled | Same fill, 45% | Same text, 45% |
+| Saving | No button. "Saving…" in `text_2`, in the same space | |
+
+A screen has at most one primary button, and so does an open dialog. The exception is an empty state's button, which is primary when it is the only thing to do.
+
+### Icon button
+
+28 × 28, radius 6, `raised`. It has the same states as a button. The reorder buttons in Trackers are 24 × 24.
+
+### Field
+
+36 high, 12 of side padding, radius 8, `raised`, no outline.
+
+| State | Look |
+|---|---|
+| Empty | Placeholder in `text_3` |
+| Filled | `text` |
+| Focus | 2 point `accent` ring |
+| Error | 1.5 point `error` outline inside the edge, and the reason below in `error` with the warning icon |
+| Disabled | 45% |
+
+A text area has 10 of vertical padding and a line height of 20. A date field is 130 wide. A select is a field with a caret, and opens a menu of 30 point rows with the chosen one checked.
+
+The New Action field is 400 × 36. Inside it, at the right, are the priority and the project as two small selects.
+
+### Checkbox
+
+16 × 16, radius 4, 1.5 point `text_3` outline. Hover turns the outline `text`. Done is filled `done` with a check in `bg`. While saving, it is at 45%. The clickable area is 28 × 28.
+
+### Star
+
+16 wide, icon at 15. Off is the outline in `text_3`. On is filled `star`. When three are used, the rest go to 40% and a click says "Three is the most for one day." An overdue Action has an empty space instead of a star, because only today's Actions can be starred. A rating is five stars at 12, or 18 in the NeuroBit panel where you set it.
+
+### Segmented control
+
+A `raised` track with 2 of padding. The chosen segment is `accent` with `on_accent` text at weight 600. The others are `text_2`, and `text` on hover. No segment is chosen when a yes or no value is not recorded.
+
+| Size | Segment height | Side padding | Use |
+|---|---|---|---|
+| Large | 28 | 16 | The view switch |
+| Medium | 26 to 30 | 13 | Filters and forms |
+| Small | 22 | 10 | Yes and No in the Day footer |
+
+### Tracker inputs
+
+- **Number:** a field of 46 × 26, right-aligned, with the unit after it. An error turns the outline `error` and replaces the unit with the reason, such as "At most 1 decimal place".
+- **Scale:** five circles of 15, 4 apart. The chosen point and those before it are `accent`. Read only, they are 9.
+- **Yes/No:** the small segmented control.
+- A recorded value has an × at its right that clears it. The Day footer has no ×, so clear values in the End of day panel.
+
+### Topic
+
+- **Tag:** 24 high, radius 5, `raised`, weight 550. Click to open the Topic page.
+- **Picker:** 28 high, radius 6, with a 1 point `text_3` outline. When on, it is `accent` with a check. When five are on, the rest are disabled and the hint reads "5 of 5".
+
+### Section tab
+
+32 high, 13 of side padding, radius 8. The current one is `raised`, `text`, weight 650. The others are `text_2`. In the Alignment Zone a tab starts with a 10 point dot in the aspiration's hue, and ends with the number of things to fix in `attention`, hidden at zero. If the tabs do not fit, the sentence at the right goes first. After that the tabs scroll sideways, the one exception to the no-sideways rule.
+
+### Action row
+
+29 high, radius 6. From the left: checkbox, star, title, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
+
+| State | Look |
+|---|---|
+| Rest | No fill |
+| Hover | `panel` fill. The row menu button shows |
+| Selected | `raised` fill. The row menu button stays |
+| Overdue | Its Do Date in `attention` |
+| Done | Title struck through, `text_3`, weight 400 |
+| Saving | "Saving…" replaces the priority |
+| Failed | The old state comes back, and the reason shows under the row in `error` for as long as the row is selected |
+
+Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attention`.
+
+### Goal card
+
+362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and seven day squares.
+
+| State | Look |
+|---|---|
+| Rest | As above |
+| Hot | An Action of this Goal is selected. The outline is the full hue |
+| Dry | No Action serves it on this day. No fill, dashed `attention` outline, status in `attention` |
+| No active Goal | 52 high, dry style, with the aspiration's name and **Add a Goal** |
+
+The seven squares are Monday to Sunday, each 12 with a radius of 3 and 3 apart. A day with nothing is `raised`, 1 done is `edge`, 2 is `strong`, and 3 or more is the full hue. A day with only planned Actions is an outline. The open day has a 1.5 point `text` ring.
+
+### Week chip
+
+22 high, radius 5, 7 of side padding, `label` at weight 550.
+
+| State | Look |
+|---|---|
+| Today, open | `chip` fill |
+| Success Action | Starts with a star |
+| Planned, after today | `bg` fill, 1.5 point outline in the hue |
+| Overdue, in today's column | `bg` fill, 1.5 point `attention` outline and text |
+| Done | A 14 point square in the hue, no text. Its title shows on hover |
+| Past, not done | A 14 point square, dashed `attention` outline |
+
+### Tree node
+
+204 × 30 for a Project or Routine, 196 × up to 62 for a Goal. Radius 9. Active nodes have a `card` fill and a 1.5 point outline in the hue. Other statuses have a `bg` fill, a 1 point `line` outline, and `text_2` text. Selected adds a 2 point `text` ring set 1 away. An empty slot is dashed in `line` and reads "Add a Project or Routine".
+
+### Gutter label
+
+The left 216 of a row in Week, DuoCycle, and Year. A 4 point bar in the hue, then the aspiration (`small`), the title at weight 650, and a status line. A status that needs attention is in `attention`.
+
+### Menu, dialog, and drawer
+
+| | Menu | Dialog | Drawer |
+|---|---|---|---|
+| Use | Changing one thing in place | Creating or editing | The weekly review |
+| Size | 300 wide | 480 to 680 wide, centered | 430 wide, full height under the navigation |
+| Fill | `panel` | `panel` | `panel` |
+| Edge | 1 point `text_3`, radius 12 | 1 point `line`, radius 14 | 1 point `line` at the left, and the shadow |
+| Behind it | Unchanged | Scrim | Unchanged and usable |
+| Closes with | Escape, or a click outside | Escape or **Cancel** | Escape or × |
+
+A dialog has 24 of padding, a title, rows with an 86 point label column, and buttons at the bottom right with the primary one last. If a dialog has unsaved text, a click outside does nothing.
+
+A menu opens under its button and moves up when it would leave the window.
+
+### Messages
+
+| Case | Look | Words |
+|---|---|---|
+| Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
+| Save failed | Under the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
+| Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
+| Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
+
+### Empty, loading, and failed screens
+
+| State | Look |
+|---|---|
+| Empty | Centered: a `panel_title` line, one sentence at 15 in `text_2`, and one button |
+| Empty part of a screen | One line in `text_3`, such as "No interactions yet. Add the first above." |
+| Loading | After 150 ms, shapes in `raised` and `panel` where the content will be. No spinner and no shimmer. After a first load, keep the old content while refreshing |
+| Failed | Centered: "Could not load today’s Actions", the reason, and **Try again** |
+
+![An empty day](design/empty.png)
+![Loading](design/loading.png)
+![Failed to load](design/error.png)
+![Server unreachable](design/offline.png)
+
+## 9. Screens
+
+Coordinates are from the left edge of the content, which is 24 from the window's edge.
+
+### 9.1 Day (Focus Zone)
+
+![Day](design/day.png)
+
+**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January". On any other day, **Back to today** follows. Then the New Action field, and at the far right "6 of 13 serve a Goal".
+
+**Action list, x 0 to 650.** Section headings and rows are both 29 high. The sections are, in order:
+
+1. **Today a success if**, with "1 of 3 done". Starred Actions, done or not.
+2. **Backlog**. Overdue Actions.
+3. **Today**. Open Actions without a star.
+4. **Completed**. Done today without a star.
+
+Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date. A section with nothing in it is not shown.
+
+**Goal cards, x 790 to 1152.** One per active Goal. Goals with Actions on this day come first, most open Actions first. Dry Goals follow. Then one short card per Life Aspiration with no active Goal. The list and the cards scroll together.
+
+**Curves, x 650 to 790.** From each linked Action's dot to its Goal card. Unlinked Actions have a `none` dot and no curve.
+
+**Footer, 58 high.** **End of day** opens the panel below. Then up to four Trackers and a one-line reflection. With more than four active Trackers, show the first three and "5 more", which opens the panel. Enter saves the reflection.
+
+| Click | Result |
+|---|---|
+| A row | Selects it, and lights its Goal card |
+| The checkbox | Completes or reopens the Action |
+| The star | Adds or removes the success star |
+| A Goal card | Opens its Life Aspiration with the Goal selected |
+| The row menu | Opens the Action menu |
+
+**Other days.** A past day shows **Completed** and **Not done**. The reflection takes the place of the New Action field, the menu and stars are hidden, and the footer shows the values as text. Reopening a past Action is still possible with its checkbox. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
+
+**Action menu.** Opens from the row's ⋯ button.
+
+![Action menu](design/menu.png)
+
+- **Move to:** Tomorrow, next Monday, or a date. This is hidden for a done Action.
+- **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.
+- **Topics:** the picker, with "1 of 5". Each click saves.
+- **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
+
+**End of day panel.** 660 wide, above the footer at the right. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them.
+
+![End of day](design/eod.png)
+
+### 9.2 Week
+
+![Week](design/week.png)
+
+**Header, 46 high.** In the gutter, previous and next week buttons around "25–31 January". When another week is open, clicking the range returns to this week. Then the seven days, each with its number and "3 of 3" success Actions done. Today is filled `accent` with round top corners. Clicking a day opens it in Day.
+
+**Columns.** The gutter is 230. In the current week a past day is 84, today is 220, and the coming days share the rest equally. If no days are left, today takes the rest. In any other week all seven are equal.
+
+**Rows, in this order:** each active Goal, grouped by Life Aspiration in creation order. A Life Aspiration with no active Goal, with **Add a Goal** in today's column. Last, "Upkeep", with every Action not linked to a Goal. A row is at least 60 high, and otherwise 25 per chip plus 12.
+
+- The Goal's line runs at the height of the first chip. It is solid up to the last day with an Action and dotted after.
+- Past days show done and not-done squares. Today and later days show chips.
+- Overdue Actions sit first in today's column. Today's finished ones are squares below the chips.
+- Upkeep shows at most 3 chips, then "2 more", which opens Day.
+- The status reads "7 done", or "1 done, nothing planned" in `attention`.
+
+**Trackers.** Under the Goals, one 23 high row each. The gutter has the name and the week's average or count. Number shows a bar of the value against the week's largest and the figure. Scale shows five dots, and Yes/No a check and "Yes", or "No". A day with no value is blank. Archived Trackers with values this week show too, with "archived" after the name.
+
+**Footer, 74 high.** "Weekly review 2 of 5", the five steps, **Notes**, and **Complete**. Steps 2 and 3 show how many aspirations and Projects need attention.
+
+**Weekly review drawer.** Opens from **Notes**. It has the steps, the week's reflections, and the notes, which take the height left over.
+
+![Weekly review](design/review.png)
+
+When the review is complete, the steps and notes are read-only. "Complete" in `done` and **Reopen** replace the button. Completing does not need all five steps.
+
+**Empty week.** The rows stay, with dotted lines. With no Goals at all, show "No active Goals yet" and **Open the Alignment Zone**.
+
+### 9.3 DuoCycle
+
+![DuoCycle](design/duocycle.png)
+
+**Calendar.** The gutter is 230, and 8 equal weeks fill the rest, lined up under the time strip.
+
+**Priorities.** One lane of 78 per priority. The gutter has a checkbox for achieved, the priority, and its Goal. A priority without a Goal has a 52 high row and no line. During week 1, **Edit** follows the heading and opens the DuoCycle form with the start date fixed. From week 2, the heading ends with "Locked since 11 January" in `text_3`.
+
+**Other active Goals.** One lane of 76 per active Goal that no priority names.
+
+In each lane:
+
+- A circle per past week and this week, with the number of done Actions.
+- A solid line to the last planned Action, then dotted.
+- A hollow dot per planned Action. The first is named, then "and 3 more".
+- At the right, "Nothing planned after 5 Feb", or "Nothing planned".
+- Below the line, each Project target inside the DuoCycle, with its status if it is not active.
+
+**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, and Life Aspirations with no active Goal. Each has one button that fixes it. Show three, earliest target first, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**.
+
+**No DuoCycle.**
+
+![No DuoCycle](design/nocycle.png)
+
+If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities. There is no button.
+
+**DuoCycle form.** 680 wide. A start date, and three priorities with an optional Goal each. The second and third are optional.
+
+![New DuoCycle](design/duonew.png)
+
+| Mistake | Message |
+|---|---|
+| Not a date | "Write the start as YYYY-MM-DD." |
+| Not a Monday | "A DuoCycle starts on a Monday. Try 1 March." |
+| Overlaps another | "This overlaps the DuoCycle of 4 Jan – 28 Feb." |
+| No priority | "Name at least one priority." |
+
+### 9.4 Year
+
+![Year](design/year.png)
+
+**Header, 46 high.** Previous and next year around "2027".
+
+**Calendar.** The gutter is 230, and the 365 days fill the rest. The current DuoCycle is a `panel` band down the full height, and today is a line.
+
+- **DuoCycles, 60 high.** The current one is filled `accent`. Each later slot that fits in the year is dashed and shows its start date. Past DuoCycles are `raised` with "2 of 3".
+- **Life Aspirations.** At least 62 high, and otherwise 44 per Goal plus 12.
+- **An active Goal** is a ribbon in the full hue, 34 high, from today to its target. Its right corners have a radius of 7.
+- **A Goal not started** is a dashed outline.
+- **A completed Goal** is a check at its target date, because the app keeps no completion date.
+- **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long, and otherwise 10 to its right.
+- **Dropped Goals** are not shown.
+
+**Footer, 86 high.** Goals completed, priorities achieved, weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
+
+**Annual review.** A page with a back button, the year, and **Complete**.
+
+![Annual review](design/annual.png)
+
+The left column has Highlights, Lessons, and Next year's focus, each six lines and growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen. The side panel has the year's totals, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
+
+### 9.5 Alignment Zone: Overview
+
+![Alignment overview](design/overview.png)
+
+The first tab. It has no time strip.
+
+- **Purpose** at 26, at most 900 wide. **Edit** opens it.
+- **Pillars** as quiet blocks, 30 high.
+- **Life Aspirations**, 58 high each: title, why it matters, active Goals, and "2 to fix", "Nothing left out", or "Inactive".
+- **New Life Aspiration**, with a title and why it matters. Enter creates it.
+
+**Editing Purpose and Pillars.** A 560 wide dialog titled "Purpose and Pillars". A three-line text area for the Purpose, then one field per Pillar with an × at its right, and **Add Pillar**, which is hidden at six. The hint is "Two to six work best." Buttons are **Cancel** and **Save**. Errors go under the Pillar: "A Pillar is required", "Already a Pillar", "Longer than 60 characters".
+
+**Empty.** "What is your life for?" in place of the Purpose, with **Write your Purpose**. With no aspirations: "No Life Aspirations yet. Name the first one below."
+
+### 9.6 Alignment Zone: one Life Aspiration
+
+![A Life Aspiration](design/aspiration.png)
+
+**Tabs, 48 high.** Overview, one tab per aspiration, and why it matters at the right.
+
+**Tree.** Goals at x 0 to 196, and Projects then Routines at x 234 to 438. Rows are 38 high, with 10 between Goals. Order Goals as Active, Not started, Completed, Dropped, then by target. Not active, completed, and dropped ones are quiet.
+
+**Calendar, x 452 to the edge.** Two scales side by side. "This DuoCycle" runs from this week's Monday to the end of the DuoCycle, on a `panel` band with 78 per week and never less than two weeks. "After it" gives the ten calendar months that follow an equal share of the rest. With no DuoCycle, the first part is the next four weeks and is titled "Next four weeks".
+
+| Row | Drawing |
+|---|---|
+| Active Project with Actions | Solid to its last planned Action, then dotted to its target. Hollow dots for Actions, and the first one named with "+2" |
+| Active Project without | Dotted `attention` line, "No next Action", and **Add one** |
+| Active Routine | A dot for each day left in the DuoCycle, and **Add today**. Once added, "Added for today" in `done` |
+| Planned, On hold, or Paused | Dotted line and its status in `text_3` |
+| Completed | "Completed" in `text_3`, no line |
+| Goal | A 3 point tick across all its rows at the target, with the date |
+
+**Add one** opens Day with the New Action field focused and the Project already chosen.
+
+**Footer, 58 high.** The selected Goal, Project, or Routine: its title, kind, status, and target. At the right are its actions.
+
+| Item | Status | Buttons |
+|---|---|---|
+| Goal | Not started | Activate, Drop |
+| Goal | Active | Complete, Drop, Add project, Add routine |
+| Goal | Completed or Dropped | Activate |
+| Project | Planned | Activate, Hold |
+| Project | Active | Hold, Complete |
+| Project | On hold or Completed | Activate |
+| Routine | Active | Pause |
+| Routine | Paused | Resume |
+
+**Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put those two behind a ⋯ button.
+
+**No Goals.** "No Goal serves this yet", "What would make “A home people visit” truer by the end of the year?", and **Add a Goal**.
+
+![No Goals](design/aspiration-empty.png)
+
+**Forms.** All use the dialog.
+
+![New Goal](design/goalnew.png)
+
+| Form | Fields |
+|---|---|
+| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." |
+| New Project | Title, Target. The Goal is named under the title |
+| New Routine | Title. The Goal is named under the title |
+
+### 9.7 Trackers
+
+![Trackers](design/trackers.png)
+
+Opens from **Edit Trackers** in the End of day panel, and by clicking a Tracker's name in Week. The Cycles tab is current. Active Trackers are 48 high with up and down buttons, name, kind, unit, **Rename**, and **Archive**. Rename turns the name into a field with **Save** and **Cancel**. Archived ones follow with **Restore**.
+
+The side panel makes a new one. Unit and Decimals show only for Number. With eight active, the form is replaced by "Eight is the most at once. Archive one to add another." **Restore** is disabled too. With none, the list reads "No Trackers yet. Add the first at the right."
+
+### 9.8 Knowledge: Topics
+
+![Topics](design/knowledge-topics.png)
+
+Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroBits, People, and Remembrance, each with a count, and a way to add at the right.
+
+**List, x 0 to 680.** Rows are 48 high with the title, description, and counts of NeuroBits, People, and open Actions. A zero is blank. Three groups, each sorted by title:
+
+1. **Feeding a Goal**: linked to an active Goal.
+2. **Open Actions only**.
+3. **Resting**: no Goal or open Action uses these.
+
+**Goals, x 790 to 1152.** Every active Goal with a Topic, as an 84 high card with "6 NeuroBits, 2 people to draw on". Count each item once, even when two Topics share it. Below, each Goal that is active or not started and has no Topic gets a dry card with **Choose Topics**.
+
+**Curves.** One per Topic and Goal. The Topic's dot takes the hue of its Goal's aspiration. If its Goals belong to different aspirations, the dot is `none` and each curve keeps its own hue.
+
+**Footer.** "Viewing now", with up to three Media, then "3 more planned", which opens NeuroBits. "Nothing in progress." when empty.
+
+**New Topic** is a field. Enter opens the Topic dialog with the title filled in, a description field, and **Create**. A taken name says "Another Topic is named Running."
+
+**Empty.** "No Topics yet" and "Topics gather what you know, so it comes back when a Goal needs it."
+
+### 9.9 Knowledge: a Topic
+
+![A Topic](design/knowledge-topic.png)
+
+**Header.** Back, the title, the description, and **Edit**, which opens the Topic dialog with **Save**.
+
+**Left, x 0 to 470, "What you know".** Media, Notes, Documents, and People, in 32 high rows. At the right of a row is the rating, or the stage, or the link's site. A person shows "Last spoke 19 Jan".
+
+**Middle.** The Topic, 148 × 68, with a 2 point outline.
+
+**Right, x 790 to 1152, "What it serves".** Goals as cards, open Actions with working checkboxes, and Actions done in the last 30 days. Done Actions have no curve.
+
+A section shows eight rows, then "4 more", which expands it in place. When nothing uses the Topic, a dry card reads "Nothing uses this yet" with **Link a Goal**.
+
+![A Topic nothing uses](design/topic-resting.png)
+
+### 9.10 Knowledge: NeuroBits
+
+![NeuroBits](design/knowledge-bits.png)
+
+A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan, Viewing, and Completed, with a 3 point rule under each heading in `line`, `text`, and `done`. Notes and Documents are 32 high rows in two columns below. Filtered to one kind, they become cards that also show the text and the link. Lists sort by title.
+
+**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, and the Goals its Topics feed. The first item is selected when the screen opens. **Edit** at the top right opens the form with the kind fixed.
+
+| Stage | Buttons |
+|---|---|
+| Plan | Start, Complete |
+| Viewing | Complete |
+| Completed | Rewatch, which clears the rating |
+
+Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet".
+
+**New NeuroBit.** 560 wide. Kind, Title, Link, Topics, and Text. Text shows for a Note or a Document. Link shows for Media or a Document.
+
+![New NeuroBit](design/bitnew.png)
+
+### 9.11 Knowledge: People
+
+![People](design/knowledge-people.png)
+
+One row of 66 per person, with the one you have not spoken to for the longest at the top. People with no interactions come first. The chart covers the last 84 days: a dot per conversation, solid between them, and dotted from the last one to today. When the last was more than 20 days ago, the gap is labeled "8 weeks ago".
+
+If the last conversation is older than the chart, the whole line is dotted with "5 months ago". If older ones exist, the solid line starts at the left edge.
+
+**Side panel.** Name, note, Topics, Notable, and interactions, newest first. Adding one takes the date, today by default, and a note that may be empty. Click the date to change it. Click an interaction to edit its date and note in place, with **Save** and **Cancel**. An interaction cannot be deleted.
+
+**Edit** and **New person** open a dialog with Name, Note, and Topics.
+
+### 9.12 Knowledge: Remembrance
+
+![Remembrance](design/knowledge-remember.png)
+
+Previous and next year replace the add field. Next is disabled at the current year. The 84 high strip has the number of Notables and a mark on the year for each.
+
+Each Notable has its day, then its note as the headline, then its kind and title. Without a note, the title is the headline and the button is **Add note**. **Edit note** turns the headline into a field. **Unmark** takes the item out at once, and "Unmarked. Undo" takes its place for five seconds.
+
+The side panel counts Notables by kind and links to the annual review. Clicking a title opens the item.
+
+**Empty.** "Nothing marked Notable in 2026."
+
+**Mark notable.** A 480 wide dialog with one optional line of at most 200 characters.
+
+![Mark notable](design/notable.png)
+
+## 10. Behavior on every screen
+
+**Saving.** Checkboxes, stars, status buttons, Topics, and Tracker values save at once. Forms save on their button or Enter. Free text saves as described on its screen. While saving, show the new state with "Saving…". If it fails, go back to the old state and say why.
+
+**Two windows.** If the server says a record changed, keep what was typed, and show the "changed elsewhere" bar with **Reload**.
+
+**Offline.** The client already pings every second. Show the bar after three failed pings, so a blip does not flash. Remove it when a ping succeeds, and reload the current screen. While it shows, disable everything that saves. Drop the current "Connected to server" status line.
+
+**Keyboard.**
+
+| Key | Action |
+|---|---|
+| Tab, Shift+Tab | Move in reading order: navigation, header, content, footer |
+| Up, Down | Move the selection in a list |
+| Space | Complete the selected Action, or press the focused button |
+| Enter | Submit a form, or open the selected item |
+| Escape | Close the menu, dialog, or drawer, then clear the selection |
+| ⌘1 to ⌘4 | The four zones |
+| ⌘N | Focus the New Action field in Day |
+| ⌘⇧L | Switch between dark and light. The choice is remembered |
+
+**Screen readers.** Every control needs a name with its object, such as "Complete Morning run". Keep the names the client uses today where the control still exists, because the end-to-end scenarios find widgets by name. Lines are invisible to a screen reader, so put their meaning into the row's name: "Fix the sign-up email, P1, serves Open Fieldnote to customers".
+
+**Long lists.** Fixed-height rows draw only what is visible. Skip any curve whose row is off screen.
+
+## 11. Data the design needs
+
+Most of the design uses data the client already has. These reads are new. Editing a Topic and editing a NeuroBit already have server calls (`UpdateTopic`, `SaveNeuroBit`) but no form in the client.
+
+| Read | Used by |
+|---|---|
+| The Goal and Life Aspiration of each Action | Day, Week |
+| Actions planned after today, with their Goal and Project | Day (coming days), Week, DuoCycle, Life Aspiration |
+| Actions of a past day, done and not done | Day (past days), Week |
+| Completed Actions per Goal per day, for a week | Day (squares), Week |
+| Completed Actions per Goal per week, for a DuoCycle | DuoCycle |
+| All Goals of all Life Aspirations | Year, Overview |
+| The next Actions of a Project, by title and date | Life Aspiration |
+| The number of things to fix per Life Aspiration | Tabs, Overview, DuoCycle |
+| The active Goals of every Topic, in one read | Topics, NeuroBit panel |
+| Interactions of every Person in the last 84 days | People |
+
+None of these needs a new stored field. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+
+## 12. Decided against
+
+Seven directions and five styles were prototyped. "Owner" marks the owner's own words or choice. The other reasons are the designer's.
+
+### Layouts
+
+| Direction | What it was | Why not |
+|---|---|---|
+| Workbench | List, table, and inspector panel | Owner liked its Focus Zone. The Day list keeps its dense rows and its grouping. The inspector went, because lines now show what an Action is for |
+| Daybook | A quiet diary page | Not picked. It gave each Action the most room and showed the least at once |
+| Long view | Timelines for every screen | Owner liked its Life Aspiration and Cycles screens. Its Focus Zone in lanes gave up the priority order |
+| Combined | Workbench's Day with Long view's timelines | Replaced. It joined screens, not ideas |
+| One timeline | Everything on one calendar with days left | Owner liked that it "makes you focus on how much time is left". Kept as the time strip and the calendars |
+| Line of sight | Curves from Action to Goal to aspiration | Owner liked that it shows what helps a Goal and what is left out. Kept as the lines. Grouping the day by Goal was dropped, because it hid the priority order |
+| Poster | One huge Action at a time | Not picked. It hides the rest of the day |
+
+Lifelines joins One timeline and Line of sight, which is what the owner asked for.
+
+### Styles
+
+| Style | Why not |
+|---|---|
+| Transit | Thick lines and solid signs like a metro map. Strong at a distance, loud with many Goals |
+| Soft | White rounded cards. Pale fills made the Goals stand out less, and its shadows cost more to draw |
+| Planner | Paper, serif type, and highlighter. Its wider letters cut off more titles |
+| Instrument | Hairlines and fixed-width numbers. Dense and precise, but cold for a life-planning app |
+
+The owner chose Signal.
+
+### Smaller decisions
+
+| Not done | Why |
+|---|---|
+| One layout for Day, Week, DuoCycle, and Year | Owner asked for views with only the information that matters for each |
+| Letting people choose between two calendar views | Owner preferred one combined view |
+| A color per Goal | Goals come and go, so colors would keep changing meaning. Aspirations last |
+| A color picker for Life Aspirations | It needs a new field and lets people pick hues that clash with `attention` and `error` |
+| Bars that start when a Goal began | The app stores no start date. A made-up one would mislead |
+| A completion date on completed Goals | The app does not store one |
+| "Overdue" warnings for People | People have no contact schedule, so the chart shows the gap and does not judge it |
+| Reflections on the Week grid | They pushed the Goals off the screen. They are in the review drawer |
+| Showing the server version | It means nothing to the person using it. Only trouble is shown |
+| Search | Out of scope in the build plan |
+| A 720 × 520 minimum window | Seven days with titles do not fit |
+
+## 13. Settled while writing
+
+These were decided to complete this document. The owner has not reviewed them one by one. Changing any of them does not affect the rest.
+
+- **Screens and forms drawn after the last review:** Alignment overview, Action menu, End of day panel, weekly review drawer, DuoCycle form, no DuoCycle, Trackers, annual review, New NeuroBit, New Goal, Mark notable, the empty, loading, failed, and offline states, and the two component boards.
+- **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Notes** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
+- **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
+- **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, and "show N, then more" limits.
+
+One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
+
+## 14. Building it in egui
+
+Checked in the source of egui and epaint 0.38.1. **The drawing speed of these screens has not been measured.** Measure Week and Life Aspiration first, against the frame-time gates in [`plan.md`](plan.md).
+
+| Need | In egui |
+|---|---|
+| Font weights from one file | Set the `wght` axis in the `coords` of a `TextFormat` |
+| Letter spacing | `extra_letter_spacing` in `TextFormat` |
+| Curves | A cubic Bézier shape |
+| Dotted straight lines | `Shape::dashed_line` |
+| Dashed rounded outlines | Not built in. Draw four dashed lines and four short corner arcs, or plain corners |
+| Dialogs and menus | `Modal` and `Popup` |
+| Blurred backdrop | Not possible, and not used |
+| Real italics | Not available, and not used |
+
+Things that cost the most:
+
+1. **Life Aspiration.** A tree joined to two time scales, all hand painted.
+2. **Week.** Row heights depend on the busiest day, so measure before painting.
+3. **DuoCycle and the Topic page.** Hand painted, with labels that must not collide.
+4. **Day.** The curves must follow the rows as the list scrolls.
+
+Put positions in plain functions that take data and return shapes and label boxes, with no egui calls. Then the collision, column width, and date rules in this document can be unit tested without a window.
+
+A build order in which each step can ship:
+
+1. Tokens, fonts, icons, the shared components, the window size, and the navigation. Every screenshot test needs new images here.
+2. The time strip and Day.
+3. Week and the weekly review drawer.
+4. DuoCycle and its form.
+5. The Alignment Zone.
+6. Year, annual review, and Trackers.
+7. Knowledge.
