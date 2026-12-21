@@ -8,7 +8,8 @@ use crate::{
     Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
     NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind, OpenActionCounts, Person,
     PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine, RoutineId, Topic,
-    TopicId, TopicLinkCounts, WeekStart, WeeklyReview, Year,
+    TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview,
+    Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -690,4 +691,55 @@ pub trait NotableRepository {
         &self,
         year: Year,
     ) -> impl Future<Output = Result<[(NotableKind, u32); 5], Self::Error>> + Send;
+}
+
+/// Loads and stores the one `TrackerLineup`, every Tracker together. The
+/// store runs one change at a time, so two racing defines at the limit of
+/// active Trackers cannot both land.
+pub trait TrackerRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Every Tracker, archived ones included.
+    fn lineup(&self) -> impl Future<Output = Result<TrackerLineup, Self::Error>> + Send;
+
+    /// Loads the lineup, applies `change` to it, and stores each Tracker
+    /// that `change` added or changed, with no other change in between.
+    /// When `change` fails, nothing is stored and its error comes back
+    /// inside `Ok`.
+    fn change<T, X, F>(
+        &self,
+        change: F,
+    ) -> impl Future<Output = Result<Result<T, X>, Self::Error>> + Send
+    where
+        F: FnOnce(&mut TrackerLineup) -> Result<T, X> + Send,
+        T: Send,
+        X: Send;
+}
+
+/// Loads and stores Tracker values, at most one per Tracker per day.
+pub trait TrackerEntryRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// Stores `entry` over any value its Tracker has on its day. Returns
+    /// `false` and changes nothing when the Tracker is archived or gone by
+    /// the time of the write, so a value never lands after an archive.
+    fn record(
+        &self,
+        entry: &TrackerEntry,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Removes the value `tracker` has on `on`, if any. Returns `false` and
+    /// changes nothing when the Tracker is archived or gone.
+    fn clear(
+        &self,
+        tracker: TrackerId,
+        on: NaiveDate,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Every value on a day in `days`, archived Trackers' included, by day,
+    /// then Tracker id.
+    fn in_days(
+        &self,
+        days: RangeInclusive<NaiveDate>,
+    ) -> impl Future<Output = Result<Vec<TrackerEntry>, Self::Error>> + Send;
 }

@@ -3,6 +3,7 @@ mod alignment;
 mod annual_review;
 mod aspiration;
 mod daily_entry;
+mod decimal;
 mod duo_cycle;
 mod focus;
 mod goal;
@@ -17,6 +18,7 @@ mod repository;
 mod routine;
 mod title;
 mod topic;
+mod tracker;
 mod week;
 mod weekly_review;
 mod year;
@@ -29,12 +31,13 @@ pub use annual_review::{
 };
 pub use aspiration::{Activity, LifeAspiration};
 pub use daily_entry::{DailyEntry, DailyEntryError};
+pub use decimal::{Decimal, DecimalError};
 pub use duo_cycle::{DuoCycle, DuoCycleError, DuoPriority};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalStatus};
 pub use ids::{
     ActionId, DuoCycleId, GoalId, InteractionId, LifeAspirationId, NeuroBitId, NotableId, PersonId,
-    ProjectId, RoutineId, TopicId,
+    ProjectId, RoutineId, TopicId, TrackerId,
 };
 pub use interaction::Interaction;
 pub use neurobit::{
@@ -52,12 +55,17 @@ pub use repository::{
     NeuroBitInsert, NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository,
     PersonInsert, PersonRepository, PersonSave, PillarsRepository, ProjectRepository,
     RoutineRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
-    WeeklyReviewRepository,
+    TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use title::{Title, TitleError};
 pub use topic::{
     Topic, TopicLinkCounts, TopicPage, TopicSet, TopicSetError, TopicTitle, TopicTitleError,
+};
+pub use tracker::{
+    Decimals, DecimalsError, ScaleValue, ScaleValueError, TrackedValue, Tracker, TrackerEntry,
+    TrackerError, TrackerKind, TrackerLineup, TrackerName, TrackerNameError, TrackerRevision, Unit,
+    UnitError,
 };
 pub use week::{WeekStart, WeekStartError};
 pub use weekly_review::{
