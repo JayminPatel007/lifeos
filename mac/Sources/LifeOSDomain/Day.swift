@@ -1,0 +1,76 @@
+/// A calendar date with no time and no time zone.
+public struct Day: Hashable, Comparable, Sendable {
+    /// Days since 1 January 1970.
+    private let number: Int
+
+    private init(number: Int) { self.number = number }
+
+    /// `nil` when the parts name no real date.
+    public init?(year: Int, month: Int, day: Int) {
+        guard (1...9999).contains(year), (1...12).contains(month), day >= 1 else { return nil }
+        // Counts from 1 March, so that a leap day is the last day of its year.
+        let y = month <= 2 ? year - 1 : year
+        let era = y / 400
+        let yearOfEra = y - era * 400
+        let dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1
+        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+        number = era * 146_097 + dayOfEra - 719_468
+        guard parts == (year, month, day) else { return nil }
+    }
+
+    /// Reads `YYYY-MM-DD`.
+    public init?(iso: String) {
+        let fields = iso.split(separator: "-", omittingEmptySubsequences: false)
+        guard fields.map(\.count) == [4, 2, 2],
+            let y = Int(fields[0]), let m = Int(fields[1]), let d = Int(fields[2])
+        else { return nil }
+        self.init(year: y, month: m, day: d)
+    }
+
+    private var parts: (year: Int, month: Int, day: Int) {
+        let z = number + 719_468
+        let era = z / 146_097
+        let dayOfEra = z - era * 146_097
+        let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
+        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+        let shifted = (5 * dayOfYear + 2) / 153
+        let month = shifted < 10 ? shifted + 3 : shifted - 9
+        return (yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, dayOfYear - (153 * shifted + 2) / 5 + 1)
+    }
+
+    public static func < (a: Day, b: Day) -> Bool { a.number < b.number }
+
+    public func adding(_ days: Int) -> Day { Day(number: number + days) }
+    public func days(until other: Day) -> Int { other.number - number }
+
+    /// 0 for Monday to 6 for Sunday.
+    public var weekday: Int { ((number + 3) % 7 + 7) % 7 }
+    public var monday: Day { adding(-weekday) }
+    public var week: [Day] { (0..<7).map(monday.adding) }
+
+    public var iso: String {
+        let (y, m, d) = parts
+        func pad(_ n: Int, _ width: Int) -> String {
+            String(repeating: "0", count: max(0, width - String(n).count)) + String(n)
+        }
+        return "\(pad(y, 4))-\(pad(m, 2))-\(pad(d, 2))"
+    }
+
+    /// "28 Jan"
+    public var short: String { "\(parts.day) \(Self.months[parts.month - 1].prefix(3))" }
+    /// "Thursday, 28 January", with the year when it differs from `today`'s.
+    public func long(today: Day) -> String {
+        let year = parts.year == today.parts.year ? "" : " \(parts.year)"
+        return "\(Self.weekdays[weekday]), \(parts.day) \(Self.months[parts.month - 1])\(year)"
+    }
+    /// "Wed"
+    public var weekdayShort: String { String(Self.weekdays[weekday].prefix(3)) }
+
+    private static let weekdays = [
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    ]
+    private static let months = [
+        "January", "February", "March", "April", "May", "June", "July", "August", "September",
+        "October", "November", "December",
+    ]
+}
