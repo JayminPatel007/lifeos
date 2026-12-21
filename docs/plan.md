@@ -963,7 +963,7 @@ P7.2 and P7.3 are independent and can be built at the same time.
   - Archive "Ran". It leaves the End of day section, and its history still shows in the Week view.
   - Restart the server and rebuild the App. Everything is unchanged. Screenshot `05-after-restart.png`.
 - [x] Perf: the Week and Year view probes with 8 Trackers. Gate: median 500 microseconds each. Measured on 2026-12-21: Week 179 to 225, Year 155 to 203, Focus Zone 110.6 to 111.7 on a quiet machine.
-- [ ] Review: you see the three screenshots. Slice 7 is done when you approve them.
+- [x] Review: you see the three screenshots. Slice 7 is done when you approve them.
 
 ## Later phases (outline)
 
