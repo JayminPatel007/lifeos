@@ -5,12 +5,14 @@ use proto::lifeos::v1 as pb;
 use tonic::Status;
 use uuid::Uuid;
 
+use super::trackers::{entry_to_proto, summary_to_proto};
 use super::{format_date, invalid, parse_date};
 use crate::app::weekly_reviews::{WeeklyReviews, WeeklyReviewsError};
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgProjects};
 use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycles::PgDuoCycles;
+use crate::db::trackers::{PgTrackerEntries, PgTrackers};
 use crate::db::weekly_reviews::PgWeeklyReviews;
 
 pub type Zone = WeeklyReviews<
@@ -21,6 +23,8 @@ pub type Zone = WeeklyReviews<
     PgGoals,
     PgProjects,
     PgDuoCycles,
+    PgTrackers,
+    PgTrackerEntries,
 >;
 
 /// The weekly review RPCs of `CycleService`. Each takes the request message
@@ -147,11 +151,13 @@ fn rollup_to_proto(rollup: &WeekRollup) -> pb::WeekRollup {
                     })
                     .collect(),
                 reflection: day.reflection.clone(),
+                values: day.values.iter().map(entry_to_proto).collect(),
             })
             .collect(),
         aspirations_without_goal: rollup.aspirations_without_goal,
         stalled_projects: rollup.stalled_projects,
         duo_cycle_id: rollup.duo_cycle.map(|(id, _)| Uuid::from(id).to_string()),
         duo_cycle_week: rollup.duo_cycle.map_or(0, |(_, week)| week.into()),
+        trackers: rollup.trackers.iter().map(summary_to_proto).collect(),
     }
 }

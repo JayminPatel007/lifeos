@@ -1,6 +1,6 @@
 use domain::{
     Decimal, Decimals, ScaleValue, TrackedValue, Tracker, TrackerEntry, TrackerError, TrackerId,
-    TrackerKind, TrackerName, TrackerRevision, Unit,
+    TrackerKind, TrackerName, TrackerRevision, TrackerSummary, TrackerTally, Unit,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::tracked_value::Value;
@@ -209,7 +209,7 @@ fn to_proto(tracker: &Tracker) -> pb::Tracker {
     }
 }
 
-fn entry_to_proto(entry: &TrackerEntry) -> pb::TrackerEntry {
+pub(super) fn entry_to_proto(entry: &TrackerEntry) -> pb::TrackerEntry {
     let value = match entry.value() {
         TrackedValue::Number(number) => Value::Number(number.to_string()),
         TrackedValue::Scale(point) => Value::Scale(point.get().into()),
@@ -219,5 +219,18 @@ fn entry_to_proto(entry: &TrackerEntry) -> pb::TrackerEntry {
         tracker_id: Uuid::from(entry.tracker()).to_string(),
         on: format_date(entry.on()),
         value: Some(pb::TrackedValue { value: Some(value) }),
+    }
+}
+
+pub(super) fn summary_to_proto(summary: &TrackerSummary) -> pb::TrackerSummary {
+    let (average, yes_days) = match summary.tally {
+        TrackerTally::Average(average) => (average.map(|a| a.to_string()), None),
+        TrackerTally::YesDays(days) => (None, Some(days)),
+    };
+    pb::TrackerSummary {
+        tracker_id: Uuid::from(summary.tracker).to_string(),
+        days_recorded: summary.days_recorded,
+        average,
+        yes_days,
     }
 }

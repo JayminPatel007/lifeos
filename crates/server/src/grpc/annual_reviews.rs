@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::duo_cycles::cycle_to_proto;
 use super::notables::kind_to_proto;
+use super::trackers::summary_to_proto;
 use super::{format_date, invalid};
 use crate::app::annual_reviews::{AnnualReviews, AnnualReviewsError};
 use crate::db::actions::PgActions;
@@ -12,10 +13,19 @@ use crate::db::alignment::PgGoals;
 use crate::db::annual_reviews::PgAnnualReviews;
 use crate::db::duo_cycles::PgDuoCycles;
 use crate::db::notables::PgNotables;
+use crate::db::trackers::{PgTrackerEntries, PgTrackers};
 use crate::db::weekly_reviews::PgWeeklyReviews;
 
-pub type Zone =
-    AnnualReviews<PgAnnualReviews, PgActions, PgGoals, PgDuoCycles, PgWeeklyReviews, PgNotables>;
+pub type Zone = AnnualReviews<
+    PgAnnualReviews,
+    PgActions,
+    PgGoals,
+    PgDuoCycles,
+    PgWeeklyReviews,
+    PgNotables,
+    PgTrackers,
+    PgTrackerEntries,
+>;
 
 /// The annual review RPCs of `CycleService`. Each takes the request message
 /// and returns the response message, and `Cycles` hands these two RPCs to it.
@@ -126,6 +136,20 @@ fn rollup_to_proto(rollup: &YearRollup) -> pb::YearRollup {
             .map(|(kind, count)| pb::NotableCount {
                 kind: kind_to_proto(*kind).into(),
                 count: *count,
+            })
+            .collect(),
+        trackers: rollup
+            .trackers
+            .iter()
+            .map(|t| pb::TrackerYear {
+                summary: Some(summary_to_proto(&t.summary)),
+                months: t
+                    .months
+                    .iter()
+                    .map(|m| pb::MonthAverage {
+                        average: m.map(|a| a.to_string()),
+                    })
+                    .collect(),
             })
             .collect(),
     }

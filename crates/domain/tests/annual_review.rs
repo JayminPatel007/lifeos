@@ -3,8 +3,10 @@ use std::collections::BTreeSet;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, AnnualReflection, AnnualReview, AnnualReviewError,
-    DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId, GoalStatus, LifeAspirationId, NotableKind,
-    Priority, ReflectionText, ReflectionTextError, Title, TopicSet, WeekStart, WeeklyReview, Year,
+    Decimal, Decimals, DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId, GoalStatus,
+    LifeAspirationId, NotableKind, Priority, ReflectionText, ReflectionTextError, ScaleValue,
+    Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup,
+    TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit, WeekStart, WeeklyReview, Year,
     YearData, YearRollup,
 };
 
@@ -257,8 +259,13 @@ fn no_data() -> YearData<'static> {
         duo_cycles: &[],
         weekly_reviews: &[],
         notables_by_kind: NO_NOTABLES,
+        trackers: &NO_TRACKERS,
+        tracker_entries: &[],
     }
 }
+
+static NO_TRACKERS: std::sync::LazyLock<TrackerLineup> =
+    std::sync::LazyLock::new(|| TrackerLineup::restore(Vec::new()));
 
 #[test]
 fn an_action_counts_in_the_year_of_the_day_it_was_completed() {
@@ -368,4 +375,151 @@ fn the_notable_counts_pass_through_in_kind_order() {
     });
 
     assert_eq!(rollup.notables_by_kind, counts);
+}
+
+// --- Tracker summaries -------------------------------------------------------
+
+/// A Tracker at `position`, or archived when `None`.
+fn tracker(name: &str, kind: TrackerKind, position: Option<u8>) -> Tracker {
+    Tracker::restore(
+        TrackerId::new(),
+        TrackerName::parse(name).unwrap(),
+        kind,
+        position,
+        1,
+    )
+}
+
+fn hours() -> TrackerKind {
+    TrackerKind::Number {
+        unit: Unit::parse("h").unwrap(),
+        decimals: Decimals::new(1).unwrap(),
+    }
+}
+
+fn number(raw: &str) -> TrackedValue {
+    TrackedValue::Number(Decimal::parse(raw).unwrap())
+}
+
+fn decimal(raw: &str) -> Option<Decimal> {
+    Some(Decimal::parse(raw).unwrap())
+}
+
+fn tracked(trackers: &[Tracker], values: &[TrackerEntry]) -> Vec<TrackerYear> {
+    rollup_2027(YearData {
+        trackers: &TrackerLineup::restore(trackers.to_vec()),
+        tracker_entries: values,
+        ..no_data()
+    })
+    .trackers
+}
+
+#[test]
+fn a_month_with_no_values_has_no_average_not_0() {
+    let sleep = tracker("Sleep", hours(), Some(0));
+    let values = [
+        TrackerEntry::restore(sleep.id(), date(2027, 1, 4), number("7.5")),
+        TrackerEntry::restore(sleep.id(), date(2027, 1, 5), number("6")),
+        TrackerEntry::restore(sleep.id(), date(2027, 1, 6), number("8")),
+        TrackerEntry::restore(sleep.id(), date(2027, 3, 1), number("0")),
+    ];
+
+    let years = tracked(std::slice::from_ref(&sleep), &values);
+
+    let mut months = [None; 12];
+    months[0] = decimal("7.2");
+    months[2] = decimal("0");
+    assert_eq!(
+        years,
+        [TrackerYear {
+            summary: TrackerSummary {
+                tracker: sleep.id(),
+                days_recorded: 4,
+                // 21.5 over 4 days is 5.375.
+                tally: TrackerTally::Average(decimal("5.4")),
+            },
+            months,
+        }]
+    );
+}
+
+#[test]
+fn a_value_on_31_december_counts_in_december_and_the_days_around_the_year_do_not() {
+    let energy = tracker("Energy", TrackerKind::Scale, Some(0));
+    let point = |p| TrackedValue::Scale(ScaleValue::new(p).unwrap());
+    let values = [
+        TrackerEntry::restore(energy.id(), date(2026, 12, 31), point(1)),
+        TrackerEntry::restore(energy.id(), date(2027, 1, 1), point(4)),
+        TrackerEntry::restore(energy.id(), date(2027, 12, 1), point(2)),
+        TrackerEntry::restore(energy.id(), date(2027, 12, 31), point(5)),
+        TrackerEntry::restore(energy.id(), date(2028, 1, 1), point(1)),
+    ];
+
+    let years = tracked(std::slice::from_ref(&energy), &values);
+
+    let mut months = [None; 12];
+    months[0] = decimal("4");
+    months[11] = decimal("3.5");
+    assert_eq!(years[0].months, months);
+    assert_eq!(years[0].summary.days_recorded, 3);
+    // 11 over 3 is 3.667.
+    assert_eq!(
+        years[0].summary.tally,
+        TrackerTally::Average(decimal("3.7"))
+    );
+}
+
+#[test]
+fn a_yes_no_tracker_counts_its_yes_days_and_each_month_averages_its_share_of_yes() {
+    let ran = tracker("Ran", TrackerKind::YesNo, Some(0));
+    let on =
+        |m, d, yes| TrackerEntry::restore(ran.id(), date(2027, m, d), TrackedValue::YesNo(yes));
+    let values = [
+        on(2, 1, true),
+        on(2, 2, false),
+        on(2, 3, true),
+        on(4, 1, false),
+    ];
+
+    let years = tracked(std::slice::from_ref(&ran), &values);
+
+    let mut months = [None; 12];
+    months[1] = decimal("0.67");
+    months[3] = decimal("0");
+    assert_eq!(
+        years,
+        [TrackerYear {
+            summary: TrackerSummary {
+                tracker: ran.id(),
+                days_recorded: 4,
+                tally: TrackerTally::YesDays(2),
+            },
+            months,
+        }]
+    );
+}
+
+#[test]
+fn an_archived_tracker_counts_in_a_year_it_has_values_in() {
+    let sleep = tracker("Sleep", hours(), Some(0));
+    let read = tracker("Read", TrackerKind::YesNo, None);
+    let swam = tracker("Swam", TrackerKind::YesNo, None);
+    let values = [
+        TrackerEntry::restore(read.id(), date(2027, 6, 1), TrackedValue::YesNo(true)),
+        TrackerEntry::restore(swam.id(), date(2026, 6, 1), TrackedValue::YesNo(true)),
+    ];
+
+    let years = tracked(&[read.clone(), sleep.clone(), swam], &values);
+
+    let shown: Vec<_> = years
+        .iter()
+        .map(|y| (y.summary.tracker, y.summary.days_recorded, y.summary.tally))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (sleep.id(), 0, TrackerTally::Average(None)),
+            (read.id(), 1, TrackerTally::YesDays(1)),
+        ]
+    );
 }

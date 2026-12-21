@@ -5,16 +5,18 @@ mod common;
 
 use std::net::SocketAddr;
 
-use common::{ServerProcess, TestDatabase};
+use common::{ServerProcess, TestDatabase, archive_tracker, define_tracker, record_value};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
+use proto::lifeos::v1::tracked_value::Value;
+use proto::lifeos::v1::tracker_kind::Kind;
 use proto::lifeos::v1::{
     CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateDuoCycleRequest,
     CreateGoalRequest, CreateProjectRequest, DayRollup, DuoPriority, GetWeeklyReviewRequest,
-    GoalStatus, Priority, ProjectStatus, ReviewStep, SaveDailyEntryRequest,
-    SaveWeeklyReviewRequest, SetGoalStatusRequest, SetProjectStatusRequest, StarredAction,
-    WeekRollup, WeeklyReview,
+    GoalStatus, NumberKind, Priority, ProjectStatus, ReviewStep, SaveDailyEntryRequest,
+    SaveWeeklyReviewRequest, ScaleKind, SetGoalStatusRequest, SetProjectStatusRequest,
+    StarredAction, Tracker, TrackerSummary, WeekRollup, WeeklyReview, YesNoKind,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -152,7 +154,82 @@ async fn the_roll_up_of_a_seeded_week_matches_each_day_and_count() {
             stalled_projects: 1,
             duo_cycle_id: Some(seeded.duo_cycle),
             duo_cycle_week: 3,
+            trackers: vec![],
         }
+    );
+}
+
+/// Seeds four Trackers' values around the week and reads its roll-up:
+/// - Sleep, 1 decimal: 7.5, 6.0, and 8 in the week, and 9 the Monday after.
+/// - Energy, a Scale: 4 and 5.
+/// - Ran, a Yes/No: yes, no, yes.
+/// - Read, archived after a yes on Wednesday, and Swam, archived after a yes
+///   the Sunday before, so only Read has a value in the week.
+/// - Stretch, active with no value.
+#[tokio::test]
+async fn the_roll_up_of_a_seeded_week_shows_each_trackers_values_and_summary() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let cycles = &mut c.cycles;
+    let hours = Kind::Number(NumberKind {
+        unit: "h".into(),
+        decimals: 1,
+    });
+    let sleep = define_tracker(cycles, "Sleep", hours).await;
+    let energy = define_tracker(cycles, "Energy", Kind::Scale(ScaleKind {})).await;
+    let ran = define_tracker(cycles, "Ran", Kind::YesNo(YesNoKind {})).await;
+    let read = define_tracker(cycles, "Read", Kind::YesNo(YesNoKind {})).await;
+    let swam = define_tracker(cycles, "Swam", Kind::YesNo(YesNoKind {})).await;
+    let stretch = define_tracker(cycles, "Stretch", Kind::YesNo(YesNoKind {})).await;
+    let number = |text: &str| Value::Number(text.into());
+
+    let sleep_mon = record_value(cycles, &sleep, MON, number("7.5")).await;
+    let sleep_tue = record_value(cycles, &sleep, TUE, number("6.0")).await;
+    let sleep_wed = record_value(cycles, &sleep, WED, number("8")).await;
+    record_value(cycles, &sleep, MONDAY_AFTER, number("9")).await;
+    let energy_mon = record_value(cycles, &energy, MON, Value::Scale(4)).await;
+    let energy_thu = record_value(cycles, &energy, THU, Value::Scale(5)).await;
+    let ran_mon = record_value(cycles, &ran, MON, Value::YesNo(true)).await;
+    let ran_tue = record_value(cycles, &ran, TUE, Value::YesNo(false)).await;
+    let ran_sun = record_value(cycles, &ran, SUN, Value::YesNo(true)).await;
+    let read_wed = record_value(cycles, &read, WED, Value::YesNo(true)).await;
+    record_value(cycles, &swam, SUNDAY_BEFORE, Value::YesNo(true)).await;
+    // Swam first: archiving Read moves the Trackers after it up a version.
+    archive_tracker(cycles, &swam).await;
+    archive_tracker(cycles, &read).await;
+
+    let (_, rollup) = get(cycles, WEEK).await;
+
+    let summary = |t: &Tracker, days, average: Option<&str>, yes_days| TrackerSummary {
+        tracker_id: t.id.clone(),
+        days_recorded: days,
+        average: average.map(Into::into),
+        yes_days,
+    };
+    assert_eq!(
+        rollup.trackers,
+        [
+            summary(&sleep, 3, Some("7.2"), None),
+            summary(&energy, 2, Some("4.5"), None),
+            summary(&ran, 3, None, Some(2)),
+            // Stretch moved up to position 3 when Read was archived.
+            summary(&stretch, 0, None, Some(0)),
+            summary(&read, 1, None, Some(1)),
+        ]
+    );
+    let values: Vec<_> = rollup.days.into_iter().map(|d| d.values).collect();
+    assert_eq!(
+        values,
+        [
+            vec![sleep_mon, energy_mon, ran_mon],
+            vec![sleep_tue, ran_tue],
+            vec![sleep_wed, read_wed],
+            vec![energy_thu],
+            vec![],
+            vec![],
+            vec![ran_sun],
+        ]
     );
 }
 
@@ -203,6 +280,7 @@ async fn an_empty_week_reads_at_version_0_with_seven_empty_days() {
             stalled_projects: 0,
             duo_cycle_id: None,
             duo_cycle_week: 0,
+            trackers: vec![],
         }
     );
 }
@@ -452,6 +530,7 @@ fn day(date: &str, completed: u32, success: Vec<StarredAction>, reflection: &str
         completed,
         success,
         reflection: reflection.into(),
+        values: vec![],
     }
 }
 

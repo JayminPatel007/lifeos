@@ -2,10 +2,12 @@ use std::collections::{BTreeSet, HashMap};
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Activity, DailyEntry, DuoCycle, DuoCycleId,
-    DuoPriority, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId, OpenActionCounts,
-    Priority, Project, ProjectId, ProjectStatus, ReviewStep, StarredAction, Title, TopicSet,
-    WeekData, WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError,
+    Action, ActionId, ActionLink, ActionState, Activity, DailyEntry, Decimal, Decimals, DuoCycle,
+    DuoCycleId, DuoPriority, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
+    OpenActionCounts, Priority, Project, ProjectId, ProjectStatus, ReviewStep, ScaleValue,
+    StarredAction, Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind,
+    TrackerLineup, TrackerName, TrackerSummary, TrackerTally, Unit, WeekData, WeekRollup,
+    WeekStart, WeeklyReview, WeeklyReviewError,
 };
 
 /// Monday 2027-01-11 to Sunday 2027-01-17.
@@ -211,6 +213,8 @@ fn rollup(actions: &[Action], entries: &[DailyEntry]) -> WeekRollup {
             projects: &[],
             open_actions: &HashMap::new(),
             duo_cycle: None,
+            trackers: &TrackerLineup::restore(Vec::new()),
+            tracker_entries: &[],
         },
     )
 }
@@ -342,6 +346,8 @@ fn counts_active_aspirations_with_no_active_goal_and_active_projects_with_no_ope
             projects: &[stalled, moving, paused],
             open_actions: &open_actions,
             duo_cycle: None,
+            trackers: &TrackerLineup::restore(Vec::new()),
+            tracker_entries: &[],
         },
     );
 
@@ -374,8 +380,200 @@ fn names_the_duo_cycle_that_holds_the_week_and_its_week_number() {
                 projects: &[],
                 open_actions: &HashMap::new(),
                 duo_cycle: Some(&cycle),
+                trackers: &TrackerLineup::restore(Vec::new()),
+                tracker_entries: &[],
             },
         );
         assert_eq!(rollup.duo_cycle, expected);
     }
+}
+
+// --- Tracker summaries ------------------------------------------------------
+
+/// A Tracker at `position`, or archived when `None`.
+fn tracker(name: &str, kind: TrackerKind, position: Option<u8>) -> Tracker {
+    Tracker::restore(
+        TrackerId::new(),
+        TrackerName::parse(name).unwrap(),
+        kind,
+        position,
+        1,
+    )
+}
+
+fn hours() -> TrackerKind {
+    TrackerKind::Number {
+        unit: Unit::parse("h").unwrap(),
+        decimals: Decimals::new(1).unwrap(),
+    }
+}
+
+fn number(raw: &str) -> TrackedValue {
+    TrackedValue::Number(Decimal::parse(raw).unwrap())
+}
+
+fn scale(point: u32) -> TrackedValue {
+    TrackedValue::Scale(ScaleValue::new(point).unwrap())
+}
+
+fn average(raw: &str) -> TrackerTally {
+    TrackerTally::Average(Some(Decimal::parse(raw).unwrap()))
+}
+
+fn value(tracker: &Tracker, day: u32, value: TrackedValue) -> TrackerEntry {
+    TrackerEntry::restore(tracker.id(), date(day), value)
+}
+
+fn tracked(trackers: &[Tracker], values: &[TrackerEntry]) -> WeekRollup {
+    WeekRollup::build(
+        week(),
+        WeekData {
+            actions: &[],
+            entries: &[],
+            aspirations: &[],
+            goals: &[],
+            projects: &[],
+            open_actions: &HashMap::new(),
+            duo_cycle: None,
+            trackers: &TrackerLineup::restore(trackers.to_vec()),
+            tracker_entries: values,
+        },
+    )
+}
+
+fn summary(tracker: &Tracker, days_recorded: u32, tally: TrackerTally) -> TrackerSummary {
+    TrackerSummary {
+        tracker: tracker.id(),
+        days_recorded,
+        tally,
+    }
+}
+
+#[test]
+fn sleep_of_7_5_6_and_8_hours_averages_7_2_at_one_decimal_place() {
+    let sleep = tracker("Sleep", hours(), Some(0));
+    let values = [
+        value(&sleep, 11, number("7.5")),
+        value(&sleep, 12, number("6.0")),
+        value(&sleep, 14, number("8")),
+    ];
+
+    let rollup = tracked(std::slice::from_ref(&sleep), &values);
+
+    assert_eq!(rollup.trackers, [summary(&sleep, 3, average("7.2"))]);
+}
+
+#[test]
+fn an_average_rounds_half_away_from_zero_to_the_places_it_shows() {
+    let sleep = tracker("Sleep", hours(), Some(0));
+    let energy = tracker("Energy", TrackerKind::Scale, Some(1));
+    let mood = tracker("Mood", TrackerKind::Scale, Some(2));
+    let values = [
+        // 7.25 exactly, half way: 7.3.
+        value(&sleep, 11, number("7.5")),
+        value(&sleep, 12, number("7")),
+        // 4.333: 4.3, at one place though every value is whole.
+        value(&energy, 11, scale(4)),
+        value(&energy, 12, scale(4)),
+        value(&energy, 13, scale(5)),
+        // 4.667: 4.7.
+        value(&mood, 11, scale(4)),
+        value(&mood, 12, scale(5)),
+        value(&mood, 13, scale(5)),
+    ];
+
+    let rollup = tracked(&[sleep.clone(), energy.clone(), mood.clone()], &values);
+
+    assert_eq!(
+        rollup.trackers,
+        [
+            summary(&sleep, 2, average("7.3")),
+            summary(&energy, 3, average("4.3")),
+            summary(&mood, 3, average("4.7")),
+        ]
+    );
+}
+
+#[test]
+fn a_yes_no_tracker_counts_only_its_yes_days() {
+    let ran = tracker("Ran", TrackerKind::YesNo, Some(0));
+    let values = [
+        value(&ran, 11, TrackedValue::YesNo(true)),
+        value(&ran, 12, TrackedValue::YesNo(false)),
+        value(&ran, 13, TrackedValue::YesNo(true)),
+    ];
+
+    let rollup = tracked(std::slice::from_ref(&ran), &values);
+
+    assert_eq!(
+        rollup.trackers,
+        [summary(&ran, 3, TrackerTally::YesDays(2))]
+    );
+}
+
+#[test]
+fn every_active_tracker_shows_and_an_archived_one_shows_when_it_has_a_value_in_the_week() {
+    let sleep = tracker("Sleep", hours(), Some(1));
+    let ran = tracker("Ran", TrackerKind::YesNo, Some(0));
+    let read = tracker("Read", TrackerKind::YesNo, None);
+    let energy = tracker("Energy", TrackerKind::Scale, None);
+    let swam = tracker("Swam", TrackerKind::YesNo, None);
+    let values = [
+        // The Sunday before and the Monday after the week.
+        value(&sleep, 10, number("9")),
+        value(&swam, 18, TrackedValue::YesNo(true)),
+        value(&read, 13, TrackedValue::YesNo(false)),
+        value(&energy, 17, scale(2)),
+    ];
+
+    let rollup = tracked(
+        &[
+            sleep.clone(),
+            ran.clone(),
+            read.clone(),
+            energy.clone(),
+            swam,
+        ],
+        &values,
+    );
+
+    // Active by position, then archived by name; Swam has no value in the week.
+    assert_eq!(
+        rollup.trackers,
+        [
+            summary(&ran, 0, TrackerTally::YesDays(0)),
+            summary(&sleep, 0, TrackerTally::Average(None)),
+            summary(&energy, 1, average("2")),
+            summary(&read, 1, TrackerTally::YesDays(0)),
+        ]
+    );
+}
+
+#[test]
+fn each_day_lists_its_values_in_the_order_of_the_summaries() {
+    let sleep = tracker("Sleep", hours(), Some(1));
+    let ran = tracker("Ran", TrackerKind::YesNo, Some(0));
+    let read = tracker("Read", TrackerKind::YesNo, None);
+    let values = [
+        value(&sleep, 13, number("7.5")),
+        value(&read, 13, TrackedValue::YesNo(true)),
+        value(&ran, 13, TrackedValue::YesNo(false)),
+        value(&sleep, 15, number("6")),
+    ];
+
+    let rollup = tracked(&[sleep.clone(), ran.clone(), read.clone()], &values);
+
+    let days: Vec<Vec<TrackerEntry>> = rollup.days.iter().map(|d| d.values.clone()).collect();
+    assert_eq!(
+        days,
+        [
+            vec![],
+            vec![],
+            vec![values[2], values[0], values[1]],
+            vec![],
+            vec![values[3]],
+            vec![],
+            vec![],
+        ]
+    );
 }

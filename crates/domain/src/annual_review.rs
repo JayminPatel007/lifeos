@@ -2,7 +2,11 @@ use std::ops::RangeInclusive;
 
 use chrono::{Datelike, Weekday};
 
-use crate::{Action, ActionState, DuoCycle, Goal, GoalStatus, NotableKind, WeeklyReview, Year};
+use crate::tracker::rollup_trackers;
+use crate::{
+    Action, ActionState, Decimal, DuoCycle, Goal, GoalStatus, NotableKind, TrackedValue,
+    TrackerEntry, TrackerLineup, TrackerSummary, WeeklyReview, Year,
+};
 
 /// The text of one reflection field: free text over any number of lines,
 /// trimmed, possibly empty, and at most 10,000 characters.
@@ -155,6 +159,19 @@ pub struct YearRollup {
     pub weeks: u32,
     /// In `NotableKind::ALL` order.
     pub notables_by_kind: [(NotableKind, u32); 5],
+    /// Every active Tracker, and each archived one with a value in the
+    /// year, in lineup order.
+    pub trackers: Vec<TrackerYear>,
+}
+
+/// One Tracker over a year.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackerYear {
+    pub summary: TrackerSummary,
+    /// January to December, each month's average as `Tracker::average`
+    /// gives it: for a Yes/No, the share of yes days. `None` for a month
+    /// with no value.
+    pub months: [Option<Decimal>; 12],
 }
 
 /// What `YearRollup::build` reads. Each list may hold more than the year
@@ -170,6 +187,10 @@ pub struct YearData<'a> {
     pub weekly_reviews: &'a [WeeklyReview],
     /// The Notables marked in the year, counted by kind.
     pub notables_by_kind: [(NotableKind, u32); 5],
+    /// Every Tracker, archived ones included.
+    pub trackers: &'a TrackerLineup,
+    /// Must hold every Tracker value of the year.
+    pub tracker_entries: &'a [TrackerEntry],
 }
 
 impl YearRollup {
@@ -211,6 +232,20 @@ impl YearRollup {
             .take_while(|d| d <= days.end())
             .filter(|d| d.weekday() == Weekday::Mon)
             .count();
+        let trackers = rollup_trackers(data.trackers, data.tracker_entries, days)
+            .into_iter()
+            .map(|(tracker, entries)| {
+                let mut months: [Vec<TrackedValue>; 12] = Default::default();
+                for e in &entries {
+                    months[e.on().month0() as usize].push(e.value());
+                }
+                let values: Vec<TrackedValue> = months.concat();
+                TrackerYear {
+                    summary: TrackerSummary::of(tracker, &values),
+                    months: months.map(|values| tracker.average(&values)),
+                }
+            })
+            .collect();
         YearRollup {
             actions_completed: u32::try_from(actions_completed).unwrap_or(u32::MAX),
             goals_completed,
@@ -218,6 +253,7 @@ impl YearRollup {
             weekly_reviews_completed: u32::try_from(weekly_reviews_completed).unwrap_or(u32::MAX),
             weeks: weeks as u32,
             notables_by_kind: data.notables_by_kind,
+            trackers,
         }
     }
 }

@@ -235,6 +235,22 @@ message DayRollup {
   // The day's success Actions, in star order.
   repeated StarredAction success = 3;
   string reflection = 4;
+  // The day's Tracker values, in the order of the week's `trackers`.
+  repeated TrackerEntry values = 5;
+}
+
+// One Tracker over a period of a roll-up.
+message TrackerSummary {
+  string tracker_id = 1;
+  // The days of the period with a value.
+  uint32 days_recorded = 2;
+  // A Number or Scale Tracker's average as exact decimal text, rounded half
+  // away from zero to the Tracker's decimal places, one place for a Scale:
+  // 7.5, 6, and 8 average "7.2". Unset for a Yes/No Tracker, and for a
+  // period with no value.
+  optional string average = 3;
+  // A Yes/No Tracker's yes days. Unset for a Number or Scale Tracker.
+  optional uint32 yes_days = 4;
 }
 
 message WeekRollup {
@@ -248,6 +264,9 @@ message WeekRollup {
   optional string duo_cycle_id = 4;
   // 1 to 8 when `duo_cycle_id` is set, otherwise 0.
   uint32 duo_cycle_week = 5;
+  // Every active Tracker, and each archived one with a value in the week:
+  // the active ones by position, then the archived ones by name.
+  repeated TrackerSummary trackers = 6;
 }
 
 message GetWeeklyReviewRequest {
@@ -327,6 +346,24 @@ message YearRollup {
   // Notables marked in the year, one count per kind in kind order, zero
   // counts included.
   repeated NotableCount notables_by_kind = 6;
+  // Every active Tracker, and each archived one with a value in the year,
+  // in the order of the week's `trackers`.
+  repeated TrackerYear trackers = 7;
+}
+
+// One Tracker over a year.
+message TrackerYear {
+  TrackerSummary summary = 1;
+  // Twelve, January to December.
+  repeated MonthAverage months = 2;
+}
+
+// One month's average of a Tracker, rounded like `TrackerSummary.average`.
+// A Yes/No Tracker's is the share of yes days, yes being 1 and no 0, at two
+// places: 2 yes of 3 days is "0.67".
+message MonthAverage {
+  // Unset for a month with no value.
+  optional string average = 1;
 }
 
 message GetAnnualReviewRequest {

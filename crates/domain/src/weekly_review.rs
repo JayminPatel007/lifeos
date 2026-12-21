@@ -2,9 +2,11 @@ use std::collections::{BTreeSet, HashMap};
 
 use chrono::NaiveDate;
 
+use crate::tracker::rollup_trackers;
 use crate::{
     Action, ActionId, ActionState, DailyEntry, DuoCycle, DuoCycleId, Goal, LifeAspiration,
-    OpenActionCounts, Project, ProjectHealth, Title, WeekStart,
+    OpenActionCounts, Project, ProjectHealth, Title, TrackedValue, TrackerEntry, TrackerLineup,
+    TrackerSummary, WeekStart,
 };
 
 /// One step of the weekly review's checklist. Declared in checklist order,
@@ -197,6 +199,8 @@ pub struct DayRollup {
     /// The day's success Actions, in star order.
     pub success: Vec<StarredAction>,
     pub reflection: String,
+    /// The day's Tracker values, in the order of the week's `trackers`.
+    pub values: Vec<TrackerEntry>,
 }
 
 /// What the weekly review looks back on. It is computed on every read and
@@ -211,6 +215,9 @@ pub struct WeekRollup {
     pub stalled_projects: u32,
     /// The DuoCycle that holds the week, and which of its weeks it is, 1 to 8.
     pub duo_cycle: Option<(DuoCycleId, u8)>,
+    /// Every active Tracker, and each archived one with a value in the
+    /// week, in lineup order.
+    pub trackers: Vec<TrackerSummary>,
 }
 
 /// What `WeekRollup::build` reads. Each field may hold more than the week
@@ -227,12 +234,18 @@ pub struct WeekData<'a> {
     pub open_actions: &'a OpenActionCounts,
     /// The DuoCycle that holds the week's Monday, if any.
     pub duo_cycle: Option<&'a DuoCycle>,
+    /// Every Tracker, archived ones included.
+    pub trackers: &'a TrackerLineup,
+    /// Must hold every Tracker value of the week.
+    pub tracker_entries: &'a [TrackerEntry],
 }
 
 impl WeekRollup {
     pub fn build(week: WeekStart, data: WeekData<'_>) -> Self {
         let by_id: HashMap<ActionId, &Action> = data.actions.iter().map(|a| (a.id(), a)).collect();
-        let days = week.days().map(|date| {
+        let days = week.days();
+        let trackers = rollup_trackers(data.trackers, data.tracker_entries, days[0]..=days[6]);
+        let days = days.map(|date| {
             let completed = data
                 .actions
                 .iter()
@@ -256,6 +269,10 @@ impl WeekRollup {
                     })
                     .collect(),
                 reflection: entry.map(|e| e.reflection().to_owned()).unwrap_or_default(),
+                values: trackers
+                    .iter()
+                    .filter_map(|(_, values)| values.iter().find(|e| e.on() == date).copied())
+                    .collect(),
             }
         });
         let aspirations_without_goal = data
@@ -278,6 +295,13 @@ impl WeekRollup {
             duo_cycle: data
                 .duo_cycle
                 .and_then(|c| c.week_of(week.monday()).map(|n| (c.id(), n))),
+            trackers: trackers
+                .iter()
+                .map(|(t, entries)| {
+                    let values: Vec<TrackedValue> = entries.iter().map(|e| e.value()).collect();
+                    TrackerSummary::of(t, &values)
+                })
+                .collect(),
         }
     }
 }

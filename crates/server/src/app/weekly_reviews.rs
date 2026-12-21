@@ -2,12 +2,13 @@ use std::collections::BTreeSet;
 
 use domain::{
     ActionRepository, DailyEntryRepository, DuoCycleRepository, GoalRepository,
-    LifeAspirationRepository, ProjectRepository, ReviewStep, WeekData, WeekRollup, WeekStart,
-    WeeklyReview, WeeklyReviewError, WeeklyReviewRepository,
+    LifeAspirationRepository, ProjectRepository, ReviewStep, TrackerEntryRepository,
+    TrackerRepository, WeekData, WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError,
+    WeeklyReviewRepository,
 };
 
 /// The weekly review use cases. Callers pass already-parsed domain values.
-pub struct WeeklyReviews<W, E, A, L, G, P, D> {
+pub struct WeeklyReviews<W, E, A, L, G, P, D, T, V> {
     reviews: W,
     entries: E,
     actions: A,
@@ -15,6 +16,8 @@ pub struct WeeklyReviews<W, E, A, L, G, P, D> {
     goals: G,
     projects: P,
     cycles: D,
+    trackers: T,
+    values: V,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -27,7 +30,7 @@ pub enum WeeklyReviewsError {
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<W, E, A, L, G, P, D> WeeklyReviews<W, E, A, L, G, P, D>
+impl<W, E, A, L, G, P, D, T, V> WeeklyReviews<W, E, A, L, G, P, D, T, V>
 where
     W: WeeklyReviewRepository,
     E: DailyEntryRepository,
@@ -36,7 +39,10 @@ where
     G: GoalRepository,
     P: ProjectRepository,
     D: DuoCycleRepository,
+    T: TrackerRepository,
+    V: TrackerEntryRepository,
 {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         reviews: W,
         entries: E,
@@ -45,6 +51,8 @@ where
         goals: G,
         projects: P,
         cycles: D,
+        trackers: T,
+        values: V,
     ) -> Self {
         WeeklyReviews {
             reviews,
@@ -54,6 +62,8 @@ where
             goals,
             projects,
             cycles,
+            trackers,
+            values,
         }
     }
 
@@ -64,7 +74,19 @@ where
         &self,
         week: WeekStart,
     ) -> Result<(WeeklyReview, WeekRollup), WeeklyReviewsError> {
-        let (review, entries, actions, aspirations, goals, projects, open_actions, cycle) = tokio::try_join!(
+        let days = week.days();
+        let (
+            review,
+            entries,
+            actions,
+            aspirations,
+            goals,
+            projects,
+            open_actions,
+            cycle,
+            trackers,
+            values,
+        ) = tokio::try_join!(
             async { self.reviews.get(week).await.map_err(storage) },
             async { self.entries.in_week(week).await.map_err(storage) },
             async {
@@ -83,6 +105,13 @@ where
                     .map_err(storage)
             },
             async { self.cycles.containing(week.monday()).await.map_err(storage) },
+            async { self.trackers.lineup().await.map_err(storage) },
+            async {
+                self.values
+                    .in_days(days[0]..=days[6])
+                    .await
+                    .map_err(storage)
+            },
         )?;
         let rollup = WeekRollup::build(
             week,
@@ -94,6 +123,8 @@ where
                 projects: &projects,
                 open_actions: &open_actions,
                 duo_cycle: cycle.as_ref(),
+                trackers: &trackers,
+                tracker_entries: &values,
             },
         );
         Ok((review, rollup))

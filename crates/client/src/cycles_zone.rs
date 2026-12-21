@@ -1402,12 +1402,14 @@ mod tests {
             completed: 0,
             success: Vec::new(),
             reflection: String::new(),
+            values: Vec::new(),
         });
         let rollup = WeekRollup {
             days,
             aspirations_without_goal: 2,
             stalled_projects: 1,
             duo_cycle: None,
+            trackers: Vec::new(),
         };
         let text = |step| match step_count(step, &rollup) {
             Some(Count::Some(text)) => text,
