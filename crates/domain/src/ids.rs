@@ -42,3 +42,4 @@ id!(NeuroBitId);
 id!(PersonId);
 id!(InteractionId);
 id!(NotableId);
+id!(TrackerId);
