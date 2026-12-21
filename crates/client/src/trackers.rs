@@ -936,6 +936,61 @@ mod tests {
         assert_eq!(refusal(&refused), "Another Tracker is named sleep.");
     }
 
+    /// What a draft's effects send: each save's lineup and expected
+    /// version, or a read.
+    fn sent(effects: &[Effect<Slot, TrackerEdit>]) -> Vec<String> {
+        effects
+            .iter()
+            .map(|e| match e {
+                Effect::Save {
+                    next,
+                    expected_version,
+                } => {
+                    let order: Vec<&str> =
+                        next.lineup.active().map(|t| t.name().as_str()).collect();
+                    format!("save {order:?} at v{expected_version}")
+                }
+                Effect::Read => "read".to_owned(),
+                Effect::Dropped(_, Why::Stale) => "stale".to_owned(),
+                Effect::Dropped(..) => "dropped".to_owned(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_stale_move_reads_the_lineup_and_moves_again_once() {
+        let listed = lineup(&["Sleep", "Energy", "Ran"]);
+        let mut draft = Draft::loaded(slot(&listed, 2));
+        assert_eq!(
+            sent(&draft.edit(TrackerEdit::Move(Step::Up))),
+            [r#"save ["Sleep", "Ran", "Energy"] at v1"#]
+        );
+        // Someone else moved Sleep to the end, which shifted Ran.
+        let mut newer = listed.clone();
+        let sleep = newer.trackers()[0].clone();
+        let to_end = TrackerRevision {
+            name: sleep.name().clone(),
+            archived: false,
+            position: 2,
+        };
+        newer.save(sleep.id(), to_end, 1).unwrap();
+        assert_eq!(sent(&draft.saved(Err(SaveError::Stale))), ["read"]);
+        let reread = Slot {
+            lineup: newer,
+            id: listed.trackers()[2].id(),
+        };
+        assert_eq!(
+            sent(&draft.read(Ok(reread))),
+            [r#"save ["Ran", "Energy", "Sleep"] at v2"#],
+            "the move applies to the newer lineup with its version"
+        );
+        assert_eq!(
+            sent(&draft.saved(Err(SaveError::Stale))),
+            ["stale", "read"],
+            "a second stale save gives up"
+        );
+    }
+
     #[test]
     fn the_note_says_what_a_tracker_records() {
         let number = |unit: &str, places: u32| TrackerKind::Number {
