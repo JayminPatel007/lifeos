@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use chrono::NaiveDate;
 use domain::{
     Action, ActionError, ActionId, ActionInsert, ActionLink, ActionRepository, ActionUpdate,
@@ -198,6 +200,17 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             .map_err(storage)?;
         Ok((FocusView::build(candidates, today), link_titles))
     }
+
+    /// Every open Action, and every Action completed on one of `done_in`.
+    pub async fn list_actions(
+        &self,
+        done_in: RangeInclusive<NaiveDate>,
+    ) -> Result<Vec<Action>, FocusError> {
+        self.actions
+            .open_or_completed_in(done_in)
+            .await
+            .map_err(storage)
+    }
 }
 
 /// The error for a write that named a Project or Routine that is not stored.
@@ -342,6 +355,13 @@ mod tests {
         ) -> Result<Vec<Action>, Infallible> {
             unreachable!("a change never reads a year")
         }
+
+        async fn open_or_completed_in(
+            &self,
+            _: std::ops::RangeInclusive<NaiveDate>,
+        ) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change never lists Actions")
+        }
     }
 
     /// The changes under test never touch a Routine.
@@ -367,6 +387,10 @@ mod tests {
             _: LifeAspirationId,
         ) -> Result<Vec<Routine>, Infallible> {
             unreachable!()
+        }
+
+        async fn list(&self) -> Result<Vec<Routine>, Infallible> {
+            unreachable!("a change never lists Routines")
         }
     }
 

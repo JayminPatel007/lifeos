@@ -85,6 +85,8 @@ service KnowledgeService {
   // Replaces an interaction's date and note. The last edit wins. An unknown
   // id fails with NOT_FOUND. Interactions are never deleted.
   rpc EditInteraction(EditInteractionRequest) returns (EditInteractionResponse);
+  // Every Person's interactions on or after `from`, by Person id, then newest first.
+  rpc ListInteractions(ListInteractionsRequest) returns (ListInteractionsResponse);
   // Marks an item Notable on `today`, which puts it in that year's
   // Remembrance. The note is trimmed, one line, and at most 200 characters,
   // else INVALID_ARGUMENT. A missing item, an unset kind, or a bad item id
@@ -359,6 +361,14 @@ message AddInteractionRequest {
 
 message AddInteractionResponse {
   Interaction interaction = 1;
+}
+
+message ListInteractionsRequest {
+  string from = 1;
+}
+
+message ListInteractionsResponse {
+  repeated Interaction interactions = 1;
 }
 
 message EditInteractionRequest {

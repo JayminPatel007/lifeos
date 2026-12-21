@@ -195,6 +195,16 @@ impl KnowledgeService for Knowledge {
         self.people.list().await.map(Response::new)
     }
 
+    async fn list_interactions(
+        &self,
+        request: Request<pb::ListInteractionsRequest>,
+    ) -> Result<Response<pb::ListInteractionsResponse>, Status> {
+        self.people
+            .list_interactions(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
     async fn get_person(
         &self,
         request: Request<pb::GetPersonRequest>,

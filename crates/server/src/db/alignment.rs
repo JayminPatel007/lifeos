@@ -180,10 +180,13 @@ impl GoalRepository for PgGoals {
     }
 
     async fn list(&self) -> Result<Vec<Goal>, DbError> {
-        let rows: Vec<GoalRow> =
-            sqlx::query_as(concat!("SELECT ", goal_columns!(), " FROM goals g"))
-                .fetch_all(&self.pool)
-                .await?;
+        let rows: Vec<GoalRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            goal_columns!(),
+            " FROM goals g ORDER BY g.target, g.created_at, g.id"
+        ))
+        .fetch_all(&self.pool)
+        .await?;
         rows.into_iter().map(parse_goal).collect()
     }
 
@@ -307,6 +310,14 @@ impl ProjectRepository for PgProjects {
         .await?;
         Ok(counts(rows))
     }
+
+    async fn list(&self) -> Result<Vec<Project>, DbError> {
+        let rows: Vec<ChildRow> =
+            sqlx::query_as("SELECT id, goal_id, title, target, status FROM projects ORDER BY target, created_at, id")
+                .fetch_all(&self.pool)
+                .await?;
+        rows.into_iter().map(parse_project).collect()
+    }
 }
 
 impl PillarsRepository for PgPillars {
@@ -400,6 +411,15 @@ impl RoutineRepository for PgRoutines {
              FROM routines r JOIN goals g ON g.id = r.goal_id WHERE g.aspiration_id = $1",
         )
         .bind(Uuid::from(aspiration))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_routine).collect()
+    }
+
+    async fn list(&self) -> Result<Vec<Routine>, DbError> {
+        let rows: Vec<RoutineRow> = sqlx::query_as(
+            "SELECT id, goal_id, title, status FROM routines ORDER BY created_at, id",
+        )
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(parse_routine).collect()

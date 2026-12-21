@@ -120,6 +120,20 @@ impl AlignmentService for Alignment {
         Ok(Response::new(dashboard_to_proto(&dashboard)))
     }
 
+    async fn list_alignment(
+        &self,
+        _request: Request<pb::ListAlignmentRequest>,
+    ) -> Result<Response<pb::ListAlignmentResponse>, Status> {
+        let (aspirations, goals, projects, routines) =
+            self.zone.everything().await.map_err(status)?;
+        Ok(Response::new(pb::ListAlignmentResponse {
+            aspirations: aspirations.iter().map(aspiration_to_proto).collect(),
+            goals: goals.iter().map(goal_to_proto).collect(),
+            projects: projects.iter().map(project_to_proto).collect(),
+            routines: routines.iter().map(routine_to_proto).collect(),
+        }))
+    }
+
     async fn get_pillars(
         &self,
         _request: Request<pb::GetPillarsRequest>,

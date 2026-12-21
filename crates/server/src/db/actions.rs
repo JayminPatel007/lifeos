@@ -266,6 +266,23 @@ impl ActionRepository for PgActions {
         rows.into_iter().map(parse_row).collect()
     }
 
+    async fn open_or_completed_in(
+        &self,
+        done_in: RangeInclusive<NaiveDate>,
+    ) -> Result<Vec<Action>, DbError> {
+        let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM actions a WHERE a.completed_on IS NULL OR a.completed_on BETWEEN $1 AND $2 \
+             ORDER BY a.do_date, a.id"
+        ))
+        .bind(done_in.start())
+        .bind(done_in.end())
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_row).collect()
+    }
+
     /// Starts from the Topic's links, through their index on `topic_id`.
     async fn on_topic(
         &self,

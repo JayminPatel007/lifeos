@@ -121,6 +121,18 @@ where
         }
     }
 
+    /// Every aspiration, Goal, Project, and Routine.
+    pub async fn everything(
+        &self,
+    ) -> Result<(Vec<LifeAspiration>, Vec<Goal>, Vec<Project>, Vec<Routine>), AlignmentError> {
+        Ok((
+            self.aspirations.list().await.map_err(storage)?,
+            self.goals.list().await.map_err(storage)?,
+            self.projects.list().await.map_err(storage)?,
+            self.routines.list().await.map_err(storage)?,
+        ))
+    }
+
     /// Checks the change against the stored status at save time. If another
     /// write lands between the load and the save, it loads and checks again.
     pub async fn set_goal_status(

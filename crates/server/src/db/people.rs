@@ -217,6 +217,17 @@ impl InteractionRepository for PgInteractions {
         .await?;
         Ok(rows.into_iter().map(parse_interaction).collect())
     }
+
+    async fn since(&self, from: NaiveDate) -> Result<Vec<Interaction>, DbError> {
+        let rows: Vec<InteractionRow> = sqlx::query_as(
+            "SELECT id, person_id, on_date, note FROM interactions WHERE on_date >= $1 \
+             ORDER BY person_id, on_date DESC, created_at DESC, id",
+        )
+        .bind(from)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows.into_iter().map(parse_interaction).collect())
+    }
 }
 
 fn parse_person((id, name, note, version, topics): PersonRow) -> Result<Person, DbError> {

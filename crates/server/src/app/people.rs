@@ -120,6 +120,13 @@ impl<P: PersonRepository, I: InteractionRepository> People<P, I> {
 
     /// Idempotent on `id`. A retry with the same fields returns the stored
     /// interaction.
+    pub async fn interactions_since(
+        &self,
+        from: NaiveDate,
+    ) -> Result<Vec<Interaction>, PeopleError> {
+        self.interactions.since(from).await.map_err(storage)
+    }
+
     pub async fn add_interaction(
         &self,
         id: InteractionId,
