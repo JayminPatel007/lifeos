@@ -73,6 +73,43 @@ service CycleService {
   // A `year` outside 1 to 9999, or a field over 10,000 characters after
   // trimming, fails with INVALID_ARGUMENT.
   rpc SaveAnnualReview(SaveAnnualReviewRequest) returns (SaveAnnualReviewResponse);
+
+  // Trackers
+  // Stores a Tracker, active, at the end of the active Trackers, at
+  // version 1. A retry with the same id and kind returns the stored Tracker
+  // as it is now. The same id with another kind, unit or decimal places
+  // included, fails with ALREADY_EXISTS on `id`. A name another Tracker
+  // has, active or archived, with case ignored, fails with ALREADY_EXISTS
+  // on `name`. With 8 active Trackers it fails with FAILED_PRECONDITION. A
+  // bad name, unit, or decimal places, or no kind, fail with
+  // INVALID_ARGUMENT.
+  rpc DefineTracker(DefineTrackerRequest) returns (DefineTrackerResponse);
+  // Renames, archives, restores, or moves a Tracker. Its kind never
+  // changes. ABORTED when expected_version is not the stored version, and
+  // nothing changes. A save that changes something adds 1 to the version,
+  // and so does each other Tracker whose position it shifts. A save equal
+  // to the stored Tracker changes nothing and keeps the version.
+  // Restoring with 8 active Trackers, or a `position` past the end of the
+  // active Trackers, fails with FAILED_PRECONDITION. A taken name fails
+  // with ALREADY_EXISTS. An unknown id fails with NOT_FOUND.
+  rpc SaveTracker(SaveTrackerRequest) returns (SaveTrackerResponse);
+  // Every Tracker: the active ones by position, then the archived ones by
+  // name with case ignored.
+  rpc ListTrackers(ListTrackersRequest) returns (ListTrackersResponse);
+  // Stores a Tracker's value on a day, over any value it has that day.
+  // A day after `today`, a value of another kind than the Tracker's, a
+  // scale value outside 1 to 5, or a number with more decimal places than
+  // the Tracker allows fail with INVALID_ARGUMENT. An archived Tracker
+  // fails with FAILED_PRECONDITION. An unknown Tracker fails with NOT_FOUND.
+  rpc RecordValue(RecordValueRequest) returns (RecordValueResponse);
+  // Removes a Tracker's value on a day. A day with no value succeeds and
+  // changes nothing. An archived Tracker fails with FAILED_PRECONDITION. An
+  // unknown Tracker fails with NOT_FOUND.
+  rpc ClearValue(ClearValueRequest) returns (ClearValueResponse);
+  // Every value from `from` to `to`, both included, archived Trackers'
+  // included, by day, then Tracker id. `to` before `from`, or more than 366
+  // days, fail with INVALID_ARGUMENT.
+  rpc ListValues(ListValuesRequest) returns (ListValuesResponse);
 }
 
 message DailyEntry {
@@ -314,4 +351,117 @@ message SaveAnnualReviewRequest {
 
 message SaveAnnualReviewResponse {
   AnnualReview annual_review = 1;
+}
+
+// Trackers
+
+// A Number Tracker's unit, such as "h" or "km", trimmed, at most 12
+// characters, empty for a plain count, and how many decimal places its
+// values may have: 0 to 2.
+message NumberKind {
+  string unit = 1;
+  uint32 decimals = 2;
+}
+
+// A Scale Tracker records 1 to 5.
+message ScaleKind {}
+
+// A Yes/No Tracker records yes or no.
+message YesNoKind {}
+
+message TrackerKind {
+  oneof kind {
+    NumberKind number = 1;
+    ScaleKind scale = 2;
+    YesNoKind yes_no = 3;
+  }
+}
+
+message Tracker {
+  string id = 1;
+  // Trimmed, 1 to 40 characters.
+  string name = 2;
+  TrackerKind kind = 3;
+  // An archived Tracker takes no new values and keeps its history.
+  bool archived = 4;
+  // An active Tracker's place among the active ones, from 0. 0 when
+  // archived.
+  uint32 position = 5;
+  // The version to send as expected_version on the next save.
+  int64 version = 6;
+}
+
+message DefineTrackerRequest {
+  string id = 1;
+  string name = 2;
+  TrackerKind kind = 3;
+}
+
+message DefineTrackerResponse {
+  Tracker tracker = 1;
+}
+
+message SaveTrackerRequest {
+  string id = 1;
+  string name = 2;
+  bool archived = 3;
+  // Where an active Tracker goes among the active ones, from 0. To keep
+  // its place, send the position you read. Ignored when `archived` is true.
+  uint32 position = 4;
+  // The version you read.
+  int64 expected_version = 5;
+}
+
+message SaveTrackerResponse {
+  Tracker tracker = 1;
+}
+
+message ListTrackersRequest {}
+
+message ListTrackersResponse {
+  repeated Tracker trackers = 1;
+}
+
+// One day's value. The variant matches the Tracker's kind.
+message TrackedValue {
+  oneof value {
+    // Exact decimal text, such as "7.5" or "-2", never a float. The server
+    // returns the shortest form: "7.50" comes back as "7.5".
+    string number = 1;
+    uint32 scale = 2;
+    bool yes_no = 3;
+  }
+}
+
+message TrackerEntry {
+  string tracker_id = 1;
+  string on = 2;
+  TrackedValue value = 3;
+}
+
+message RecordValueRequest {
+  string tracker_id = 1;
+  string on = 2;
+  TrackedValue value = 3;
+  string today = 4;
+}
+
+message RecordValueResponse {
+  TrackerEntry entry = 1;
+}
+
+message ClearValueRequest {
+  string tracker_id = 1;
+  string on = 2;
+}
+
+message ClearValueResponse {}
+
+message ListValuesRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message ListValuesResponse {
+  repeated TrackerEntry entries = 1;
 }

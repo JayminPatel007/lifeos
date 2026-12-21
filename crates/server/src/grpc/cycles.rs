@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::annual_reviews::AnnualReviewRpcs;
 use super::duo_cycles::DuoCycleRpcs;
+use super::trackers::TrackerRpcs;
 use super::weekly_reviews::WeeklyReviewRpcs;
 use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::cycles::{CyclesError, CyclesZone};
@@ -19,6 +20,7 @@ pub struct Cycles {
     duo: DuoCycleRpcs,
     weekly: WeeklyReviewRpcs,
     annual: AnnualReviewRpcs,
+    trackers: TrackerRpcs,
 }
 
 impl Cycles {
@@ -27,12 +29,14 @@ impl Cycles {
         duo: DuoCycleRpcs,
         weekly: WeeklyReviewRpcs,
         annual: AnnualReviewRpcs,
+        trackers: TrackerRpcs,
     ) -> Self {
         Cycles {
             zone,
             duo,
             weekly,
             annual,
+            trackers,
         }
     }
 }
@@ -134,6 +138,66 @@ impl CycleService for Cycles {
     ) -> Result<Response<pb::SaveAnnualReviewResponse>, Status> {
         self.annual
             .save(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn define_tracker(
+        &self,
+        request: Request<pb::DefineTrackerRequest>,
+    ) -> Result<Response<pb::DefineTrackerResponse>, Status> {
+        self.trackers
+            .define(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn save_tracker(
+        &self,
+        request: Request<pb::SaveTrackerRequest>,
+    ) -> Result<Response<pb::SaveTrackerResponse>, Status> {
+        self.trackers
+            .save(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn list_trackers(
+        &self,
+        request: Request<pb::ListTrackersRequest>,
+    ) -> Result<Response<pb::ListTrackersResponse>, Status> {
+        self.trackers
+            .list(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn record_value(
+        &self,
+        request: Request<pb::RecordValueRequest>,
+    ) -> Result<Response<pb::RecordValueResponse>, Status> {
+        self.trackers
+            .record(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn clear_value(
+        &self,
+        request: Request<pb::ClearValueRequest>,
+    ) -> Result<Response<pb::ClearValueResponse>, Status> {
+        self.trackers
+            .clear(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn list_values(
+        &self,
+        request: Request<pb::ListValuesRequest>,
+    ) -> Result<Response<pb::ListValuesResponse>, Status> {
+        self.trackers
+            .values(request.into_inner())
             .await
             .map(Response::new)
     }
