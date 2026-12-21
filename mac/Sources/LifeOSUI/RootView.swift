@@ -4,84 +4,283 @@ import SwiftUI
 public struct RootView: View {
     /// The size the window opens at, and its minimum.
     public static let windowSize = CGSize(width: 1200, height: 780)
-    @Bindable var store: DayStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Bindable var store: AppStore
 
-    public init(store: DayStore) {
+    public init(store: AppStore) {
         Fonts.register()
         self.store = store
     }
 
     public var body: some View {
         let theme = store.theme
-        VStack(spacing: 0) {
-            NavigationBar(store: store)
-            if store.zone == .focus {
-                DayScreen(store: store)
-            } else {
-                Text("\(store.zone.rawValue) is not in the Swift app yet.").type(15).foregroundStyle(theme.text2)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                NavigationBar(store: store)
+                if hasStrip { TimeStrip(store: store) }
+                if store.isUnreachable { MessageBar(kind: .offline) }
+                if let conflict = store.conflict, store.dialog == nil {
+                    MessageBar(kind: .changed(conflict) { Task { await store.reload() } })
+                }
+                screen
             }
+            .accessibilityHidden(store.dialog != nil)
+            overlays
         }
         .type(13.5).foregroundStyle(theme.text)
-        .frame(minWidth: Self.windowSize.width, minHeight: Self.windowSize.height)
+        .frame(minWidth: Self.windowSize.width, maxWidth: .infinity, minHeight: Self.windowSize.height, maxHeight: .infinity)
         .background(theme.bg)
+        .coordinateSpace(.named(windowSpace))
         .environment(\.theme, theme)
         .environment(\.colorScheme, theme.isDark ? .dark : .light)
+    }
+
+    private var hasStrip: Bool {
+        switch store.place {
+        case .day, .week, .duoCycle, .year, .aspiration: true
+        default: false
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
+        switch store.place {
+        case .day: DayScreen(store: store)
+        case .week(let monday): WeekScreen(store: store, monday: monday)
+        case .duoCycle: DuoCycleScreen(store: store)
+        case .year(let year): YearScreen(store: store, year: year)
+        case .annualReview(let year): AnnualReviewScreen(store: store, year: year)
+        case .trackers: TrackersScreen(store: store)
+        case .overview: OverviewScreen(store: store)
+        case .aspiration(let id): AspirationScreen(store: store, id: id)
+        case .topics, .topic, .neuroBits, .people, .remembrance: KnowledgeScreen(store: store)
+        }
+    }
+
+    @ViewBuilder private var overlays: some View {
+        if store.isEndOfDayOpen, let snapshot = store.snapshot {
+            Color.clear.contentShape(.rect).onTapGesture { store.isEndOfDayOpen = false }.accessibilityHidden(true)
+            EndOfDayPanel(store: store, snapshot: snapshot)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .padding(.trailing, 24).padding(.bottom, 70)
+        }
+        ZStack(alignment: .trailing) {
+            if store.isReviewOpen, let week = store.week {
+                ReviewDrawer(store: store, week: week).transition(.move(edge: .trailing))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.top, 48).clipped()
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.isReviewOpen)
+        ZStack {
+            if let dialog = store.dialog { DialogLayer(store: store, dialog: dialog) }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: store.dialog != nil)
+        PanelLayer(store: store)
     }
 }
 
 private struct NavigationBar: View {
     @Environment(\.theme) private var theme
-    let store: DayStore
+    let store: AppStore
+
+    private enum View4: String, CaseIterable { case day = "Day", week = "Week", duoCycle = "DuoCycle", year = "Year" }
+    private var chosen: View4? {
+        switch store.place {
+        case .day: .day
+        case .week: .week
+        case .duoCycle: .duoCycle
+        case .year: .year
+        default: nil
+        }
+    }
 
     var body: some View {
         HStack(spacing: 24) {
             Text("LifeOS").type(15, 700).padding(.trailing, 6)
-            ForEach(DayStore.Zone.allCases, id: \.self) { zone in
-                let isOn = zone == store.zone
-                Button { store.zone = zone } label: {
-                    Text(zone.rawValue).type(14, isOn ? 650 : 500)
-                        .foregroundStyle(isOn ? theme.text : theme.text2)
-                        .frame(height: 48).contentShape(.rect)
+            ForEach(AppStore.Zone.allCases, id: \.self) { zone in
+                let isOn = zone == store.place.zone
+                Hovering { hovering in
+                    PlainButton { store.open(zone) } label: {
+                        Text(zone.rawValue).type(14, isOn ? 650 : 500)
+                            .foregroundStyle(isOn || hovering ? theme.text : theme.text2).frame(height: 48)
+                    }
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
-                .buttonStyle(.plain).accessibilityAddTraits(isOn ? .isSelected : [])
             }
             Spacer(minLength: 0)
-            SegmentedControl(
-                segments: ["Day", "Week", "DuoCycle", "Year"].map { ($0, $0) },
-                chosen: store.zone == .focus ? "Day" : nil, size: .large
-            ) { store.zone = $0 == "Day" ? .focus : .cycles }
+            SegmentedControl(segments: View4.allCases.map { ($0, $0.rawValue) }, chosen: chosen, size: .large) {
+                switch $0 {
+                case .day: store.go(.day(store.today))
+                case .week: store.go(.week(store.today.monday))
+                case .duoCycle: store.go(.duoCycle)
+                case .year: store.go(.year(store.today.year))
+                }
+            }
         }
         .padding(.horizontal, 24).frame(height: 48)
     }
 }
 
-/// The days of the DuoCycle, and how many are left.
+/// The bar above the content when something is wrong.
+struct MessageBar: View {
+    enum Kind { case offline, changed(String, reload: () -> Void) }
+    @Environment(\.theme) private var theme
+    let kind: Kind
+    var body: some View {
+        HStack(spacing: 9) {
+            switch kind {
+            case .offline:
+                Icon(glyph: .warning, size: 16)
+                Text("Server unreachable.").type(13.5, 650)
+                Text("You are looking at the last loaded data. Changes cannot be saved until it is back.")
+                Spacer()
+                Text("Trying again every second")
+            case .changed(let message, let reload):
+                Icon(glyph: .info, size: 16)
+                Text(message)
+                Spacer()
+                TextButton(title: "Reload", action: reload)
+            }
+        }
+        .type(13.5).padding(.horizontal, 24).frame(height: 38)
+        .background(isOffline ? theme.offline : theme.raised)
+    }
+    private var isOffline: Bool { if case .offline = kind { true } else { false } }
+}
+
+/// A screen without its data: loading, or why it failed.
+struct Unloaded<Skeleton: View>: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let what: String
+    @ViewBuilder let skeleton: Skeleton
+    var body: some View {
+        if let reason = store.loadFailure {
+            EmptyScreen(title: "Could not load \(what)", text: reason) {
+                TextButton(title: "Try again", size: .page, isPrimary: true) { Task { await store.load() } }
+            }
+        } else {
+            // A quick load shows nothing in between.
+            Local(false) { isSlow in
+                skeleton.opacity(isSlow.wrappedValue ? 1 : 0).accessibilityHidden(true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task {
+                        try? await Task.sleep(for: .milliseconds(150))
+                        if !Task.isCancelled { isSlow.wrappedValue = true }
+                    }
+            }
+        }
+    }
+}
+
+/// Blocks in place of the content.
+struct BlockSkeleton: View {
+    @Environment(\.theme) private var theme
+    var body: some View {
+        VStack(spacing: 12) {
+            ForEach(0..<6, id: \.self) { _ in RoundedRectangle(cornerRadius: 8).fill(theme.panel).frame(height: 60) }
+        }
+        .padding(24).frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+struct EmptyScreen<Buttons: View>: View {
+    @Environment(\.theme) private var theme
+    let title, text: String
+    @ViewBuilder let button: Buttons
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(title).type(22, 650)
+            Text(text).type(15).foregroundStyle(theme.text2).multilineTextAlignment(.center)
+            button.padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .top) { theme.line.frame(height: 1) }
+    }
+}
+
+/// The fixed bar at the bottom of a screen.
+struct FooterBar: ViewModifier {
+    @Environment(\.theme) private var theme
+    let height: CGFloat
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading).frame(height: height - 1)
+            .background(theme.panel).padding(.top, 1).background(theme.line)
+    }
+}
+
+/// A page's header: 54 high under a rule.
+struct HeaderBar: ViewModifier {
+    @Environment(\.theme) private var theme
+    var height: CGFloat = 54
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading).frame(height: height - 1)
+            .padding(.top, 1).overlay(alignment: .top) { theme.line.frame(height: 1) }
+    }
+}
+
+/// How much time is left, on every screen about time.
 struct TimeStrip: View {
     @Environment(\.theme) private var theme
-    let store: DayStore
+    let store: AppStore
 
     var body: some View {
-        let cycle = store.snapshot?.duoCycle
         HStack(spacing: 0) {
             HStack(spacing: 11) {
-                Text("\(cycle?.daysLeft(after: store.today) ?? 0)").type(46, 700).kerning(-1.5)
-                    .frame(height: 46).fixedSize()
+                Text("\(figure.days)").type(46, 700).kerning(-1.5).frame(height: 46).fixedSize()
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(cycle == nil ? ["DuoCycles", "under way"] : ["days left", "in this DuoCycle"], id: \.self) {
-                        Text($0).frame(height: 16)
-                    }
+                    ForEach(figure.words, id: \.self) { Text($0).frame(height: 16) }
                 }
                 .foregroundStyle(theme.text2).fixedSize()
             }
             .accessibilityElement(children: .combine)
             .frame(width: 230, alignment: .leading)
-            HStack(spacing: 0) {
-                ForEach(0..<DuoCycle.weeks, id: \.self) { index in week(cycle?.weekStarts[index], index) }
+            if let year { months(year) } else {
+                HStack(spacing: 0) { ForEach(0..<DuoCycle.weeks, id: \.self) { week(cycle?.weekStarts[$0], $0) } }
             }
         }
         .padding(EdgeInsets(top: 4, leading: 24, bottom: 10, trailing: 24))
         .frame(height: 70)
+    }
+
+    private var year: Int? { if case .year(let year) = store.place { year } else { nil } }
+    private var cycle: DuoCycle? { store.life?.duoCycle ?? store.life?.nextDuoCycle }
+
+    private var figure: (days: Int, words: [String]) {
+        let today = store.today
+        if let year, let first = Day(year: year, month: 1, day: 1), let last = Day(year: year, month: 12, day: 31) {
+            return first > today
+                ? (today.days(until: first), ["days until", "\(year) starts"])
+                : (max(0, today.days(until: last)), ["days left", "in \(year)"])
+        }
+        guard let cycle else { return (0, ["DuoCycles", "under way"]) }
+        return cycle.start > today
+            ? (today.days(until: cycle.start), ["days until", "your DuoCycle starts"])
+            : (cycle.daysLeft(after: today), ["days left", "in this DuoCycle"])
+    }
+
+    private func months(_ year: Int) -> some View {
+        GeometryReader { space in
+            let first = Day(year: year, month: 1, day: 1)!
+            let days = CGFloat(first.days(until: Day(year: year, month: 12, day: 31)!) + 1)
+            HStack(spacing: 0) {
+                ForEach(1...12, id: \.self) { month in
+                    let start = Day(year: year, month: month, day: 1)!
+                    let length = start.days(until: start.firstOfNextMonth)
+                    let passed = CGFloat(min(max(start.days(until: store.today), 0), length)) / CGFloat(length)
+                    VStack(alignment: .leading, spacing: 7) {
+                        GeometryReader { bar in
+                            HStack(spacing: 0) {
+                                theme.gone.frame(width: bar.size.width * passed)
+                                theme.text2
+                            }.clipShape(.rect(cornerRadius: 2))
+                        }.frame(height: 20)
+                        Text(start.monthName.prefix(3)).type(12).foregroundStyle(theme.text3).frame(height: 16)
+                    }
+                    .padding(.trailing, 3).frame(width: space.size.width * CGFloat(length) / days, alignment: .leading)
+                }
+            }
+        }
+        .frame(height: 43)
     }
 
     private func week(_ start: Day?, _ index: Int) -> some View {
@@ -105,7 +304,7 @@ struct TimeStrip: View {
 
     private func cell(_ day: Day) -> some View {
         let isToday = day == store.today
-        return Button { store.open(day) } label: {
+        return PlainButton("Open \(day.long(today: store.today))") { store.open(day) } label: {
             RoundedRectangle(cornerRadius: isToday ? 3 : 2)
                 .fill(isToday ? theme.text : day < store.today ? theme.gone : theme.text2)
                 .background {
@@ -115,13 +314,11 @@ struct TimeStrip: View {
                     }
                 }
                 .overlay {
-                    if day == store.day, !isToday {
+                    if store.place == .day(day), !isToday {
                         RoundedRectangle(cornerRadius: 5).strokeBorder(theme.text, lineWidth: 2).padding(-3)
                     }
                 }
-                .frame(height: 20).contentShape(.rect)
+                .frame(height: 20)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open \(day.long(today: store.today))")
     }
 }

@@ -1,55 +1,124 @@
+import LifeOSDomain
 import SwiftUI
 
-/// Tells its content whether the pointer is over it.
+/// State that belongs to one view.
 ///
 /// This would be `@State`, but that macro ships only with Xcode, and the
 /// package has to build with the Command Line Tools too.
-struct Hovering<Content: View>: View {
-    private final class Flag: ObservableObject { @Published var isOn = false }
-    @StateObject private var flag = Flag()
-    private let content: (Bool) -> Content
-    init(@ViewBuilder content: @escaping (Bool) -> Content) { self.content = content }
-    var body: some View { content(flag.isOn).onHover { flag.isOn = $0 } }
+struct Local<Value, Content: View>: View {
+    private final class Box: ObservableObject {
+        @Published var value: Value
+        init(_ value: Value) { self.value = value }
+    }
+    @StateObject private var box: Box
+    private let content: (Binding<Value>) -> Content
+    init(_ initial: @autoclosure @escaping () -> Value, @ViewBuilder content: @escaping (Binding<Value>) -> Content) {
+        _box = StateObject(wrappedValue: Box(initial()))
+        self.content = content
+    }
+    var body: some View { content($box.value) }
 }
 
-/// The small and icon buttons of `docs/design.md` section 8.
-struct RaisedButton<Label: View>: View {
+/// Tells its content whether the pointer is over it.
+struct Hovering<Content: View>: View {
+    @ViewBuilder let content: (Bool) -> Content
+    var body: some View { Local(false) { isOn in content(isOn.wrappedValue).onHover { isOn.wrappedValue = $0 } } }
+}
+
+/// The space that menus are placed in: the whole window.
+let windowSpace = "window"
+
+/// Remembers where a control is, to open a menu under it.
+private struct Placed<Content: View>: View {
+    private final class Box: ObservableObject { var frame = CGRect.zero }
+    @StateObject private var box = Box()
+    @ViewBuilder let content: (@escaping () -> CGRect) -> Content
+    var body: some View {
+        content { box.frame }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(windowSpace)) } action: { box.frame = $0 }
+    }
+}
+
+/// The buttons of `docs/design.md` section 8.
+struct TextButton: View {
+    enum Size { case small, footer, page }
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
-    let name: String
+    let title: String
+    var size = Size.small
+    var isPrimary = false
+    var glyph: Icon.Glyph?
+    /// What a screen reader says, when the title alone is not enough.
+    var name: String?
     let action: () -> Void
-    @ViewBuilder let label: Label
 
     var body: some View {
         Hovering { hovering in
+            let isHot = hovering && isEnabled
             Button(action: action) {
-                label.foregroundStyle(theme.text)
-                    .background(hovering ? theme.raisedHover : theme.raised, in: .rect(cornerRadius: 6))
-                    .contentShape(.rect)
+                HStack(spacing: 6) {
+                    if let glyph { Icon(glyph: glyph, size: 12.5) }
+                    Text(title).type(12.5, 600)
+                }
+                .fixedSize()
+                .foregroundStyle(isPrimary ? theme.onAccent : theme.text)
+                .padding(.horizontal, size == .page ? 16 : 10)
+                .frame(height: size == .page ? 32 : size == .footer ? 28 : 24)
+                .background(
+                    isPrimary ? (isHot ? theme.accentHover : theme.accent) : (isHot ? theme.raisedHover : theme.raised),
+                    in: .rect(cornerRadius: 6)
+                )
+                .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .opacity(isEnabled ? 1 : 0.45)
-            .accessibilityLabel(name)
+            .buttonStyle(.plain).opacity(isEnabled ? 1 : 0.45)
+            .animation(.linear(duration: 0.08), value: isHot)
+            .accessibilityLabel(name ?? title)
         }
     }
 }
 
 struct IconButton: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
     let name: String
     let glyph: Icon.Glyph
+    var size: CGFloat = 28
     let action: () -> Void
     var body: some View {
-        RaisedButton(name: name, action: action) { Icon(glyph: glyph).frame(width: 28, height: 28) }
+        Hovering { hovering in
+            Button(action: action) {
+                Icon(glyph: glyph).foregroundStyle(theme.text).frame(width: size, height: size)
+                    .background(hovering && isEnabled ? theme.raisedHover : theme.raised, in: .rect(cornerRadius: 6))
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain).opacity(isEnabled ? 1 : 0.45)
+            .animation(.linear(duration: 0.08), value: hovering)
+            .accessibilityLabel(name)
+        }
     }
 }
 
-struct TextButton: View {
-    let title: String
+/// Anything that can be clicked and draws itself. It takes the size of its label.
+struct PlainButton<Label: View>: View {
+    let name: String?
     let action: () -> Void
+    @ViewBuilder let label: Label
+    init(_ name: String? = nil, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        (self.name, self.action, self.label) = (name, action, label())
+    }
     var body: some View {
-        RaisedButton(name: title, action: action) {
-            Text(title).type(12.5, 600).padding(.horizontal, 10).frame(height: 24)
-        }
+        let button = Button(action: action) { label.contentShape(.rect) }.buttonStyle(.plain)
+        if let name { button.accessibilityLabel(name) } else { button }
+    }
+}
+
+/// A button that opens a menu under itself.
+struct MenuButton<Label: View>: View {
+    let name: String
+    let open: (CGRect) -> Void
+    @ViewBuilder let label: Label
+    var body: some View {
+        Placed { frame in PlainButton(name) { open(frame()) } label: { label } }
     }
 }
 
@@ -57,7 +126,7 @@ struct Checkbox: View {
     @Environment(\.theme) private var theme
     let name: String
     let isOn: Bool
-    let isSaving: Bool
+    var isSaving = false
     let action: () -> Void
     var body: some View {
         Hovering { hovering in
@@ -84,6 +153,8 @@ struct SegmentedControl<Value: Hashable>: View {
     struct Size {
         let height, padding, radius, track, weight, chosenWeight: CGFloat
         static var large: Size { Size(height: 28, padding: 16, radius: 6, track: 8, weight: 500, chosenWeight: 650) }
+        static var form: Size { Size(height: 30, padding: 14, radius: 4, track: 6, weight: 400, chosenWeight: 600) }
+        static var filter: Size { Size(height: 26, padding: 13, radius: 4, track: 6, weight: 400, chosenWeight: 600) }
         static var small: Size { Size(height: 22, padding: 10, radius: 4, track: 6, weight: 400, chosenWeight: 600) }
     }
     let segments: [(value: Value, title: String)]
@@ -98,20 +169,360 @@ struct SegmentedControl<Value: Hashable>: View {
             ForEach(segments, id: \.value) { segment in
                 let isOn = segment.value == chosen
                 Hovering { hovering in
-                    Button { choose(segment.value) } label: {
-                        Text(segment.title).type(13.5, isOn ? size.chosenWeight : size.weight)
+                    PlainButton(name.isEmpty ? segment.title : "\(name) \(segment.title)") {
+                        choose(segment.value)
+                    } label: {
+                        Text(segment.title).type(13.5, isOn ? size.chosenWeight : size.weight).fixedSize()
                             .foregroundStyle(isOn ? theme.onAccent : hovering ? theme.text : theme.text2)
                             .padding(.horizontal, size.padding).frame(height: size.height)
                             .background(isOn ? theme.accent : .clear, in: .rect(cornerRadius: size.radius))
-                            .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(name.isEmpty ? segment.title : "\(name) \(segment.title)")
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }
         }
-        .padding(2)
+        .padding(size.height == 30 ? 3 : 2)
         .background(theme.raised, in: .rect(cornerRadius: size.track))
     }
+}
+
+/// Up to five, such as an energy of 3.
+struct Dots: View {
+    @Environment(\.theme) private var theme
+    let point: Int
+    var size: CGFloat = 9
+    var body: some View {
+        HStack(spacing: 4) { ForEach(1...5, id: \.self) { dot($0 <= point) } }
+    }
+    func dot(_ isOn: Bool) -> some View {
+        Circle().fill(isOn ? theme.accent : .clear).strokeBorder(isOn ? theme.accent : theme.text3, lineWidth: 1)
+            .frame(width: size, height: size)
+    }
+}
+
+struct Stars: View {
+    @Environment(\.theme) private var theme
+    let rating: Int
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(1...5, id: \.self) { Icon(glyph: .star, size: 12, filled: $0 <= rating) }
+        }
+        .foregroundStyle(theme.star)
+        .accessibilityElement(children: .ignore).accessibilityLabel("Rated \(rating) of 5")
+    }
+}
+
+// MARK: Fields
+
+/// A field's box: 36 high on `raised`, with the ring and the outline of its state.
+private struct FieldBox: ViewModifier {
+    @Environment(\.theme) private var theme
+    let isFocused, isInvalid: Bool
+    func body(content: Content) -> some View {
+        content.background(theme.raised, in: .rect(cornerRadius: 8))
+            .overlay { if isInvalid { RoundedRectangle(cornerRadius: 8).strokeBorder(theme.error, lineWidth: 1.5) } }
+            .overlay {
+                if isFocused { RoundedRectangle(cornerRadius: 11).strokeBorder(theme.accent, lineWidth: 2).padding(-3) }
+            }
+    }
+}
+
+struct Field: View {
+    @Environment(\.theme) private var theme
+    @FocusState private var isFocused: Bool
+    let name: String
+    @Binding var text: String
+    var prompt = ""
+    var isInvalid = false
+    var height: CGFloat = 36
+    /// Takes the keyboard when it appears.
+    var startsFocused = false
+    var submit: () -> Void = {}
+
+    var body: some View {
+        TextField(name, text: $text, prompt: Text(prompt).foregroundStyle(theme.text3))
+            .textFieldStyle(.plain).type(13.5).foregroundStyle(theme.text)
+            .focused($isFocused).onSubmit(submit).accessibilityLabel(name)
+            .padding(.horizontal, height < 36 ? 7 : 12).frame(height: height)
+            .modifier(FieldBox(isFocused: isFocused, isInvalid: isInvalid))
+            .onAppear { if startsFocused { isFocused = true } }
+    }
+}
+
+/// Text of several lines. It grows with what is typed.
+struct TextArea: View {
+    @Environment(\.theme) private var theme
+    @FocusState private var isFocused: Bool
+    let name: String
+    @Binding var text: String
+    var prompt = ""
+    var lines = 4
+    /// Takes all the height there is, and scrolls.
+    var fills = false
+    var isReadOnly = false
+    var leave: () -> Void = {}
+
+    var body: some View {
+        Group {
+            if fills {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // Has the height that the text needs, which the editor then fills.
+                Text(text + " ").lineSpacing(3).padding(.vertical, 10).padding(.horizontal, 12)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: CGFloat(lines) * 20 + 20, alignment: .topLeading).hidden()
+            }
+        }
+        .overlay {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                if isReadOnly {
+                    Text(text.isEmpty ? "Nothing written." : text).lineSpacing(3)
+                        .foregroundStyle(text.isEmpty ? theme.text3 : theme.text)
+                        .padding(.vertical, 10).padding(.horizontal, 12).textSelection(.enabled)
+                } else {
+                    if text.isEmpty {
+                        Text(prompt).foregroundStyle(theme.text3).padding(.vertical, 10).padding(.horizontal, 12)
+                            .accessibilityHidden(true)
+                    }
+                    TextEditor(text: $text).lineSpacing(3).focused($isFocused).accessibilityLabel(name)
+                        .scrollContentBackground(.hidden).scrollIndicators(.never)
+                        // A text editor insets its text by 5.
+                        .padding(.vertical, 10).padding(.horizontal, 7)
+                }
+            }
+        }
+        .type(13.5).foregroundStyle(theme.text)
+        .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
+        .onChange(of: isFocused) { if !isFocused { leave() } }
+    }
+}
+
+/// A field with a caret that opens a menu of choices.
+struct SelectField: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let name: String
+    let chosen: String
+    let choices: [Choice]
+    var body: some View {
+        MenuButton(name: name) { store.show(.choices(choices), under: $0) } label: {
+            HStack(spacing: 8) {
+                Text(chosen).type(13.5).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                Icon(glyph: .down)
+            }
+            .foregroundStyle(theme.text).padding(.horizontal, 12).frame(height: 36)
+            .background(theme.raised, in: .rect(cornerRadius: 8))
+        }
+        .accessibilityValue(chosen)
+    }
+}
+
+/// The small select inside another field.
+struct InlineSelect: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let name: String
+    let chosen: String
+    let choices: [Choice]
+    var body: some View {
+        MenuButton(name: name) { store.show(.choices(choices), under: $0) } label: {
+            HStack(spacing: 3) {
+                Text(chosen).type(13.5).lineLimit(1).truncationMode(.tail)
+                Icon(glyph: .down)
+            }
+            .foregroundStyle(theme.text2)
+        }
+        .frame(maxWidth: 130).fixedSize()
+        .accessibilityValue(chosen)
+    }
+}
+
+/// "New Topic" and "New person": a field whose Enter starts something.
+struct AddField: View {
+    @Environment(\.theme) private var theme
+    let name: String
+    let submit: (String) -> Void
+    var body: some View {
+        Local("") { text in
+            HStack(spacing: 11) {
+                Icon(glyph: .plus).foregroundStyle(theme.text3)
+                TextField(name, text: text, prompt: Text(name).foregroundStyle(theme.text3))
+                    .textFieldStyle(.plain).type(13.5).accessibilityLabel(name)
+                    .onSubmit {
+                        submit(text.wrappedValue)
+                        text.wrappedValue = ""
+                    }
+            }
+            .padding(.horizontal, 12).frame(width: 330, height: 36)
+            .background(theme.raised, in: .rect(cornerRadius: 8))
+        }
+    }
+}
+
+/// What is wrong, under a field.
+struct ErrorLine: View {
+    @Environment(\.theme) private var theme
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        HStack(spacing: 5) {
+            Icon(glyph: .warning, size: 12.5)
+            Text(text).type(12.5)
+        }
+        .foregroundStyle(theme.error).accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Topics
+
+struct TopicPicker: View {
+    @Environment(\.theme) private var theme
+    let topics: [Topic]
+    let chosen: [RecordID<Topic>]
+    let choose: ([RecordID<Topic>]) -> Void
+    var body: some View {
+        if topics.isEmpty { Text("No Topics yet.").foregroundStyle(theme.text3).frame(height: 28) }
+        Flow(spacing: 6) {
+            ForEach(topics) { topic in
+                let isOn = chosen.contains(topic.id)
+                PlainButton(topic.title) {
+                    choose(isOn ? chosen.filter { $0 != topic.id } : chosen + [topic.id])
+                } label: {
+                    HStack(spacing: 6) {
+                        if isOn { Icon(glyph: .check, size: 13) }
+                        Text(topic.title).type(13, isOn ? 600 : 400).lineLimit(1)
+                    }
+                    .foregroundStyle(isOn ? theme.onAccent : theme.text2)
+                    .padding(.horizontal, 11).frame(height: 28)
+                    .background {
+                        RoundedRectangle(cornerRadius: 6).fill(isOn ? theme.accent : .clear)
+                            .strokeBorder(isOn ? .clear : theme.text3, lineWidth: 1)
+                    }
+                }
+                .disabled(!isOn && chosen.count >= Topic.maxPerItem)
+                .opacity(!isOn && chosen.count >= Topic.maxPerItem ? 0.45 : 1)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// A Topic that opens its page.
+struct TopicTags: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let topics: [RecordID<Topic>]
+    var body: some View {
+        Flow(spacing: 6) {
+            ForEach(store.life?.topics.filter { topics.contains($0.id) } ?? []) { topic in
+                PlainButton("Topic \(topic.title)") { store.go(.topic(topic.id)) } label: {
+                    Text(topic.title).type(13.5, 550).foregroundStyle(theme.text).lineLimit(1)
+                        .padding(.horizontal, 9).frame(height: 24)
+                        .background(theme.raised, in: .rect(cornerRadius: 5))
+                }
+            }
+        }
+    }
+}
+
+/// Puts views side by side, and starts a new row when one does not fit.
+struct Flow: Layout {
+    var spacing: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width ?? .infinity).size
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, point) in zip(subviews, arrange(subviews, width: bounds.width).points) {
+            view.place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + point.y), proposal: .unspecified)
+        }
+    }
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> (points: [CGPoint], size: CGSize) {
+        var points: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width { (x, y, row) = (0, y + row + spacing, 0) }
+            points.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            (row, widest) = (max(row, size.height), max(widest, x - spacing))
+        }
+        return (points, CGSize(width: widest, height: y + row))
+    }
+}
+
+// MARK: Shapes that several screens share
+
+/// Dashed: nothing serves this.
+struct DryOutline: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(theme.attention, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+        }
+    }
+}
+
+/// A Goal as a card, with room for more at its right.
+struct GoalCardBox<Trailing: View>: View {
+    @Environment(\.theme) private var theme
+    let small, title, status: String
+    let hue: Hue?
+    var isHot = false
+    var isDry = false
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                if !small.isEmpty { Text(small).type(12).foregroundStyle(theme.text2).frame(height: 15) }
+                if !title.isEmpty { Text(title).type(14.5, 650).frame(height: 18).help(title) }
+                Text(status).type(13.5).foregroundStyle(isDry ? theme.attention : theme.text2).frame(height: 18)
+            }
+            .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+            trailing
+        }
+        .padding(.horizontal, 15.5).frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if !isDry, let hue {
+                RoundedRectangle(cornerRadius: 10).fill(theme.card(hue))
+                    .strokeBorder(isHot ? theme.hue(hue) : theme.edge(hue), lineWidth: 1.5)
+            }
+        }
+        .modifier(OptionalDry(isDry: isDry))
+    }
+    private struct OptionalDry: ViewModifier {
+        let isDry: Bool
+        func body(content: Content) -> some View {
+            if isDry { content.modifier(DryOutline()) } else { content }
+        }
+    }
+}
+
+/// A heading with its count.
+struct Heading: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    var count = ""
+    init(_ title: String, _ count: String = "") { (self.title, self.count) = (title, count) }
+    init(_ title: String, _ count: Int) { (self.title, self.count) = (title, "\(count)") }
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).type(14, 650)
+            Text(count).type(14).foregroundStyle(theme.text3)
+        }
+        .frame(height: 18).accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Puts a view at a point of a drawn screen. The `ZStack` around it must
+    /// align to the top leading corner.
+    func at(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat? = nil, _ height: CGFloat? = nil, _ alignment: SwiftUI.Alignment = .leading)
+        -> some View
+    {
+        frame(width: width, height: height, alignment: alignment).offset(x: x, y: y)
+    }
+    /// The patch of background behind a label that crosses a line.
+    func patch(_ color: Color) -> some View { padding(.horizontal, 6).background(color) }
 }

@@ -1,0 +1,139 @@
+/// A row that something needs doing about.
+public enum Gap: Equatable, Sendable, Identifiable {
+    case stalledProject(Project)
+    case unplannedGoal(Goal)
+    case aspirationWithoutGoal(LifeAspiration)
+
+    public var id: String {
+        switch self {
+        case .stalledProject(let p): p.id.text
+        case .unplannedGoal(let g): g.id.text
+        case .aspirationWithoutGoal(let a): a.id.text
+        }
+    }
+    public var title: String {
+        switch self {
+        case .stalledProject(let p): p.title
+        case .unplannedGoal(let g): g.title
+        case .aspirationWithoutGoal(let a): a.title
+        }
+    }
+    public var reason: String {
+        switch self {
+        case .stalledProject: "No next Action"
+        case .unplannedGoal: "Nothing planned"
+        case .aspirationWithoutGoal: "No active Goal"
+        }
+    }
+    public var target: Day? {
+        switch self {
+        case .stalledProject(let p): p.target
+        case .unplannedGoal(let g): g.target
+        case .aspirationWithoutGoal: nil
+        }
+    }
+}
+
+/// What every screen shares: what serves what, and what there is to do.
+public struct LifeData: Equatable, Sendable {
+    public let today: Day
+    public let alignment: Alignment
+    /// Every open Action, and the ones done lately or in the open week.
+    public let actions: [Action]
+    /// The DuoCycle that holds today.
+    public let duoCycle: DuoCycle?
+    /// The first one that has not begun.
+    public let nextDuoCycle: DuoCycle?
+    /// Active ones in order, then archived ones.
+    public let trackers: [Tracker]
+    public let topics: [Topic]
+    /// Newest first.
+    public let notables: [Notable]
+    /// Earliest target first, then Life Aspirations with no active Goal.
+    public private(set) var gaps: [Gap] = []
+
+    /// Screens ask about these for every row, so they are looked up once. Each list is by day.
+    private let served: [RecordID<Action>: RecordID<Goal>]
+    private let openByGoal: [RecordID<Goal>: [Action]]
+    private let openByProject: [RecordID<Project>: [Action]]
+
+    public init(
+        today: Day, alignment: Alignment, actions: [Action], duoCycle: DuoCycle? = nil,
+        nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [], notables: [Notable] = []
+    ) {
+        (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
+            (today, alignment, actions, duoCycle, nextDuoCycle)
+        (self.trackers, self.topics, self.notables) = (trackers, topics, notables)
+        var served: [RecordID<Action>: RecordID<Goal>] = [:]
+        var byGoal: [RecordID<Goal>: [Action]] = [:], byProject: [RecordID<Project>: [Action]] = [:]
+        for action in actions.sorted(by: { ($0.doDate, $0.priority, $0.title.text) < ($1.doDate, $1.priority, $1.title.text) }) {
+            let goal = alignment.goal(servedBy: action)?.id
+            served[action.id] = goal
+            guard !action.isDone else { continue }
+            if let goal { byGoal[goal, default: []].append(action) }
+            if case .project(let project) = action.link { byProject[project, default: []].append(action) }
+        }
+        (self.served, openByGoal, openByProject) = (served, byGoal, byProject)
+        gaps = findGaps()
+    }
+
+    public var activeTrackers: [Tracker] { trackers.filter { !$0.isArchived } }
+
+    // MARK: Actions
+
+    public func done(on day: Day) -> [Action] { actions.filter { $0.completedOn == day } }
+    /// Open Actions due on `day`.
+    public func open(on day: Day) -> [Action] { actions.filter { !$0.isDone && $0.doDate == day } }
+    public var overdue: [Action] { actions.filter { $0.isOverdue(on: today) } }
+
+    public func serves(_ action: Action, _ goal: Goal) -> Bool { served[action.id] == goal.id }
+
+    /// Open Actions for `goal` from today on, by day.
+    public func planned(for goal: Goal) -> [Action] {
+        (openByGoal[goal.id] ?? []).filter { $0.doDate >= today }
+    }
+    /// Open Actions of `project`, by day, overdue ones included.
+    public func open(in project: Project) -> [Action] {
+        openByProject[project.id] ?? []
+    }
+    /// The Action that `routine` has today, open or done.
+    public func todaysAction(of routine: Routine) -> Action? {
+        actions.first { $0.link == .routine(routine.id) && $0.doDate == today }
+    }
+    public func done(for goal: Goal, in days: ClosedRange<Day>) -> Int {
+        actions.count { $0.completedOn.map(days.contains) == true && serves($0, goal) }
+    }
+
+    /// Focus Zone order: priority, then Do Date, then title.
+    public static func inOrder(_ actions: [Action]) -> [Action] {
+        actions.sorted { ($0.priority, $0.doDate, $0.title.text) < ($1.priority, $1.doDate, $1.title.text) }
+    }
+
+    // MARK: What is missing
+
+    private func findGaps() -> [Gap] {
+        let active = alignment.aspirations.filter(\.isActive)
+        let goals = alignment.activeGoals
+        let projects = alignment.projects.filter { project in
+            project.isActive && open(in: project).isEmpty
+                && alignment.goal(project.goal).flatMap(alignment.aspiration(of:))?.isActive == true
+        }
+        let dated =
+            projects.map(Gap.stalledProject) + goals.filter { planned(for: $0).isEmpty }.map(Gap.unplannedGoal)
+        return dated.sorted { $0.target! < $1.target! }
+            + active.filter { a in !goals.contains { $0.aspiration == a.id } }.map(Gap.aspirationWithoutGoal)
+    }
+
+    public func aspiration(of gap: Gap) -> RecordID<LifeAspiration>? {
+        switch gap {
+        case .stalledProject(let p): alignment.goal(p.goal)?.aspiration
+        case .unplannedGoal(let g): g.aspiration
+        case .aspirationWithoutGoal(let a): a.id
+        }
+    }
+    public func gaps(in aspiration: LifeAspiration) -> [Gap] { gaps.filter { self.aspiration(of: $0) == aspiration.id } }
+
+    // MARK: Notables
+
+    public func notable(_ item: Notable.Item) -> Notable? { notables.first { $0.item == item } }
+}

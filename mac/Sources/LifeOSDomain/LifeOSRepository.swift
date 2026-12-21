@@ -11,22 +11,72 @@ public protocol ActionRepository: Sendable {
     func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal)
     func reopen(_ id: RecordID<Action>) async throws(ServerRefusal)
     func reschedule(_ id: RecordID<Action>, to day: Day) async throws(ServerRefusal)
+    /// `nil` unlinks the Action.
+    func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal)
+    func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal)
+    func addToday(_ routine: RecordID<Routine>, today: Day) async throws(ServerRefusal)
 }
 
-public protocol DailyEntryRepository: Sendable {
-    /// Fails with `changedElsewhere` when the stored version is newer.
+/// Life Aspirations, Goals, Projects, Routines, and the Pillars.
+public protocol AlignmentRepository: Sendable {
+    func create(_ aspiration: LifeAspiration) async throws(ServerRefusal)
+    /// Stores a Goal that is not started, then its Topics.
+    func create(_ goal: Goal) async throws(ServerRefusal)
+    func create(_ project: Project) async throws(ServerRefusal)
+    func create(_ routine: Routine) async throws(ServerRefusal)
+    func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal)
+    func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal)
+    func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal)
+    func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal)
+    func pillars() async throws(ServerRefusal) -> PillarsAndPurpose
+    func save(_ pillars: PillarsAndPurpose) async throws(ServerRefusal)
+}
+
+/// Saves of a versioned record fail with `changedElsewhere` when the stored
+/// version is newer.
+public protocol CycleRepository: Sendable {
     func save(_ entry: DailyEntry) async throws(ServerRefusal)
+    func save(_ review: WeeklyReview) async throws(ServerRefusal)
+    func save(_ review: AnnualReview) async throws(ServerRefusal)
+    func create(_ cycle: DuoCycle) async throws(ServerRefusal)
+    func save(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal)
 }
 
 public protocol TrackerRepository: Sendable {
+    func define(_ tracker: Tracker) async throws(ServerRefusal)
+    func save(_ tracker: Tracker) async throws(ServerRefusal)
     /// `nil` clears the day's value.
     func record(_ value: TrackedValue?, for tracker: RecordID<Tracker>, on day: Day, today: Day)
         async throws(ServerRefusal)
 }
 
-/// Reads one day across every aggregate.
-public protocol DayReader: Sendable {
-    func snapshot(of day: Day, today: Day) async throws(ServerRefusal) -> DaySnapshot
+public protocol KnowledgeRepository: Sendable {
+    func create(_ topic: Topic) async throws(ServerRefusal)
+    func save(_ topic: Topic) async throws(ServerRefusal)
+    func create(_ bit: NeuroBit) async throws(ServerRefusal)
+    func save(_ bit: NeuroBit) async throws(ServerRefusal)
+    func create(_ person: Person) async throws(ServerRefusal)
+    func save(_ person: Person) async throws(ServerRefusal)
+    func add(_ interaction: Interaction) async throws(ServerRefusal)
+    func edit(_ interaction: Interaction) async throws(ServerRefusal)
+    func mark(_ notable: Notable) async throws(ServerRefusal)
+    func setNote(_ note: String, of notable: RecordID<Notable>) async throws(ServerRefusal)
+    func unmark(_ notable: RecordID<Notable>) async throws(ServerRefusal)
 }
 
-public typealias LifeOSRepository = ActionRepository & DailyEntryRepository & TrackerRepository & DayReader
+/// Reads what a screen shows, across every aggregate.
+public protocol ScreenReader: Sendable {
+    /// Succeeds when the server and its database answer.
+    func ping() async throws(ServerRefusal)
+    /// `week` is a Monday whose done Actions are needed too.
+    func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData
+    func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot
+    func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot
+    func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot
+    func knowledge() async throws(ServerRefusal) -> KnowledgeData
+    /// The weeks of `cycle` whose review is complete.
+    func completedReviews(in cycle: DuoCycle) async throws(ServerRefusal) -> Set<Day>
+}
+
+public typealias LifeOSRepository = ActionRepository & AlignmentRepository & CycleRepository & TrackerRepository
+    & KnowledgeRepository & ScreenReader

@@ -1,0 +1,649 @@
+import LifeOSDomain
+import SwiftUI
+
+/// Overview, then one tab per Life Aspiration.
+private struct AlignmentTabs: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let current: LifeAspiration?
+
+    var body: some View {
+        GeometryReader { space in
+            // The sentence at the right goes first when the tabs need its room.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    tabs
+                    Spacer(minLength: 18)
+                    if let why = current?.why { Text(why).foregroundStyle(theme.text2).fixedSize() }
+                }
+                HStack(spacing: 6) { tabs }.frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView(.horizontal) { HStack(spacing: 6) { tabs } }.scrollIndicators(.never)
+            }
+            .frame(width: space.size.width, height: 47)
+        }
+        .modifier(HeaderBar(height: 48))
+    }
+
+    @ViewBuilder private var tabs: some View {
+        tab("Overview", hue: nil, count: 0, isOn: current == nil) { store.go(.overview) }
+        ForEach(life.alignment.aspirations) { aspiration in
+            tab(
+                aspiration.title, hue: life.alignment.hue(of: aspiration.id), count: life.gaps(in: aspiration).count,
+                isOn: aspiration.id == current?.id
+            ) { store.go(.aspiration(aspiration.id)) }
+        }
+    }
+
+    private func tab(_ title: String, hue: Hue?, count: Int, isOn: Bool, open: @escaping () -> Void) -> some View {
+        PlainButton(count > 0 ? "\(title), \(count) to fix" : title, action: open) {
+            HStack(spacing: 8) {
+                if let hue { Circle().fill(theme.hue(hue)).frame(width: 10, height: 10) }
+                Text(title).type(13.5, isOn ? 650 : 550)
+                if count > 0 { Text("\(count)").type(13.5, 650).foregroundStyle(theme.attention) }
+            }
+            .fixedSize().foregroundStyle(isOn ? theme.text : theme.text2)
+            .padding(.horizontal, 13).frame(height: 32)
+            .background(isOn ? theme.raised : .clear, in: .rect(cornerRadius: 8))
+        }
+        .help(count > 0 ? "\(count) to fix" : "Nothing left out")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+// MARK: Overview
+
+/// Purpose, Pillars, and every Life Aspiration. `docs/design.md` section 9.5.
+struct OverviewScreen: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+
+    var body: some View {
+        if let life = store.life, let pillars = store.pillars {
+            AlignmentTabs(store: store, life: life, current: nil)
+            ScrollingContent { _ in
+                VStack(alignment: .leading, spacing: 0) {
+                    purpose(pillars).padding(.bottom, 34)
+                    Heading("Life Aspirations", life.alignment.aspirations.count).padding(.bottom, 10)
+                    ForEach(life.alignment.aspirations) { row($0, life) }
+                    if life.alignment.aspirations.isEmpty {
+                        Text("No Life Aspirations yet. Name the first one below.").foregroundStyle(theme.text3)
+                            .padding(.bottom, 14)
+                    }
+                    NewAspiration(store: store)
+                }
+                .padding(.vertical, 22)
+            }
+            .overlay(alignment: .top) { theme.line.frame(height: 1) }
+        } else {
+            Unloaded(store: store, what: "the Alignment Zone") { BlockSkeleton() }
+        }
+    }
+
+    private func purpose(_ pillars: PillarsAndPurpose) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Purpose").foregroundStyle(theme.text2)
+                Spacer()
+                if !pillars.purpose.isEmpty {
+                    TextButton(title: "Edit", name: "Edit Purpose and Pillars") { store.dialog = .purpose(pillars) }
+                }
+            }.frame(height: 24)
+            Text(pillars.purpose.isEmpty ? "What is your life for?" : pillars.purpose)
+                .type(26, 600).kerning(-0.3).lineSpacing(5).frame(maxWidth: 900, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 6).padding(.bottom, 16)
+            if pillars.purpose.isEmpty {
+                TextButton(title: "Write your Purpose", size: .page, isPrimary: true) { store.dialog = .purpose(pillars) }
+                    .padding(.bottom, 16)
+            }
+            if !pillars.pillars.isEmpty {
+                HStack(spacing: 10) {
+                    Text("Pillars").foregroundStyle(theme.text2).padding(.trailing, 8)
+                    ForEach(pillars.pillars, id: \.self) {
+                        Text($0).type(14, 600).lineLimit(1).padding(.horizontal, 13).frame(height: 30)
+                            .background(theme.raised, in: .rect(cornerRadius: 7))
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ aspiration: LifeAspiration, _ life: LifeData) -> some View {
+        let active = life.alignment.goals.count { $0.aspiration == aspiration.id && $0.isActive }
+        let gaps = life.gaps(in: aspiration).count
+        let goals = active == 0 ? "No active Goal" : "\(active) active Goal\(active == 1 ? "" : "s")"
+        let state = active == 0 ? "Inactive" : gaps == 0 ? "Nothing left out" : "\(gaps) to fix"
+        return Hovering { hovering in
+            PlainButton("\(aspiration.title), \(goals), \(state)") { store.go(.aspiration(aspiration.id)) } label: {
+                HStack(spacing: 16) {
+                    RoundedRectangle(cornerRadius: 1).fill(theme.hue(life.alignment.hue(of: aspiration.id)))
+                        .frame(width: 4, height: 42)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(aspiration.title).type(15, 650)
+                        if !aspiration.why.isEmpty { Text(aspiration.why).foregroundStyle(theme.text2) }
+                    }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(goals).foregroundStyle(active == 0 ? theme.attention : theme.text2)
+                        .frame(width: 130, alignment: .leading)
+                    Text(state).foregroundStyle(gaps > 0 && active > 0 ? theme.attention : theme.text3)
+                        .frame(width: 130, alignment: .leading)
+                    Icon(glyph: .right).frame(width: 16)
+                }
+                .frame(height: 57).background(hovering ? theme.panel : .clear)
+                .padding(.top, 1).overlay(alignment: .top) { theme.line.frame(height: 1) }
+            }
+        }
+    }
+
+    private struct NewAspiration: View {
+        @Environment(\.theme) private var theme
+        let store: AppStore
+        private struct Draft { var title = "", why = "" }
+        var body: some View {
+            Local(Draft()) { $draft in
+                let title = try? Title(draft.title)
+                let create = {
+                    guard let title else { return }
+                    let new = LifeAspiration(
+                        id: RecordID(), title: title.text,
+                        why: draft.why.trimmingCharacters(in: .whitespacesAndNewlines), isActive: true)
+                    Task {
+                        let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
+                            try await repository.create(new)
+                        }
+                        if refusal == nil { draft = Draft() }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 8) {
+                        Field(
+                            name: "New Life Aspiration", text: $draft.title, prompt: "New Life Aspiration", submit: create
+                        ).frame(width: 300)
+                        Field(name: "Why it matters", text: $draft.why, prompt: "Why it matters", submit: create)
+                        TextButton(title: "Create", size: .page, isPrimary: true, name: "Create Life Aspiration", action: create)
+                            .disabled(title == nil || store.isUnreachable)
+                    }
+                    if let failure = store.failure, store.dialog == nil { ErrorLine(failure.message) }
+                }
+                .padding(.top, 14).overlay(alignment: .top) { theme.line.frame(height: 1) }
+            }
+        }
+    }
+}
+
+// MARK: One Life Aspiration
+
+/// The two time scales beside the tree: weeks, then ten months.
+struct AspirationCalendar {
+    static let left: CGFloat = 452
+    static let week: CGFloat = 78
+    let weeks: [Day]
+    let months: [Day]
+    let today: Day
+    let hasDuoCycle: Bool
+    let width: CGFloat
+
+    /// From this week to the end of the DuoCycle, and never less than two weeks.
+    init(today: Day, duoCycle: DuoCycle?, width: CGFloat) {
+        let count = duoCycle.map { max(2, today.monday.days(until: $0.lastDay) / 7 + 1) } ?? 4
+        weeks = (0..<count).map { today.monday.adding($0 * 7) }
+        var month = weeks.last!.adding(7).firstOfMonth
+        months = (0..<10).map { _ in defer { month = month.firstOfNextMonth }; return month }
+        (self.today, hasDuoCycle, self.width) = (today, duoCycle != nil, width)
+    }
+    var monthsLeft: CGFloat { Self.left + CGFloat(weeks.count) * Self.week }
+    var monthWidth: CGFloat { (width - monthsLeft) / 10 }
+    /// The first day after the weeks.
+    var end: Day { weeks.last!.adding(7) }
+
+    func x(_ day: Day) -> CGFloat {
+        if day < end { return Self.left + (CGFloat(weeks[0].days(until: day)) + 0.5) / 7 * Self.week }
+        let first = months[0]
+        let index = (day.year - first.year) * 12 + day.month - first.month
+        guard index < months.count else { return width }
+        let length = day.firstOfMonth.days(until: day.firstOfNextMonth)
+        return monthsLeft + (CGFloat(index) + CGFloat(day.dayOfMonth) / CGFloat(length)) * monthWidth
+    }
+    func isBeyond(_ day: Day) -> Bool { day >= months.last!.firstOfNextMonth }
+    var todayX: CGFloat { x(today) }
+}
+
+/// What feeds each Goal, and what is missing? `docs/design.md` section 9.6.
+struct AspirationScreen: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let id: RecordID<LifeAspiration>
+    private static let row: CGFloat = 38
+
+    var body: some View {
+        if let life = store.life, let aspiration = life.alignment.aspiration(id), let hue = life.alignment.hue(of: id) {
+            let plan = AspirationPlan(life, aspiration)
+            VStack(spacing: 0) {
+                AlignmentTabs(store: store, life: life, current: aspiration)
+                if plan.goals.isEmpty {
+                    EmptyScreen(
+                        title: "No Goal serves this yet",
+                        text: "What would make “\(aspiration.title)” truer by the end of the year?"
+                    ) {
+                        TextButton(title: "Add a Goal", size: .page, isPrimary: true) { store.dialog = .newGoal(aspiration) }
+                    }
+                } else {
+                    GeometryReader { space in
+                        let calendar = AspirationCalendar(
+                            today: life.today, duoCycle: life.duoCycle, width: space.size.width - 48)
+                        VStack(spacing: 0) {
+                            axis(calendar)
+                            ScrollingContent { _ in tree(life, plan, hue, calendar) }
+                        }
+                    }
+                    footer(life, aspiration, plan)
+                }
+            }
+        } else {
+            Unloaded(store: store, what: "this Life Aspiration") { BlockSkeleton() }
+        }
+    }
+
+    private func axis(_ calendar: AspirationCalendar) -> some View {
+        ZStack(alignment: .topLeading) {
+            Text("Goals").at(0, 2)
+            Text("Projects and Routines").at(234, 2)
+            Text(calendar.hasDuoCycle ? "This DuoCycle" : "Next four weeks").type(12, 650).foregroundStyle(theme.text)
+                .at(AspirationCalendar.left, 2)
+            Text("After it").type(12, 650).foregroundStyle(theme.text2).at(calendar.monthsLeft, 2)
+            ForEach(Array(calendar.weeks.enumerated()), id: \.offset) {
+                Text($1.short).at(AspirationCalendar.left + CGFloat($0) * AspirationCalendar.week, 21)
+            }
+            ForEach(Array(calendar.months.enumerated()), id: \.offset) {
+                Text($1.monthName.prefix(3)).at(calendar.monthsLeft + CGFloat($0) * calendar.monthWidth, 21)
+            }
+        }
+        .type(12).foregroundStyle(theme.text3).lineLimit(1)
+        .frame(width: calendar.width, height: 42, alignment: .topLeading).accessibilityHidden(true)
+    }
+
+    // MARK: Tree and calendar
+
+    private struct Placed {
+        let branch: AspirationPlan.Branch
+        let y, height: CGFloat
+        var middle: CGFloat { y + height / 2 }
+    }
+
+    private func tree(_ life: LifeData, _ plan: AspirationPlan, _ hue: Hue, _ calendar: AspirationCalendar) -> some View {
+        var y: CGFloat = 4
+        let goals = plan.goals.map { branch in
+            let height = CGFloat(max(1, branch.children.count)) * Self.row
+            defer { y += height + 10 }
+            return Placed(branch: branch, y: y, height: height)
+        }
+        let height = max(y, 120), color = theme.hue(hue), selected = selected(plan)
+        return ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                context.fill(
+                    Path(
+                        CGRect(
+                            x: AspirationCalendar.left, y: 0, width: calendar.monthsLeft - AspirationCalendar.left,
+                            height: height)), with: .color(theme.panel))
+                for index in calendar.weeks.indices {
+                    context.grid(
+                        x: AspirationCalendar.left + CGFloat(index) * AspirationCalendar.week, height: height, theme.line)
+                }
+                for index in calendar.months.indices {
+                    context.grid(x: calendar.monthsLeft + CGFloat(index) * calendar.monthWidth, height: height, theme.line)
+                }
+                context.today(x: calendar.todayX, height: height, theme.text)
+                for goal in goals { draw(goal, life, color, calendar, in: context) }
+            }
+            .accessibilityHidden(true)
+            ForEach(goals, id: \.branch.goal.id) { goal in
+                goalNode(goal, hue, life, selected)
+                goalLabel(goal, calendar)
+                if goal.branch.children.isEmpty, goal.branch.goal.isActive || goal.branch.goal.status == .notStarted {
+                    emptySlot(goal)
+                }
+                ForEach(Array(goal.branch.children.enumerated()), id: \.offset) { index, child in
+                    let middle = goal.y + CGFloat(index) * Self.row + Self.row / 2
+                    childNode(child, hue, selected).at(234, middle - 15, 204, 30)
+                    label(child, of: goal.branch.goal, life, calendar, middle)
+                }
+            }
+        }
+        .frame(width: calendar.width, height: height, alignment: .topLeading)
+    }
+
+    private func draw(
+        _ goal: Placed, _ life: LifeData, _ color: Color, _ calendar: AspirationCalendar, in context: GraphicsContext
+    ) {
+        let isLive = goal.branch.goal.isActive || goal.branch.goal.status == .notStarted
+        let target = calendar.x(max(goal.branch.goal.target, life.today)), quiet = color.opacity(0.4)
+        if isLive, !calendar.isBeyond(goal.branch.goal.target) {
+            context.tick(
+                target, goal.y + 4, goal.y + goal.height - 4,
+                goal.branch.goal.target < life.today
+                    ? theme.attention : goal.branch.goal.isActive ? color : color.opacity(0.5), width: 3)
+        }
+        if goal.branch.children.isEmpty, isLive {
+            context.curve(CGPoint(x: 196, y: goal.middle), CGPoint(x: 234, y: goal.middle), quiet, width: 1.5)
+        }
+        for (index, child) in goal.branch.children.enumerated() {
+            let y = goal.y + CGFloat(index) * Self.row + Self.row / 2, today = calendar.todayX
+            context.curve(
+                CGPoint(x: 196, y: goal.middle), CGPoint(x: 234, y: y), child.isActive ? color : quiet,
+                width: child.isActive ? 2.5 : 1.5)
+            switch child {
+            case .project(let project):
+                guard project.status != .completed else { continue }
+                let isLate = project.isActive && project.target < life.today
+                let end = calendar.x(max(project.target, life.today))
+                let planned = life.open(in: project).filter { $0.doDate >= life.today }
+                if project.isActive, life.open(in: project).isEmpty {
+                    context.line(438, today, y: y, color)
+                    var path = Path()
+                    path.move(to: CGPoint(x: today + 8, y: y))
+                    path.addLine(to: CGPoint(x: max(end, today + 8), y: y))
+                    context.stroke(path, with: .color(theme.attention), style: StrokeStyle(lineWidth: 2, dash: [3, 6]))
+                } else if project.isActive {
+                    let last = planned.last.map { calendar.x($0.doDate) } ?? today
+                    context.line(438, last, y: y, color)
+                    context.line(last, end, y: y, color, dotted: true)
+                    for action in planned {
+                        context.planned(x: calendar.x(action.doDate), y: y, color, on: theme.panel)
+                    }
+                } else {
+                    context.line(438, end, y: y, color, dotted: true)
+                }
+                if !calendar.isBeyond(project.target) {
+                    context.tick(end, y - 8, y + 8, isLate ? theme.attention : color)
+                }
+            case .routine(let routine):
+                guard routine.isActive else {
+                    context.line(438, target, y: y, color, dotted: true)
+                    continue
+                }
+                var day = life.today
+                while day < calendar.end {
+                    let x = calendar.x(day)
+                    context.fill(Path(ellipseIn: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)), with: .color(color))
+                    day = day.adding(1)
+                }
+            }
+        }
+    }
+
+    // MARK: Nodes
+
+    private func box(_ hue: Hue, isActive: Bool, isSelected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 9).fill(isActive ? theme.card(hue) : theme.bg)
+            .strokeBorder(isActive ? theme.hue(hue) : theme.line, lineWidth: isActive ? 1.5 : 1)
+            .overlay {
+                if isSelected { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.text, lineWidth: 2).padding(-3) }
+            }
+    }
+
+    private func goalNode(_ placed: Placed, _ hue: Hue, _ life: LifeData, _ selected: AppStore.Node?) -> some View {
+        let goal = placed.branch.goal, height = min(placed.height - 6, 62)
+        let status: String? =
+            goal.status == .completed || goal.status == .dropped
+            ? goal.status.name
+            : height > 40
+                ? goal.target < life.today
+                    ? late(goal.target, life.today)
+                    : "\(goal.target.short(today: life.today)), \(life.today.days(until: goal.target)) days to go" : nil
+        return PlainButton("Goal \(goal.title), \(goal.status.name)") { store.node = .goal(goal.id) } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(goal.title).type(13, goal.isActive ? 650 : 500)
+                    .foregroundStyle(goal.isActive ? theme.text : theme.text2).frame(height: 16)
+                if let status {
+                    HStack(spacing: 4) {
+                        Text(status).type(12)
+                            .foregroundStyle(goal.isActive && goal.target < life.today ? theme.attention : theme.text2)
+                        if life.notable(.goal(goal.id)) != nil {
+                            Icon(glyph: .spark, size: 12, filled: true).foregroundStyle(theme.notable)
+                        }
+                    }.frame(height: 16)
+                }
+            }
+            .lineLimit(1).truncationMode(.tail).padding(.horizontal, 12.5)
+            .frame(width: 196, height: height, alignment: .leading)
+            .background { box(hue, isActive: goal.isActive, isSelected: selected == .goal(goal.id)) }
+        }
+        .help(goal.title).offset(y: placed.middle - height / 2)
+    }
+
+    /// The first Goal when nothing was chosen.
+    private func selected(_ plan: AspirationPlan) -> AppStore.Node? {
+        store.node ?? plan.goals.first.map { .goal($0.goal.id) }
+    }
+
+    private func node(_ child: AspirationPlan.Child) -> AppStore.Node {
+        switch child {
+        case .project(let project): .project(project.id)
+        case .routine(let routine): .routine(routine.id)
+        }
+    }
+
+    private func childNode(_ child: AspirationPlan.Child, _ hue: Hue, _ selected: AppStore.Node?) -> some View {
+        let isProject = if case .project = child { true } else { false }
+        return PlainButton("\(isProject ? "Project" : "Routine") \(child.title)") { store.node = node(child) } label: {
+            HStack(spacing: 8) {
+                Icon(glyph: isProject ? .project : .routine)
+                Text(child.title).type(13, child.isActive ? 650 : 500).lineLimit(1).truncationMode(.tail)
+            }
+            .foregroundStyle(child.isActive ? theme.text : theme.text2)
+            .padding(.horizontal, 12.5).frame(width: 204, height: 30, alignment: .leading)
+            .background { box(hue, isActive: child.isActive, isSelected: selected == node(child)) }
+        }
+        .help(child.title)
+    }
+
+    private func emptySlot(_ placed: Placed) -> some View {
+        MenuButton(name: "Add a Project or Routine to \(placed.branch.goal.title)") {
+            store.show(
+                .choices([
+                    Choice(title: "New Project") { store.dialog = .newProject(placed.branch.goal) },
+                    Choice(title: "New Routine") { store.dialog = .newRoutine(placed.branch.goal) },
+                ]), under: $0)
+        } label: {
+            Text("Add a Project or Routine").type(12.5).foregroundStyle(theme.text3).padding(.horizontal, 12.5)
+                .frame(width: 204, height: 30, alignment: .leading)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9)
+                        .strokeBorder(theme.line, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+                }
+        }
+        .offset(x: 234, y: placed.middle - 15)
+    }
+
+    // MARK: Labels on the calendar
+
+    @ViewBuilder private func goalLabel(_ placed: Placed, _ calendar: AspirationCalendar) -> some View {
+        let goal = placed.branch.goal
+        if goal.isActive || goal.status == .notStarted {
+            let isLate = goal.target < store.today
+            let text = isLate ? late(goal.target, store.today) : goal.target.short(today: store.today)
+            let x = calendar.x(max(goal.target, store.today)) + 7, width = Fonts.width(text, 12.5)
+            // Left of its tick where the last Project's date is in the way.
+            let last: CGFloat? =
+                if case .project(let project)? = placed.branch.children.last, project.status != .completed {
+                    calendar.x(max(project.target, store.today))
+                } else { nil }
+            let isLeft = last.map { $0 > x - 8 && $0 < x + width + 6 } ?? false
+            Text(text).type(12.5).foregroundStyle(isLate ? theme.attention : theme.text).fixedSize()
+                .background(isLeft ? theme.bg : .clear)
+                .at(isLeft ? x - 14 - width : min(x, calendar.width - width), placed.y + placed.height - 24, nil, 18)
+        }
+    }
+
+    @ViewBuilder private func label(
+        _ child: AspirationPlan.Child, of goal: Goal, _ life: LifeData, _ calendar: AspirationCalendar, _ y: CGFloat
+    ) -> some View {
+        let today = calendar.todayX
+        switch child {
+        case .project(let project):
+            if project.status == .completed {
+                Text("Completed").type(12.5).foregroundStyle(theme.text3).at(today + 10, y - 9, nil, 18)
+            } else {
+                let isLate = project.isActive && project.target < life.today
+                let end = calendar.x(max(project.target, life.today)), goalX = calendar.x(max(goal.target, life.today))
+                let date = project.target.short(today: life.today)
+                let width = Fonts.width(date, 12.5)
+                // Left of its tick where the Goal's tick, or the edge, is too close.
+                let isLeft = (goalX > end && goalX - end < width + 10) || end + 5 + width > calendar.width
+                let open = life.open(in: project), planned = open.filter { $0.doDate >= life.today }
+                let start = planned.last.map { calendar.x($0.doDate) + 10 } ?? today + 14
+                let limit = (isLeft ? end - width - 12 : end) - start - 8
+                Group {
+                    if !project.isActive {
+                        Text(project.status.name).foregroundStyle(theme.text3).patch(theme.panel)
+                    } else if open.isEmpty {
+                        HStack(spacing: 8) {
+                            Text("No next Action").type(13.5).foregroundStyle(theme.attention)
+                            TextButton(title: "Add one", name: "Add an Action to \(project.title)") {
+                                store.planAction(for: project)
+                            }
+                        }.fixedSize().patch(theme.panel)
+                    } else if let first = planned.first ?? open.first {
+                        HStack(spacing: 4) {
+                            Text(first.title.text).lineLimit(1).truncationMode(.tail)
+                                .foregroundStyle(first.isOverdue(on: life.today) ? theme.attention : theme.text)
+                            if open.count > 1 { Text("+\(open.count - 1)").foregroundStyle(theme.text3).fixedSize() }
+                        }
+                        .help(first.title.text).patch(theme.panel).frame(maxWidth: max(70, limit), alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .type(12.5).at(start, y - 12, nil, 24)
+                if isLate {
+                    Text(late(project.target, life.today)).type(12.5).foregroundStyle(theme.attention).fixedSize()
+                        .patch(theme.panel).at(min(today + 200, calendar.width - 160), y - 9, nil, 18)
+                } else {
+                    Text(date).type(12.5).foregroundStyle(theme.text3).fixedSize()
+                        .background(isLeft ? theme.bg : .clear)
+                        .at(isLeft ? end - width - 6 : end + 5, y - 9, nil, 18)
+                }
+            }
+        case .routine(let routine):
+            Group {
+                if !routine.isActive {
+                    Text("Paused").foregroundStyle(theme.text3)
+                } else if let action = life.todaysAction(of: routine) {
+                    HStack(spacing: 6) {
+                        Icon(glyph: .check)
+                        Text(action.isDone ? "Done today" : "Added for today")
+                    }.type(13.5).foregroundStyle(theme.done)
+                } else {
+                    TextButton(title: "Add today", name: "Add \(routine.title) today") {
+                        Task {
+                            await store.change(routine.id.uuid) { (repository, today) async throws(ServerRefusal) in
+                                try await repository.addToday(routine.id, today: today)
+                            }
+                        }
+                    }.disabled(store.isUnreachable || store.saving.contains(routine.id.uuid))
+                }
+            }
+            .type(12.5).fixedSize().patch(theme.panel).at(today + 14, y - 12, nil, 24)
+        }
+    }
+
+    // MARK: Footer
+
+    private struct Verb { let title: String; let run: () -> Void }
+
+    private func footer(_ life: LifeData, _ aspiration: LifeAspiration, _ plan: AspirationPlan) -> some View {
+        HStack(spacing: 20) {
+            switch selected(plan) {
+            case .goal(let id):
+                if let goal = life.alignment.goal(id) {
+                    let verbs = goal.changes.map { change in
+                        Verb(title: change.verb) {
+                            save(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                                try await repository.set(change.status, of: goal.id)
+                            }
+                        }
+                    }
+                    let adds = [
+                        Verb(title: "Add project") { store.dialog = .newProject(goal) },
+                        Verb(title: "Add routine") { store.dialog = .newRoutine(goal) },
+                    ]
+                    details(
+                        goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
+                        verbs + (goal.isActive ? adds : []), id: goal.id.uuid
+                    ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
+                }
+            case .project(let id):
+                if let project = life.alignment.projects.first(where: { $0.id == id }) {
+                    details(
+                        project.title,
+                        "Project, \(project.status.name), target \(project.target.short(today: life.today))",
+                        project.changes.map { change in
+                            Verb(title: change.verb) {
+                                save(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                                    try await repository.set(change.status, of: project.id)
+                                }
+                            }
+                        }, id: project.id.uuid
+                    ) { more(.project(project.id), project.title, topicsOf: nil) }
+                }
+            case .routine(let id):
+                if let routine = life.alignment.routines.first(where: { $0.id == id }) {
+                    details(
+                        routine.title, "Routine, \(routine.status.name)",
+                        routine.changes.map { change in
+                            Verb(title: change.verb) {
+                                save(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                                    try await repository.set(change.status, of: routine.id)
+                                }
+                            }
+                        }, id: routine.id.uuid
+                    ) {}
+                }
+            case nil: Spacer()
+            }
+            TextButton(title: "Add a Goal", size: .footer, isPrimary: true) { store.dialog = .newGoal(aspiration) }
+                .disabled(store.isUnreachable).padding(.leading, -14)
+        }
+        .modifier(FooterBar(height: 58))
+    }
+
+    private func save(_ id: UUID, _ work: @escaping AppStore.Work) { Task { await store.change(id, work) } }
+
+    @ViewBuilder private func details(
+        _ title: String, _ state: String, _ verbs: [Verb], id: UUID, @ViewBuilder more: () -> some View
+    ) -> some View {
+        Text(title).type(13.5, 650).lineLimit(1).truncationMode(.tail).help(title)
+        if let failure = store.failure, failure.subject == id {
+            ErrorLine(failure.message)
+        } else {
+            Text(state).foregroundStyle(theme.text3).fixedSize()
+        }
+        Spacer(minLength: 0)
+        HStack(spacing: 6) {
+            if store.saving.contains(id) { Text("Saving…").foregroundStyle(theme.text2) } else {
+                ForEach(verbs, id: \.title) { verb in
+                    TextButton(title: verb.title, size: .footer, name: "\(verb.title), \(title)", action: verb.run)
+                }
+            }
+            more()
+        }
+        .fixedSize().disabled(store.isUnreachable)
+    }
+
+    /// Topics and the Notable mark, behind one button.
+    private func more(_ item: Notable.Item, _ title: String, topicsOf goal: Goal?) -> some View {
+        MenuButton(name: "More for \(title)") { frame in
+            var choices: [Choice] = []
+            if let goal { choices.append(Choice(title: "Topics…") { store.show(.goalTopics(goal.id), under: frame) }) }
+            if let notable = store.life?.notable(item) {
+                choices.append(
+                    Choice(title: "Edit note…") { store.dialog = .notable(item, title: title, existing: notable) })
+                choices.append(Choice(title: "Unmark notable") { Task { await store.unmark(notable) } })
+            } else {
+                choices.append(
+                    Choice(title: "Mark notable…") { store.dialog = .notable(item, title: title, existing: nil) })
+            }
+            store.show(.choices(choices), under: frame)
+        } label: {
+            Icon(glyph: .dots, size: 16).frame(width: 28, height: 28).background(theme.raised, in: .rect(cornerRadius: 6))
+        }
+    }
+}

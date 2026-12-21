@@ -6,11 +6,12 @@ import LifeOSDomain
 /// The LifeOS server, over gRPC. It connects on the first call, and again
 /// after the server goes away and comes back.
 public final class GRPCRepository: LifeOSRepository {
-    private let client: GRPCClient<HTTP2ClientTransport.Posix>
+    typealias Transport = HTTP2ClientTransport.Posix
+    private let client: GRPCClient<Transport>
     private let connections: Task<Void, any Error>
 
     /// Bounds every call, so a dead server shows as unreachable soon.
-    private static let options: CallOptions = {
+    static let options: CallOptions = {
         var options = CallOptions.defaults
         options.timeout = .seconds(2)
         options.waitForReady = false
@@ -27,11 +28,23 @@ public final class GRPCRepository: LifeOSRepository {
 
     deinit { connections.cancel() }
 
-    private var focus: Lifeos_V1_FocusService.Client<HTTP2ClientTransport.Posix> { .init(wrapping: client) }
-    private var alignment: Lifeos_V1_AlignmentService.Client<HTTP2ClientTransport.Posix> { .init(wrapping: client) }
-    private var cycles: Lifeos_V1_CycleService.Client<HTTP2ClientTransport.Posix> { .init(wrapping: client) }
+    var focus: Lifeos_V1_FocusService.Client<Transport> { .init(wrapping: client) }
+    var alignment: Lifeos_V1_AlignmentService.Client<Transport> { .init(wrapping: client) }
+    var cycles: Lifeos_V1_CycleService.Client<Transport> { .init(wrapping: client) }
+    private var system: Lifeos_V1_SystemService.Client<Transport> { .init(wrapping: client) }
 
-    private func ask<T>(_ call: () async throws -> T) async throws(ServerRefusal) -> T {
+    public func ping() async throws(ServerRefusal) {
+        try await ask {
+            guard try await system.ping(.init(), options: Self.options).dbOk else {
+                throw ServerRefusal(.unreachable, "The server cannot reach its database.")
+            }
+        }
+    }
+
+    var knowledgeZone: Lifeos_V1_KnowledgeService.Client<Transport> { .init(wrapping: client) }
+
+    /// Turns every failure into words. `thing` is what a save is about.
+    func ask<T>(about thing: String = "record", _ call: () async throws -> T) async throws(ServerRefusal) -> T {
         do {
             return try await call()
         } catch let refusal as ServerRefusal {
@@ -39,9 +52,10 @@ public final class GRPCRepository: LifeOSRepository {
         } catch let error as RPCError {
             switch error.code {
             case .invalidArgument, .alreadyExists, .notFound, .failedPrecondition:
-                throw ServerRefusal(.refused, error.message)
+                throw ServerRefusal(.refused, Self.sentence(error.message))
             case .aborted:
-                throw ServerRefusal(.changedElsewhere, "Someone else changed this day, so the change was not saved.")
+                throw ServerRefusal(
+                    .changedElsewhere, "Someone else changed this \(thing), so the change was not saved.")
             case .internalError:
                 throw ServerRefusal(.refused, "The server hit an error. Try again.")
             default:
@@ -52,8 +66,16 @@ public final class GRPCRepository: LifeOSRepository {
         }
     }
 
-    // MARK: Actions
+    /// "item: a note is one line" as "A note is one line"
+    private static func sentence(_ message: String) -> String {
+        let text = message.replacing(#/^[a-z_]+(\[\d+\])?: /#, with: "")
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+}
 
+// MARK: Actions
+
+extension GRPCRepository {
     public func create(_ action: Action) async throws(ServerRefusal) {
         try await ask {
             _ = try await focus.createAction(
@@ -70,8 +92,7 @@ public final class GRPCRepository: LifeOSRepository {
 
     public func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) {
         try await ask {
-            _ = try await focus.completeAction(
-                .with { ($0.id, $0.on) = (id.text, day.iso) }, options: Self.options)
+            _ = try await focus.completeAction(.with { ($0.id, $0.on) = (id.text, day.iso) }, options: Self.options)
         }
     }
 
@@ -81,21 +102,208 @@ public final class GRPCRepository: LifeOSRepository {
 
     public func reschedule(_ id: RecordID<Action>, to day: Day) async throws(ServerRefusal) {
         try await ask {
-            _ = try await focus.rescheduleAction(
-                .with { ($0.id, $0.to) = (id.text, day.iso) }, options: Self.options)
+            _ = try await focus.rescheduleAction(.with { ($0.id, $0.to) = (id.text, day.iso) }, options: Self.options)
         }
     }
 
-    // MARK: Daily entry and Trackers
-
-    public func save(_ entry: DailyEntry) async throws(ServerRefusal) {
+    public func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) {
         try await ask {
+            _ = try await focus.linkAction(
+                .with {
+                    $0.id = id.text
+                    if let project { $0.projectID = project.text }
+                }, options: Self.options)
+        }
+    }
+
+    public func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.setActionTopics(
+                .with { ($0.actionID, $0.topicIds) = (action.text, topics.map(\.text)) }, options: Self.options)
+        }
+    }
+
+    public func addToday(_ routine: RecordID<Routine>, today: Day) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.addRoutineToday(
+                .with {
+                    ($0.routineID, $0.actionID) = (routine.text, RecordID<Action>().text)
+                    ($0.today, $0.priority) = (today.iso, .p2)
+                }, options: Self.options)
+        }
+    }
+}
+
+// MARK: Alignment
+
+extension GRPCRepository {
+    public func create(_ aspiration: LifeAspiration) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.createAspiration(
+                .with { ($0.id, $0.title, $0.why) = (aspiration.id.text, aspiration.title, aspiration.why) },
+                options: Self.options)
+        }
+    }
+
+    public func create(_ goal: Goal) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.createGoal(
+                .with {
+                    ($0.id, $0.aspirationID) = (goal.id.text, goal.aspiration.text)
+                    ($0.title, $0.target) = (goal.title, goal.target.iso)
+                }, options: Self.options)
+        }
+        if !goal.topics.isEmpty { try await setTopics(goal.topics, of: goal.id) }
+    }
+
+    public func create(_ project: Project) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.createProject(
+                .with {
+                    ($0.id, $0.goalID) = (project.id.text, project.goal.text)
+                    ($0.title, $0.target) = (project.title, project.target.iso)
+                }, options: Self.options)
+        }
+    }
+
+    public func create(_ routine: Routine) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.createRoutine(
+                .with { ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title) },
+                options: Self.options)
+        }
+    }
+
+    public func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.setGoalStatus(
+                .with { ($0.goalID, $0.status) = (goal.text, .init(status)) }, options: Self.options)
+        }
+    }
+
+    public func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.setProjectStatus(
+                .with { ($0.projectID, $0.status) = (project.text, .init(status)) }, options: Self.options)
+        }
+    }
+
+    public func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.setRoutineStatus(
+                .with { ($0.routineID, $0.status) = (routine.text, status == .active ? .active : .paused) },
+                options: Self.options)
+        }
+    }
+
+    public func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.setGoalTopics(
+                .with { ($0.goalID, $0.topicIds) = (goal.text, topics.map(\.text)) }, options: Self.options)
+        }
+    }
+
+    public func pillars() async throws(ServerRefusal) -> PillarsAndPurpose {
+        try await ask {
+            let stored = try await alignment.getPillars(.init(), options: Self.options).pillarsAndPurpose
+            return PillarsAndPurpose(purpose: stored.purpose, pillars: stored.pillars, version: stored.version)
+        }
+    }
+
+    public func save(_ pillars: PillarsAndPurpose) async throws(ServerRefusal) {
+        try await ask(about: "Purpose") {
+            _ = try await alignment.setPillars(
+                .with {
+                    ($0.purpose, $0.pillars, $0.expectedVersion) = (pillars.purpose, pillars.pillars, pillars.version)
+                }, options: Self.options)
+        }
+    }
+}
+
+// MARK: Days, reviews, and DuoCycles
+
+extension GRPCRepository {
+    public func save(_ entry: DailyEntry) async throws(ServerRefusal) {
+        try await ask(about: "day") {
             _ = try await cycles.saveDailyEntry(
                 .with {
                     $0.date = entry.date.iso
                     $0.successIds = entry.success.map(\.text)
                     $0.reflection = entry.reflection
                     $0.expectedVersion = entry.version
+                }, options: Self.options)
+        }
+    }
+
+    public func save(_ review: WeeklyReview) async throws(ServerRefusal) {
+        try await ask(about: "review") {
+            _ = try await cycles.saveWeeklyReview(
+                .with {
+                    $0.week = review.week.iso
+                    $0.doneSteps = ReviewStep.allCases.filter(review.done.contains).map(Lifeos_V1_ReviewStep.init)
+                    ($0.notes, $0.completed, $0.expectedVersion) = (review.notes, review.isComplete, review.version)
+                }, options: Self.options)
+        }
+    }
+
+    public func save(_ review: AnnualReview) async throws(ServerRefusal) {
+        try await ask(about: "review") {
+            _ = try await cycles.saveAnnualReview(
+                .with {
+                    $0.year = Int32(review.year)
+                    ($0.highlights, $0.lessons, $0.nextFocus) = (review.highlights, review.lessons, review.nextFocus)
+                    ($0.completed, $0.expectedVersion) = (review.isComplete, review.version)
+                }, options: Self.options)
+        }
+    }
+
+    public func create(_ cycle: DuoCycle) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await cycles.createDuoCycle(
+                .with {
+                    ($0.id, $0.start) = (cycle.id.text, cycle.start.iso)
+                    $0.priorities = cycle.priorities.map(Lifeos_V1_DuoPriority.init)
+                }, options: Self.options)
+        }
+    }
+
+    public func save(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal) {
+        try await ask(about: "DuoCycle") {
+            _ = try await cycles.saveDuoCycle(
+                .with {
+                    ($0.id, $0.today, $0.expectedVersion) = (cycle.id.text, today.iso, cycle.version)
+                    $0.priorities = cycle.priorities.map(Lifeos_V1_DuoPriority.init)
+                }, options: Self.options)
+        }
+    }
+}
+
+// MARK: Trackers
+
+extension GRPCRepository {
+    public func define(_ tracker: Tracker) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await cycles.defineTracker(
+                .with {
+                    ($0.id, $0.name) = (tracker.id.text, tracker.name)
+                    $0.kind = .with {
+                        switch tracker.kind {
+                        case .number(let unit, let decimals):
+                            $0.number = .with { ($0.unit, $0.decimals) = (unit, UInt32(decimals)) }
+                        case .scale: $0.scale = .init()
+                        case .yesNo: $0.yesNo = .init()
+                        }
+                    }
+                }, options: Self.options)
+        }
+    }
+
+    public func save(_ tracker: Tracker) async throws(ServerRefusal) {
+        try await ask(about: "Tracker") {
+            _ = try await cycles.saveTracker(
+                .with {
+                    ($0.id, $0.name, $0.archived) = (tracker.id.text, tracker.name, tracker.isArchived)
+                    ($0.position, $0.expectedVersion) = (UInt32(tracker.position), tracker.version)
                 }, options: Self.options)
         }
     }
@@ -122,179 +330,107 @@ public final class GRPCRepository: LifeOSRepository {
                 }, options: Self.options)
         }
     }
+}
 
-    // MARK: Reading a day
+// MARK: Knowledge
 
-    public func snapshot(of day: Day, today: Day) async throws(ServerRefusal) -> DaySnapshot {
+extension GRPCRepository {
+    public func create(_ topic: Topic) async throws(ServerRefusal) {
         try await ask {
-            async let alignment = readAlignment()
-            async let week = readWeek(of: day)
-            async let focusToday = focus.listFocus(.with { $0.today = today.iso }, options: Self.options)
-            async let entry = cycles.getDailyEntry(.with { $0.date = day.iso }, options: Self.options)
-            async let duo = cycles.currentDuoCycle(.with { $0.today = today.iso }, options: Self.options)
-            async let trackers = cycles.listTrackers(.init(), options: Self.options)
-            async let values = cycles.listValues(
-                .with { ($0.from, $0.to) = (day.iso, day.iso) }, options: Self.options)
-
-            let duoCycle = try await duo
-            return try await DaySnapshot(
-                day: day, today: today, alignment: alignment,
-                overdue: focusToday.open.filter { $0.timing == .backlog }.map { try Action($0.action) },
-                week: week, entry: DailyEntry(entry.dailyEntry),
-                duoCycle: duoCycle.hasDuoCycle ? DuoCycle(start: Day(wire: duoCycle.duoCycle.start)) : nil,
-                trackers: trackers.trackers.filter { !$0.archived }.sorted { $0.position < $1.position }
-                    .map(Tracker.init),
-                values: Dictionary(
-                    uniqueKeysWithValues: values.entries.compactMap { entry in
-                        try TrackedValue(entry.value).map { (try RecordID(wire: entry.trackerID), $0) }
-                    }))
+            _ = try await knowledgeZone.createTopic(
+                .with { ($0.id, $0.title, $0.description_p) = (topic.id.text, topic.title, topic.details) },
+                options: Self.options)
         }
     }
 
-    /// The server has no read for a week yet, so this asks for each day. A
-    /// Focus Zone asked "as of" a day lists what was done on it and what is due on it.
-    private func readWeek(of day: Day) async throws -> [DaySnapshot.Load] {
-        try await inOrder(day.week) { [focus] day in
-            let zone = try await focus.listFocus(.with { $0.today = day.iso }, options: Self.options)
-            return DaySnapshot.Load(
-                done: try zone.completedToday.map(Action.init),
-                planned: try zone.open.filter { $0.timing == .today }.map { try Action($0.action) })
+    public func save(_ topic: Topic) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.updateTopic(
+                .with { ($0.id, $0.title, $0.description_p) = (topic.id.text, topic.title, topic.details) },
+                options: Self.options)
         }
     }
 
-    /// The server has no read for all Goals yet, so this asks for each Life Aspiration.
-    private func readAlignment() async throws -> Alignment {
-        let list = try await alignment.listAspirations(.init(), options: Self.options).aspirations
-        let boards = try await inOrder(list) { [alignment] aspiration in
-            try await alignment.getAspirationDashboard(
-                .with { $0.aspirationID = aspiration.id }, options: Self.options)
-        }
-        let goals = boards.flatMap(\.goals)
-        return Alignment(
-            aspirations: try list.map {
-                LifeAspiration(id: try RecordID(wire: $0.id), title: $0.title, isActive: $0.activity == .active)
-            },
-            goals: try goals.map(\.goal).map {
-                Goal(
-                    id: try RecordID(wire: $0.id), aspiration: try RecordID(wire: $0.aspirationID),
-                    title: $0.title, target: try Day(wire: $0.target), isActive: $0.status == .active)
-            },
-            projects: try goals.flatMap(\.projects).map {
-                Project(
-                    id: try RecordID(wire: $0.id), goal: try RecordID(wire: $0.goalID), title: $0.title,
-                    isActive: $0.status == .active)
-            },
-            goalOfRoutine: Dictionary(
-                uniqueKeysWithValues: try goals.flatMap(\.routines).map {
-                    (try RecordID(wire: $0.id), try RecordID(wire: $0.goalID))
-                }))
-    }
-}
-
-/// Runs `work` on every item at once and returns the results in item order.
-private func inOrder<Item: Sendable, Result: Sendable>(
-    _ items: [Item], _ work: @escaping @Sendable (Item) async throws -> Result
-) async throws -> [Result] {
-    try await withThrowingTaskGroup(of: (Int, Result).self) { group in
-        for (index, item) in items.enumerated() {
-            group.addTask { (index, try await work(item)) }
-        }
-        var results: [Int: Result] = [:]
-        for try await (index, result) in group { results[index] = result }
-        return items.indices.compactMap { results[$0] }
-    }
-}
-
-// MARK: Reading messages
-
-private func unreadable(_ what: String) -> ServerRefusal {
-    ServerRefusal(.refused, "The server sent \(what), which this app cannot read.")
-}
-
-extension RecordID {
-    fileprivate init(wire text: String) throws {
-        guard let id = Self(text) else { throw unreadable("the id “\(text)”") }
-        self = id
-    }
-}
-
-extension Day {
-    fileprivate init(wire text: String) throws {
-        guard let day = Day(iso: text) else { throw unreadable("the date “\(text)”") }
-        self = day
-    }
-}
-
-extension Action {
-    fileprivate init(_ message: Lifeos_V1_Action) throws {
-        guard let title = try? Title(message.title) else { throw unreadable("an Action without a title") }
-        guard let priority = Priority(message.priority) else { throw unreadable("an unknown priority") }
-        let link: Link =
-            if message.hasProjectID {
-                .project(try RecordID(wire: message.projectID))
-            } else if message.hasRoutineID {
-                .routine(try RecordID(wire: message.routineID))
-            } else {
-                .none
-            }
-        self.init(
-            id: try RecordID(wire: message.id), title: title, doDate: try Day(wire: message.doDate),
-            priority: priority, completedOn: message.hasCompletedOn ? try Day(wire: message.completedOn) : nil,
-            link: link)
-    }
-}
-
-extension DailyEntry {
-    fileprivate init(_ message: Lifeos_V1_DailyEntry) throws {
-        self.init(
-            date: try Day(wire: message.date), success: try message.successIds.map { try RecordID(wire: $0) },
-            reflection: message.reflection, version: message.version)
-    }
-}
-
-extension Tracker {
-    fileprivate init(_ message: Lifeos_V1_Tracker) throws {
-        let kind: Kind =
-            switch message.kind.kind {
-            case .number(let number): .number(unit: number.unit, decimals: Int(number.decimals))
-            case .scale: .scale
-            case .yesNo: .yesNo
-            case nil: throw unreadable("a Tracker without a kind")
-            }
-        self.init(id: try RecordID(wire: message.id), name: message.name, kind: kind)
-    }
-}
-
-extension TrackedValue {
-    fileprivate init?(_ message: Lifeos_V1_TrackedValue) {
-        switch message.value {
-        case .number(let text): self = .number(text)
-        case .scale(let point): self = .scale(Int(point))
-        case .yesNo(let yes): self = .yesNo(yes)
-        case nil: return nil
+    public func create(_ bit: NeuroBit) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.createNeuroBit(
+                .with {
+                    ($0.id, $0.title, $0.kind) = (bit.id.text, bit.title, .init(bit.kind))
+                    ($0.url, $0.body, $0.topicIds) = (bit.url, bit.body, bit.topics.map(\.text))
+                }, options: Self.options)
         }
     }
-}
 
-extension Priority {
-    fileprivate init?(_ message: Lifeos_V1_Priority) {
-        guard let match = Priority.allCases.first(where: { Lifeos_V1_Priority($0) == message }) else { return nil }
-        self = match
+    public func save(_ bit: NeuroBit) async throws(ServerRefusal) {
+        try await ask(about: "NeuroBit") {
+            _ = try await knowledgeZone.saveNeuroBit(
+                .with {
+                    ($0.id, $0.title, $0.expectedVersion) = (bit.id.text, bit.title, bit.version)
+                    ($0.url, $0.body, $0.topicIds) = (bit.url, bit.body, bit.topics.map(\.text))
+                    if let stage = bit.stage { $0.stage = .init(stage) }
+                    if let rating = bit.rating { $0.rating = UInt32(rating) }
+                }, options: Self.options)
+        }
     }
-}
 
-extension Lifeos_V1_Priority {
-    package init(_ priority: Priority) {
-        self =
-            switch priority {
-            case .urgent: .urgent
-            case .scheduled: .scheduled
-            case .p1: .p1
-            case .p2: .p2
-            case .p3: .p3
-            case .p4: .p4
-            case .quick: .quick
-            case .reminder: .reminder
-            }
+    public func create(_ person: Person) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.createPerson(
+                .with {
+                    ($0.id, $0.name, $0.note) = (person.id.text, person.name, person.note)
+                    $0.topicIds = person.topics.map(\.text)
+                }, options: Self.options)
+        }
+    }
+
+    public func save(_ person: Person) async throws(ServerRefusal) {
+        try await ask(about: "Person") {
+            _ = try await knowledgeZone.savePerson(
+                .with {
+                    ($0.id, $0.name, $0.note) = (person.id.text, person.name, person.note)
+                    ($0.topicIds, $0.expectedVersion) = (person.topics.map(\.text), person.version)
+                }, options: Self.options)
+        }
+    }
+
+    public func add(_ interaction: Interaction) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.addInteraction(
+                .with {
+                    ($0.id, $0.personID) = (interaction.id.text, interaction.person.text)
+                    ($0.on, $0.note) = (interaction.on.iso, interaction.note)
+                }, options: Self.options)
+        }
+    }
+
+    public func edit(_ interaction: Interaction) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.editInteraction(
+                .with { ($0.id, $0.on, $0.note) = (interaction.id.text, interaction.on.iso, interaction.note) },
+                options: Self.options)
+        }
+    }
+
+    public func mark(_ notable: Notable) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.markNotable(
+                .with {
+                    ($0.id, $0.today, $0.note) = (notable.id.text, notable.markedOn.iso, notable.note)
+                    $0.item = .init(notable.item)
+                }, options: Self.options)
+        }
+    }
+
+    public func setNote(_ note: String, of notable: RecordID<Notable>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.editNotable(
+                .with { ($0.id, $0.note) = (notable.text, note) }, options: Self.options)
+        }
+    }
+
+    public func unmark(_ notable: RecordID<Notable>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await knowledgeZone.unmarkNotable(.with { $0.id = notable.text }, options: Self.options)
+        }
     }
 }

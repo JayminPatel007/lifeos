@@ -63,6 +63,25 @@ public struct Day: Hashable, Comparable, Sendable {
         let year = parts.year == today.parts.year ? "" : " \(parts.year)"
         return "\(Self.weekdays[weekday]), \(parts.day) \(Self.months[parts.month - 1])\(year)"
     }
+    public var year: Int { parts.year }
+    /// 1 to 12.
+    public var month: Int { parts.month }
+    public var dayOfMonth: Int { parts.day }
+    public var firstOfMonth: Day { adding(1 - parts.day) }
+    public var firstOfNextMonth: Day { firstOfMonth.adding(32).firstOfMonth }
+    public var monthName: String { Self.months[parts.month - 1] }
+    /// "28 Jan", with the year where it could be read as another one.
+    public func short(today: Day) -> String {
+        let isRecent = self <= today && days(until: today) < 330
+        return year == today.year || isRecent ? short : "\(short) \(year)"
+    }
+    /// "25–31 January" or "29 March – 4 April"
+    public static func week(_ monday: Day) -> String {
+        let sunday = monday.adding(6)
+        return monday.month == sunday.month
+            ? "\(monday.dayOfMonth)–\(sunday.dayOfMonth) \(sunday.monthName)"
+            : "\(monday.dayOfMonth) \(monday.monthName) – \(sunday.dayOfMonth) \(sunday.monthName)"
+    }
     /// "Wed"
     public var weekdayShort: String { String(Self.weekdays[weekday].prefix(3)) }
 

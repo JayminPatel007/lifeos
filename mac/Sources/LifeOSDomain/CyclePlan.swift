@@ -1,0 +1,183 @@
+/// The DuoCycle screen: will the priorities land in the time left?
+public struct CyclePlan: Equatable, Sendable {
+    public struct Lane: Equatable, Sendable {
+        public let goal: Goal
+        public let hue: Hue?
+        /// Actions done in each week up to this one.
+        public let weeks: [Int]
+        /// Open Actions from today to the end of the DuoCycle, by day.
+        public let planned: [Action]
+        /// Projects that are due inside the DuoCycle and not completed.
+        public let targets: [Project]
+        /// "Nothing planned after 5 Feb"
+        public let warning: String
+    }
+    public struct PriorityRow: Equatable, Sendable {
+        public let index: Int
+        public let priority: DuoCycle.Priority
+        public let lane: Lane?
+    }
+    public let priorities: [PriorityRow]
+    /// Active Goals that no priority names.
+    public let others: [Lane]
+    public var achieved: Int { priorities.count { $0.priority.isAchieved } }
+
+    public init(_ life: LifeData, _ cycle: DuoCycle) {
+        let today = life.today, days = cycle.start...cycle.lastDay
+        func lane(_ goal: Goal) -> Lane {
+            let planned = life.planned(for: goal).filter { days.contains($0.doDate) }
+            let warning = planned.last.map {
+                "Nothing planned after \($0.doDate == today ? "today" : $0.doDate.short)"
+            }
+            return Lane(
+                goal: goal, hue: life.alignment.hue(of: goal),
+                weeks: cycle.weekStarts.filter { $0 <= today }.map { life.done(for: goal, in: $0...$0.adding(6)) },
+                planned: planned,
+                targets: life.alignment.projects.filter {
+                    $0.goal == goal.id && $0.status != .completed && days.contains($0.target)
+                },
+                warning: warning ?? "Nothing planned")
+        }
+        priorities = cycle.priorities.enumerated().map { index, priority in
+            PriorityRow(index: index, priority: priority, lane: life.alignment.goal(priority.goal).map(lane))
+        }
+        let named = Set(cycle.priorities.compactMap(\.goal))
+        others = life.alignment.activeGoals.filter { !named.contains($0.id) }.map(lane)
+    }
+}
+
+/// The Year screen: where does each Life Aspiration land?
+public struct YearPlan: Equatable, Sendable {
+    public struct Mark: Identifiable, Equatable, Sendable {
+        public enum Shape: Equatable, Sendable {
+            /// From the later of today and 1 January to the target or year's end.
+            case ribbon(from: Day, to: Day), outline(from: Day, to: Day)
+            case check(Day), late(Day)
+        }
+        public var id: RecordID<Goal> { goal.id }
+        public let goal: Goal
+        public let shape: Shape
+        public let label: String
+    }
+    public struct Row: Identifiable, Equatable, Sendable {
+        public var id: RecordID<LifeAspiration> { aspiration.id }
+        public let aspiration: LifeAspiration
+        public let hue: Hue
+        public let marks: [Mark]
+        public let status: String
+        public let needsAttention: Bool
+    }
+    public struct Slot: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable { case current, free, past(achieved: Int, of: Int), planned }
+        public let start: Day
+        public let kind: Kind
+    }
+    public let rows: [Row]
+    public let slots: [Slot]
+    public var freeSlots: Int { slots.count { $0.kind == .free } }
+
+    /// `cycles` are the DuoCycles that start in `year`.
+    public init(_ life: LifeData, year: Int, cycles: [DuoCycle]) {
+        let today = life.today
+        let first = Day(year: year, month: 1, day: 1)!, last = Day(year: year, month: 12, day: 31)!
+        rows = life.alignment.aspirations.filter(\.isActive).compactMap { aspiration in
+            guard let hue = life.alignment.hue(of: aspiration.id) else { return nil }
+            let goals = life.alignment.goals.filter { $0.aspiration == aspiration.id }
+            let marks = goals.sorted { ($0.status, $0.target) < ($1.status, $1.target) }.compactMap { goal -> Mark? in
+                let from = max(today, first), to = min(goal.target, last)
+                switch goal.status {
+                case .dropped: return nil
+                case .completed:
+                    guard goal.target.year == year else { return nil }
+                    return Mark(goal: goal, shape: .check(goal.target), label: "Completed")
+                case .active, .notStarted:
+                    guard today <= last, goal.target >= first else { return nil }
+                    if goal.target < today {
+                        return Mark(goal: goal, shape: .late(today), label: late(goal.target, today))
+                    }
+                    let more = (life.duoCycle?.lastDay ?? today).days(until: goal.target) / (DuoCycle.weeks * 7)
+                    let when =
+                        life.duoCycle.map { goal.target <= $0.lastDay } == true
+                        ? "during this DuoCycle"
+                        : more > 0 ? "after \(more) more DuoCycle\(more == 1 ? "" : "s")" : "during the next DuoCycle"
+                    let status = goal.isActive ? "" : ", Not started"
+                    return Mark(
+                        goal: goal, shape: goal.isActive ? .ribbon(from: from, to: to) : .outline(from: from, to: to),
+                        label: "\(goal.target.short(today: today))\(status), \(when)")
+                }
+            }
+            let active = goals.count(where: \.isActive), completed = marks.count { if case .check = $0.shape { true } else { false } }
+            return Row(
+                aspiration: aspiration, hue: hue, marks: marks,
+                status: active == 0
+                    ? "No active Goal" : "\(active) active\(completed > 0 ? ", \(completed) completed" : "")",
+                needsAttention: active == 0)
+        }
+        var slots = cycles.sorted { $0.start < $1.start }.map { cycle in
+            Slot(
+                start: cycle.start,
+                kind: cycle.lastDay < today
+                    ? .past(achieved: cycle.priorities.count(where: \.isAchieved), of: cycle.priorities.count)
+                    : cycle.start > today ? .planned : .current)
+        }
+        // Later slots follow the last DuoCycle, or start next Monday.
+        var next = slots.last?.start.adding(DuoCycle.weeks * 7) ?? max(first, today).adding(6).monday
+        if next < today { next = today.adding(6).monday }
+        while next.adding(DuoCycle.weeks * 7 - 1) <= last {
+            slots.append(Slot(start: next, kind: .free))
+            next = next.adding(DuoCycle.weeks * 7)
+        }
+        self.slots = slots
+    }
+}
+
+/// "Due 12 Jan, 16 days late"
+public func late(_ target: Day, _ today: Day) -> String {
+    let days = target.days(until: today)
+    return "Due \(target.short(today: today)), \(days) day\(days == 1 ? "" : "s") late"
+}
+
+public struct AnnualReview: Equatable, Sendable {
+    public static let maxCharacters = 10_000
+    public let year: Int
+    public var highlights, lessons, nextFocus: String
+    public private(set) var isComplete: Bool
+    public let version: Int64
+    public init(
+        year: Int, highlights: String = "", lessons: String = "", nextFocus: String = "", isComplete: Bool = false,
+        version: Int64 = 0
+    ) {
+        (self.year, self.highlights, self.lessons, self.nextFocus) = (year, highlights, lessons, nextFocus)
+        (self.isComplete, self.version) = (isComplete, version)
+    }
+    public mutating func complete() { isComplete = true }
+    public mutating func reopen() { isComplete = false }
+}
+
+/// One year: the review and what the year added up to.
+public struct YearSnapshot: Equatable, Sendable {
+    public struct TrackerYear: Equatable, Sendable {
+        public let summary: TrackerSummary
+        /// January to December. `nil` for a month with no value.
+        public let months: [Double?]
+        public init(summary: TrackerSummary, months: [Double?]) { (self.summary, self.months) = (summary, months) }
+    }
+    public let life: LifeData
+    public let review: AnnualReview
+    public let actionsCompleted: Int
+    public let goalsCompleted: [RecordID<Goal>]
+    public let cycles: [DuoCycle]
+    public let reviewsCompleted: Int
+    public let weeks: Int
+    public let trackers: [TrackerYear]
+    public init(
+        life: LifeData, review: AnnualReview, actionsCompleted: Int, goalsCompleted: [RecordID<Goal>],
+        cycles: [DuoCycle], reviewsCompleted: Int, weeks: Int, trackers: [TrackerYear]
+    ) {
+        (self.life, self.review, self.actionsCompleted, self.goalsCompleted) =
+            (life, review, actionsCompleted, goalsCompleted)
+        (self.cycles, self.reviewsCompleted, self.weeks, self.trackers) = (cycles, reviewsCompleted, weeks, trackers)
+    }
+    public var notables: [Notable] { life.notables.filter { $0.markedOn.year == review.year } }
+    public var priorities: [DuoCycle.Priority] { cycles.flatMap(\.priorities) }
+}

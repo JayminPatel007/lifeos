@@ -1,0 +1,55 @@
+/// Starts with nothing, as a new user does, and builds a small life by hand.
+extension Scenario {
+    func firstUse() async throws {
+        let app = try open()
+        print("nothing yet")
+        try app.see("Nothing planned for today")
+        try shoot(app, "empty")
+        for (tab, words, name) in [
+            ("Week", "No active Goals yet", "week-empty"), ("DuoCycle", "Nothing is steering these weeks", "nocycle"),
+            ("Year", "DuoCycles, 5 more fit this year", "year-empty"), ("Knowledge", "No Topics yet", "topics-empty"),
+            ("NeuroBits", "No NeuroBits yet. A NeuroBit is something you watch, read, or write down.", "bits-empty"),
+            ("People", "No people yet", "people-empty"), ("Remembrance", "Nothing marked Notable in 2027.", "remember-empty"),
+        ] {
+            try app.press(tab)
+            try app.see(words)
+            try shoot(app, name)
+        }
+
+        print("a first life")
+        try app.press("Alignment Zone")
+        try app.see("What is your life for?")
+        try shoot(app, "overview-empty")
+        try app.press("Write your Purpose")
+        try app.type("Leave things better.", into: "Purpose", role: "AXTextArea")
+        try app.press("Save")
+        try app.gone("Write your Purpose")
+        try app.type("Health", into: "New Life Aspiration")
+        try app.enter("To be there for a long time", into: "Why it matters")
+        try app.press("Health, No active Goal, Inactive")
+        try app.press("Add a Goal")
+        try app.type("Walk every day", into: "Title")
+        try app.enter("2027-06-30", into: "Target")
+        try app.press("Activate, Walk every day")
+        try app.press("Add project, Walk every day")
+        try app.type("Find good shoes", into: "Title")
+        try app.enter("2027-02-28", into: "Target")
+        try app.press("Project Find good shoes")
+        try app.press("Activate, Find good shoes")
+        try app.press("Add an Action to Find good shoes")
+        try app.enter("Visit the shoe shop", into: "New Action")
+        try app.see("Visit the shoe shop, P2, serves Walk every day")
+        try app.see("1 of 1 serve a Goal")
+
+        try app.press("DuoCycle")
+        try app.press("New DuoCycle")
+        try app.type("2027-01-25", into: "Starts")
+        try app.enter("Walk 100 km", into: "Priority 1")
+        try app.see("Priorities, 0 of 1 achieved")
+        try app.press("Edit priorities")
+        try app.enter("Walk 120 km", into: "Priority 1")
+        try await stored("the new priority in week 1") { try await life().duoCycle?.priorities[0].title == "Walk 120 km" }
+        try shoot(app, "first-duocycle")
+        try check(try await life().gaps.isEmpty, "nothing left out")
+    }
+}

@@ -83,7 +83,34 @@ do { repository = try GRPCRepository(host: options.host, port: options.port) } c
     exit(1)
 }
 let fixedToday = options.today
-let store = DayStore(repository: repository, theme: options.theme ?? .dark) { fixedToday ?? localToday() }
+/// The theme that was chosen last. Scenarios name theirs, and it is not kept.
+let savedTheme: Theme = UserDefaults.standard.string(forKey: "theme") == "light" ? .light : .dark
+weak var themedWindow: NSWindow?
+let store = AppStore(
+    repository: repository, theme: options.theme ?? savedTheme,
+    saveTheme: { theme in
+        themedWindow?.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
+        if options.theme == nil { UserDefaults.standard.set(theme == .light ? "light" : "dark", forKey: "theme") }
+    }
+) { fixedToday ?? localToday() }
+
+@MainActor final class CommandTarget: NSObject {
+    @objc func run(_ item: NSMenuItem) {
+        if let command = AppStore.Command(rawValue: item.tag) { store.perform(command) }
+    }
+}
+let commands = CommandTarget()
+let goMenu = NSMenu(title: "Go")
+for (title, command, key) in [
+    ("Focus Zone", AppStore.Command.focus, "1"), ("Alignment Zone", .alignment, "2"), ("Cycles", .cycles, "3"),
+    ("Knowledge", .knowledge, "4"), ("New Action", .newAction, "n"), ("Switch Light and Dark", .theme, "L"),
+] {
+    let item = goMenu.addItem(withTitle: title, action: #selector(CommandTarget.run(_:)), keyEquivalent: key)
+    (item.target, item.tag) = (commands, command.rawValue)
+}
+let goItem = NSMenuItem()
+goItem.submenu = goMenu
+menu.addItem(goItem)
 
 let window = NSWindow(
     contentRect: NSRect(origin: .zero, size: RootView.windowSize),
@@ -92,12 +119,17 @@ window.title = "LifeOS"
 window.contentView = NSHostingView(rootView: RootView(store: store))
 window.setContentSize(RootView.windowSize)
 window.contentMinSize = RootView.windowSize
-window.appearance = NSAppearance(named: options.theme == .light ? .aqua : .darkAqua)
+window.appearance = NSAppearance(named: (options.theme ?? savedTheme) == .light ? .aqua : .darkAqua)
+themedWindow = window
 window.center()
 
 if options.background { window.orderBack(nil) } else {
     window.makeKeyAndOrderFront(nil)
     app.activate()
+}
+
+let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+    MainActor.assumeIsolated { store.handle(event) } ? nil : event
 }
 
 Task {

@@ -1,0 +1,571 @@
+import LifeOSDomain
+import SwiftUI
+
+/// The forms. Each is a dialog over the open screen.
+enum Dialog {
+    case newGoal(LifeAspiration), newProject(Goal), newRoutine(Goal)
+    case duoCycle(editing: DuoCycle?)
+    case purpose(PillarsAndPurpose)
+    case topic(editing: Topic?, title: String)
+    case neuroBit(editing: NeuroBit?, topics: [RecordID<Topic>], title: String)
+    case person(editing: Person?, name: String)
+    case notable(Notable.Item, title: String, existing: Notable?)
+}
+
+struct DialogLayer: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let dialog: Dialog
+    var body: some View {
+        ZStack {
+            // A click here does nothing, so typed text is never lost.
+            theme.scrim.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
+            Group {
+                switch dialog {
+                case .newGoal(let aspiration): NewGoal(store: store, aspiration: aspiration)
+                case .newProject(let goal): NewProject(store: store, goal: goal)
+                case .newRoutine(let goal): NewRoutine(store: store, goal: goal)
+                case .duoCycle(let cycle): DuoCycleForm(store: store, editing: cycle)
+                case .purpose(let stored): PurposeForm(store: store, stored: stored)
+                case .topic(let topic, let title): TopicForm(store: store, editing: topic, title: title)
+                case .neuroBit(let bit, let topics, let title):
+                    NeuroBitForm(store: store, editing: bit, topics: topics, title: title)
+                case .person(let person, let name): PersonForm(store: store, editing: person, name: name)
+                case .notable(let item, let title, let existing):
+                    NotableForm(store: store, item: item, title: title, existing: existing)
+                }
+            }
+        }
+        .transition(.opacity)
+    }
+}
+
+/// A dialog's box, title, error, and buttons.
+private struct DialogBox<Content: View>: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let title: String
+    var width: CGFloat = 520
+    let verb: String
+    let canSave: Bool
+    /// Returns what the server refused.
+    let save: () async -> ServerRefusal?
+    @ViewBuilder let content: (_ submit: @escaping () -> Void) -> Content
+
+    private struct Status { var isSaving = false, error: String? }
+
+    var body: some View {
+        Local(Status()) { status in
+            let submit = {
+                guard canSave, !status.wrappedValue.isSaving, !store.isUnreachable else { return }
+                status.wrappedValue = Status(isSaving: true)
+                Task {
+                    let refusal = await save()
+                    status.wrappedValue = Status(error: refusal?.message)
+                    if refusal == nil { store.dialog = nil }
+                }
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                Text(title).type(20, 650).frame(height: 26).accessibilityAddTraits(.isHeader)
+                content(submit)
+                HStack(spacing: 8) {
+                    if let error = status.wrappedValue.error { ErrorLine(error) }
+                    Spacer(minLength: 0)
+                    TextButton(title: "Cancel", size: .page) { store.dialog = nil }
+                    if status.wrappedValue.isSaving {
+                        Text("Saving…").type(12.5).foregroundStyle(theme.text2).frame(height: 32)
+                    } else {
+                        TextButton(title: verb, size: .page, isPrimary: true, action: submit)
+                            .disabled(!canSave || store.isUnreachable)
+                    }
+                }
+                .padding(.top, 6)
+            }
+            .type(13.5).padding(24).frame(width: width)
+            .background(theme.panel, in: .rect(cornerRadius: 14))
+            .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 1) }
+        }
+    }
+}
+
+/// A label column of 86, then the field, and a hint or an error under it.
+private struct FormRow<Content: View>: View {
+    @Environment(\.theme) private var theme
+    let label: String
+    var hint = ""
+    var error: String?
+    @ViewBuilder let content: Content
+    var body: some View {
+        HStack(alignment: .top, spacing: 0) {
+            Text(label).foregroundStyle(theme.text2).frame(width: 86, height: 36, alignment: .leading)
+            VStack(alignment: .leading, spacing: 5) {
+                content
+                if let error { ErrorLine(error) } else if !hint.isEmpty {
+                    Text(hint).type(12.5).foregroundStyle(theme.text2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct Under: View {
+    @Environment(\.theme) private var theme
+    let hue: Hue?
+    let title: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle().fill(theme.hue(hue)).frame(width: 10, height: 10)
+            Text(title).foregroundStyle(theme.text2).lineLimit(1)
+        }
+    }
+}
+
+/// `nil` while the field is still empty, so a form does not open with errors.
+private func titleError(_ text: String) -> String? {
+    if text.isEmpty { return nil }
+    do { _ = try Title(text) } catch { return error.reason }
+    return nil
+}
+private func dateError(_ text: String) -> String? {
+    text.count < 10 || Day(iso: text) != nil ? nil : "Write the date as YYYY-MM-DD."
+}
+private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+// MARK: Alignment
+
+private struct NewGoal: View {
+    let store: AppStore
+    let aspiration: LifeAspiration
+    private struct Draft { var title = "", target = "", topics: [RecordID<Topic>] = [], id = RecordID<Goal>() }
+    var body: some View {
+        Local(Draft()) { $draft in
+            let title = try? Title(draft.title), target = Day(iso: draft.target)
+            DialogBox(store: store, title: "New Goal", verb: "Create", canSave: title != nil && target != nil) {
+                guard let title, let target else { return nil }
+                let goal = Goal(
+                    id: draft.id, aspiration: aspiration.id, title: title.text, target: target, status: .notStarted,
+                    topics: draft.topics)
+                let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
+                    try await repository.create(goal)
+                }
+                if refusal == nil { store.open(goal) }
+                return refusal
+            } content: { submit in
+                Under(hue: store.life?.alignment.hue(of: aspiration.id), title: aspiration.title)
+                FormRow(label: "Title", error: titleError(draft.title)) {
+                    Field(
+                        name: "Title", text: $draft.title, prompt: "What will be true when it is done?",
+                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                }
+                FormRow(
+                    label: "Target", hint: "3 to 12 months away works best.", error: dateError(draft.target)
+                ) {
+                    Field(
+                        name: "Target", text: $draft.target, prompt: "YYYY-MM-DD",
+                        isInvalid: dateError(draft.target) != nil, submit: submit
+                    ).frame(width: 130)
+                }
+                TopicsRow(store: store, topics: $draft.topics)
+            }
+        }
+    }
+}
+
+private struct TopicsRow: View {
+    let store: AppStore
+    @Binding var topics: [RecordID<Topic>]
+    var body: some View {
+        FormRow(label: "Topics", hint: topics.isEmpty ? "Optional, up to 5" : "\(topics.count) of 5") {
+            TopicPicker(topics: store.life?.topics ?? [], chosen: topics) { topics = $0 }.padding(.top, 4)
+        }
+    }
+}
+
+private struct NewProject: View {
+    let store: AppStore
+    let goal: Goal
+    private struct Draft { var title = "", target = "", id = RecordID<Project>() }
+    var body: some View {
+        Local(Draft()) { $draft in
+            let title = try? Title(draft.title), target = Day(iso: draft.target)
+            DialogBox(store: store, title: "New Project", verb: "Create", canSave: title != nil && target != nil) {
+                guard let title, let target else { return nil }
+                let project = Project(id: draft.id, goal: goal.id, title: title.text, target: target, status: .planned)
+                return await store.change { (repository, _) async throws(ServerRefusal) in
+                    try await repository.create(project)
+                }
+            } content: { submit in
+                Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
+                FormRow(label: "Title", error: titleError(draft.title)) {
+                    Field(
+                        name: "Title", text: $draft.title, prompt: "What will be finished?",
+                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                }
+                FormRow(label: "Target", error: dateError(draft.target)) {
+                    Field(
+                        name: "Target", text: $draft.target, prompt: "YYYY-MM-DD",
+                        isInvalid: dateError(draft.target) != nil, submit: submit
+                    ).frame(width: 130)
+                }
+            }
+        }
+    }
+}
+
+private struct NewRoutine: View {
+    let store: AppStore
+    let goal: Goal
+    private struct Draft { var title = "", id = RecordID<Routine>() }
+    var body: some View {
+        Local(Draft()) { $draft in
+            let title = try? Title(draft.title)
+            DialogBox(store: store, title: "New Routine", verb: "Create", canSave: title != nil) {
+                guard let title else { return nil }
+                let routine = Routine(id: draft.id, goal: goal.id, title: title.text, status: .active)
+                return await store.change { (repository, _) async throws(ServerRefusal) in
+                    try await repository.create(routine)
+                }
+            } content: { submit in
+                Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
+                FormRow(label: "Title", error: titleError(draft.title)) {
+                    Field(
+                        name: "Title", text: $draft.title, prompt: "What do you do again and again?",
+                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                }
+            }
+        }
+    }
+}
+
+private struct PurposeForm: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let stored: PillarsAndPurpose
+    private struct Draft { var purpose: String, pillars: [String] }
+    var body: some View {
+        Local(Draft(purpose: stored.purpose, pillars: stored.pillars)) { $draft in
+            let problems = PillarsAndPurpose.problems(in: draft.pillars)
+            DialogBox(store: store, title: "Purpose and Pillars", width: 560, verb: "Save", canSave: problems.isEmpty) {
+                let new = PillarsAndPurpose(
+                    purpose: trimmed(draft.purpose), pillars: draft.pillars.map(trimmed), version: stored.version)
+                return await store.change { (repository, _) async throws(ServerRefusal) in
+                    try await repository.save(new)
+                }
+            } content: { submit in
+                FormRow(label: "Purpose") {
+                    TextArea(name: "Purpose", text: $draft.purpose, prompt: "What is your life for?", lines: 3)
+                }
+                FormRow(label: "Pillars", hint: "Two to six work best.") {
+                    ForEach(draft.pillars.indices, id: \.self) { index in
+                        // An empty new field is not a mistake yet.
+                        let error = draft.pillars[index].isEmpty ? nil : problems[index]
+                        HStack(spacing: 8) {
+                            Field(
+                                name: "Pillar \(index + 1)",
+                                text: Binding(
+                                    get: { index < draft.pillars.count ? draft.pillars[index] : "" },
+                                    set: { if index < draft.pillars.count { draft.pillars[index] = $0 } }),
+                                isInvalid: error != nil, submit: submit)
+                            IconButton(name: "Remove Pillar \(index + 1)", glyph: .close) {
+                                draft.pillars.remove(at: index)
+                            }
+                        }
+                        if let error { ErrorLine(error) }
+                    }
+                    if draft.pillars.count < PillarsAndPurpose.maxPillars {
+                        TextButton(title: "Add Pillar", size: .footer) { draft.pillars.append("") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: DuoCycle
+
+private struct DuoCycleForm: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let editing: DuoCycle?
+    private struct Draft {
+        var start: String
+        var priorities: [DuoCycle.Priority]
+        var id = RecordID<DuoCycle>()
+    }
+
+    private var draft: Draft {
+        let empty = DuoCycle.Priority(title: "")
+        if let editing {
+            let missing = DuoCycle.maxPriorities - editing.priorities.count
+            return Draft(start: editing.start.iso, priorities: editing.priorities + Array(repeating: empty, count: missing))
+        }
+        // Next Monday, or the Monday after the current DuoCycle.
+        let start = store.life?.duoCycle.map { $0.lastDay.adding(1) } ?? store.today.adding(6).monday
+        return Draft(start: start.iso, priorities: Array(repeating: empty, count: DuoCycle.maxPriorities))
+    }
+
+    var body: some View {
+        Local(draft) { $draft in
+            let existing = editing == nil ? [store.life?.duoCycle, store.life?.nextDuoCycle].compactMap { $0 } : []
+            let startError: String? = {
+                do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, existing: existing) } catch {
+                    return error == .notADate && draft.start.count < 10 ? nil : error.reason
+                }
+                return nil
+            }()
+            let cycle: DuoCycle? = {
+                if var editing {
+                    guard (try? editing.replacePriorities(draft.priorities)) != nil else { return nil }
+                    return editing
+                }
+                guard
+                    let new = try? DuoCycle.new(start: draft.start, priorities: draft.priorities, existing: existing)
+                else { return nil }
+                return DuoCycle(id: draft.id, start: new.start, priorities: new.priorities)
+            }()
+            DialogBox(
+                store: store, title: editing == nil ? "New DuoCycle" : "Edit DuoCycle", width: 680,
+                verb: editing == nil ? "Create" : "Save", canSave: cycle != nil
+            ) {
+                guard let cycle else { return nil }
+                return await store.change { (repository, today) async throws(ServerRefusal) in
+                    if editing == nil {
+                        try await repository.create(cycle)
+                    } else {
+                        try await repository.save(cycle, today: today)
+                    }
+                }
+            } content: { submit in
+                Text("Eight weeks toward one to three priorities. They lock when the second week begins.")
+                    .foregroundStyle(theme.text2)
+                FormRow(label: "Starts", error: startError) {
+                    Field(
+                        name: "Starts", text: $draft.start, prompt: "YYYY-MM-DD", isInvalid: startError != nil,
+                        startsFocused: editing == nil, submit: submit
+                    ).disabled(editing != nil).opacity(editing == nil ? 1 : 0.45)
+                }
+                ForEach(0..<DuoCycle.maxPriorities, id: \.self) { index in
+                    let priority = draft.priorities[index]
+                    FormRow(label: "Priority \(index + 1)") {
+                        HStack(spacing: 8) {
+                            Field(
+                                name: "Priority \(index + 1)",
+                                text: Binding(
+                                    get: { draft.priorities[index].title },
+                                    set: {
+                                        draft.priorities[index] = .init(
+                                            title: $0, goal: priority.goal, isAchieved: priority.isAchieved)
+                                    }),
+                                prompt: index == 0 ? "What would make it a success?" : "Optional", submit: submit)
+                            goalSelect(priority, index) { goal in
+                                draft.priorities[index] = .init(
+                                    title: draft.priorities[index].title, goal: goal, isAchieved: priority.isAchieved)
+                            }
+                            .frame(width: 236)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func goalSelect(
+        _ priority: DuoCycle.Priority, _ index: Int, choose: @escaping (RecordID<Goal>?) -> Void
+    ) -> some View {
+        let alignment = store.life?.alignment
+        return SelectField(
+            store: store, name: "Goal of priority \(index + 1)",
+            chosen: alignment?.goal(priority.goal)?.title ?? "No Goal",
+            choices: [Choice(title: "No Goal", isOn: priority.goal == nil) { choose(nil) }]
+                + (alignment?.activeGoals ?? []).map { goal in
+                    Choice(title: goal.title, isOn: goal.id == priority.goal) { choose(goal.id) }
+                })
+    }
+}
+
+// MARK: Knowledge
+
+private struct TopicForm: View {
+    let store: AppStore
+    let editing: Topic?
+    let title: String
+    private struct Draft { var title: String, details: String, id = RecordID<Topic>() }
+    var body: some View {
+        Local(Draft(title: editing?.title ?? title, details: editing?.details ?? "")) { $draft in
+            let taken = store.life?.topics.first {
+                $0.id != editing?.id && $0.title.lowercased() == trimmed(draft.title).lowercased()
+            }
+            let error = taken.map { "Another Topic is named \($0.title)." } ?? titleError(draft.title)
+            DialogBox(
+                store: store, title: editing == nil ? "New Topic" : "Edit Topic", verb: editing == nil ? "Create" : "Save",
+                canSave: !trimmed(draft.title).isEmpty && error == nil
+            ) {
+                let topic = Topic(
+                    id: editing?.id ?? draft.id, title: trimmed(draft.title), details: trimmed(draft.details))
+                return await store.change { (repository, _) async throws(ServerRefusal) in
+                    if editing == nil { try await repository.create(topic) } else { try await repository.save(topic) }
+                }
+            } content: { submit in
+                FormRow(label: "Title", error: error) {
+                    Field(
+                        name: "Title", text: $draft.title, prompt: "Running", isInvalid: error != nil,
+                        startsFocused: true, submit: submit)
+                }
+                FormRow(label: "Description") {
+                    Field(name: "Description", text: $draft.details, prompt: "What belongs here? (optional)", submit: submit)
+                }
+            }
+        }
+    }
+}
+
+private struct NeuroBitForm: View {
+    enum KindName: String, CaseIterable { case media = "Media", note = "Note", document = "Document" }
+    let store: AppStore
+    let editing: NeuroBit?
+    let topics: [RecordID<Topic>]
+    let title: String
+    private struct Draft {
+        var kind = KindName.media, title = "", url = "", body = ""
+        var topics: [RecordID<Topic>] = []
+        var id = RecordID<NeuroBit>()
+    }
+    private var draft: Draft {
+        guard let bit = editing else { return Draft(title: title, topics: topics) }
+        return Draft(
+            kind: KindName(rawValue: bit.kind.name)!, title: bit.title, url: bit.url, body: bit.body, topics: bit.topics,
+            id: bit.id)
+    }
+
+    var body: some View {
+        Local(draft) { $draft in
+            let linkError = draft.kind == .note ? nil : NeuroBit.problem(withLink: draft.url)
+            DialogBox(
+                store: store, title: editing == nil ? "New NeuroBit" : "Edit NeuroBit", width: 560,
+                verb: editing == nil ? "Create" : "Save", canSave: (try? Title(draft.title)) != nil && linkError == nil
+            ) {
+                let kind: NeuroBit.Kind =
+                    editing?.kind
+                    ?? (draft.kind == .media ? .media(.plan, rating: nil) : draft.kind == .note ? .note : .document)
+                let bit = NeuroBit(
+                    id: draft.id, title: trimmed(draft.title), kind: kind,
+                    url: draft.kind == .note ? "" : trimmed(draft.url),
+                    body: draft.kind == .media ? (editing?.body ?? "") : trimmed(draft.body), topics: draft.topics,
+                    version: editing?.version ?? 0)
+                let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
+                    if editing == nil { try await repository.create(bit) } else { try await repository.save(bit) }
+                }
+                if refusal == nil { store.selectedBit = bit.id }
+                return refusal
+            } content: { submit in
+                if editing == nil {
+                    FormRow(
+                        label: "Kind",
+                        hint: draft.kind == .media
+                            ? "Media is a video, podcast, course or book. The kind cannot change later."
+                            : draft.kind == .note
+                                ? "A Note is your own thinking. The kind cannot change later."
+                                : "A Document is something to refer to. The kind cannot change later."
+                    ) {
+                        SegmentedControl(
+                            segments: KindName.allCases.map { ($0, $0.rawValue) }, chosen: draft.kind, size: .form,
+                            name: "Kind"
+                        ) { draft.kind = $0 }
+                    }
+                }
+                FormRow(label: "Title", error: titleError(draft.title)) {
+                    Field(
+                        name: "Title", text: $draft.title, prompt: "A book, a course, a podcast…",
+                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                }
+                if draft.kind != .note {
+                    FormRow(label: "Link", error: linkError) {
+                        Field(
+                            name: "Link", text: $draft.url, prompt: "Optional", isInvalid: linkError != nil,
+                            submit: submit)
+                    }
+                }
+                TopicsRow(store: store, topics: $draft.topics)
+                if draft.kind != .media {
+                    FormRow(label: "Text") {
+                        TextArea(name: "Text", text: $draft.body, prompt: "In your own words", lines: 5, fills: true)
+                            .frame(height: 130)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct PersonForm: View {
+    let store: AppStore
+    let editing: Person?
+    let name: String
+    private struct Draft { var name: String, note: String, topics: [RecordID<Topic>], id = RecordID<Person>() }
+    var body: some View {
+        Local(Draft(name: editing?.name ?? name, note: editing?.note ?? "", topics: editing?.topics ?? [])) { $draft in
+            DialogBox(
+                store: store, title: editing == nil ? "New person" : "Edit person",
+                verb: editing == nil ? "Create" : "Save", canSave: !trimmed(draft.name).isEmpty
+            ) {
+                let person = Person(
+                    id: editing?.id ?? draft.id, name: trimmed(draft.name), note: trimmed(draft.note),
+                    topics: draft.topics, version: editing?.version ?? 0)
+                let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
+                    if editing == nil { try await repository.create(person) } else { try await repository.save(person) }
+                }
+                if refusal == nil { store.selectedPerson = person.id }
+                return refusal
+            } content: { submit in
+                FormRow(label: "Name") {
+                    Field(name: "Name", text: $draft.name, prompt: "Anika", startsFocused: true, submit: submit)
+                }
+                FormRow(label: "Note") {
+                    Field(name: "Note", text: $draft.note, prompt: "Who they are to you (optional)", submit: submit)
+                }
+                TopicsRow(store: store, topics: $draft.topics)
+            }
+        }
+    }
+}
+
+private struct NotableForm: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let item: Notable.Item
+    let title: String
+    let existing: Notable?
+    var body: some View {
+        Local(existing?.note ?? "") { $note in
+            let isTooLong = trimmed(note).count > Notable.maxNote
+            DialogBox(
+                store: store, title: existing == nil ? "Mark notable" : "Edit note", width: 480,
+                verb: existing == nil ? "Mark" : "Save", canSave: !isTooLong
+            ) {
+                await store.change { (repository, today) async throws(ServerRefusal) in
+                    if let existing {
+                        try await repository.setNote(trimmed(note), of: existing.id)
+                    } else {
+                        try await repository.mark(Notable(item: item, title: title, markedOn: today, note: trimmed(note)))
+                    }
+                }
+            } content: { submit in
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(title).type(16, 650).lineLimit(2)
+                    if existing == nil {
+                        Text("Joins \(String(store.today.year))’s Remembrance.").foregroundStyle(theme.text2)
+                    }
+                }
+                FormRow(
+                    label: "Why", hint: "\(trimmed(note).count) of \(Notable.maxNote) characters",
+                    error: isTooLong ? "\(trimmed(note).count) of \(Notable.maxNote) characters" : nil
+                ) {
+                    Field(
+                        name: "Why", text: $note, prompt: "Why it mattered (optional)", isInvalid: isTooLong,
+                        startsFocused: true, submit: submit)
+                }
+            }
+        }
+    }
+}
