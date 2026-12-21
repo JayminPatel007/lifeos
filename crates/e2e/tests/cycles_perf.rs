@@ -1,10 +1,12 @@
 //! Cycles tab frame time with a full week: each of the seven days has
-//! three success Actions, two of them done that day, and a reflection, and
-//! the current DuoCycle has three priorities, two toward a Goal. A second
-//! probe times the Year view with a full roll-up: eight Completed Goals,
-//! six DuoCycles of three priorities with two achieved, 40 complete weekly
-//! reviews, Notables of every kind, and the three fields written. Run them
-//! with `cargo test -p e2e --release --test cycles_perf -- --ignored --nocapture`.
+//! three success Actions, two of them done that day, a reflection, and a
+//! value of each of eight Trackers, and the current DuoCycle has three
+//! priorities, two toward a Goal. A second probe times the Year view with a
+//! full roll-up: eight Completed Goals, six DuoCycles of three priorities
+//! with two achieved, 40 complete weekly reviews, Notables of every kind,
+//! eight Trackers with a value every day of the year but March, and the
+//! three fields written. Run them with
+//! `cargo test -p e2e --release --test cycles_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
 //! update, without GPU rendering. Each probe also times an empty view, a
@@ -20,7 +22,11 @@ use e2e::{Stack, wait_for_label, wait_until};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
-use proto::lifeos::v1::{GoalStatus, NeuroBitKind, NotableKind, Priority};
+use proto::lifeos::v1::tracked_value::Value;
+use proto::lifeos::v1::tracker_kind::Kind;
+use proto::lifeos::v1::{
+    GoalStatus, NeuroBitKind, NotableKind, NumberKind, Priority, ScaleKind, YesNoKind,
+};
 
 /// A Monday.
 const TODAY: &str = "2027-01-11";
@@ -94,13 +100,17 @@ fn cycles_tab_median_frame_with_a_full_week_is_within_budget() {
         ],
     );
 
+    let week = (0..7).map(|offset| monday + Days::new(offset));
+    seed_trackers(&stack, week);
+
     let (empty, _) = frame_times(&stack, EMPTY_DAY, "New DuoCycle");
     let (full, shown) = frame_times(&stack, TODAY, "Week 1 of 8");
     report("empty Cycles tab", &empty);
     report(
         &format!(
-            "full week, {} stars, {} reflections, and {} priorities shown",
-            shown.stars, shown.reflections, shown.priorities
+            "full week, {} stars, {} reflections, {} priorities, {} days of values, and {} \
+             Tracker summaries shown",
+            shown.stars, shown.reflections, shown.priorities, shown.value_days, shown.summaries
         ),
         &full,
     );
@@ -109,7 +119,9 @@ fn cycles_tab_median_frame_with_a_full_week_is_within_budget() {
         Shown {
             stars: 7 * STARS_A_DAY,
             reflections: 7,
-            priorities: 3
+            priorities: 3,
+            value_days: 7,
+            summaries: TRACKERS.len(),
         },
         "the probe timed the whole week"
     );
@@ -130,8 +142,9 @@ fn year_view_median_frame_with_a_full_rollup_is_within_budget() {
     report("empty Year view", &empty);
     report(
         &format!(
-            "full year, {} Goals, {} DuoCycles, {} achieved priorities, and {} Notable kinds shown",
-            shown.goals, shown.duo_cycles, shown.achieved, shown.notable_kinds
+            "full year, {} Goals, {} DuoCycles, {} achieved priorities, {} Notable kinds, and {} \
+             Trackers' bars shown",
+            shown.goals, shown.duo_cycles, shown.achieved, shown.notable_kinds, shown.bar_rows
         ),
         &full,
     );
@@ -142,6 +155,7 @@ fn year_view_median_frame_with_a_full_rollup_is_within_budget() {
             duo_cycles: DUO_STARTS.len(),
             achieved: 2 * DUO_STARTS.len(),
             notable_kinds: NOTABLES.len(),
+            bar_rows: TRACKERS.len(),
         },
         "the probe timed the whole roll-up"
     );
@@ -223,9 +237,65 @@ fn seed_year(stack: &Stack) {
             knowledge.mark_notable(kind, id, on, "");
         }
     }
+    let first = date("2027-01-01");
+    let year = (0..365)
+        .map(|n| first + Days::new(n))
+        .filter(|d| d.format("%m").to_string() != "03");
+    seed_trackers(stack, year);
     let paragraph = "A long year of steady work, with a slow spring, a strong summer of \
                      training, and an autumn spent shipping what mattered most.";
     cycles.write_annual_review(2027, [paragraph, paragraph, paragraph]);
+}
+
+/// Eight Trackers, the most that can be active: four Numbers, two Scales,
+/// and two Yes/Nos.
+const TRACKERS: [&str; 8] = [
+    "Sleep",
+    "Walked",
+    "Weight",
+    "Pages",
+    "Energy",
+    "Mood",
+    "Ran",
+    "Meditated",
+];
+
+/// Defines the eight Trackers and records a value of each on every day of
+/// `days`.
+fn seed_trackers(stack: &Stack, days: impl Iterator<Item = NaiveDate>) {
+    let mut cycles = stack.cycle_api();
+    let number = |unit: &str, decimals| {
+        Kind::Number(NumberKind {
+            unit: unit.to_owned(),
+            decimals,
+        })
+    };
+    let kinds = [
+        number("h", 1),
+        number("km", 2),
+        number("kg", 1),
+        number("", 0),
+        Kind::Scale(ScaleKind {}),
+        Kind::Scale(ScaleKind {}),
+        Kind::YesNo(YesNoKind {}),
+        Kind::YesNo(YesNoKind {}),
+    ];
+    let ids: Vec<(String, Kind)> = TRACKERS
+        .iter()
+        .zip(kinds)
+        .map(|(name, kind)| (cycles.define_tracker(name, kind.clone()), kind))
+        .collect();
+    for (n, day) in days.enumerate() {
+        let on = day.format("%Y-%m-%d").to_string();
+        for (id, kind) in &ids {
+            let value = match kind {
+                Kind::Number(_) => Value::Number(format!("{}", 5 + n % 7)),
+                Kind::Scale(_) => Value::Scale(1 + (n % 5) as u32),
+                Kind::YesNo(_) => Value::YesNo(n % 3 != 0),
+            };
+            cycles.record_value(id, &on, value);
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -234,6 +304,7 @@ struct YearShown {
     duo_cycles: usize,
     achieved: usize,
     notable_kinds: usize,
+    bar_rows: usize,
 }
 
 /// Sorted step times of the Year view of an App whose clock reads `today`,
@@ -267,6 +338,7 @@ fn year_frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, 
         duo_cycles: count("DuoCycle "),
         achieved: count("Achieved: "),
         notable_kinds: count("Notable "),
+        bar_rows: count(" by month: "),
     };
     (times, shown)
 }
@@ -279,6 +351,8 @@ struct Shown {
     stars: usize,
     reflections: usize,
     priorities: usize,
+    value_days: usize,
+    summaries: usize,
 }
 
 fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, Shown) {
@@ -313,10 +387,22 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, Shown
                 .is_some_and(|l| l.ends_with(" achieved"))
         })
         .count();
+    let summaries = TRACKERS
+        .iter()
+        .filter(|name| {
+            harness
+                .query_all_by_label_contains(&format!("{name}: average"))
+                .chain(harness.query_all_by_label_contains(&format!("{name}: yes on")))
+                .next()
+                .is_some()
+        })
+        .count();
     let shown = Shown {
         stars,
         reflections,
         priorities,
+        value_days: harness.query_all_by_label_contains(" values: ").count(),
+        summaries,
     };
     (times, shown)
 }

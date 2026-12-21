@@ -333,21 +333,25 @@ fn value_galleys(ui: &Ui, tracker: &Tracker, value: TrackedValue) -> [Arc<Galley
 
 /// Where each Tracker's value sits on every day's row of a week, so a
 /// Tracker's values line up from day to day: one column per Tracker with a
-/// value that week, as wide as its widest name and value.
+/// value that week, as wide as its widest name and value. The columns that
+/// do not fit are cut, and "…" stands in their place.
+#[derive(Default)]
 pub struct ValueColumns {
     columns: Vec<(TrackerId, f32)>,
+    /// The width of "…" when some columns are cut.
+    cut: Option<f32>,
 }
 
 impl ValueColumns {
     /// The columns of `order`'s Trackers that have a value in `days`, in
-    /// that order. `None` when side by side they are wider than `width`.
+    /// that order, as many as fit in `width`.
     pub fn fit(
         ui: &Ui,
         order: impl Iterator<Item = TrackerId>,
         days: &[Vec<(&Tracker, TrackedValue)>],
         width: f32,
-    ) -> Option<Self> {
-        let columns: Vec<(TrackerId, f32)> = order
+    ) -> Self {
+        let mut columns: Vec<(TrackerId, f32)> = order
             .filter_map(|id| {
                 let widths = days
                     .iter()
@@ -360,27 +364,59 @@ impl ValueColumns {
                 Some((id, widths.reduce(f32::max)?))
             })
             .collect();
-        let columns = ValueColumns { columns };
-        (columns.width() <= width).then_some(columns)
+        let mut fitted = ValueColumns {
+            columns: Vec::new(),
+            cut: None,
+        };
+        if span(&columns) <= width {
+            fitted.columns = columns;
+            return fitted;
+        }
+        let more = ellipsis(ui).size().x;
+        while !columns.is_empty() && span(&columns) + VALUE_GAP + more > width {
+            columns.pop();
+        }
+        fitted.columns = columns;
+        fitted.cut = Some(more);
+        fitted
     }
 
     fn width(&self) -> f32 {
-        let gaps = self.columns.len().saturating_sub(1) as f32 * VALUE_GAP;
-        self.columns.iter().map(|(_, w)| w).sum::<f32>() + gaps
+        let more = self.cut.map_or(0.0, |more| {
+            let gap = if self.columns.is_empty() {
+                0.0
+            } else {
+                VALUE_GAP
+            };
+            gap + more
+        });
+        span(&self.columns) + more
     }
 }
 
-/// Paints a day's values at the right end of `line`, each Tracker's name
-/// weak and its value after it: in `columns` when the week's values fit
-/// them, or else one after another, cut short with "…" past `width`.
-/// Returns where they are, what a screen reader hears, and whether any
-/// was cut.
+/// The width of `columns` side by side.
+fn span(columns: &[(TrackerId, f32)]) -> f32 {
+    let gaps = columns.len().saturating_sub(1) as f32 * VALUE_GAP;
+    columns.iter().map(|(_, w)| w).sum::<f32>() + gaps
+}
+
+fn ellipsis(ui: &Ui) -> Arc<Galley> {
+    ui.painter().layout_no_wrap(
+        "…".to_owned(),
+        FontId::proportional(NOTE_SIZE),
+        ui.visuals().weak_text_color(),
+    )
+}
+
+/// Paints a day's values in `columns` at the right end of `line`, each
+/// Tracker's name weak and its value after it. Returns where they are,
+/// what a screen reader hears, which is every value, and whether some
+/// columns are cut.
 pub fn paint_values(
     ui: &Ui,
     line: Rect,
     values: &[(&Tracker, TrackedValue)],
-    columns: Option<&ValueColumns>,
-    width: f32,
+    columns: &ValueColumns,
 ) -> (Rect, String, bool) {
     let names = values
         .iter()
@@ -392,56 +428,27 @@ pub fn paint_values(
         .join(", ");
     let painter = ui.painter();
     let top = |height: f32| line.center().y - height / 2.0;
-    if let Some(columns) = columns {
-        let mut left = line.right() - columns.width();
-        let rect = Rect::from_min_max(pos2(left, line.top()), line.max);
-        for (id, column) in &columns.columns {
-            if let Some((tracker, value)) = values.iter().find(|(t, _)| t.id() == *id) {
-                let [name, value] = value_galleys(ui, tracker, *value);
-                let value_left = left + name.size().x + NAME_VALUE_GAP;
-                painter.galley(pos2(left, top(name.size().y)), name, Color32::PLACEHOLDER);
-                painter.galley(
-                    pos2(value_left, top(value.size().y)),
-                    value,
-                    Color32::PLACEHOLDER,
-                );
-            }
-            left += column + VALUE_GAP;
+    let mut left = line.right() - columns.width();
+    let rect = Rect::from_min_max(pos2(left, line.top()), line.max);
+    for (id, column) in &columns.columns {
+        if let Some((tracker, value)) = values.iter().find(|(t, _)| t.id() == *id) {
+            let [name, value] = value_galleys(ui, tracker, *value);
+            let value_left = left + name.size().x + NAME_VALUE_GAP;
+            painter.galley(pos2(left, top(name.size().y)), name, Color32::PLACEHOLDER);
+            painter.galley(
+                pos2(value_left, top(value.size().y)),
+                value,
+                Color32::PLACEHOLDER,
+            );
         }
-        return (rect, names, false);
+        left += column + VALUE_GAP;
     }
-    let visuals = ui.visuals();
-    let font = FontId::proportional(NOTE_SIZE);
-    let mut job = LayoutJob {
-        wrap: TextWrapping {
-            max_width: width,
-            max_rows: 1,
-            break_anywhere: true,
-            overflow_character: Some('…'),
-        },
-        ..LayoutJob::default()
-    };
-    for (i, (tracker, value)) in values.iter().enumerate() {
-        let gap = if i == 0 { 0.0 } else { VALUE_GAP };
-        job.append(
-            tracker.name().as_str(),
-            gap,
-            TextFormat::simple(font.clone(), visuals.weak_text_color()),
-        );
-        job.append(
-            &value_text(tracker, *value).0,
-            NAME_VALUE_GAP,
-            TextFormat::simple(font.clone(), visuals.text_color()),
-        );
+    if columns.cut.is_some() {
+        let more = ellipsis(ui);
+        let left = line.right() - more.size().x;
+        painter.galley(pos2(left, top(more.size().y)), more, Color32::PLACEHOLDER);
     }
-    let galley = painter.layout_job(job);
-    let rect = Rect::from_min_size(
-        pos2(line.right() - galley.size().x, top(galley.size().y)),
-        galley.size(),
-    );
-    let elided = galley.elided;
-    painter.galley(rect.min, galley, Color32::PLACEHOLDER);
-    (rect, names, elided)
+    (rect, names, columns.cut.is_some())
 }
 
 #[cfg(test)]

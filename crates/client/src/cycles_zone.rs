@@ -795,21 +795,24 @@ impl CyclesZone {
                 .collect(),
             None => vec![Vec::new(); 7],
         };
-        // Beside a reflection the values take at most VALUES_SHARE of the
-        // line, so the columns fit that on every day of a week with one.
+        // In a week with a reflection the values take at most VALUES_SHARE
+        // of the line, so the reflections keep the rest on every day.
         let line = ui.available_width() - DATE_WIDTH - DATE_GAP;
         let reflected = self
             .rollup
             .as_ref()
             .is_some_and(|r| r.rollup.days.iter().any(|d| !d.reflection.is_empty()));
         let width = if reflected { line * VALUES_SHARE } else { line };
-        let columns = self.rollup.as_ref().and_then(|view| {
-            let order = view.rollup.trackers.iter().map(|s| s.tracker);
-            ValueColumns::fit(ui, order, &values, width)
-        });
+        let columns = match &self.rollup {
+            Some(view) => {
+                let order = view.rollup.trackers.iter().map(|s| s.tracker);
+                ValueColumns::fit(ui, order, &values, width)
+            }
+            None => ValueColumns::default(),
+        };
         for (i, date) in self.week.days().into_iter().enumerate() {
             let day = self.rollup.as_ref().map(|r| &r.rollup.days[i]);
-            day_row(ui, date, day, &values[i], columns.as_ref(), date == today);
+            day_row(ui, date, day, &values[i], &columns, date == today);
         }
         if let Some(message) = self.review.load_error() {
             ui.add_space(6.0);
@@ -1229,7 +1232,7 @@ fn day_row(
     date: NaiveDate,
     day: Option<&DayRollup>,
     values: &[(&Tracker, TrackedValue)],
-    columns: Option<&ValueColumns>,
+    columns: &ValueColumns,
     today: bool,
 ) {
     let width = ui.available_width();
@@ -1353,18 +1356,11 @@ fn day_row(
     };
 
     if !values.is_empty() {
-        // The values leave the reflection at least what VALUES_SHARE does
-        // not take.
-        let width = if has_reflection {
-            bottom_line.width() * VALUES_SHARE
-        } else {
-            bottom_line.width()
-        };
-        let (values_rect, names, elided) = paint_values(ui, bottom_line, values, columns, width);
+        let (values_rect, names, cut) = paint_values(ui, bottom_line, values, columns);
         let response = ui.interact(values_rect, Id::unique(("values", date)), Sense::hover());
         let name = format!("{weekday} values: {names}");
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
-        if elided {
+        if cut {
             response.on_hover_text(names);
         }
         reflection_right = values_rect.left() - COUNT_GAP;
