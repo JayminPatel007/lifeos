@@ -219,11 +219,17 @@ fn assert_end_of_day(harness: &Harness<'_, App>) {
     harness.get_by_role_and_label(Role::RadioButton, &format!("{RAN} yes"));
     harness.get_by_role_and_label(Role::RadioButton, &format!("{RAN} no"));
     assert!(
-        harness.query_by_label_contains(STRETCHED).is_none(),
+        harness
+            .query_all_by_label_contains(STRETCHED)
+            .next()
+            .is_none(),
         "an archived Tracker takes no values"
     );
     assert!(
-        harness.query_by_label_contains("Clear ").is_none(),
+        harness
+            .query_all_by_label_contains("Clear ")
+            .next()
+            .is_none(),
         "nothing is recorded yet"
     );
 }
