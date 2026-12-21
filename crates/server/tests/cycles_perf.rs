@@ -1,6 +1,7 @@
 //! GetWeeklyReview and GetAnnualReview latency over a seeded year: 365
 //! daily entries with stars and reflections, 3,000 Actions, 6 DuoCycles,
-//! and 10 aspirations with 20 Goals and 60 Projects. The annual probe adds
+//! 10 aspirations with 20 Goals and 60 Projects, and 8 Trackers, 4 Number,
+//! 2 Scale, and 2 Yes/No, each with a value every day. The annual probe adds
 //! 100 Notables, 52 complete weekly reviews, and 5 Completed Goals. Run it
 //! with `cargo test -p server --release --test cycles_perf -- --ignored --nocapture`.
 //!
@@ -14,19 +15,21 @@ mod common;
 use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Days, NaiveDate};
-use common::{ServerProcess, TestDatabase};
+use common::{ServerProcess, TestDatabase, define_tracker, record_value};
 use prost::Message;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
+use proto::lifeos::v1::tracked_value::Value;
+use proto::lifeos::v1::tracker_kind::Kind;
 use proto::lifeos::v1::{
     CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateDuoCycleRequest,
     CreateGoalRequest, CreateProjectRequest, DuoPriority, GetAnnualReviewRequest,
-    GetWeeklyReviewRequest, GoalStatus, MarkNotableRequest, NotableItem, NotableKind, PingRequest,
-    Priority, ProjectStatus, SaveDailyEntryRequest, SaveWeeklyReviewRequest, SetGoalStatusRequest,
-    SetProjectStatusRequest,
+    GetWeeklyReviewRequest, GoalStatus, MarkNotableRequest, NotableItem, NotableKind, NumberKind,
+    PingRequest, Priority, ProjectStatus, SaveDailyEntryRequest, SaveWeeklyReviewRequest,
+    ScaleKind, SetGoalStatusRequest, SetProjectStatusRequest, YesNoKind,
 };
 use tonic::transport::Channel;
 use uuid::Uuid;
@@ -38,6 +41,7 @@ const ASPIRATIONS: usize = 10;
 const GOALS_PER_ASPIRATION: usize = 2;
 const PROJECTS_PER_GOAL: usize = 3;
 const NOTABLES: usize = 100;
+const TRACKERS: usize = 8;
 const CALLS: usize = 200;
 const WARMUP: usize = 20;
 const P95_BUDGET: Duration = Duration::from_millis(10);
@@ -103,6 +107,9 @@ async fn weekly_review_p95_over_a_seeded_year_is_within_budget() {
         assert!(rollup.days.iter().map(|d| d.completed).sum::<u32>() > 0);
         assert!(rollup.duo_cycle_week >= 1);
         assert_eq!(rollup.aspirations_without_goal, 5);
+        assert!(rollup.days.iter().all(|d| d.values.len() == TRACKERS));
+        assert_eq!(rollup.trackers.len(), TRACKERS);
+        assert!(rollup.trackers.iter().all(|t| t.days_recorded == 7));
         full_bytes = response.encoded_len();
 
         if round >= WARMUP {
@@ -114,7 +121,8 @@ async fn weekly_review_p95_over_a_seeded_year_is_within_budget() {
 
     println!(
         "GetWeeklyReview over loopback, client-observed: {DAYS} daily entries, {ACTIONS} \
-         Actions, {DUO_CYCLES} DuoCycles, {} Projects; a full week is {full_bytes} bytes; \
+         Actions, {DUO_CYCLES} DuoCycles, {} Projects, {TRACKERS} Trackers with a value \
+         every day; a full week is {full_bytes} bytes; \
          {CALLS} calls after {WARMUP} warmup",
         projects.len()
     );
@@ -190,6 +198,7 @@ async fn annual_review_p95_over_a_seeded_year_is_within_budget() {
             on.year() == 2027
         })
         .count() as u32;
+    let days_in_2027 = (0..DAYS).filter(|n| day(*n).starts_with("2027")).count() as u32;
 
     let mut ping = Vec::with_capacity(CALLS);
     let mut empty = Vec::with_capacity(CALLS);
@@ -223,6 +232,14 @@ async fn annual_review_p95_over_a_seeded_year_is_within_budget() {
         assert_eq!(rollup.duo_cycles.len(), DUO_CYCLES as usize);
         assert_eq!((rollup.weekly_reviews_completed, rollup.weeks), (52, 52));
         assert_eq!(rollup.notables_by_kind[0].count, NOTABLES as u32);
+        assert_eq!(rollup.trackers.len(), TRACKERS);
+        for tracker in &rollup.trackers {
+            assert_eq!(
+                tracker.summary.as_ref().unwrap().days_recorded,
+                days_in_2027
+            );
+            assert!(tracker.months.iter().all(|m| m.average.is_some()));
+        }
         full_bytes = response.encoded_len();
 
         if round >= WARMUP {
@@ -235,7 +252,7 @@ async fn annual_review_p95_over_a_seeded_year_is_within_budget() {
     println!(
         "GetAnnualReview over loopback, client-observed: {completed_in_2027} Actions completed \
          in the year of {ACTIONS}, {NOTABLES} Notables, 52 weekly reviews, {DUO_CYCLES} \
-         DuoCycles; a full year is {full_bytes} bytes; {CALLS} calls after {WARMUP} warmup"
+         DuoCycles, {TRACKERS} Trackers with {days_in_2027} values each; a full year is {full_bytes} bytes; {CALLS} calls after {WARMUP} warmup"
     );
     let full = Summary::of(full);
     println!("  Annual review, the seeded year:   {full}");
@@ -390,6 +407,41 @@ async fn seed_year(url: &str) -> Seeded {
             })
             .await
             .expect("seed CreateDuoCycle");
+    }
+
+    // 8 Trackers, the most that can be active, each with a value every day.
+    let kinds = [
+        Kind::Number(NumberKind {
+            unit: "h".into(),
+            decimals: 1,
+        }),
+        Kind::Number(NumberKind {
+            unit: "km".into(),
+            decimals: 2,
+        }),
+        Kind::Number(NumberKind {
+            unit: "kg".into(),
+            decimals: 1,
+        }),
+        Kind::Number(NumberKind {
+            unit: String::new(),
+            decimals: 0,
+        }),
+        Kind::Scale(ScaleKind {}),
+        Kind::Scale(ScaleKind {}),
+        Kind::YesNo(YesNoKind {}),
+        Kind::YesNo(YesNoKind {}),
+    ];
+    for (t, kind) in kinds.into_iter().enumerate() {
+        let tracker = define_tracker(&mut cycles, &format!("Seeded tracker {t}"), kind).await;
+        for n in 0..DAYS {
+            let value = match tracker.kind.as_ref().and_then(|k| k.kind.as_ref()) {
+                Some(Kind::Number(_)) => Value::Number(format!("{}", 5 + n % 7)),
+                Some(Kind::Scale(_)) => Value::Scale(1 + (n % 5) as u32),
+                _ => Value::YesNo(n % 3 != 0),
+            };
+            record_value(&mut cycles, &tracker, &day(n), value).await;
+        }
     }
 
     Seeded {
