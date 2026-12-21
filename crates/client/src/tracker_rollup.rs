@@ -555,4 +555,38 @@ mod tests {
         );
         assert!(bars[..5].iter().all(|b| *b == Bar::Empty));
     }
+
+    #[test]
+    fn the_columns_that_do_not_fit_are_cut_from_the_end() {
+        let sleep = sleep();
+        let ran = tracker(TrackerKind::YesNo);
+        let unrecorded = tracker(TrackerKind::Scale);
+        let days = vec![
+            vec![(&sleep, TrackedValue::Number(dec("7.5")))],
+            vec![
+                (&sleep, TrackedValue::Number(dec("10"))),
+                (&ran, TrackedValue::YesNo(true)),
+            ],
+        ];
+        let order = || [sleep.id(), unrecorded.id(), ran.id()].into_iter();
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let all = ValueColumns::fit(ui, order(), &days, f32::INFINITY);
+            let ids: Vec<TrackerId> = all.columns.iter().map(|(id, _)| *id).collect();
+            assert_eq!(
+                ids,
+                [sleep.id(), ran.id()],
+                "a Tracker with no value has no column"
+            );
+            assert!(all.cut.is_none());
+            let one = ValueColumns::fit(ui, order(), &days, all.width() - 1.0);
+            assert_eq!(one.columns.len(), 1);
+            assert_eq!(
+                one.columns[0], all.columns[0],
+                "Sleep's column is its widest value's"
+            );
+            assert!(one.cut.is_some());
+        });
+        output.textures_delta.clear();
+    }
 }

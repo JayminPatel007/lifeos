@@ -38,7 +38,8 @@ const LINE_GAP: f32 = 1.0;
 const REFLECTION_SIZE: f32 = 12.5;
 /// The space before the completed count at the end of a day's row.
 const COUNT_GAP: f32 = 10.0;
-/// The most of a day's second line its values take beside a reflection.
+/// The most of a day's second line the values take in a week with a
+/// reflection.
 const VALUES_SHARE: f32 = 0.6;
 /// The space between the days and the Trackers card.
 const CARD_GAP: f32 = 10.0;
@@ -778,8 +779,8 @@ impl CyclesZone {
     }
 
     /// Monday to Sunday, each with its completed count, its success
-    /// Actions, and its reflection. Until the roll-up arrives the days show
-    /// empty.
+    /// Actions, its reflection, and its Tracker values, lined up by Tracker
+    /// from day to day. Until the roll-up arrives the days show empty.
     fn days(&self, ui: &mut Ui, today: NaiveDate) {
         ui.spacing_mut().item_spacing.y = 0.0;
         let values: Vec<Vec<_>> = match &self.rollup {
