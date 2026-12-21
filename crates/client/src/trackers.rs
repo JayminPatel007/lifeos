@@ -8,14 +8,15 @@ use domain::{
 };
 use egui::accesskit::Role;
 use egui::{
-    Align, Button, Color32, Context, Id, Key, Layout, RichText, ScrollArea, TextEdit, Ui, vec2,
+    Align, Button, Color32, Context, Id, Key, Layout, RichText, ScrollArea, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 
 use crate::cycles_zone::Notice;
 use crate::versioned::{Draft, Edit, Effect, Versioned, Why};
 use crate::widgets::{
-    ERROR_COLOR, PILL_SIZE, PillStyle, SEGMENT_HEIGHT, pending_label, pill, row_button,
-    row_button_space, row_title, segmented,
+    ERROR_COLOR, PILL_SIZE, PillStyle, SEGMENT_HEIGHT, pending_label, pill, row_button, row_title,
+    segmented,
 };
 use crate::worker::{Command, SaveError, Worker};
 
@@ -26,6 +27,9 @@ const UNIT_FIELD_WIDTH: f32 = 52.0;
 const ROW_HEIGHT: f32 = 34.0;
 /// Extra space between the kind pill and the name.
 const NAME_GAP: f32 = 6.0;
+/// The width of a move arrow's button, and its chevron's.
+const ARROW_WIDTH: f32 = 22.0;
+const ARROW_SIZE: f32 = 8.0;
 /// How strongly an archived Tracker's pill shows, like a completed row's.
 const ARCHIVED_STRENGTH: f32 = 0.55;
 const STALE: &str = "Someone else changed this Tracker, so the change was not saved.";
@@ -604,10 +608,10 @@ fn row(ui: &mut Ui, tracker: &Tracker, moves: Moves, state: RowState<'_>, events
                     None
                 }
                 RowState::AtRest => {
-                    if move_button(ui, "↓", moves.down, || format!("Move {name} down")) {
+                    if move_button(ui, Step::Down, moves.down, || format!("Move {name} down")) {
                         events.push(Event::Edit(id, TrackerEdit::Move(Step::Down)));
                     }
-                    if move_button(ui, "↑", moves.up, || format!("Move {name} up")) {
+                    if move_button(ui, Step::Up, moves.up, || format!("Move {name} up")) {
                         events.push(Event::Edit(id, TrackerEdit::Move(Step::Up)));
                     }
                     if row_button(ui, "Archive", || format!("Archive {name}")).clicked() {
@@ -693,15 +697,47 @@ fn rename_field(
     }
 }
 
-/// **↑** or **↓**, or the space one takes on the first or last row, so the
+/// A chevron that moves a Tracker up or down, drawn like a `row_button`.
+/// On the first or last row it is left out and its space kept, so the
 /// arrows of every row line up. Returns whether it was clicked.
-fn move_button(ui: &mut Ui, arrow: &str, shown: bool, name: impl Fn() -> String) -> bool {
-    if shown {
-        row_button(ui, arrow, name).clicked()
-    } else {
-        row_button_space(ui, arrow);
-        false
+fn move_button(ui: &mut Ui, step: Step, shown: bool, name: impl Fn() -> String) -> bool {
+    let size = vec2(ARROW_WIDTH, ui.spacing().interact_size.y);
+    if !shown {
+        ui.allocate_exact_size(size, Sense::hover());
+        return false;
     }
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name()));
+    if ui.is_rect_visible(rect) {
+        let color = if response.hovered() || response.has_focus() {
+            let visuals = ui.style().interact(&response);
+            ui.painter().rect(
+                rect,
+                visuals.corner_radius,
+                visuals.weak_bg_fill,
+                visuals.bg_stroke,
+                StrokeKind::Inside,
+            );
+            visuals.text_color()
+        } else {
+            ui.visuals().weak_text_color()
+        };
+        let (x, y) = (ARROW_SIZE, ARROW_SIZE / 2.0);
+        let tip = match step {
+            Step::Up => -y,
+            Step::Down => y,
+        };
+        let c = rect.center();
+        ui.painter().line(
+            vec![
+                pos2(c.x - x / 2.0, c.y - tip / 2.0),
+                pos2(c.x, c.y + tip / 2.0),
+                pos2(c.x + x / 2.0, c.y - tip / 2.0),
+            ],
+            Stroke::new(1.4, color),
+        );
+    }
+    response.clicked()
 }
 
 /// "Archived" with its count, over the archived Trackers.

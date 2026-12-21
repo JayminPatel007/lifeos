@@ -23,18 +23,21 @@ use proto::lifeos::v1::{
     Action, AddInteractionRequest, AddRoutineTodayRequest, CompleteActionRequest,
     CreateActionRequest, CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest,
     CreateNeuroBitRequest, CreatePersonRequest, CreateProjectRequest, CreateRoutineRequest,
-    CreateTopicRequest, CurrentDuoCycleRequest, CurrentDuoCycleResponse, DailyEntry, DuoCycle,
-    DuoPriority, GetAnnualReviewRequest, GetAnnualReviewResponse, GetAspirationDashboardRequest,
-    GetAspirationDashboardResponse, GetDailyEntryRequest, GetPersonRequest, GetPersonResponse,
-    GetPillarsRequest, GetTopicPageRequest, GetTopicPageResponse, GetWeeklyReviewRequest,
-    GetWeeklyReviewResponse, GoalStatus, LifeAspiration, ListAspirationsRequest, ListFocusRequest,
-    ListFocusResponse, ListNeuroBitsRequest, ListNotablesRequest, ListPeopleRequest,
-    ListTopicsRequest, MarkNotableRequest, NeuroBit, NeuroBitKind, Notable, NotableItem,
-    NotableKind, Person, PersonSummary, PillarsAndPurpose, Priority, ProjectStatus, ReviewStep,
-    RoutineStatus, SaveAnnualReviewRequest, SaveDailyEntryRequest, SaveNeuroBitRequest,
-    SaveWeeklyReviewRequest, SetActionTopicsRequest, SetGoalStatusRequest, SetGoalTopicsRequest,
-    SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest, TopicSummary,
+    CreateTopicRequest, CurrentDuoCycleRequest, CurrentDuoCycleResponse, DailyEntry,
+    DefineTrackerRequest, DuoCycle, DuoPriority, GetAnnualReviewRequest, GetAnnualReviewResponse,
+    GetAspirationDashboardRequest, GetAspirationDashboardResponse, GetDailyEntryRequest,
+    GetPersonRequest, GetPersonResponse, GetPillarsRequest, GetTopicPageRequest,
+    GetTopicPageResponse, GetWeeklyReviewRequest, GetWeeklyReviewResponse, GoalStatus,
+    LifeAspiration, ListAspirationsRequest, ListFocusRequest, ListFocusResponse,
+    ListNeuroBitsRequest, ListNotablesRequest, ListPeopleRequest, ListTopicsRequest,
+    ListTrackersRequest, ListValuesRequest, MarkNotableRequest, NeuroBit, NeuroBitKind, Notable,
+    NotableItem, NotableKind, Person, PersonSummary, PillarsAndPurpose, Priority, ProjectStatus,
+    RecordValueRequest, ReviewStep, RoutineStatus, SaveAnnualReviewRequest, SaveDailyEntryRequest,
+    SaveNeuroBitRequest, SaveWeeklyReviewRequest, SetActionTopicsRequest, SetGoalStatusRequest,
+    SetGoalTopicsRequest, SetPillarsRequest, SetProjectStatusRequest, SetRoutineStatusRequest,
+    TopicSummary, TrackedValue, Tracker, TrackerEntry, TrackerKind,
 };
+use proto::lifeos::v1::{tracked_value, tracker_kind};
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use tonic::transport::Channel;
 use uuid::Uuid;
@@ -377,6 +380,57 @@ impl CycleApi {
         self.runtime
             .block_on(self.client.save_annual_review(request))
             .unwrap_or_else(|e| panic!("write the annual review of {year}: {e}"));
+    }
+
+    /// Stores a new Tracker of `kind` after the active ones. Returns its id.
+    pub fn define_tracker(&mut self, name: &str, kind: tracker_kind::Kind) -> String {
+        let request = DefineTrackerRequest {
+            id: Uuid::now_v7().to_string(),
+            name: name.to_owned(),
+            kind: Some(TrackerKind { kind: Some(kind) }),
+        };
+        self.runtime
+            .block_on(self.client.define_tracker(request))
+            .unwrap_or_else(|e| panic!("define the Tracker {name:?}: {e}"))
+            .into_inner()
+            .tracker
+            .expect("DefineTracker returns the Tracker")
+            .id
+    }
+
+    /// Every Tracker: the active ones in order, then the archived ones.
+    pub fn list_trackers(&mut self) -> Vec<Tracker> {
+        self.runtime
+            .block_on(self.client.list_trackers(ListTrackersRequest {}))
+            .unwrap_or_else(|e| panic!("list the Trackers: {e}"))
+            .into_inner()
+            .trackers
+    }
+
+    pub fn record_value(&mut self, tracker_id: &str, on: &str, value: tracked_value::Value) {
+        let request = RecordValueRequest {
+            tracker_id: tracker_id.to_owned(),
+            on: on.to_owned(),
+            value: Some(TrackedValue { value: Some(value) }),
+            today: on.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.record_value(request))
+            .unwrap_or_else(|e| panic!("record a value of {tracker_id} on {on}: {e}"));
+    }
+
+    /// Every value from `from` to `to`, both included, by day, then
+    /// Tracker id.
+    pub fn list_values(&mut self, from: &str, to: &str) -> Vec<TrackerEntry> {
+        let request = ListValuesRequest {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        };
+        self.runtime
+            .block_on(self.client.list_values(request))
+            .unwrap_or_else(|e| panic!("list the values from {from} to {to}: {e}"))
+            .into_inner()
+            .entries
     }
 
     /// The review of the week that starts on the Monday `week`, with its roll-up.

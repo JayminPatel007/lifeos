@@ -431,7 +431,9 @@ fn unit_label(ui: &mut Ui, unit: &str) {
     let galley =
         ui.painter()
             .layout_no_wrap(unit.to_owned(), FontId::proportional(NAME_SIZE), color);
-    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x, CONTROL_HEIGHT), Sense::hover());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(galley.size().x, CONTROL_HEIGHT), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, unit));
     let top = rect.center().y - galley.size().y / 2.0;
     ui.painter().galley(pos2(rect.left(), top), galley, color);
 }
