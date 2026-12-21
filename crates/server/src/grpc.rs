@@ -8,6 +8,7 @@ mod neurobits;
 mod notables;
 mod people;
 mod system;
+mod trackers;
 mod weekly_reviews;
 
 use std::future::Future;
@@ -37,6 +38,7 @@ use crate::app::knowledge::Topics;
 use crate::app::neurobits::NeuroBits;
 use crate::app::notables::Notables;
 use crate::app::people::People;
+use crate::app::trackers::Trackers;
 use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
@@ -47,6 +49,7 @@ use crate::db::knowledge::PgTopics;
 use crate::db::neurobits::PgNeuroBits;
 use crate::db::notables::PgNotables;
 use crate::db::people::{PgInteractions, PgPeople};
+use crate::db::trackers::{PgTrackerEntries, PgTrackers};
 use crate::db::weekly_reviews::PgWeeklyReviews;
 
 /// Binds `addr`, prints `listening on <bound addr>`, and serves every gRPC
@@ -93,6 +96,10 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgDuoCycles::new(pool.clone()),
                 PgWeeklyReviews::new(pool.clone()),
                 PgNotables::new(pool.clone()),
+            )),
+            trackers::TrackerRpcs::new(Trackers::new(
+                PgTrackers::new(pool.clone()),
+                PgTrackerEntries::new(pool.clone()),
             )),
         )))
         .add_service(KnowledgeServiceServer::new(knowledge::Knowledge::new(
