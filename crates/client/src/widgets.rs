@@ -271,7 +271,50 @@ pub fn segmented<T: Copy + PartialEq>(
     role: Role,
     name: impl Fn(&str) -> String,
 ) -> Option<T> {
-    let font = FontId::proportional(13.5);
+    segments(ui, options, chosen, role, name, &REGULAR_SEGMENTS)
+}
+
+/// A `segmented` as tall as a text field, for a choice inside a line of
+/// fields, such as a Yes/No Tracker's value.
+pub fn compact_segmented<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    options: &[(T, &str)],
+    chosen: T,
+    role: Role,
+    name: impl Fn(&str) -> String,
+) -> Option<T> {
+    segments(ui, options, chosen, role, name, &COMPACT_SEGMENTS)
+}
+
+struct SegmentSize {
+    height: f32,
+    font: f32,
+    padding: f32,
+}
+
+const REGULAR_SEGMENTS: SegmentSize = SegmentSize {
+    height: SEGMENT_HEIGHT,
+    font: 13.5,
+    padding: SEGMENT_PADDING,
+};
+
+pub const COMPACT_SEGMENT_HEIGHT: f32 = 22.0;
+
+const COMPACT_SEGMENTS: SegmentSize = SegmentSize {
+    height: COMPACT_SEGMENT_HEIGHT,
+    font: 12.5,
+    padding: 9.0,
+};
+
+fn segments<T: Copy + PartialEq>(
+    ui: &mut Ui,
+    options: &[(T, &str)],
+    chosen: T,
+    role: Role,
+    name: impl Fn(&str) -> String,
+    segment: &SegmentSize,
+) -> Option<T> {
+    let font = FontId::proportional(segment.font);
     let galleys: Vec<Arc<Galley>> = options
         .iter()
         .map(|(_, label)| {
@@ -281,9 +324,9 @@ pub fn segmented<T: Copy + PartialEq>(
         .collect();
     let widths: Vec<f32> = galleys
         .iter()
-        .map(|g| g.size().x + 2.0 * SEGMENT_PADDING)
+        .map(|g| g.size().x + 2.0 * segment.padding)
         .collect();
-    let size = vec2(widths.iter().sum(), SEGMENT_HEIGHT);
+    let size = vec2(widths.iter().sum(), segment.height);
     let (frame, _) = ui.allocate_exact_size(size, Sense::hover());
     let visuals = ui.visuals();
     let (fill, stroke) = (
