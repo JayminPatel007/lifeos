@@ -70,6 +70,8 @@ fn define(stack: &Stack) {
     define_tracker(&mut harness, STRETCH, Form::YesNo, "Stretch, yes or no");
     rearrange(&mut harness);
     harness.get_by_label("3 of 8 active");
+    // The form ready for a Number, with all its fields.
+    choose(&mut harness, "Number");
     shot(&mut harness, SCENARIO, "trackers");
 
     open_tab(&mut harness, "Focus Zone");
