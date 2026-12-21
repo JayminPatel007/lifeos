@@ -31,7 +31,7 @@ const NAME_GAP: f32 = 6.0;
 const ARROW_WIDTH: f32 = 22.0;
 const ARROW_SIZE: f32 = 8.0;
 /// How strongly an archived Tracker's pill shows, like a completed row's.
-const ARCHIVED_STRENGTH: f32 = 0.55;
+pub const ARCHIVED_STRENGTH: f32 = 0.55;
 const STALE: &str = "Someone else changed this Tracker, so the change was not saved.";
 
 /// Every Tracker as the server last listed it, with the one change on its
@@ -750,12 +750,22 @@ fn archived_heading(ui: &mut Ui, count: usize) {
     });
 }
 
-/// The kind's pill text and color. Each reads on both themes.
+/// The kind's pill text and color.
 fn kind_pill(kind: &TrackerKind) -> (&'static str, Color32) {
+    let text = match kind {
+        TrackerKind::Number { .. } => "Number",
+        TrackerKind::Scale => "Scale",
+        TrackerKind::YesNo => "Yes/No",
+    };
+    (text, kind_color(kind))
+}
+
+/// The kind's color, on its pill and its bars. Each reads on both themes.
+pub fn kind_color(kind: &TrackerKind) -> Color32 {
     match kind {
-        TrackerKind::Number { .. } => ("Number", Color32::from_rgb(72, 145, 235)),
-        TrackerKind::Scale => ("Scale", Color32::from_rgb(170, 120, 225)),
-        TrackerKind::YesNo => ("Yes/No", Color32::from_rgb(76, 175, 110)),
+        TrackerKind::Number { .. } => Color32::from_rgb(72, 145, 235),
+        TrackerKind::Scale => Color32::from_rgb(170, 120, 225),
+        TrackerKind::YesNo => Color32::from_rgb(76, 175, 110),
     }
 }
 

@@ -19,6 +19,7 @@ use egui::{
 
 use crate::aspiration_dashboard::ACTIVE_COLOR;
 use crate::daily_entry::{CHIP_GAP, DAY_CHIP, done_name, success_chip};
+use crate::tracker_rollup::{summary_row, values_job};
 use crate::trackers::TrackersView;
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button, segmented};
@@ -37,6 +38,8 @@ const LINE_GAP: f32 = 1.0;
 const REFLECTION_SIZE: f32 = 12.5;
 /// The space before the completed count at the end of a day's row.
 const COUNT_GAP: f32 = 10.0;
+/// The most of a day's second line its values take beside a reflection.
+const VALUES_SHARE: f32 = 0.6;
 /// Keeps the arrows still while the week's name changes length.
 const WEEK_NAME_WIDTH: f32 = 196.0;
 const YEAR_NAME_WIDTH: f32 = 64.0;
@@ -47,6 +50,13 @@ const START_FIELD_WIDTH: f32 = 96.0;
 const FORM_LABEL_WIDTH: f32 = 40.0;
 const NO_GOAL: &str = "No Goal";
 const NOTES_HINT: &str = "What did this week teach you?";
+
+/// A week's roll-up, with the lineup listed after it, which holds each
+/// Tracker it names.
+pub struct WeekRollupView {
+    pub rollup: WeekRollup,
+    pub lineup: TrackerLineup,
+}
 
 /// The week's review and the current DuoCycle, each as the server last
 /// stored it with the user's changes on their way there.
@@ -59,7 +69,7 @@ pub struct CyclesZone {
     week: WeekStart,
     review: Draft<WeeklyReview, ReviewEdit>,
     /// The roll-up of `week`, read with its review.
-    rollup: Option<WeekRollup>,
+    rollup: Option<WeekRollupView>,
     /// The notes while the user writes them. `None` shows the review's.
     notes: Option<NotesField>,
     review_notice: Option<Notice>,
@@ -296,7 +306,7 @@ impl CyclesZone {
     pub fn review_loaded(
         &mut self,
         week: WeekStart,
-        result: Result<(WeeklyReview, Box<WeekRollup>), String>,
+        result: Result<(WeeklyReview, Box<WeekRollupView>), String>,
         worker: &Worker,
     ) {
         if week != self.week {
@@ -546,6 +556,12 @@ impl CyclesZone {
                     |ui| {
                         ui.set_width(left_width);
                         self.days(ui, today);
+                        if let Some(view) = &self.rollup
+                            && !view.rollup.trackers.is_empty()
+                        {
+                            ui.add_space(12.0);
+                            trackers_card(ui, view);
+                        }
                         ui.add_space(12.0);
                         self.notes_ui(ui, events);
                     },
@@ -763,7 +779,7 @@ impl CyclesZone {
     fn days(&self, ui: &mut Ui, today: NaiveDate) {
         ui.spacing_mut().item_spacing.y = 0.0;
         for (i, date) in self.week.days().into_iter().enumerate() {
-            let day = self.rollup.as_ref().map(|r| &r.days[i]);
+            let day = self.rollup.as_ref().map(|r| (&r.rollup.days[i], &r.lineup));
             day_row(ui, date, day, date == today);
         }
         if let Some(message) = self.review.load_error() {
@@ -845,7 +861,11 @@ impl CyclesZone {
             if ui.add_enabled(!locked, check).clicked() {
                 events.push(Event::Review(ReviewEdit::Check(step, done)));
             }
-            if let Some(count) = self.rollup.as_ref().and_then(|r| step_count(step, r)) {
+            if let Some(count) = self
+                .rollup
+                .as_ref()
+                .and_then(|r| step_count(step, &r.rollup))
+            {
                 ui.horizontal(|ui| {
                     ui.add_space(ui.spacing().icon_width + ui.spacing().icon_spacing);
                     let (text, color) = match count {
@@ -1028,6 +1048,26 @@ impl DuoForm {
     }
 }
 
+/// Each Tracker's summary of the week in a card like the DuoCycle's, under
+/// the days whose values it sums up.
+fn trackers_card(ui: &mut Ui, view: &WeekRollupView) {
+    Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            ui.label(RichText::new("Trackers").strong());
+            ui.add_space(4.0);
+            for summary in &view.rollup.trackers {
+                if let Some(tracker) = view.lineup.get(summary.tracker) {
+                    summary_row(ui, tracker, summary);
+                }
+            }
+        });
+}
+
 /// One of the period switcher's arrows, named `name`. Returns whether it
 /// was clicked.
 fn arrow(ui: &mut Ui, text: &str, name: &str, enabled: bool) -> bool {
@@ -1152,8 +1192,9 @@ fn week_bar(ui: &mut Ui, week: u8) {
 }
 
 /// One day of the week: its date, its success Actions over its reflection,
-/// and how many Actions were completed that day. Today's date is marked.
-fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<&DayRollup>, today: bool) {
+/// how many Actions were completed that day, and its Tracker values at the
+/// right end under the count. Today's date is marked.
+fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<(&DayRollup, &TrackerLineup)>, today: bool) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, DAY_ROW_HEIGHT), Sense::hover());
     let weekday = date.format("%A").to_string();
@@ -1199,12 +1240,53 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<&DayRollup>, today: bool) {
         visuals.widgets.noninteractive.bg_stroke,
     );
 
-    let Some(day) = day else {
+    let Some((day, lineup)) = day else {
         return;
     };
+    let values: Vec<_> = day
+        .values
+        .iter()
+        .filter_map(|e| Some((lineup.get(e.tracker())?, e.value())))
+        .collect();
+    let has_reflection = !day.reflection.is_empty();
+    // A day with values has two lines: its chips with the count at the
+    // right end, over its reflection with the values at the right end.
+    // Without values the count stands at the middle of the row's end.
+    let count_on_top = !values.is_empty();
+    let line = ui
+        .ctx()
+        .fonts_mut(|f| f.row_height(&FontId::proportional(REFLECTION_SIZE)));
+    let top_height = if !day.success.is_empty() {
+        DAY_CHIP.height
+    } else if count_on_top && day.completed > 0 {
+        line
+    } else {
+        0.0
+    };
+    let bottom_height = if has_reflection || !values.is_empty() {
+        line
+    } else {
+        0.0
+    };
+    let gap = if top_height > 0.0 && bottom_height > 0.0 {
+        LINE_GAP
+    } else {
+        0.0
+    };
+    let left = rect.left() + DATE_WIDTH + DATE_GAP;
+    let top = rect.center().y - (top_height + gap + bottom_height) / 2.0;
+    let top_line = Rect::from_min_max(
+        egui::pos2(left, top),
+        egui::pos2(rect.right(), top + top_height),
+    );
+    let bottom_line = Rect::from_min_max(
+        egui::pos2(left, top_line.bottom() + gap),
+        egui::pos2(rect.right(), top_line.bottom() + gap + bottom_height),
+    );
+
     // The count takes only the width of its text, so a day's chips get
     // the rest of the row.
-    let mut middle_right = rect.right();
+    let mut chips_right = rect.right();
     if day.completed > 0 {
         let text = format!("{} done", day.completed);
         let galley = ui.painter().layout_no_wrap(
@@ -1212,9 +1294,14 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<&DayRollup>, today: bool) {
             FontId::proportional(12.5),
             visuals.weak_text_color(),
         );
+        let (count_top, count_bottom) = if count_on_top {
+            (top_line.top(), top_line.bottom())
+        } else {
+            (rect.top(), rect.bottom())
+        };
         let count_rect = Rect::from_min_max(
-            egui::pos2(rect.right() - galley.size().x, rect.top()),
-            rect.right_bottom(),
+            egui::pos2(rect.right() - galley.size().x, count_top),
+            egui::pos2(rect.right(), count_bottom),
         );
         let response = ui.interact(count_rect, Id::unique(("done", date)), Sense::hover());
         response
@@ -1225,51 +1312,69 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<&DayRollup>, today: bool) {
             galley,
             Color32::PLACEHOLDER,
         );
-        middle_right = count_rect.left() - COUNT_GAP;
+        chips_right = count_rect.left() - COUNT_GAP;
+    }
+    let mut reflection_right = if count_on_top {
+        rect.right()
+    } else {
+        chips_right
+    };
+
+    if !values.is_empty() {
+        // The values leave the reflection at least what VALUES_SHARE does
+        // not take.
+        let width = if has_reflection {
+            bottom_line.width() * VALUES_SHARE
+        } else {
+            bottom_line.width()
+        };
+        let (job, names) = values_job(ui, values.into_iter(), width);
+        let galley = ui.painter().layout_job(job);
+        let values_rect = Rect::from_min_size(
+            egui::pos2(
+                rect.right() - galley.size().x,
+                bottom_line.center().y - galley.size().y / 2.0,
+            ),
+            galley.size(),
+        );
+        let response = ui.interact(values_rect, Id::unique(("values", date)), Sense::hover());
+        let name = format!("{weekday} values: {names}");
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
+        let elided = galley.elided;
+        ui.painter()
+            .galley(values_rect.min, galley, Color32::PLACEHOLDER);
+        if elided {
+            response.on_hover_text(names);
+        }
+        reflection_right = values_rect.left() - COUNT_GAP;
     }
 
-    let middle = Rect::from_min_max(
-        egui::pos2(rect.left() + DATE_WIDTH + DATE_GAP, rect.top() + 3.0),
-        egui::pos2(middle_right, rect.bottom() - 3.0),
-    );
-    let has_reflection = !day.reflection.is_empty();
-    let mut ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(middle)
-            .layout(Layout::top_down(Align::Min)),
-    );
-    ui.spacing_mut().item_spacing = vec2(CHIP_GAP, LINE_GAP);
-    // The chips and the reflection sit in the middle of the row, together
-    // or alone.
-    let chips = if day.success.is_empty() {
-        0.0
-    } else {
-        DAY_CHIP.height
-    };
-    let line = if has_reflection {
-        ui.ctx()
-            .fonts_mut(|f| f.row_height(&FontId::proportional(REFLECTION_SIZE)))
-    } else {
-        0.0
-    };
-    let gap = if chips > 0.0 && line > 0.0 {
-        LINE_GAP
-    } else {
-        0.0
-    };
-    ui.add_space(((middle.height() - chips - gap - line) / 2.0).max(0.0));
     if !day.success.is_empty() {
-        ui.horizontal(|ui| {
-            for (index, star) in day.success.iter().enumerate() {
-                let left = (day.success.len() - index) as f32;
-                let share = (ui.available_width() - CHIP_GAP * (left - 1.0)) / left;
-                let title = star.title.as_str();
-                let name = format!("{weekday}: {}", done_name(title, star.done));
-                success_chip(ui, title, star.done, share, &DAY_CHIP, &name);
-            }
-        });
+        let chips = Rect::from_min_max(top_line.min, egui::pos2(chips_right, top_line.bottom()));
+        let mut ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(chips)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
+        ui.spacing_mut().item_spacing = vec2(CHIP_GAP, LINE_GAP);
+        for (index, star) in day.success.iter().enumerate() {
+            let left = (day.success.len() - index) as f32;
+            let share = (ui.available_width() - CHIP_GAP * (left - 1.0)) / left;
+            let title = star.title.as_str();
+            let name = format!("{weekday}: {}", done_name(title, star.done));
+            success_chip(&mut ui, title, star.done, share, &DAY_CHIP, &name);
+        }
     }
     if has_reflection {
+        let line = Rect::from_min_max(
+            bottom_line.min,
+            egui::pos2(reflection_right, bottom_line.bottom()),
+        );
+        let mut ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(line)
+                .layout(Layout::top_down(Align::Min)),
+        );
         reflection(&mut ui, &weekday, &day.reflection);
     }
 }

@@ -2,7 +2,10 @@
 //! reflection fields and **Complete**, beside the year's roll-up.
 
 use chrono::NaiveDate;
-use domain::{AnnualReflection, AnnualReview, DuoCycle, NotableKind, ReflectionText, Title, Year};
+use domain::{
+    AnnualReflection, AnnualReview, DuoCycle, NotableKind, ReflectionText, Title, TrackerLineup,
+    TrackerYear, Year,
+};
 use egui::accesskit::Role;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
@@ -14,6 +17,7 @@ use egui::{
 use crate::aspiration_dashboard::ACTIVE_COLOR;
 use crate::cycles_zone::{COLUMN_GAP, Notice, RIGHT_WIDTH};
 use crate::notables::{MARKER_COLOR, paint_spark};
+use crate::tracker_rollup::{month_bars_ui, month_initials, summary_row};
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{ERROR_COLOR, PillStyle, fitted_label, pending_label, pill, row_button};
 use crate::worker::{Command, SaveError, Worker};
@@ -32,9 +36,12 @@ const NOTE_SIZE: f32 = 12.5;
 const ITEM_GAP: f32 = 8.0;
 /// Where a DuoCycle's achieved priority starts, past its check.
 const CHECK_WIDTH: f32 = 18.0;
+/// The space between one Tracker's bars and the next Tracker's summary.
+const TRACKER_GAP: f32 = 6.0;
 
 /// The year's roll-up as the server sends it: the Completed Goals come by
-/// title and target date only.
+/// title and target date only, and the Trackers by id, with the lineup
+/// listed after it, which holds each of them.
 pub struct YearRollupView {
     pub actions_completed: u32,
     pub goals_completed: Vec<CompletedGoal>,
@@ -44,6 +51,8 @@ pub struct YearRollupView {
     pub weeks: u32,
     /// In `NotableKind::ALL` order.
     pub notables_by_kind: [(NotableKind, u32); 5],
+    pub trackers: Vec<TrackerYear>,
+    pub lineup: TrackerLineup,
 }
 
 pub struct CompletedGoal {
@@ -429,8 +438,9 @@ impl YearReview {
     }
 
     /// The roll-up in a card: the year's two counts side by side, then the
-    /// Completed Goals, the DuoCycles with their achieved priorities, and
-    /// the Notables by kind, each kind a link to Remembrance.
+    /// Completed Goals, the DuoCycles with their achieved priorities, the
+    /// Notables by kind, each kind a link to Remembrance, and the Trackers,
+    /// each with its summary over its twelve months' bars.
     fn rollup_card(&self, ui: &mut Ui, events: &mut Vec<Event>) {
         Frame::new()
             .fill(ui.visuals().faint_bg_color)
@@ -475,8 +485,32 @@ impl YearReview {
                         events.push(Event::Remembrance);
                     }
                 }
+
+                if !rollup.trackers.is_empty() {
+                    trackers(ui, rollup);
+                }
             });
     }
+}
+
+/// Each Tracker's year summary over its months' bars, with the months'
+/// initials once under the last.
+fn trackers(ui: &mut Ui, rollup: &YearRollupView) {
+    heading(ui, "Trackers", rollup.trackers.len(), false);
+    let shown = rollup
+        .trackers
+        .iter()
+        .filter_map(|year| Some((rollup.lineup.get(year.summary.tracker)?, year)));
+    for (i, (tracker, year)) in shown.enumerate() {
+        if i > 0 {
+            ui.add_space(TRACKER_GAP);
+        }
+        summary_row(ui, tracker, &year.summary);
+        ui.add_space(2.0);
+        month_bars_ui(ui, tracker, &year.months);
+    }
+    ui.add_space(3.0);
+    month_initials(ui);
 }
 
 /// A field's text once the review is complete, in a quiet frame like the
