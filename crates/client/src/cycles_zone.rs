@@ -1,11 +1,13 @@
 //! The Cycles tab: one week's review, with the roll-up of its days, the
 //! five review steps and the notes, beside the current DuoCycle and its
-//! priorities. Its Year view holds the annual review.
+//! priorities. Its Year view holds the annual review, and its Trackers view
+//! the Trackers.
 
 use chrono::{Datelike, Days, NaiveDate};
 use domain::{
     AnnualReview, DayRollup, DuoCycle, DuoCycleError, DuoCycleId, DuoPriority, Goal, GoalId,
-    GoalStatus, ReviewStep, Title, WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError, Year,
+    GoalStatus, ReviewStep, Title, Tracker, TrackerId, TrackerLineup, WeekRollup, WeekStart,
+    WeeklyReview, WeeklyReviewError, Year,
 };
 use egui::accesskit::Role;
 use egui::text::LayoutJob;
@@ -17,6 +19,7 @@ use egui::{
 
 use crate::aspiration_dashboard::ACTIVE_COLOR;
 use crate::daily_entry::{CHIP_GAP, DAY_CHIP, done_name, success_chip};
+use crate::trackers::TrackersView;
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button, segmented};
 use crate::worker::{Command, SaveError, Worker};
@@ -51,6 +54,7 @@ pub struct CyclesZone {
     view: View,
     /// The Year view's review and roll-up.
     year: YearReview,
+    trackers: TrackersView,
     /// The week on screen. It opens on the week that holds today.
     week: WeekStart,
     review: Draft<WeeklyReview, ReviewEdit>,
@@ -66,11 +70,12 @@ pub struct CyclesZone {
     goals: Vec<Goal>,
 }
 
-/// The period the tab reviews. It opens on the week.
+/// The period the tab reviews, or the Trackers. It opens on the week.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum View {
     Week,
     Year,
+    Trackers,
 }
 
 struct NotesField {
@@ -237,6 +242,7 @@ impl CyclesZone {
         let zone = CyclesZone {
             view: View::Week,
             year: YearReview::new(today),
+            trackers: TrackersView::new(),
             week: WeekStart::of(today),
             review: Draft::loading(),
             rollup: None,
@@ -263,6 +269,7 @@ impl CyclesZone {
                 worker.send(Command::ListGoals);
             }
             View::Year => self.year.load(worker),
+            View::Trackers => self.trackers.load(worker),
         }
     }
 
@@ -271,10 +278,12 @@ impl CyclesZone {
     pub fn leave(&mut self, worker: &Worker) {
         self.commit_notes(worker);
         self.year.leave(worker);
+        self.trackers.leave();
     }
 
     pub fn reload_if_failed(&self, worker: &Worker, today: NaiveDate) {
         self.year.reload_if_failed(worker);
+        self.trackers.reload_if_failed(worker);
         if self.review.load_error().is_some() {
             worker.send(Command::GetWeeklyReview(self.week));
         }
@@ -399,6 +408,28 @@ impl CyclesZone {
         }
     }
 
+    pub fn trackers_listed(&mut self, result: Result<TrackerLineup, String>, worker: &Worker) {
+        self.trackers.listed(result, worker);
+    }
+
+    pub fn tracker_defined(
+        &mut self,
+        id: TrackerId,
+        result: Result<Tracker, String>,
+        worker: &Worker,
+    ) {
+        self.trackers.defined(id, result, worker);
+    }
+
+    pub fn tracker_saved(
+        &mut self,
+        id: TrackerId,
+        result: Result<Tracker, SaveError>,
+        worker: &Worker,
+    ) {
+        self.trackers.saved(id, result, worker);
+    }
+
     /// Keeps the Goals it has when they cannot be read.
     pub fn goals_listed(&mut self, result: Result<Vec<Goal>, String>) {
         if let Ok(goals) = result {
@@ -492,6 +523,10 @@ impl CyclesZone {
                 None
             }
             View::Year => self.year.ui(ui, worker),
+            View::Trackers => {
+                self.trackers.ui(ui, worker);
+                None
+            }
         };
         for event in events {
             self.handle(event, worker, today);
@@ -656,7 +691,11 @@ impl CyclesZone {
         ui.horizontal(|ui| {
             ui.label(RichText::new("Cycles").size(26.0).strong());
             ui.add_space(TITLE_GAP);
-            let views = [(View::Week, "Week"), (View::Year, "Year")];
+            let views = [
+                (View::Week, "Week"),
+                (View::Year, "Year"),
+                (View::Trackers, "Trackers"),
+            ];
             if let Some(view) = segmented(ui, &views, self.view, Role::Tab, str::to_owned)
                 && view != self.view
             {
@@ -665,6 +704,12 @@ impl CyclesZone {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| match self.view {
                 View::Week => self.week_switcher(ui, today, events),
                 View::Year => self.year_switcher(ui, today, events),
+                View::Trackers => {
+                    if let Some(active) = self.trackers.active_count() {
+                        let text = format!("{active} of {} active", TrackerLineup::MAX_ACTIVE);
+                        ui.label(RichText::new(text).weak());
+                    }
+                }
             });
         });
     }

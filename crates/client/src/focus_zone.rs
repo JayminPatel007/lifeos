@@ -3,7 +3,8 @@ use std::collections::{HashMap, HashSet};
 use chrono::{Days, NaiveDate};
 use domain::{
     Action, ActionId, ActionLink, DailyEntry, FocusView, LinkTitles, NotableItem, Priority,
-    Project, ProjectId, RoutineId, Timing, Title, Topic, TopicSet,
+    Project, ProjectId, RoutineId, Timing, Title, Topic, TopicSet, TrackedValue, TrackerEntry,
+    TrackerId, TrackerLineup,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -14,6 +15,7 @@ use egui::{
 use crate::daily_entry::{STAR_SIZE, Star, TodayEntry, star_button};
 use crate::notables::{NotableAsk, NotableState, Notables, marked_title};
 use crate::topic_chips::{RowTopics, TopicsAsk, row_topics};
+use crate::tracked_day::TrackedDay;
 use crate::widgets::{ERROR_COLOR, PILL_SIZE, PillStyle, pending_label, pill, row_button};
 use crate::worker::{Command, SaveError, Worker};
 
@@ -68,6 +70,8 @@ pub struct FocusZone {
     routine_actions: RoutineActions,
     /// Today's daily entry: the stars, the strip, and the reflection.
     entry: TodayEntry,
+    /// Today's Tracker values, under the reflection.
+    values: TrackedDay,
 }
 
 /// The Do Dates of the listed Actions that belong to a Routine. A Routine
@@ -182,8 +186,8 @@ enum RowEvent {
 }
 
 impl FocusZone {
-    /// Asks the server for today's list, the Active Projects, and today's
-    /// daily entry right away.
+    /// Asks the server for today's list, the Active Projects, today's daily
+    /// entry, and today's Tracker values right away.
     pub fn new(worker: &Worker, today: NaiveDate) -> Self {
         let zone = FocusZone {
             draft: Draft {
@@ -198,17 +202,19 @@ impl FocusZone {
             projects: Vec::new(),
             routine_actions: RoutineActions::default(),
             entry: TodayEntry::new(worker, today),
+            values: TrackedDay::new(worker, today),
         };
         zone.list(worker, today);
         zone
     }
 
     /// Asks again for what another zone or client may have changed: a
-    /// Project made Active, an Action's Project, or today's entry. The
-    /// current list shows until the new one arrives.
+    /// Project made Active, an Action's Project, today's entry, or the
+    /// Trackers. The current list shows until the new one arrives.
     pub fn reload(&mut self, worker: &Worker, today: NaiveDate) {
         self.list(worker, today);
         self.entry.reload(worker, today);
+        self.values.reload(worker, today);
     }
 
     fn list(&self, worker: &Worker, today: NaiveDate) {
@@ -222,6 +228,24 @@ impl FocusZone {
 
     pub fn daily_entry_saved(&mut self, result: Result<DailyEntry, SaveError>, worker: &Worker) {
         self.entry.saved(result, worker);
+    }
+
+    pub fn trackers_listed(&mut self, result: &Result<TrackerLineup, String>) {
+        self.values.trackers_listed(result);
+    }
+
+    pub fn values_listed(&mut self, on: NaiveDate, result: Result<Vec<TrackerEntry>, String>) {
+        self.values.values_listed(on, result);
+    }
+
+    pub fn value_set(
+        &mut self,
+        id: TrackerId,
+        on: NaiveDate,
+        result: Result<Option<TrackedValue>, String>,
+        worker: &Worker,
+    ) {
+        self.values.value_set(id, on, result, worker);
     }
 
     /// Keeps the menus as they were when the Projects cannot be read.
@@ -322,6 +346,7 @@ impl FocusZone {
             self.list(worker, today);
         }
         self.entry.reload_if_failed(worker);
+        self.values.reload_if_failed(worker);
     }
 
     /// `topics` is every Topic by title, for the rows' Topics… menus.
@@ -353,7 +378,10 @@ impl FocusZone {
                 top: 8,
                 ..Margin::ZERO
             }))
-            .show(ui, |ui| self.entry.end_of_day(ui, worker));
+            .show(ui, |ui| {
+                self.entry.end_of_day(ui, worker);
+                self.values.ui(ui, worker, today);
+            });
         self.rows(ui, worker, today, topics, notables);
     }
 

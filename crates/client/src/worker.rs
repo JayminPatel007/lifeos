@@ -8,14 +8,16 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Activity, AnnualReflection, AnnualReview,
-    AspirationDashboard, DailyEntry, DayRollup, DuoCycle, DuoCycleId, DuoPriority, FocusView, Goal,
-    GoalId, GoalSection, GoalStatus, Interaction, InteractionId, LifeAspiration, LifeAspirationId,
-    LinkTitles, MediaStage, MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment,
-    NeuroBitSummary, Notable, NotableEntry, NotableId, NotableItem, NotableKind, NotableNote,
-    Person, PersonId, PersonName, PersonPage, PillarText, PillarsAndPurpose, Priority, Project,
-    ProjectHealth, ProjectId, ProjectStatus, Rating, ReflectionText, ReviewStep, Routine,
-    RoutineId, RoutineStatus, StarredAction, Timing, Title, Topic, TopicId, TopicLinkCounts,
-    TopicPage, TopicSet, TopicTitle, Url, WeekRollup, WeekStart, WeeklyReview, Year,
+    AspirationDashboard, DailyEntry, DayRollup, Decimal, Decimals, DuoCycle, DuoCycleId,
+    DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus, Interaction, InteractionId,
+    LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit, NeuroBitId,
+    NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable, NotableEntry, NotableId, NotableItem,
+    NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
+    PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Rating,
+    ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
+    Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle, TrackedValue,
+    Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName, Unit, Url,
+    WeekRollup, WeekStart, WeeklyReview, Year,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -166,6 +168,33 @@ pub enum Command {
     },
     /// Every Goal of every aspiration.
     ListGoals,
+    /// Every Tracker: the active ones in order, then the archived ones.
+    ListTrackers,
+    /// Stores a new active Tracker after the active ones.
+    DefineTracker {
+        id: TrackerId,
+        name: TrackerName,
+        kind: TrackerKind,
+    },
+    /// Replaces the stored name, archived state, and position of
+    /// `tracker` with its own, if the stored version is still
+    /// `expected_version`.
+    SaveTracker {
+        tracker: Tracker,
+        expected_version: i64,
+    },
+    /// Every Tracker's value on `on`.
+    ListValues {
+        on: NaiveDate,
+    },
+    /// Records `value` as the Tracker's value on `on`, or clears it when
+    /// `value` is `None`.
+    SetValue {
+        tracker: TrackerId,
+        on: NaiveDate,
+        value: Option<TrackedValue>,
+        today: NaiveDate,
+    },
     /// Every Topic with its link counts.
     ListTopics,
     CreateTopic(Topic),
@@ -262,6 +291,13 @@ pub enum Reply {
     DuoCycleCreated(Result<DuoCycle, String>),
     DuoCycleSaved(Result<DuoCycle, SaveError>),
     Goals(Result<Vec<Goal>, String>),
+    Trackers(Result<TrackerLineup, String>),
+    TrackerDefined(TrackerId, Result<Tracker, String>),
+    TrackerSaved(TrackerId, Result<Tracker, SaveError>),
+    /// Every Tracker's value on the day.
+    TrackedValues(NaiveDate, Result<Vec<TrackerEntry>, String>),
+    /// The Tracker's value on the day as stored, `None` once cleared.
+    ValueSet(TrackerId, NaiveDate, Result<Option<TrackedValue>, String>),
     Topics(Result<Vec<(Topic, TopicLinkCounts)>, String>),
     TopicCreated(TopicId, Result<(), String>),
     /// Boxed: a page holds four lists, which would make every reply large.
@@ -725,6 +761,103 @@ fn run(
                 })
             }
             Command::ListGoals => Reply::Goals(runtime.block_on(list_goals(&mut alignment))),
+            Command::ListTrackers => {
+                let result = runtime.block_on(cycles.list_trackers(pb::ListTrackersRequest {}));
+                Reply::Trackers(result.map_err(user_message).and_then(|response| {
+                    let trackers = response
+                        .into_inner()
+                        .trackers
+                        .into_iter()
+                        .map(parse_tracker)
+                        .collect::<Result<_, _>>()?;
+                    Ok(TrackerLineup::restore(trackers))
+                }))
+            }
+            Command::DefineTracker { id, name, kind } => {
+                let request = pb::DefineTrackerRequest {
+                    id: Uuid::from(id).to_string(),
+                    name: name.as_str().to_owned(),
+                    kind: Some(tracker_kind_to_proto(&kind)),
+                };
+                let result = runtime.block_on(cycles.define_tracker(request));
+                Reply::TrackerDefined(
+                    id,
+                    result.map_err(user_message).and_then(|response| {
+                        parse_tracker(response.into_inner().tracker.unwrap_or_default())
+                    }),
+                )
+            }
+            Command::SaveTracker {
+                tracker,
+                expected_version,
+            } => {
+                let request = pb::SaveTrackerRequest {
+                    id: Uuid::from(tracker.id()).to_string(),
+                    name: tracker.name().as_str().to_owned(),
+                    archived: tracker.archived(),
+                    position: tracker.position().map_or(0, u32::from),
+                    expected_version,
+                };
+                let result = runtime.block_on(cycles.save_tracker(request));
+                Reply::TrackerSaved(
+                    tracker.id(),
+                    match result {
+                        Err(status) if status.code() == Code::Aborted => Err(SaveError::Stale),
+                        Err(status) => Err(SaveError::Refused(user_message(status))),
+                        Ok(response) => {
+                            parse_tracker(response.into_inner().tracker.unwrap_or_default())
+                                .map_err(SaveError::Refused)
+                        }
+                    },
+                )
+            }
+            Command::ListValues { on } => {
+                let request = pb::ListValuesRequest {
+                    from: format_date(on),
+                    to: format_date(on),
+                };
+                let result = runtime.block_on(cycles.list_values(request));
+                Reply::TrackedValues(
+                    on,
+                    result.map_err(user_message).and_then(|response| {
+                        response
+                            .into_inner()
+                            .entries
+                            .into_iter()
+                            .map(parse_tracker_entry)
+                            .collect()
+                    }),
+                )
+            }
+            Command::SetValue {
+                tracker,
+                on,
+                value,
+                today,
+            } => {
+                let tracker_id = Uuid::from(tracker).to_string();
+                let result = match value {
+                    Some(value) => {
+                        let request = pb::RecordValueRequest {
+                            tracker_id,
+                            on: format_date(on),
+                            value: Some(tracked_value_to_proto(value)),
+                            today: format_date(today),
+                        };
+                        runtime
+                            .block_on(cycles.record_value(request))
+                            .map(|_| Some(value))
+                    }
+                    None => {
+                        let request = pb::ClearValueRequest {
+                            tracker_id,
+                            on: format_date(on),
+                        };
+                        runtime.block_on(cycles.clear_value(request)).map(|_| None)
+                    }
+                };
+                Reply::ValueSet(tracker, on, result.map_err(user_message))
+            }
             Command::ListTopics => {
                 let result = runtime.block_on(knowledge.list_topics(pb::ListTopicsRequest {}));
                 Reply::Topics(result.map_err(user_message).and_then(|response| {
@@ -1373,6 +1506,79 @@ fn parse_duo_cycle(cycle: Option<pb::DuoCycle>) -> Result<DuoCycle, String> {
         .map_err(|e| e.to_string())
     };
     parse().map_err(unreadable_cycle)
+}
+
+fn parse_tracker(tracker: pb::Tracker) -> Result<Tracker, String> {
+    use pb::tracker_kind::Kind;
+    let parse = || -> Result<Tracker, String> {
+        let kind = match tracker.kind.and_then(|k| k.kind).ok_or("no kind")? {
+            Kind::Number(number) => TrackerKind::Number {
+                unit: Unit::parse(&number.unit).map_err(|e| e.to_string())?,
+                decimals: Decimals::new(number.decimals).map_err(|e| e.to_string())?,
+            },
+            Kind::Scale(_) => TrackerKind::Scale,
+            Kind::YesNo(_) => TrackerKind::YesNo,
+        };
+        let position = if tracker.archived {
+            None
+        } else {
+            let position = u8::try_from(tracker.position)
+                .map_err(|_| format!("bad position {}", tracker.position))?;
+            Some(position)
+        };
+        Ok(Tracker::restore(
+            TrackerId::from(parse_uuid(&tracker.id)?),
+            TrackerName::parse(&tracker.name).map_err(|e| e.to_string())?,
+            kind,
+            position,
+            tracker.version,
+        ))
+    };
+    parse().map_err(|e| format!("The server sent a Tracker the client cannot read: {e}"))
+}
+
+fn parse_tracker_entry(entry: pb::TrackerEntry) -> Result<TrackerEntry, String> {
+    use pb::tracked_value::Value;
+    let parse = || -> Result<TrackerEntry, String> {
+        let value = match entry.value.and_then(|v| v.value).ok_or("no value")? {
+            Value::Number(text) => {
+                TrackedValue::Number(Decimal::parse(&text).map_err(|e| e.to_string())?)
+            }
+            Value::Scale(point) => {
+                TrackedValue::Scale(ScaleValue::new(point).map_err(|e| e.to_string())?)
+            }
+            Value::YesNo(yes) => TrackedValue::YesNo(yes),
+        };
+        Ok(TrackerEntry::restore(
+            TrackerId::from(parse_uuid(&entry.tracker_id)?),
+            parse_date(&entry.on)?,
+            value,
+        ))
+    };
+    parse().map_err(|e| format!("The server sent a tracked value the client cannot read: {e}"))
+}
+
+fn tracker_kind_to_proto(kind: &TrackerKind) -> pb::TrackerKind {
+    use pb::tracker_kind::Kind;
+    let kind = match kind {
+        TrackerKind::Number { unit, decimals } => Kind::Number(pb::NumberKind {
+            unit: unit.as_str().to_owned(),
+            decimals: decimals.get().into(),
+        }),
+        TrackerKind::Scale => Kind::Scale(pb::ScaleKind {}),
+        TrackerKind::YesNo => Kind::YesNo(pb::YesNoKind {}),
+    };
+    pb::TrackerKind { kind: Some(kind) }
+}
+
+fn tracked_value_to_proto(value: TrackedValue) -> pb::TrackedValue {
+    use pb::tracked_value::Value;
+    let value = match value {
+        TrackedValue::Number(number) => Value::Number(number.to_string()),
+        TrackedValue::Scale(point) => Value::Scale(point.get().into()),
+        TrackedValue::YesNo(yes) => Value::YesNo(yes),
+    };
+    pb::TrackedValue { value: Some(value) }
 }
 
 fn duo_priority_to_proto(priority: &DuoPriority) -> pb::DuoPriority {

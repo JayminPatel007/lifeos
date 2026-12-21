@@ -154,6 +154,20 @@ impl App {
                         .duo_saved(result, &self.worker, self.clock.today());
                 }
                 Reply::Goals(result) => self.cycles_zone.goals_listed(result),
+                Reply::Trackers(result) => {
+                    self.focus_zone.trackers_listed(&result);
+                    self.cycles_zone.trackers_listed(result, &self.worker);
+                }
+                Reply::TrackerDefined(id, result) => {
+                    self.cycles_zone.tracker_defined(id, result, &self.worker);
+                }
+                Reply::TrackerSaved(id, result) => {
+                    self.cycles_zone.tracker_saved(id, result, &self.worker);
+                }
+                Reply::TrackedValues(on, result) => self.focus_zone.values_listed(on, result),
+                Reply::ValueSet(id, on, result) => {
+                    self.focus_zone.value_set(id, on, result, &self.worker);
+                }
                 Reply::RoutineCreated(id, result) => {
                     self.alignment_zone
                         .routine_created(id, result, &self.worker);
