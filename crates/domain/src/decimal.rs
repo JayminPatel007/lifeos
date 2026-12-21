@@ -69,6 +69,23 @@ impl Decimal {
         self.0
     }
 
+    /// The mean of `values` rounded to `places` decimal places, half away
+    /// from zero: 7.25 at one place is 7.3 and -7.25 is -7.3. The sum and
+    /// the division are exact, so 7.5, 6, and 8 average 7.2, not a float's
+    /// 7.1666. `None` when there are no values.
+    pub fn mean(values: impl IntoIterator<Item = Decimal>, places: u8) -> Option<Decimal> {
+        let (sum, count) = values.into_iter().fold((0i128, 0i128), |(sum, count), v| {
+            (sum + i128::from(v.0), count + 1)
+        });
+        if count == 0 {
+            return None;
+        }
+        let step = 10i128.pow(u32::from(Self::MAX_PLACES.saturating_sub(places)));
+        let divisor = count * step;
+        let steps = (2 * sum.abs() + divisor) / (2 * divisor) * sum.signum();
+        Some(Self((steps * step) as i64))
+    }
+
     /// The fewest decimal places that write the number exactly: 0 for 8,
     /// 1 for 7.5, 2 for 7.25.
     pub fn places(self) -> u8 {

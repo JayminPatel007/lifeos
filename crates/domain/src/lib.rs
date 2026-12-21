@@ -27,7 +27,7 @@ pub use action::{Action, ActionError, ActionLink, ActionState, Priority};
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
 pub use annual_review::{
     AnnualReflection, AnnualReview, AnnualReviewError, ReflectionText, ReflectionTextError,
-    YearData, YearRollup,
+    TrackerYear, YearData, YearRollup,
 };
 pub use aspiration::{Activity, LifeAspiration};
 pub use daily_entry::{DailyEntry, DailyEntryError};
@@ -64,8 +64,8 @@ pub use topic::{
 };
 pub use tracker::{
     Decimals, DecimalsError, ScaleValue, ScaleValueError, TrackedValue, Tracker, TrackerEntry,
-    TrackerError, TrackerKind, TrackerLineup, TrackerName, TrackerNameError, TrackerRevision, Unit,
-    UnitError,
+    TrackerError, TrackerKind, TrackerLineup, TrackerName, TrackerNameError, TrackerRevision,
+    TrackerSummary, TrackerTally, Unit, UnitError,
 };
 pub use week::{WeekStart, WeekStartError};
 pub use weekly_review::{

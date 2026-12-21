@@ -1,17 +1,19 @@
 use domain::{
     ActionRepository, AnnualReflection, AnnualReview, AnnualReviewError, AnnualReviewRepository,
-    DuoCycleRepository, GoalRepository, NotableRepository, WeeklyReviewRepository, Year, YearData,
-    YearRollup,
+    DuoCycleRepository, GoalRepository, NotableRepository, TrackerEntryRepository,
+    TrackerRepository, WeeklyReviewRepository, Year, YearData, YearRollup,
 };
 
 /// The annual review use cases. Callers pass already-parsed domain values.
-pub struct AnnualReviews<R, A, G, D, W, N> {
+pub struct AnnualReviews<R, A, G, D, W, N, T, V> {
     reviews: R,
     actions: A,
     goals: G,
     cycles: D,
     weekly: W,
     notables: N,
+    trackers: T,
+    values: V,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -24,7 +26,7 @@ pub enum AnnualReviewsError {
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<R, A, G, D, W, N> AnnualReviews<R, A, G, D, W, N>
+impl<R, A, G, D, W, N, T, V> AnnualReviews<R, A, G, D, W, N, T, V>
 where
     R: AnnualReviewRepository,
     A: ActionRepository,
@@ -32,8 +34,20 @@ where
     D: DuoCycleRepository,
     W: WeeklyReviewRepository,
     N: NotableRepository,
+    T: TrackerRepository,
+    V: TrackerEntryRepository,
 {
-    pub fn new(reviews: R, actions: A, goals: G, cycles: D, weekly: W, notables: N) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        reviews: R,
+        actions: A,
+        goals: G,
+        cycles: D,
+        weekly: W,
+        notables: N,
+        trackers: T,
+        values: V,
+    ) -> Self {
         AnnualReviews {
             reviews,
             actions,
@@ -41,6 +55,8 @@ where
             cycles,
             weekly,
             notables,
+            trackers,
+            values,
         }
     }
 
@@ -50,7 +66,7 @@ where
     pub async fn get(&self, year: Year) -> Result<(AnnualReview, YearRollup), AnnualReviewsError> {
         let empty = AnnualReview::empty(year)?;
         let days = year.days();
-        let (review, actions, goals, cycles, weekly, notables_by_kind) = tokio::try_join!(
+        let (review, actions, goals, cycles, weekly, notables_by_kind, trackers, values) = tokio::try_join!(
             async { self.reviews.get(year).await.map_err(storage) },
             async {
                 self.actions
@@ -62,6 +78,8 @@ where
             async { self.cycles.starting_in(days.clone()).await.map_err(storage) },
             async { self.weekly.of_weeks_in(days.clone()).await.map_err(storage) },
             async { self.notables.count_by_kind(year).await.map_err(storage) },
+            async { self.trackers.lineup().await.map_err(storage) },
+            async { self.values.in_days(days.clone()).await.map_err(storage) },
         )?;
         let rollup = YearRollup::build(
             year,
@@ -71,6 +89,8 @@ where
                 duo_cycles: &cycles,
                 weekly_reviews: &weekly,
                 notables_by_kind,
+                trackers: &trackers,
+                tracker_entries: &values,
             },
         );
         Ok((review.unwrap_or(empty), rollup))

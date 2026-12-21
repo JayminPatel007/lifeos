@@ -9,8 +9,15 @@ use std::thread;
 use std::time::Duration;
 
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
-use proto::lifeos::v1::{CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest};
+use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
+use proto::lifeos::v1::tracked_value::Value;
+use proto::lifeos::v1::tracker_kind::Kind;
+use proto::lifeos::v1::{
+    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, DefineTrackerRequest,
+    RecordValueRequest, SaveTrackerRequest, TrackedValue, Tracker, TrackerEntry, TrackerKind,
+};
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
+use tonic::transport::Channel;
 use uuid::Uuid;
 
 const POSTGRES: &str = "postgres://lifeos:lifeos@127.0.0.1:55432";
@@ -147,4 +154,62 @@ pub async fn create_projects(addr: SocketAddr, titles: &[&str]) -> Vec<String> {
         ids.push(id);
     }
     ids
+}
+
+/// Defines a Tracker named `name` through the gRPC client.
+#[allow(dead_code, reason = "only the roll-up tests define Trackers")]
+pub async fn define_tracker(
+    cycles: &mut CycleServiceClient<Channel>,
+    name: &str,
+    kind: Kind,
+) -> Tracker {
+    cycles
+        .define_tracker(DefineTrackerRequest {
+            id: Uuid::now_v7().to_string(),
+            name: name.into(),
+            kind: Some(TrackerKind { kind: Some(kind) }),
+        })
+        .await
+        .expect("DefineTracker succeeds")
+        .into_inner()
+        .tracker
+        .unwrap()
+}
+
+/// Records `value` for `tracker` on `on`, that day being today, so it is
+/// never a future day. Returns the entry as the server stored it.
+#[allow(dead_code, reason = "only the roll-up tests record values")]
+pub async fn record_value(
+    cycles: &mut CycleServiceClient<Channel>,
+    tracker: &Tracker,
+    on: &str,
+    value: Value,
+) -> TrackerEntry {
+    cycles
+        .record_value(RecordValueRequest {
+            tracker_id: tracker.id.clone(),
+            on: on.into(),
+            value: Some(TrackedValue { value: Some(value) }),
+            today: on.into(),
+        })
+        .await
+        .expect("RecordValue succeeds")
+        .into_inner()
+        .entry
+        .unwrap()
+}
+
+/// Archives `tracker`, read at its current version.
+#[allow(dead_code, reason = "only the roll-up tests archive Trackers")]
+pub async fn archive_tracker(cycles: &mut CycleServiceClient<Channel>, tracker: &Tracker) {
+    cycles
+        .save_tracker(SaveTrackerRequest {
+            id: tracker.id.clone(),
+            name: tracker.name.clone(),
+            archived: true,
+            position: 0,
+            expected_version: tracker.version,
+        })
+        .await
+        .expect("SaveTracker archives");
 }

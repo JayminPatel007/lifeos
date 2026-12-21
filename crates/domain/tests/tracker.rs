@@ -386,3 +386,23 @@ fn a_decimal_round_trips_exactly_in_its_shortest_form() {
         Err(DecimalError::TooLarge)
     );
 }
+
+// --- Decimal::mean -----------------------------------------------------------
+
+#[test]
+fn a_mean_rounds_half_away_from_zero_to_the_places_asked() {
+    let mean = |values: &[&str], places| {
+        Decimal::mean(values.iter().map(|v| Decimal::parse(v).unwrap()), places)
+            .map(|d| d.to_string())
+    };
+
+    assert_eq!(mean(&["7.5", "6.0", "8.0"], 1).as_deref(), Some("7.2"));
+    assert_eq!(mean(&["7.5", "7"], 1).as_deref(), Some("7.3"));
+    assert_eq!(mean(&["-7.5", "-7"], 1).as_deref(), Some("-7.3"));
+    assert_eq!(mean(&["7.4", "7"], 1).as_deref(), Some("7.2"));
+    assert_eq!(mean(&["1", "2"], 0).as_deref(), Some("2"));
+    assert_eq!(mean(&["-1", "-2"], 0).as_deref(), Some("-2"));
+    assert_eq!(mean(&["1", "1", "0"], 2).as_deref(), Some("0.67"));
+    assert_eq!(mean(&["0.01", "0"], 2).as_deref(), Some("0.01"));
+    assert_eq!(mean(&[], 1), None);
+}

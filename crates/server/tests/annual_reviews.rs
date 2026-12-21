@@ -5,17 +5,20 @@ mod common;
 
 use std::net::SocketAddr;
 
-use common::{ServerProcess, TestDatabase};
+use common::{ServerProcess, TestDatabase, archive_tracker, define_tracker, record_value};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
+use proto::lifeos::v1::tracked_value::Value;
+use proto::lifeos::v1::tracker_kind::Kind;
 use proto::lifeos::v1::{
     AnnualReview, CompleteActionRequest, CompletedGoal, CreateActionRequest,
     CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CreateProjectRequest,
-    DuoCycle, DuoPriority, GetAnnualReviewRequest, GoalStatus, MarkNotableRequest, NotableCount,
-    NotableItem, NotableKind, Priority, SaveAnnualReviewRequest, SaveWeeklyReviewRequest,
-    SetGoalStatusRequest, YearDuoCycle, YearRollup,
+    DuoCycle, DuoPriority, GetAnnualReviewRequest, GoalStatus, MarkNotableRequest, MonthAverage,
+    NotableCount, NotableItem, NotableKind, NumberKind, Priority, SaveAnnualReviewRequest,
+    SaveWeeklyReviewRequest, ScaleKind, SetGoalStatusRequest, Tracker, TrackerSummary, TrackerYear,
+    YearDuoCycle, YearRollup, YesNoKind,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -172,7 +175,86 @@ async fn the_roll_up_of_a_seeded_year_matches_every_count() {
             weekly_reviews_completed: 3,
             weeks: 52,
             notables_by_kind: notables([1, 1, 1, 0, 0]),
+            trackers: vec![],
         }
+    );
+}
+
+/// Seeds Tracker values in 2027 and on the days around it:
+/// - Sleep, 1 decimal: 7.5, 6.0, and 8 in January, 9 on 31 December, 5 on
+///   31 December 2026, and 4 on 1 January 2028.
+/// - Energy, a Scale: 3 and 4 in March, 5 in June.
+/// - Ran, a Yes/No: yes, no, yes in February.
+/// - Read, archived after a yes in May 2027, and Swam, archived after a
+///   yes in 2026, so only Read has a value in the year.
+#[tokio::test]
+async fn the_roll_up_of_a_seeded_year_matches_every_tracker_summary_and_month() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let cycles = &mut c.cycles;
+    let hours = Kind::Number(NumberKind {
+        unit: "h".into(),
+        decimals: 1,
+    });
+    let sleep = define_tracker(cycles, "Sleep", hours).await;
+    let energy = define_tracker(cycles, "Energy", Kind::Scale(ScaleKind {})).await;
+    let ran = define_tracker(cycles, "Ran", Kind::YesNo(YesNoKind {})).await;
+    let read = define_tracker(cycles, "Read", Kind::YesNo(YesNoKind {})).await;
+    let swam = define_tracker(cycles, "Swam", Kind::YesNo(YesNoKind {})).await;
+    let number = |text: &str| Value::Number(text.into());
+    for (on, hours) in [
+        ("2026-12-31", "5"),
+        ("2027-01-04", "7.5"),
+        ("2027-01-05", "6.0"),
+        ("2027-01-06", "8"),
+        ("2027-12-31", "9"),
+        ("2028-01-01", "4"),
+    ] {
+        record_value(cycles, &sleep, on, number(hours)).await;
+    }
+    for (on, point) in [("2027-03-01", 3), ("2027-03-02", 4), ("2027-06-01", 5)] {
+        record_value(cycles, &energy, on, Value::Scale(point)).await;
+    }
+    for (on, yes) in [
+        ("2027-02-01", true),
+        ("2027-02-02", false),
+        ("2027-02-03", true),
+    ] {
+        record_value(cycles, &ran, on, Value::YesNo(yes)).await;
+    }
+    record_value(cycles, &read, "2027-05-05", Value::YesNo(true)).await;
+    record_value(cycles, &swam, "2026-05-05", Value::YesNo(true)).await;
+    // Swam first: archiving Read moves the Trackers after it up a version.
+    archive_tracker(cycles, &swam).await;
+    archive_tracker(cycles, &read).await;
+
+    let (_, rollup) = get(cycles, YEAR).await;
+
+    let year = |t: &Tracker, days, average: Option<&str>, yes_days, months: &[(usize, &str)]| {
+        let mut by_month = vec![MonthAverage { average: None }; 12];
+        for (month, average) in months {
+            by_month[month - 1].average = Some((*average).into());
+        }
+        TrackerYear {
+            summary: Some(TrackerSummary {
+                tracker_id: t.id.clone(),
+                days_recorded: days,
+                average: average.map(Into::into),
+                yes_days,
+            }),
+            months: by_month,
+        }
+    };
+    assert_eq!(
+        rollup.trackers,
+        [
+            // 30.5 over 4 days is 7.625.
+            year(&sleep, 4, Some("7.6"), None, &[(1, "7.2"), (12, "9")]),
+            year(&energy, 3, Some("4"), None, &[(3, "3.5"), (6, "5")]),
+            year(&ran, 3, None, Some(2), &[(2, "0.67")]),
+            year(&read, 1, None, Some(1), &[(5, "1")]),
+        ]
     );
 }
 
@@ -194,6 +276,7 @@ async fn an_empty_year_reads_at_version_0_with_an_empty_roll_up() {
             weekly_reviews_completed: 0,
             weeks: 53,
             notables_by_kind: notables([0; 5]),
+            trackers: vec![],
         }
     );
 }

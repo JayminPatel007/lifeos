@@ -1,3 +1,5 @@
+use std::ops::RangeInclusive;
+
 use chrono::NaiveDate;
 use uuid::Uuid;
 
@@ -443,4 +445,88 @@ impl TrackerLineup {
             None => (1, 0, t.name.key(), t.id),
         });
     }
+}
+
+/// What a roll-up shows of one Tracker over a period, beside the days
+/// recorded: the average for a Number or a Scale, the yes days for a Yes/No.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackerTally {
+    /// `None` when no day of the period has a value.
+    Average(Option<Decimal>),
+    YesDays(u32),
+}
+
+/// One Tracker over a period of a roll-up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackerSummary {
+    pub tracker: TrackerId,
+    pub days_recorded: u32,
+    pub tally: TrackerTally,
+}
+
+impl TrackerSummary {
+    /// Summarizes `values`, the Tracker's values in one period.
+    pub fn of(tracker: &Tracker, values: &[TrackedValue]) -> Self {
+        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let tally = match tracker.kind {
+            TrackerKind::YesNo => TrackerTally::YesDays(count(
+                values
+                    .iter()
+                    .filter(|v| **v == TrackedValue::YesNo(true))
+                    .count(),
+            )),
+            _ => TrackerTally::Average(tracker.average(values)),
+        };
+        Self {
+            tracker: tracker.id,
+            days_recorded: count(values.len()),
+            tally,
+        }
+    }
+}
+
+impl Tracker {
+    /// The mean of `values`, `None` when there are none, rounded as
+    /// `Decimal::mean` does to the places a roll-up shows: the Tracker's
+    /// own for a Number, one for a Scale, and two for a Yes/No, whose mean
+    /// is the share of yes days, yes being 1 and no 0.
+    pub fn average(&self, values: &[TrackedValue]) -> Option<Decimal> {
+        let places = match self.kind {
+            TrackerKind::Number { decimals, .. } => decimals.get(),
+            TrackerKind::Scale => 1,
+            TrackerKind::YesNo => 2,
+        };
+        let whole = |n: u8| Decimal::from_hundredths(i64::from(n) * 100).expect("5 is in range");
+        let as_decimal = |v: &TrackedValue| match *v {
+            TrackedValue::Number(n) => n,
+            TrackedValue::Scale(s) => whole(s.get()),
+            TrackedValue::YesNo(yes) => whole(u8::from(yes)),
+        };
+        Decimal::mean(values.iter().map(as_decimal), places)
+    }
+}
+
+/// The Trackers a roll-up of `days` shows, each with its values on those
+/// days: every active Tracker, and each archived one with a value in
+/// `days`, in lineup order. `entries` may hold days outside `days`. An
+/// entry of a Tracker not in the lineup is left out: the Tracker was
+/// defined after the lineup was read.
+pub(crate) fn rollup_trackers<'a>(
+    lineup: &'a TrackerLineup,
+    entries: &[TrackerEntry],
+    days: RangeInclusive<NaiveDate>,
+) -> Vec<(&'a Tracker, Vec<TrackerEntry>)> {
+    lineup
+        .trackers()
+        .iter()
+        .map(|t| {
+            let values: Vec<TrackerEntry> = entries
+                .iter()
+                .filter(|e| e.tracker == t.id && days.contains(&e.on))
+                .copied()
+                .collect();
+            (t, values)
+        })
+        .filter(|(t, values)| !t.archived() || !values.is_empty())
+        .collect()
 }

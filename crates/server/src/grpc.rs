@@ -88,6 +88,8 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgGoals::new(pool.clone()),
                 PgProjects::new(pool.clone()),
                 PgDuoCycles::new(pool.clone()),
+                PgTrackers::new(pool.clone()),
+                PgTrackerEntries::new(pool.clone()),
             )),
             annual_reviews::AnnualReviewRpcs::new(AnnualReviews::new(
                 PgAnnualReviews::new(pool.clone()),
@@ -96,6 +98,8 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgDuoCycles::new(pool.clone()),
                 PgWeeklyReviews::new(pool.clone()),
                 PgNotables::new(pool.clone()),
+                PgTrackers::new(pool.clone()),
+                PgTrackerEntries::new(pool.clone()),
             )),
             trackers::TrackerRpcs::new(Trackers::new(
                 PgTrackers::new(pool.clone()),

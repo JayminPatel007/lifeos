@@ -1256,6 +1256,7 @@ fn parse_rollup(week: WeekStart, rollup: Option<pb::WeekRollup>) -> Result<WeekR
         aspirations_without_goal: rollup.aspirations_without_goal,
         stalled_projects: rollup.stalled_projects,
         duo_cycle,
+        trackers: Vec::new(),
     })
 }
 
@@ -1276,6 +1277,7 @@ fn parse_day_rollup(day: pb::DayRollup) -> Result<DayRollup, String> {
         completed: day.completed,
         success,
         reflection: day.reflection,
+        values: Vec::new(),
     })
 }
 
