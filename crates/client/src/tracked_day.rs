@@ -321,6 +321,7 @@ fn control(
     let id = tracker.id();
     name_label(ui, name);
     let mut asked = None;
+    let mut error = None;
     match tracker.kind() {
         TrackerKind::Number { unit, .. } => {
             let number = match value {
@@ -328,7 +329,10 @@ fn control(
                 _ => None,
             };
             match typing {
-                Some(typing) => asked = number_field(ui, id, name, typing),
+                Some(typing) => {
+                    asked = number_field(ui, id, name, typing);
+                    error = typing.error.clone();
+                }
                 None => {
                     if number_box(ui, name, number) {
                         asked = Some(Ask::Type(id));
@@ -371,6 +375,10 @@ fn control(
         }
     } else {
         row_button_space(ui, CLEAR);
+    }
+    // After the unit and **×**, so they keep their place beside the field.
+    if let Some(error) = error {
+        error_note(ui, &error);
     }
     asked
 }
@@ -488,7 +496,8 @@ fn number_box(ui: &mut Ui, name: &str, number: Option<Decimal>) -> bool {
 }
 
 /// The real field, in the box's place. Enter or a click elsewhere saves
-/// it, and Escape puts the value back.
+/// it, and Escape puts the value back. Why the text is no value shows
+/// after the control.
 fn number_field(ui: &mut Ui, id: TrackerId, name: &str, typing: &mut Typing) -> Option<Ask> {
     let response = ui
         .add(
@@ -502,9 +511,6 @@ fn number_field(ui: &mut Ui, id: TrackerId, name: &str, typing: &mut Typing) -> 
         .accessible_name(name);
     if response.changed() {
         typing.error = None;
-    }
-    if let Some(error) = &typing.error {
-        error_note(ui, error);
     }
     if !response.lost_focus() {
         return None;
