@@ -41,6 +41,11 @@ public struct Theme: Equatable, Sendable {
     var error: Color { pick(0xff8379, 0xc0332a) }
     var done: Color { pick(0x70cfa0, 0x13734f) }
     var star: Color { pick(0xf5c451, 0xcc930a) }
+    var accentHover: Color { pick(0xffffff, 0x34375a) }
+    var notable: Color { pick(0xee86ac, 0xb83a6c) }
+    var scrim: Color { isDark ? RGB(0x07080b).color.opacity(0.72) : RGB(0x15172a).color.opacity(0.45) }
+    /// Text on a full hue.
+    var onHue: Color { pick(0x15161b, 0xffffff) }
     var offline: Color { pick(0x41292b, 0xecd0d0) }
 
     private var panelRGB: RGB { RGB(isDark ? 0x1b1d23 : 0xffffff) }
@@ -63,6 +68,7 @@ public struct Theme: Equatable, Sendable {
     /// `nil` is the color of what serves no Goal.
     func hue(_ hue: Hue?) -> Color { rgb(hue).color }
     func card(_ hue: Hue) -> Color { rgb(hue).mixed(isDark ? 0.20 : 0.13, into: panelRGB).color }
+    func chip(_ hue: Hue?) -> Color { rgb(hue).mixed(0.34, into: panelRGB).color }
     func edge(_ hue: Hue) -> Color { rgb(hue).mixed(0.55, into: panelRGB).color }
     func strong(_ hue: Hue) -> Color { rgb(hue).mixed(0.78, into: panelRGB).color }
 }
@@ -88,17 +94,26 @@ extension EnvironmentValues {
         }
     }
 
+    /// How wide `text` is on one line.
+    static func width(_ text: String, _ size: CGFloat, _ weight: CGFloat = 400) -> CGFloat {
+        let line = CTLineCreateWithAttributedString(
+            NSAttributedString(string: text, attributes: [.init(kCTFontAttributeName as String): font(size, weight)]))
+        return CTLineGetTypographicBounds(line, nil, nil, nil)
+    }
+
+    static func archivo(_ size: CGFloat, _ weight: CGFloat) -> Font { Font(font(size, weight)) }
+
     /// Archivo at any weight on its variable axis.
-    static func archivo(_ size: CGFloat, _ weight: CGFloat) -> Font {
+    private static func font(_ size: CGFloat, _ weight: CGFloat) -> CTFont {
         let key = "\(size)/\(weight)"
-        if let font = cache[key] { return Font(font) }
+        if let font = cache[key] { return font }
         let weightAxis = 0x7767_6874  // "wght"
         let descriptor = CTFontDescriptorCreateWithAttributes(
             [kCTFontFamilyNameAttribute: "Archivo", kCTFontVariationAttribute: [weightAxis: weight]]
                 as CFDictionary)
         let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
         cache[key] = font
-        return Font(font)
+        return font
     }
 }
 
@@ -113,7 +128,10 @@ struct Icon: View {
     enum Glyph: String {
         case left = "\u{e138}", right = "\u{e13a}", down = "\u{e136}", up = "\u{e13c}"
         case plus = "\u{e3d4}", check = "\u{e182}", star = "\u{e46a}", dots = "\u{e1fe}"
-        case warning = "\u{e4e0}"
+        case warning = "\u{e4e0}", info = "\u{e2ce}", close = "\u{e4f6}", spark = "\u{e6a2}"
+        case project = "\u{e25a}", routine = "\u{e3f6}", goal = "\u{e47c}", action = "\u{e184}"
+        case media = "\u{e3d2}", note = "\u{e3b4}", document = "\u{e23a}", books = "\u{e758}"
+        case person = "\u{e4c2}", link = "\u{e2e2}", archive = "\u{e00c}"
     }
     let glyph: Glyph
     var size: CGFloat = 13.5

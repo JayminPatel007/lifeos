@@ -1,0 +1,547 @@
+import LifeOSDomain
+import SwiftUI
+
+/// Year: where does each Life Aspiration land? `docs/design.md` section 9.4.
+struct YearScreen: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let year: Int
+    private static let goalRow: CGFloat = 44
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                IconButton(name: "Show \(year - 1)", glyph: .left, size: 26) { store.go(.year(year - 1)) }
+                Text(String(year)).type(18, 650)
+                IconButton(name: "Show \(year + 1)", glyph: .right, size: 26) { store.go(.year(year + 1)) }
+                Spacer()
+                Text("Where each Life Aspiration lands").foregroundStyle(theme.text2)
+            }
+            .modifier(HeaderBar(height: 46))
+            if let snapshot = store.year {
+                ScrollingContent { width in
+                    calendar(snapshot, YearPlan(snapshot.life, year: year, cycles: snapshot.cycles), width)
+                }
+                footer(snapshot)
+            } else {
+                Unloaded(store: store, what: String(year)) { BlockSkeleton() }
+            }
+        }
+    }
+
+    private func calendar(_ snapshot: YearSnapshot, _ plan: YearPlan, _ width: CGFloat) -> some View {
+        let first = Day(year: year, month: 1, day: 1)!, last = Day(year: year, month: 12, day: 31)!
+        let days = CGFloat(first.days(until: last) + 1), calendar = width - Chart.gutter
+        let x = { (day: Day) in Chart.gutter + min(max(CGFloat(first.days(until: day)) / days, 0), 1) * calendar }
+        let today = store.today.year == year ? x(store.today) : nil
+        var tops: [CGFloat] = [], y: CGFloat = 60
+        let heights = plan.rows.map { max(CGFloat($0.marks.count) * Self.goalRow + 12, 62) }
+        for height in heights { tops.append(y); y += height }
+        let height = y
+        return ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                if let current = plan.slots.first(where: { $0.kind == .current }) {
+                    let left = x(current.start), right = x(current.start.adding(56))
+                    context.fill(
+                        Path(CGRect(x: left, y: 0, width: right - left, height: height)), with: .color(theme.panel))
+                }
+                for (row, top) in zip(plan.rows, tops) {
+                    context.rule(y: top, width: width, theme.line)
+                    for (index, mark) in row.marks.enumerated() {
+                        draw(mark, row.hue, top + 6 + CGFloat(index) * Self.goalRow, x, in: context)
+                    }
+                }
+                if let today { context.today(x: today, height: height, theme.text) }
+                for ((row, top), height) in zip(zip(plan.rows, tops), heights) where row.marks.isEmpty && year >= store.today.year {
+                    context.line(today ?? Chart.gutter, width, y: top + height / 2, theme.hue(row.hue), dotted: true)
+                }
+            }
+            .accessibilityHidden(true)
+            GutterLabel(
+                hue: nil, title: "DuoCycles",
+                status: year < store.today.year
+                    ? "\(plan.slots.count) in \(year)"
+                    : plan.freeSlots == 0 ? "No more fit this year" : "\(plan.freeSlots) more fit\(plan.freeSlots == 1 ? "s" : "") this year",
+                height: 52
+            ).offset(y: 4)
+            ForEach(plan.slots, id: \.start) { slot in
+                slotView(slot).at(x(slot.start) + 1, 12, min(56 / days * calendar, width - x(slot.start)) - 3, 36, .center)
+            }
+            ForEach(plan.rows.indices, id: \.self) { index in
+                let row = plan.rows[index], top = tops[index]
+                PlainButton("\(row.aspiration.title), \(row.status)") { store.go(.aspiration(row.id)) } label: {
+                    GutterLabel(
+                        hue: row.hue, title: row.aspiration.title, status: row.status, needsAttention: row.needsAttention,
+                        height: heights[index] - 8)
+                }.offset(y: top + 4)
+                if row.marks.isEmpty, row.needsAttention, year == store.today.year {
+                    TextButton(title: "Add a Goal", name: "Add a Goal to \(row.aspiration.title)") {
+                        store.dialog = .newGoal(row.aspiration)
+                    }
+                    .patch(theme.bg).at(min(x(store.today) + 90, width - 100), top + heights[index] / 2 - 12)
+                }
+                ForEach(Array(row.marks.enumerated()), id: \.element.id) { order, mark in
+                    label(mark, row, snapshot.life, x, width)
+                        .offset(y: top + 6 + CGFloat(order) * Self.goalRow)
+                }
+            }
+        }
+        .frame(width: width, height: height + 6, alignment: .topLeading)
+    }
+
+    private func draw(_ mark: YearPlan.Mark, _ hue: Hue, _ y: CGFloat, _ x: (Day) -> CGFloat, in context: GraphicsContext) {
+        func ribbon(_ from: Day, _ to: Day) -> Path {
+            let corners = RectangleCornerRadii(bottomTrailing: 7, topTrailing: 7)
+            let rect = CGRect(x: x(from), y: y + 5, width: max(4, x(to) - x(from)), height: 34)
+            return UnevenRoundedRectangle(cornerRadii: corners).path(in: rect)
+        }
+        switch mark.shape {
+        case .ribbon(let from, let to): context.fill(ribbon(from, to), with: .color(theme.hue(hue)))
+        case .outline(let from, let to):
+            context.stroke(ribbon(from, to), with: .color(theme.hue(hue)), style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+        case .late(let day): context.tick(x(day), y + 8, y + 36, theme.attention, width: 3)
+        case .check: break
+        }
+    }
+
+    @ViewBuilder private func label(
+        _ mark: YearPlan.Mark, _ row: YearPlan.Row, _ life: LifeData, _ x: (Day) -> CGFloat, _ width: CGFloat
+    ) -> some View {
+        let isNotable = life.notable(.goal(mark.goal.id)) != nil
+        let length = Fonts.width(mark.goal.title, 13.5, 650) + 10 + Fonts.width(mark.label, 12.5) + (isNotable ? 24 : 0)
+        let place: (x: CGFloat, isInside: Bool) =
+            switch mark.shape {
+            case .ribbon(let from, let to), .outline(let from, let to):
+                // Beside a short ribbon, and before it near the end of the year.
+                x(to) - x(from) > max(400, length + 24)
+                    ? (x(from) + 12, true)
+                    : x(to) + 10 + length <= width ? (x(to) + 10, false) : (max(Chart.gutter, x(from) - 10 - length), false)
+            case .check(let day): (min(max(x(day) + 16, x(store.today) + 12), width - length), false)
+            case .late(let day): (min(x(day) + 10, width - length), false)
+            }
+        let isOnHue = if case .ribbon = mark.shape { place.isInside } else { false }
+        let isLate = if case .late = mark.shape { true } else { false }
+        if case .check(let day) = mark.shape {
+            Icon(glyph: .check, size: 11).foregroundStyle(theme.onHue).frame(width: 18, height: 18)
+                .background(theme.hue(row.hue), in: .circle).offset(x: x(day) - 9, y: 13)
+        }
+        PlainButton("\(mark.goal.title), \(mark.label)") { store.open(mark.goal) } label: {
+            HStack(spacing: 10) {
+                Text(mark.goal.title).type(13.5, 650)
+                if isNotable { Icon(glyph: .spark, size: 14, filled: true).foregroundStyle(theme.notable) }
+                Text(mark.label).type(12.5)
+                    .foregroundStyle(isOnHue ? theme.onHue : isLate ? theme.attention : theme.text2)
+            }
+            .foregroundStyle(isOnHue ? theme.onHue : theme.text).lineLimit(1).fixedSize().frame(height: Self.goalRow)
+        }
+        .offset(x: place.x)
+    }
+
+    private func slotView(_ slot: YearPlan.Slot) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7)
+        let text =
+            switch slot.kind {
+            case .current: "This one"
+            case .past(let achieved, let total): "\(achieved) of \(total)"
+            case .free, .planned: slot.start.short
+            }
+        return Text(text).type(slot.kind == .current ? 13.5 : 12.5, slot.kind == .current ? 650 : 400).lineLimit(1)
+            .foregroundStyle(slot.kind == .current ? theme.onAccent : theme.text2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                switch slot.kind {
+                case .current: shape.fill(theme.accent)
+                case .past, .planned: shape.fill(theme.raised)
+                case .free: shape.strokeBorder(theme.text3, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+                }
+            }
+            .accessibilityElement().accessibilityLabel("DuoCycle from \(slot.start.short), \(text)")
+    }
+
+    private func footer(_ year: YearSnapshot) -> some View {
+        let done = year.goalsCompleted.compactMap(year.life.alignment.goal)
+        return HStack(spacing: 36) {
+            fact("\(done.count)", done.count == 1 ? "Goal completed" : "Goals completed", done.first?.title ?? "none yet")
+            fact(
+                "\(year.priorities.count(where: \.isAchieved)) of \(year.priorities.count)", "priorities achieved",
+                "in \(year.cycles.count) DuoCycle\(year.cycles.count == 1 ? "" : "s")")
+            fact("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews", "complete")
+            PlainButton("\(year.notables.count) Notables, see Remembrance") { store.go(.remembrance(self.year)) } label: {
+                fact("\(year.notables.count)", year.notables.count == 1 ? "Notable" : "Notables", "see Remembrance")
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Annual review").type(13.5, 650)
+                    Text("Highlights, Lessons, Next year’s focus").type(12.5).foregroundStyle(theme.text2)
+                }.fixedSize()
+                TextButton(title: "Open", name: "Open annual review") { store.go(.annualReview(self.year)) }
+            }
+        }
+        .modifier(FooterBar(height: 86))
+    }
+
+    private func fact(_ figure: String, _ what: String, _ more: String) -> some View {
+        HStack(spacing: 10) {
+            Text(figure).type(26, 700).kerning(-0.5).fixedSize()
+            VStack(alignment: .leading, spacing: 0) {
+                Text(what).frame(height: 16)
+                Text(more).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: 170, alignment: .leading).fixedSize(horizontal: true, vertical: false).frame(height: 16)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: Annual review
+
+/// A page with a wide column and a side panel of 366.
+struct TwoColumns<Main: View, Side: View>: View {
+    @Environment(\.theme) private var theme
+    /// Off where the bar above already has one.
+    var hasRule = true
+    @ViewBuilder let main: Main
+    @ViewBuilder let side: Side
+    var body: some View {
+        HStack(spacing: 0) {
+            main.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            ScrollView { side.padding(.horizontal, 22).padding(.vertical, 18).frame(width: 365, alignment: .leading) }
+                .scrollIndicators(.never).frame(width: 365).background(theme.panel)
+                .padding(.leading, 1).background(theme.line)
+        }
+        .overlay(alignment: .top) { if hasRule { theme.line.frame(height: 1) } }
+    }
+}
+
+struct AnnualReviewScreen: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: AppStore
+    let year: Int
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                IconButton(name: "Back to Year", glyph: .left) { store.go(.year(year)) }
+                Text("Annual review").type(20, 650)
+                IconButton(name: "Show \(year - 1)", glyph: .left) { store.go(.annualReview(year - 1)) }.padding(.leading, 20)
+                Text(String(year)).type(16, 650)
+                IconButton(name: "Show \(year + 1)", glyph: .right) { store.go(.annualReview(year + 1)) }
+                if let failure = store.failure { ErrorLine(failure.message) }
+                Spacer()
+                if let review = store.year?.review {
+                    Text(review.isComplete ? "Complete" : "Not complete").type(13.5, review.isComplete ? 600 : 400)
+                        .foregroundStyle(review.isComplete ? theme.done : theme.text2).padding(.trailing, 10)
+                    TextButton(
+                        title: review.isComplete ? "Reopen" : "Complete", size: .page, isPrimary: !review.isComplete,
+                        name: review.isComplete ? "Reopen annual review" : "Complete annual review"
+                    ) {
+                        Task { await store.changeAnnual { review.isComplete ? $0.reopen() : $0.complete() } }
+                    }.disabled(store.isUnreachable)
+                }
+            }
+            .modifier(HeaderBar())
+            if let snapshot = store.year {
+                TwoColumns {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            text("Highlights", "What went well this year?", $store.draftAnnual.highlights, snapshot)
+                            text("Lessons", "What did this year teach you?", $store.draftAnnual.lessons, snapshot)
+                            text("Next year’s focus", "What matters most next year?", $store.draftAnnual.nextFocus, snapshot)
+                        }.padding(.horizontal, 24).padding(.vertical, 18)
+                    }.scrollIndicators(.never)
+                } side: {
+                    side(snapshot)
+                }
+            } else {
+                Unloaded(store: store, what: "the annual review") { BlockSkeleton() }
+            }
+        }
+    }
+
+    private func text(_ title: String, _ prompt: String, _ text: Binding<String>, _ year: YearSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).type(14, 650)
+            TextArea(name: title, text: text, prompt: prompt, lines: 6, isReadOnly: year.review.isComplete) {
+                Task { await store.changeAnnual() }
+            }
+            if text.wrappedValue.count > AnnualReview.maxCharacters {
+                ErrorLine("\(text.wrappedValue.count) of \(AnnualReview.maxCharacters) characters")
+            }
+        }
+    }
+
+    private func side(_ year: YearSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 0) {
+                total("\(year.actionsCompleted)", "Actions completed")
+                total("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews")
+            }
+            let goals = year.goalsCompleted.compactMap(year.life.alignment.goal)
+            Heading("Goals completed", goals.count).padding(.top, 9)
+            ForEach(goals) { goal in
+                fact(goal.title, year.life.alignment.aspiration(of: goal)?.title ?? "", isBold: false)
+            }
+            Heading("DuoCycles", year.cycles.count).padding(.top, 9)
+            ForEach(year.cycles) { cycle in
+                fact(cycle.range, "\(cycle.priorities.count(where: \.isAchieved)) of \(cycle.priorities.count) achieved", isBold: true)
+            }
+            Heading("Notables", year.notables.count).padding(.top, 9)
+            HStack(spacing: 0) {
+                ForEach(Notable.Kind.allCases, id: \.self) { kind in
+                    let count = year.notables.count { $0.item.kind == kind }
+                    PlainButton("\(count) \(kind.plural)") { store.go(.remembrance(self.year)) } label: {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(count)").type(17, 650).frame(height: 22)
+                            Text(kind.plural).type(12.5)
+                        }.foregroundStyle(count == 0 ? theme.text3 : theme.text2)
+                    }
+                    if kind != Notable.Kind.allCases.last { Spacer(minLength: 0) }
+                }
+            }
+            let trackers = year.trackers.filter { $0.summary.daysRecorded > 0 }
+            Heading("Trackers", trackers.count).padding(.top, 9)
+            ForEach(trackers, id: \.summary.tracker) { entry in
+                if let tracker = year.life.trackers.first(where: { $0.id == entry.summary.tracker }) {
+                    trackerRow(tracker, entry)
+                }
+            }
+        }
+    }
+
+    private func total(_ figure: String, _ what: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(figure).type(26, 700).kerning(-0.5).frame(height: 30)
+            Text(what).foregroundStyle(theme.text2)
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+    }
+    private func fact(_ left: String, _ right: String, isBold: Bool) -> some View {
+        HStack {
+            Text(left).lineLimit(1).truncationMode(.tail)
+            Spacer()
+            Text(right).type(13.5, isBold ? 600 : 400).foregroundStyle(isBold ? theme.text : theme.text2).lineLimit(1)
+        }.frame(minHeight: 24)
+    }
+
+    private func trackerRow(_ tracker: Tracker, _ entry: YearSnapshot.TrackerYear) -> some View {
+        let summary = entry.summary
+        let words =
+            summary.yesDays.map { "yes on \($0) of \(summary.daysRecorded) days" }
+            ?? "average \(summary.text(for: tracker))\(tracker.kind == .scale ? " of 5" : "")"
+        let top = tracker.kind == .scale ? 5 : tracker.kind == .yesNo ? 1 : (entry.months.compactMap { $0 }.max() ?? 0)
+        return HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tracker.name).type(13.5, 600)
+                Text(words).foregroundStyle(theme.text2)
+            }.lineLimit(1)
+            Spacer()
+            HStack(spacing: 3) {
+                ForEach(0..<12, id: \.self) { month in
+                    let value = month < entry.months.count ? entry.months[month] : nil
+                    VStack(spacing: 3) {
+                        UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2).fill(theme.text2)
+                            .frame(width: 9, height: top > 0 ? max(1, 26 * (value ?? 0) / top) : 1)
+                        Text(String("JFMAMJJASOND"[String.Index(utf16Offset: month, in: "JFMAMJJASOND")])).type(10)
+                            .foregroundStyle(theme.text3).frame(width: 9, height: 12)
+                    }.frame(height: 44, alignment: .bottom)
+                }
+            }.accessibilityHidden(true)
+        }
+        .frame(height: 44)
+    }
+}
+
+// MARK: Trackers
+
+/// `docs/design.md` section 9.7.
+struct TrackersScreen: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+
+    var body: some View {
+        if let life = store.life {
+            let active = life.activeTrackers, archived = life.trackers.filter(\.isArchived)
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    IconButton(name: "Back to Week", glyph: .left) { store.go(.week(store.today.monday)) }
+                    Text("Trackers").type(20, 650)
+                    Text("What you record each day in End of day.").type(15).foregroundStyle(theme.text2).padding(.leading, 14)
+                    Spacer()
+                    Text("\(active.count) of \(Tracker.maxActive) active").foregroundStyle(theme.text2)
+                }
+                .modifier(HeaderBar())
+                TwoColumns {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Heading("Active", active.count).padding(.bottom, 8)
+                            if active.isEmpty {
+                                Text("No Trackers yet. Add the first at the right.").foregroundStyle(theme.text3)
+                            }
+                            ForEach(Array(active.enumerated()), id: \.element.id) { index, tracker in
+                                TrackerRow(store: store, tracker: tracker, index: index, active: active.count)
+                            }
+                            if !archived.isEmpty {
+                                Heading("Archived", archived.count).padding(.top, 26).padding(.bottom, 8)
+                                ForEach(archived) { TrackerRow(store: store, tracker: $0, index: nil, active: active.count) }
+                            }
+                        }.padding(.horizontal, 24).padding(.vertical, 18)
+                    }.scrollIndicators(.never)
+                } side: {
+                    if active.count >= Tracker.maxActive {
+                        Text("Eight is the most at once. Archive one to add another.").foregroundStyle(theme.text2)
+                    } else {
+                        NewTracker(store: store, life: life)
+                    }
+                }
+            }
+        } else {
+            Unloaded(store: store, what: "your Trackers") { BlockSkeleton() }
+        }
+    }
+
+    private struct TrackerRow: View {
+        @Environment(\.theme) private var theme
+        let store: AppStore
+        let tracker: Tracker
+        /// Its place among the active ones.
+        let index: Int?
+        let active: Int
+
+        var body: some View {
+            // The new name while it is being renamed.
+            Local(String?.none) { $rename in
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 0) {
+                        HStack(spacing: 4) {
+                            if let index {
+                                IconButton(name: "Move \(tracker.name) up", glyph: .up, size: 24) {
+                                    save(tracker.with(position: index - 1))
+                                }.disabled(index == 0)
+                                IconButton(name: "Move \(tracker.name) down", glyph: .down, size: 24) {
+                                    save(tracker.with(position: index + 1))
+                                }.disabled(index == active - 1)
+                            } else {
+                                Icon(glyph: .archive, size: 16)
+                            }
+                        }.frame(width: 70, alignment: .leading)
+                        if let name = rename {
+                            let problem = Tracker.problem(withName: name, among: store.life?.trackers ?? [], except: tracker.id)
+                            let submit = {
+                                guard problem == nil else { return }
+                                save(tracker.with(name: name.trimmingCharacters(in: .whitespaces))) { rename = nil }
+                            }
+                            Field(
+                                name: "Name of \(tracker.name)", text: Binding(get: { rename ?? "" }, set: { rename = $0 }),
+                                isInvalid: problem != nil, height: 32, startsFocused: true, submit: submit
+                            ).frame(width: 250)
+                            if let problem { ErrorLine(problem).padding(.leading, 8) }
+                            Spacer()
+                            HStack(spacing: 6) {
+                                TextButton(title: "Save", action: submit).disabled(problem != nil)
+                                TextButton(title: "Cancel") { rename = nil }
+                            }
+                        } else {
+                            Text(tracker.name).type(14.5, 650).foregroundStyle(index == nil ? theme.text2 : theme.text)
+                                .lineLimit(1).frame(width: 162, alignment: .leading).padding(.trailing, 8)
+                            Text(tracker.kindName).frame(width: 90, alignment: .leading)
+                            Text(tracker.detail).lineLimit(1)
+                            Spacer()
+                            HStack(spacing: 6) {
+                                if index != nil {
+                                    TextButton(title: "Rename", name: "Rename \(tracker.name)") { rename = tracker.name }
+                                    TextButton(title: "Archive", name: "Archive \(tracker.name)") {
+                                        save(tracker.with(isArchived: true))
+                                    }
+                                } else {
+                                    TextButton(title: "Restore", name: "Restore \(tracker.name)") {
+                                        save(tracker.with(isArchived: false, position: active))
+                                    }.disabled(active >= Tracker.maxActive)
+                                }
+                            }
+                        }
+                    }
+                    .frame(height: 47)
+                    if let failure = store.failure, failure.subject == tracker.id.uuid {
+                        ErrorLine(failure.message).padding(.bottom, 8)
+                    }
+                }
+                .foregroundStyle(theme.text2).disabled(store.isUnreachable)
+                .padding(.top, 1).overlay(alignment: .top) { theme.line.frame(height: 1) }
+            }
+        }
+
+        private func save(_ changed: Tracker, then done: @escaping () -> Void = {}) {
+            Task {
+                let refusal = await store.change(tracker.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                    try await repository.save(changed)
+                }
+                if refusal == nil { done() }
+            }
+        }
+    }
+
+    private struct NewTracker: View {
+        @Environment(\.theme) private var theme
+        let store: AppStore
+        let life: LifeData
+        private struct Draft { var name = "", kind = 0, unit = "", decimals = 1, id = RecordID<Tracker>() }
+
+        var body: some View {
+            Local(Draft()) { $draft in
+                let problem = draft.name.isEmpty ? nil : Tracker.problem(withName: draft.name, among: life.trackers)
+                let canCreate = !draft.name.isEmpty && problem == nil && !store.isUnreachable
+                let create = {
+                    guard canCreate else { return }
+                    let kind: Tracker.Kind =
+                        [.number(unit: draft.unit.trimmingCharacters(in: .whitespaces), decimals: draft.decimals), .scale, .yesNo][
+                            draft.kind]
+                    let tracker = Tracker(id: draft.id, name: draft.name.trimmingCharacters(in: .whitespaces), kind: kind)
+                    Task {
+                        let refusal = await store.change(tracker.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                            try await repository.define(tracker)
+                        }
+                        if refusal == nil { draft = Draft() }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("New Tracker").type(20, 650)
+                    row("Name") {
+                        Field(
+                            name: "Tracker name", text: $draft.name, prompt: "New Tracker", isInvalid: problem != nil,
+                            submit: create)
+                        if let problem { ErrorLine(problem) }
+                    }
+                    row("Kind") {
+                        SegmentedControl(
+                            segments: [(0, "Number"), (1, "Scale"), (2, "Yes/No")], chosen: draft.kind, size: .form,
+                            name: "Kind"
+                        ) { draft.kind = $0 }
+                    }
+                    if draft.kind == 0 {
+                        row("Unit") {
+                            Field(name: "Unit", text: $draft.unit, prompt: "Such as h or km", submit: create).frame(width: 130)
+                        }
+                        row("Decimals") {
+                            SegmentedControl(
+                                segments: [(0, "0"), (1, "1"), (2, "2")], chosen: draft.decimals, size: .form,
+                                name: "Decimals"
+                            ) { draft.decimals = $0 }
+                        }
+                    }
+                    Text("The kind cannot change later. Archive keeps a Tracker’s history.").foregroundStyle(theme.text2)
+                    if let failure = store.failure, failure.subject == draft.id.uuid { ErrorLine(failure.message) }
+                    PlainButton("Create Tracker", action: create) {
+                        Text("Create").type(12.5, 600).foregroundStyle(theme.onAccent).frame(maxWidth: .infinity)
+                            .frame(height: 32).background(theme.accent, in: .rect(cornerRadius: 6))
+                    }.disabled(!canCreate).opacity(canCreate ? 1 : 0.45)
+                }
+            }
+        }
+        private func row(_ label: String, @ViewBuilder _ content: () -> some View) -> some View {
+            HStack(alignment: .top, spacing: 0) {
+                Text(label).foregroundStyle(theme.text2).frame(width: 86, height: 36, alignment: .leading)
+                VStack(alignment: .leading, spacing: 5, content: content).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}

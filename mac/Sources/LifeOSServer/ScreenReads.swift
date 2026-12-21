@@ -1,0 +1,124 @@
+import GRPCCore
+import LifeOSDomain
+
+extension GRPCRepository {
+    public func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
+        try await ask {
+            async let records = alignment.listAlignment(.init(), options: Self.options)
+            async let current = cycles.currentDuoCycle(.with { $0.today = today.iso }, options: Self.options)
+            async let actions = readActions(today: today, week: week)
+            async let trackers = cycles.listTrackers(.init(), options: Self.options)
+            async let topics = knowledgeZone.listTopics(.init(), options: Self.options)
+            async let notables = knowledgeZone.listNotables(.init(), options: Self.options)
+            // The server lists DuoCycles by the year they start in.
+            async let thisYear = readCycles(startingIn: today.year)
+            async let nextYear = readCycles(startingIn: today.year + 1)
+
+            let duoCycle = try await current
+            return try await LifeData(
+                today: today, alignment: Alignment(records), actions: actions,
+                duoCycle: duoCycle.hasDuoCycle ? DuoCycle(duoCycle.duoCycle) : nil,
+                nextDuoCycle: (thisYear + nextYear).filter { $0.start > today }.min { $0.start < $1.start },
+                trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
+                notables: notables.notables.map(Notable.init))
+        }
+    }
+
+    /// Every open Action, and what was done in the last nine weeks, which
+    /// holds a whole DuoCycle, and in `week`.
+    private func readActions(today: Day, week: Day) async throws -> [Action] {
+        async let recent = readActions(from: today.adding(-63), to: max(today, today.monday.adding(6)))
+        guard week < today.adding(-63) else { return try await recent }
+        async let old = readActions(from: week, to: week.adding(6))
+        let known = try await recent
+        let ids = Set(known.map(\.id))
+        return try await known + old.filter { !ids.contains($0.id) }
+    }
+
+    private func readActions(from: Day, to: Day) async throws -> [Action] {
+        try await focus.listActions(.with { ($0.from, $0.to) = (from.iso, to.iso) }, options: Self.options)
+            .actions.map(Action.init)
+    }
+
+    private func readCycles(startingIn year: Int) async throws -> [DuoCycle] {
+        try await cycles.getAnnualReview(.with { $0.year = Int32(year) }, options: Self.options)
+            .rollup.duoCycles.map { try DuoCycle($0.duoCycle) }
+    }
+
+    public func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
+        try await ask {
+            async let entry = cycles.getDailyEntry(.with { $0.date = day.iso }, options: Self.options)
+            async let values = cycles.listValues(
+                .with { ($0.from, $0.to) = (day.iso, day.iso) }, options: Self.options)
+            return try await DaySnapshot(
+                life: life, day: day, entry: DailyEntry(entry.dailyEntry), values: read(values.entries))
+        }
+    }
+
+    public func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot {
+        try await ask {
+            let reply = try await cycles.getWeeklyReview(.with { $0.week = monday.iso }, options: Self.options)
+            guard reply.rollup.days.count == 7 else { throw unreadable("a week without seven days") }
+            return WeekSnapshot(
+                life: life, monday: monday, review: try WeeklyReview(reply.weeklyReview),
+                days: try reply.rollup.days.map {
+                    WeekSnapshot.DayRecord(
+                        success: try $0.success.map { try RecordID(wire: $0.id) },
+                        successDone: $0.success.count(where: \.done), reflection: $0.reflection,
+                        values: try read($0.values))
+                },
+                trackers: try reply.rollup.trackers.map(TrackerSummary.init))
+        }
+    }
+
+    public func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot {
+        try await ask {
+            let reply = try await cycles.getAnnualReview(.with { $0.year = Int32(year) }, options: Self.options)
+            let review = reply.annualReview, rollup = reply.rollup
+            return YearSnapshot(
+                life: life,
+                review: AnnualReview(
+                    year: year, highlights: review.highlights, lessons: review.lessons, nextFocus: review.nextFocus,
+                    isComplete: review.completed, version: review.version),
+                actionsCompleted: Int(rollup.actionsCompleted),
+                goalsCompleted: try rollup.goalsCompleted.map { try RecordID(wire: $0.id) },
+                cycles: try rollup.duoCycles.map { try DuoCycle($0.duoCycle) },
+                reviewsCompleted: Int(rollup.weeklyReviewsCompleted), weeks: Int(rollup.weeks),
+                trackers: try rollup.trackers.map {
+                    YearSnapshot.TrackerYear(
+                        summary: try TrackerSummary($0.summary),
+                        months: $0.months.map { $0.hasAverage ? Double($0.average) : nil })
+                })
+        }
+    }
+
+    public func knowledge() async throws(ServerRefusal) -> KnowledgeData {
+        try await ask {
+            async let bits = knowledgeZone.listNeuroBits(.init(), options: Self.options)
+            async let people = knowledgeZone.listPeople(.init(), options: Self.options)
+            async let interactions = knowledgeZone.listInteractions(
+                .with { $0.from = "0001-01-01" }, options: Self.options)
+            return try await KnowledgeData(
+                neuroBits: bits.neurobits.map(NeuroBit.init), people: people.people.map { try Person($0.person) },
+                interactions: interactions.interactions.map(Interaction.init))
+        }
+    }
+
+    public func completedReviews(in cycle: DuoCycle) async throws(ServerRefusal) -> Set<Day> {
+        try await ask {
+            try await withThrowingTaskGroup(of: Day?.self) { [cycles] group in
+                for week in cycle.weekStarts {
+                    group.addTask {
+                        try await cycles.getWeeklyReview(.with { $0.week = week.iso }, options: Self.options)
+                            .weeklyReview.completed ? week : nil
+                    }
+                }
+                return try await group.reduce(into: []) { if let week = $1 { $0.insert(week) } }
+            }
+        }
+    }
+
+    private func read(_ entries: [Lifeos_V1_TrackerEntry]) throws -> [RecordID<Tracker>: TrackedValue] {
+        try entries.reduce(into: [:]) { $0[try RecordID(wire: $1.trackerID)] = TrackedValue($1.value) }
+    }
+}

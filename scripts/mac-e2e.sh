@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs the Swift app's Day scenario against the real server, on a database of its own.
+# Drives the Swift app through its scenarios, against the real server and databases of their own.
 # The terminal needs Accessibility permission: System Settings > Privacy & Security.
-# Usage: scripts/mac-e2e.sh
+# Usage: scripts/mac-e2e.sh [dark] [light] [changes] [first-use]
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,9 +14,28 @@ cargo build -p server
 swift build "${build[@]}"
 bin=$(swift build "${build[@]}" --show-bin-path)
 
-db="lifeos_mac_e2e_$$"
 sql() { docker compose exec -T postgres psql -q -U lifeos -c "$1"; }
-sql "CREATE DATABASE $db"
-trap 'sql "DROP DATABASE $db WITH (FORCE)"' EXIT
-export DATABASE_URL="postgres://lifeos:lifeos@127.0.0.1:55432/$db"
-"$bin/DayScenario" "$root/target/debug/server" "$bin/LifeOS" "$root/artifacts/e2e/mac-day"
+scenarios=(${@:-dark light changes first-use})
+databases=() logs=$(mktemp -d)
+cleanup() {
+  for db in "${databases[@]}"; do sql "DROP DATABASE IF EXISTS $db WITH (FORCE)"; done
+  rm -r "$logs"
+}
+trap cleanup EXIT
+
+# Each has its own server, database, and app, so they run at the same time.
+pids=()
+for name in "${scenarios[@]}"; do
+  db="lifeos_mac_e2e_${name//-/_}_$$"
+  sql "CREATE DATABASE $db"
+  databases+=("$db")
+  "$bin/AppScenario" "$name" "$root/target/debug/server" "$bin/LifeOS" \
+    "postgres://lifeos:lifeos@127.0.0.1:55432/$db" "$root/artifacts/e2e/mac" >"$logs/$name" 2>&1 &
+  pids+=($!)
+done
+failed=0
+for i in "${!pids[@]}"; do
+  wait "${pids[$i]}" || failed=1
+  cat "$logs/${scenarios[$i]}"
+done
+exit $failed

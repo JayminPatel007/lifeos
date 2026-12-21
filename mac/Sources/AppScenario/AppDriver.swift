@@ -18,6 +18,11 @@ final class AppDriver {
             throw Failure(
                 "This terminal may not control other apps. Allow it in System Settings > Privacy & Security > Accessibility.")
         }
+        // macOS hides every window from other apps while the screen is locked.
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        guard session?["CGSSessionScreenIsLocked"] as? Bool != true else {
+            throw Failure("The screen is locked. Unlock it, then run this again.")
+        }
         snapshotFile = FileManager.default.temporaryDirectory.appending(path: "lifeos-\(UUID().uuidString).png")
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = arguments + ["--background", "--snapshot", snapshotFile.path]
@@ -75,7 +80,7 @@ final class AppDriver {
         while try !condition() {
             guard process.isRunning else { throw Failure("the app quit while waiting for \(what)") }
             guard Date() < deadline else {
-                throw Failure("timed out waiting for \(what). On screen: \(names().joined(separator: " | "))")
+                throw Failure("timed out waiting for \(what). On screen: \(names().filter { !$0.hasPrefix("Open ") || !$0.contains("day, ") }.joined(separator: " | "))")
             }
             Thread.sleep(forTimeInterval: 0.05)
         }
@@ -90,19 +95,40 @@ final class AppDriver {
     // MARK: Acting
 
     func press(_ name: String) throws {
+        // A button is disabled while its last change saves.
+        try wait("“\(name)” to be enabled") { try isEnabled(name) }
         let result = AXUIElementPerformAction(try find(name, role: kAXButtonRole), kAXPressAction as CFString)
-        guard result == .success else { throw Failure("could not press “\(name)”: error \(result.rawValue)") }
+        // A press that shows a text editor reports a failure, although it worked.
+        // The step after it checks what it did.
+        guard result == .success || result == .failure else { throw Failure("could not press “\(name)”: error \(result.rawValue)") }
     }
 
     /// Types into a field and presses Return.
     func enter(_ text: String, into name: String) throws {
-        let field = try find(name, role: kAXTextFieldRole)
+        try type(text, into: name)
+        key(36)
+    }
+
+    /// Sends one key to the app, and never to another.
+    func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+        for isDown in [true, false] {
+            let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
+            event?.flags = flags
+            event?.postToPid(process.processIdentifier)
+        }
+    }
+
+    func isEnabled(_ name: String) throws -> Bool {
+        attribute(try find(name, role: kAXButtonRole), kAXEnabledAttribute) as? Bool ?? false
+    }
+    func gone(_ text: String) throws { try wait("“\(text)” to go") { !isShowing(text) } }
+
+    /// Types into a field or a text area.
+    func type(_ text: String, into name: String, role: String = kAXTextFieldRole) throws {
+        let field = try find(name, role: role)
         AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         let result = AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString)
         guard result == .success else { throw Failure("could not type into “\(name)”: error \(result.rawValue)") }
-        for isDown in [true, false] {
-            CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: isDown)?.postToPid(process.processIdentifier)
-        }
     }
 
     /// Saves what the window shows, at twice the point size on a Retina display.

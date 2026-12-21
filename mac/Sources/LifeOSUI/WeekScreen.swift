@@ -1,0 +1,432 @@
+import LifeOSDomain
+import SwiftUI
+
+/// Where things go in Week. Plain geometry, with no views.
+struct WeekLayout {
+    static let chip: CGFloat = 25
+    static let trackerRow: CGFloat = 23
+    /// Chips that Upkeep shows before "2 more".
+    static let upkeepLimit = 3
+
+    struct Row {
+        let row: WeekPlan.Row
+        let y, height: CGFloat
+        let limit: Int
+        /// Where the line and the first chips run.
+        var line: CGFloat { y + 6 + WeekLayout.chip / 2 }
+    }
+
+    let starts: [CGFloat]
+    let widths: [CGFloat]
+    let rows: [Row]
+    let trackersTop: CGFloat
+    let height: CGFloat
+
+    /// `today` is the open weekday when the week is the current one.
+    init(plan: WeekPlan, trackers: Int, today: Int?, width: CGFloat) {
+        let calendar = width - Chart.gutter
+        widths = (0..<7).map { day in
+            guard let today else { return calendar / 7 }
+            let past = CGFloat(today) * 84, coming = CGFloat(6 - today)
+            if day < today { return 84 }
+            if day == today { return coming == 0 ? calendar - past : 220 }
+            return (calendar - past - 220) / coming
+        }
+        var x = Chart.gutter
+        starts = widths.map { width in defer { x += width }; return x }
+        var y: CGFloat = 0, placed: [Row] = []
+        for row in plan.rows {
+            let limit = row.kind == .upkeep ? Self.upkeepLimit : .max
+            let chips = row.cells.map { min($0.chips.count, limit) }.max() ?? 0
+            // Finished squares and "2 more" go under the chips.
+            let hasExtraLine = row.cells.contains { $0.chips.count > limit || !$0.chips.isEmpty && !$0.done.isEmpty }
+            let height = max(CGFloat(max(1, chips) + (hasExtraLine ? 1 : 0)) * Self.chip + 12, 60)
+            placed.append(Row(row: row, y: y, height: height, limit: limit))
+            y += height
+        }
+        rows = placed
+        trackersTop = y
+        height = trackers == 0 ? y : y + 10 + CGFloat(trackers) * Self.trackerRow
+    }
+    func middle(_ day: Int) -> CGFloat { starts[day] + widths[day] / 2 }
+}
+
+/// Week: is every Goal moving? `docs/design.md` section 9.2.
+struct WeekScreen: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let monday: Day
+
+    private var todayIndex: Int? { monday == store.today.monday ? store.today.weekday : nil }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let week = store.week {
+                let plan = WeekPlan(week)
+                let trackers = week.life.trackers.filter { tracker in
+                    !tracker.isArchived || week.days.contains { $0.values[tracker.id] != nil }
+                }
+                GeometryReader { space in
+                    let layout = WeekLayout(
+                        plan: plan, trackers: trackers.count, today: todayIndex, width: space.size.width - 48)
+                    VStack(spacing: 0) {
+                        header(week, layout)
+                        if plan.rows.allSatisfy({ if case .goal = $0.kind { false } else { true } }),
+                            week.life.alignment.aspirations.isEmpty
+                        {
+                            EmptyScreen(title: "No active Goals yet", text: "A week shows how each Goal moves.") {
+                                TextButton(title: "Open the Alignment Zone", size: .page, isPrimary: true) {
+                                    store.open(.alignment)
+                                }
+                            }
+                        } else {
+                            ScrollingContent { width in calendar(week, trackers, layout, width) }
+                                .background(alignment: .topLeading) {
+                                    if let todayIndex {
+                                        theme.panel.frame(width: layout.widths[todayIndex])
+                                            .offset(x: 24 + layout.starts[todayIndex])
+                                    }
+                                }
+                                .clipped()
+                        }
+                    }
+                }
+                WeekFooter(store: store, week: week)
+            } else {
+                Unloaded(store: store, what: "this week") { BlockSkeleton() }
+            }
+        }
+    }
+
+    // MARK: Header
+
+    private func header(_ week: WeekSnapshot, _ layout: WeekLayout) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 5) {
+                IconButton(name: "Previous week", glyph: .left, size: 26) { store.go(.week(monday.adding(-7))) }
+                PlainButton { store.go(.week(store.today.monday)) } label: {
+                    Text(Day.week(monday)).type(18, 650).lineLimit(1).minimumScaleFactor(0.7)
+                }.help(todayIndex == nil ? "Back to this week" : "")
+                IconButton(name: "Next week", glyph: .right, size: 26) { store.go(.week(monday.adding(7))) }
+            }
+            .padding(.trailing, 8).frame(width: Chart.gutter, alignment: .leading)
+            ForEach(0..<7, id: \.self) { index in
+                dayButton(monday.adding(index), week.days[index]).frame(width: layout.widths[index])
+            }
+        }
+        .modifier(HeaderBar(height: 46))
+    }
+
+    private func dayButton(_ day: Day, _ record: WeekSnapshot.DayRecord) -> some View {
+        let isToday = day == store.today, isAhead = day > store.today
+        return PlainButton("Open \(day.long(today: store.today))") { store.open(day) } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(day.weekdayShort).foregroundStyle(isToday ? theme.onAccent : theme.text2)
+                    Text("\(day.dayOfMonth)").type(18, 650)
+                        .foregroundStyle(isToday ? theme.onAccent : isAhead ? theme.text2 : theme.text)
+                }.frame(height: 18)
+                if !isAhead {
+                    HStack(spacing: 4) {
+                        Icon(glyph: .star, size: 12.5, filled: true).foregroundStyle(isToday ? theme.onAccent : theme.star)
+                        Text("\(record.successDone) of \(record.success.count)").type(12.5)
+                            .foregroundStyle(isToday ? theme.onAccent : theme.text2)
+                    }.frame(height: 18)
+                }
+            }
+            .padding(.leading, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background { if isToday { UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8).fill(theme.accent) } }
+        }
+    }
+
+    // MARK: Calendar
+
+    private func calendar(_ week: WeekSnapshot, _ trackers: [Tracker], _ layout: WeekLayout, _ width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                for placed in layout.rows {
+                    context.rule(y: placed.y, width: width, theme.line)
+                    guard let hue = hue(placed.row) else { continue }
+                    let end = placed.row.lastDay.map(layout.middle) ?? Chart.gutter
+                    context.line(Chart.gutter, end, y: placed.line, theme.hue(hue))
+                    context.line(end, width, y: placed.line, theme.hue(hue), dotted: true)
+                }
+                context.rule(y: layout.trackersTop, width: width, theme.line)
+            }
+            .accessibilityHidden(true)
+            ForEach(layout.rows.indices, id: \.self) { row(layout.rows[$0], layout, week) }
+            ForEach(Array(trackers.enumerated()), id: \.element.id) { index, tracker in
+                trackerRow(week, tracker, layout).offset(
+                    y: layout.trackersTop + 6 + CGFloat(index) * WeekLayout.trackerRow)
+            }
+        }
+        .frame(width: width, height: layout.height, alignment: .topLeading)
+    }
+
+    private func hue(_ row: WeekPlan.Row) -> Hue? {
+        switch row.kind {
+        case .goal(_, _, let hue), .noGoal(_, let hue): hue
+        case .upkeep: nil
+        }
+    }
+
+    @ViewBuilder private func row(_ placed: WeekLayout.Row, _ layout: WeekLayout, _ week: WeekSnapshot) -> some View {
+        let row = placed.row, hue = hue(row)
+        Group {
+            switch row.kind {
+            case .goal(let goal, let aspiration, _):
+                PlainButton("\(goal.title), \(row.status)") { store.open(goal) } label: {
+                    GutterLabel(
+                        hue: hue, small: aspiration.title, title: goal.title, status: row.status,
+                        needsAttention: row.needsAttention, height: placed.height - 8)
+                }
+            case .noGoal(let aspiration, _):
+                GutterLabel(hue: hue, small: aspiration.title, title: "No active Goal", height: placed.height - 8)
+                TextButton(title: "Add a Goal", name: "Add a Goal to \(aspiration.title)") {
+                    store.dialog = .newGoal(aspiration)
+                }
+                .patch(todayIndex == nil ? theme.bg : theme.panel)
+                .at(layout.starts[todayIndex ?? 0] + 4, 3)
+            case .upkeep:
+                GutterLabel(
+                    hue: nil, small: "Upkeep", title: "Not linked to a Goal", status: row.status, height: placed.height - 8)
+            }
+        }
+        .offset(y: placed.y + 4)
+        ForEach(0..<7, id: \.self) { day in
+            cell(row.cells[day], day, placed, hue, layout, starred: week.days[day].success)
+        }
+    }
+
+    @ViewBuilder private func cell(
+        _ cell: WeekPlan.Cell, _ day: Int, _ placed: WeekLayout.Row, _ hue: Hue?, _ layout: WeekLayout,
+        starred: [RecordID<Action>]
+    ) -> some View {
+        let date = monday.adding(day), top = placed.y + 7
+        let shown = cell.chips.prefix(placed.limit), rest = cell.chips.count - shown.count
+        ForEach(Array(shown.enumerated()), id: \.element.id) { index, action in
+            chip(action, date, hue, isStarred: starred.contains(action.id))
+                .at(layout.starts[day] + 4, top + CGFloat(index) * WeekLayout.chip, layout.widths[day] - 8, 22)
+        }
+        HStack(spacing: 4) {
+            if rest > 0 {
+                PlainButton { store.open(date) } label: {
+                    Text("\(rest) more").type(12.5).foregroundStyle(theme.text2).padding(.leading, 5).frame(width: 90, alignment: .leading)
+                }
+            }
+            squares(cell, hue, width: layout.widths[day] - (rest > 0 ? 106 : 12))
+        }
+        .at(layout.starts[day] + 6, top + CGFloat(shown.count) * WeekLayout.chip, nil, 22)
+    }
+
+    private func chip(_ action: Action, _ day: Day, _ hue: Hue?, isStarred: Bool) -> some View {
+        let isLate = action.isOverdue(on: store.today), isPlanned = day > store.today
+        let edge: Color? = isLate ? theme.attention : isPlanned ? theme.hue(hue) : nil
+        return PlainButton("\(action.title.text), \(isLate ? "overdue" : "planned for \(day.long(today: store.today))")") {
+            store.open(day)
+        } label: {
+            HStack(spacing: 5) {
+                if isStarred, !isLate { Icon(glyph: .star, size: 12, filled: true).foregroundStyle(theme.star) }
+                Text(action.title.text).type(12.5, 550).lineLimit(1).truncationMode(.tail)
+            }
+            .foregroundStyle(isLate ? theme.attention : theme.text)
+            .padding(.horizontal, 7).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 5).fill(edge == nil ? theme.chip(hue) : theme.bg)
+                    .strokeBorder(edge ?? .clear, lineWidth: 1.5)
+            }
+        }
+        .help(action.title.text)
+    }
+
+    /// Done Actions, then the dashed ones that were not.
+    private func squares(_ cell: WeekPlan.Cell, _ hue: Hue?, width: CGFloat) -> some View {
+        let all = cell.done.map { ($0, true) } + cell.missed.map { ($0, false) }
+        let fits = max(1, Int((width + 4) / 18))
+        let shown = all.count > fits ? all.prefix(max(0, fits - 1)) : all.prefix(fits)
+        return HStack(spacing: 4) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, item in
+                let (action, isDone) = item
+                RoundedRectangle(cornerRadius: 3).fill(isDone ? theme.hue(hue) : theme.bg)
+                    .overlay {
+                        if !isDone {
+                            RoundedRectangle(cornerRadius: 3)
+                                .strokeBorder(theme.attention, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                    .background { RoundedRectangle(cornerRadius: 5).fill(theme.bg).padding(-2) }
+                    .help(action.title.text)
+                    .accessibilityElement().accessibilityLabel("\(action.title.text), \(isDone ? "done" : "not done")")
+            }
+            if all.count > shown.count { Text("+\(all.count - shown.count)").type(12).foregroundStyle(theme.text2).patch(theme.bg) }
+        }
+    }
+
+    // MARK: Trackers
+
+    @ViewBuilder private func trackerRow(_ week: WeekSnapshot, _ tracker: Tracker, _ layout: WeekLayout) -> some View {
+        let numbers = week.days.compactMap { record -> Double? in
+            if case .number(let text) = record.values[tracker.id] { Double(text) } else { nil }
+        }
+        let largest = numbers.max() ?? 0
+        let summary = week.trackers.first { $0.tracker == tracker.id }?.text(for: tracker) ?? ""
+        ZStack(alignment: .topLeading) {
+            PlainButton("\(tracker.name), \(summary)") { store.go(.trackers) } label: {
+                HStack(spacing: 6) {
+                    Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
+                    if tracker.isArchived { Text("archived").foregroundStyle(theme.text3) }
+                    Spacer(minLength: 0)
+                    Text(summary).type(13.5, 650)
+                }
+                .padding(.leading, 14).frame(width: Chart.gutterLabel, height: WeekLayout.trackerRow)
+            }
+            ForEach(0..<7, id: \.self) { day in
+                Group {
+                    switch week.days[day].values[tracker.id] {
+                    case .number(let text):
+                        HStack(spacing: 8) {
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(theme.raised)
+                                Capsule().fill(theme.text2)
+                                    .frame(width: largest > 0 ? max(0, (Double(text) ?? 0) / largest) * 46 : 0)
+                            }.frame(width: 46, height: 5)
+                            Text(tracker.padded(text)).type(12.5).foregroundStyle(theme.text2).fixedSize()
+                        }
+                    case .scale(let point): Dots(point: point)
+                    case .yesNo(true):
+                        HStack(spacing: 8) {
+                            Icon(glyph: .check, size: 12.5)
+                            Text("Yes").type(12.5)
+                        }.foregroundStyle(theme.text2)
+                    case .yesNo(false): Text("No").type(12.5).foregroundStyle(theme.text3)
+                    case nil: EmptyView()
+                    }
+                }
+                .at(layout.starts[day] + 6, 0, nil, WeekLayout.trackerRow)
+            }
+        }
+    }
+}
+
+// MARK: Weekly review
+
+/// The steps, and how many things two of them found.
+private struct ReviewSteps: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let week: WeekSnapshot
+    let isWide: Bool
+
+    var body: some View {
+        ForEach(ReviewStep.allCases, id: \.self) { step in
+            let isOn = week.review.done.contains(step)
+            HStack(alignment: isWide ? .top : .center, spacing: isWide ? 10 : 8) {
+                Checkbox(name: step.title, isOn: isOn) { Task { await store.changeReview { $0.toggle(step) } } }
+                    .disabled(week.review.isComplete || store.isUnreachable)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(step.title).foregroundStyle(isOn ? (isWide ? theme.text2 : theme.text3) : theme.text)
+                    if let finding = finding(step) { Text(finding).type(12.5).foregroundStyle(theme.attention) }
+                }
+                .type(isWide ? 13.5 : 12.5).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: isWide ? (finding(step) == nil ? 30 : 44) : nil, alignment: isWide ? .topLeading : .leading)
+        }
+    }
+
+    private func finding(_ step: ReviewStep) -> String? {
+        let gaps = week.life.gaps
+        switch step {
+        case .aspirationsWithoutGoal:
+            let n = gaps.count { if case .aspirationWithoutGoal = $0 { true } else { false } }
+            return n == 0 ? nil : "\(n) aspiration\(n == 1 ? "" : "s") without an active Goal"
+        case .stalledProjects:
+            let n = gaps.count { if case .stalledProject = $0 { true } else { false } }
+            return n == 0 ? nil : "\(n) Project\(n == 1 ? "" : "s") with no next Action"
+        default: return nil
+        }
+    }
+}
+
+private struct ReviewButton: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let review: WeeklyReview
+    var size = TextButton.Size.small
+    var body: some View {
+        if review.isComplete {
+            Text("Complete").type(13.5, 600).foregroundStyle(theme.done).fixedSize()
+            TextButton(title: "Reopen", size: size) { Task { await store.changeReview { $0.reopen() } } }
+        } else {
+            TextButton(title: "Complete", size: size, isPrimary: true, name: "Complete weekly review") {
+                Task { await store.changeReview { $0.complete() } }
+            }
+        }
+    }
+}
+
+private struct WeekFooter: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let week: WeekSnapshot
+    var body: some View {
+        HStack(spacing: 20) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Weekly review").type(14, 650)
+                Text("\(week.review.done.count) of \(ReviewStep.allCases.count)").type(12.5).foregroundStyle(theme.text2)
+            }.fixedSize()
+            ReviewSteps(store: store, week: week, isWide: false)
+            TextButton(title: "Notes") { store.openReview() }
+            ReviewButton(store: store, review: week.review).disabled(store.isUnreachable)
+        }
+        .modifier(FooterBar(height: 74))
+    }
+}
+
+struct ReviewDrawer: View {
+    @Environment(\.theme) private var theme
+    @Bindable var store: AppStore
+    let week: WeekSnapshot
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Weekly review").type(20, 650)
+                Spacer()
+                IconButton(name: "Close weekly review", glyph: .close) { store.closeReview() }
+            }
+            Text(subtitle).foregroundStyle(theme.text2)
+            VStack(alignment: .leading, spacing: 0) { ReviewSteps(store: store, week: week, isWide: true) }
+            Text("What you wrote").type(14, 650).padding(.top, 8)
+            let written = week.days.enumerated().filter { !$0.element.reflection.isEmpty }
+            if written.isEmpty { Text("No reflections this week.").foregroundStyle(theme.text3) }
+            ForEach(written, id: \.offset) { index, record in
+                HStack(alignment: .top, spacing: 0) {
+                    Text(week.monday.adding(index).weekdayShort).type(13.5, 600).foregroundStyle(theme.text2)
+                        .frame(width: 44, alignment: .leading)
+                    Text(record.reflection).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Text("Notes").type(14, 650).padding(.top, 8)
+            TextArea(
+                name: "Weekly notes", text: $store.draftNotes, prompt: "What did this week teach you?", fills: true,
+                isReadOnly: week.review.isComplete
+            ) { Task { await store.changeReview { _ in } } }
+            .frame(minHeight: 70)
+            HStack(spacing: 8) {
+                Text("\(week.review.done.count) of \(ReviewStep.allCases.count) steps checked").foregroundStyle(theme.text2)
+                Spacer()
+                ReviewButton(store: store, review: week.review, size: .page).disabled(store.isUnreachable)
+            }.padding(.top, 6)
+        }
+        .type(13.5).padding(.horizontal, 22).padding(.vertical, 18).frame(width: 430)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background { theme.panel.shadow(color: .black.opacity(0.4), radius: 24, x: -24) }
+        .overlay(alignment: .leading) { theme.line.frame(width: 1) }
+    }
+
+    private var subtitle: String {
+        let range = Day.week(week.monday)
+        guard let cycle = week.life.duoCycle, cycle.weekStarts.contains(week.monday) else { return range }
+        return "\(range), week \(cycle.week(of: week.monday) + 1) of \(DuoCycle.weeks)"
+    }
+}

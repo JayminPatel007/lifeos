@@ -1,0 +1,341 @@
+import Testing
+
+@testable import LifeOSDomain
+
+private let thursday = Day(iso: "2027-01-28")!
+
+private func action(
+    _ title: String, _ priority: Priority = .p2, on day: Day = thursday, done: Day? = nil,
+    _ link: Action.Link = .none
+) -> Action {
+    Action(title: try! Title(title), doDate: day, priority: priority, completedOn: done, link: link)
+}
+
+@Test func daysKnowTheCalendar() {
+    #expect(thursday.weekday == 3)
+    #expect(thursday.monday.iso == "2027-01-25")
+    #expect(thursday.long(today: thursday) == "Thursday, 28 January")
+    #expect(Day(iso: "2028-02-28")!.adding(2).iso == "2028-03-01")
+    #expect(Day(iso: "2027-02-29") == nil)
+    #expect(Day(iso: "2027-1-2") == nil)
+    #expect(Day(iso: "2026-12-31")!.long(today: thursday) == "Thursday, 31 December 2026")
+    #expect(thursday.days(until: Day(iso: "2027-06-30")!) == 153)
+}
+
+@Test func theLastDayOfADuoCycleHasNoDaysLeft() {
+    let cycle = DuoCycle(start: Day(iso: "2027-01-04")!)
+    #expect(cycle.daysLeft(after: thursday) == 31)
+    #expect(cycle.daysLeft(after: Day(iso: "2027-02-28")!) == 0)
+}
+
+@Test func threeStarsIsTheMostAndOnlyForTheDaysOwnActions() throws {
+    var entry = DailyEntry(date: thursday)
+    let four = (1...4).map { action("a\($0)") }
+    for a in four.prefix(3) { try entry.toggleStar(a) }
+    #expect(throws: DailyEntry.Refused.threeAlready) { try entry.toggleStar(four[3]) }
+    try entry.toggleStar(four[0])
+    #expect(entry.success == [four[1].id, four[2].id])
+    #expect(throws: DailyEntry.Refused.notOnThisDay) {
+        try entry.toggleStar(action("late", on: thursday.adding(-1)))
+    }
+}
+
+@Test func trackerNumbersKeepTheirDecimals() throws {
+    #expect(try Tracker.number(from: " 7.4 ", decimals: 1) == .number("7.4"))
+    #expect(try Tracker.number(from: "", decimals: 1) == nil)
+    #expect(throws: Tracker.Invalid.tooManyDecimals(allowed: 1)) { try Tracker.number(from: "7.45", decimals: 1) }
+    #expect(throws: Tracker.Invalid.notANumber) { try Tracker.number(from: "7h", decimals: 1) }
+}
+
+private struct World {
+    let health = LifeAspiration(id: RecordID(), title: "Health", isActive: true)
+    let home = LifeAspiration(id: RecordID(), title: "Home", isActive: true)
+    let run: Goal, sleep: Goal, project: Project
+    init() {
+        run = Goal(id: RecordID(), aspiration: health.id, title: "Run", target: Day(iso: "2027-06-30")!, status: .active)
+        sleep = Goal(
+            id: RecordID(), aspiration: health.id, title: "Sleep", target: Day(iso: "2027-03-31")!, status: .active)
+        project = Project(
+            id: RecordID(), goal: run.id, title: "Plan", target: Day(iso: "2027-02-20")!, status: .active)
+    }
+    func life(_ actions: [Action] = [], goals: [Goal]? = nil, duoCycle: DuoCycle? = nil, topics: [Topic] = [])
+        -> LifeData
+    {
+        LifeData(
+            today: thursday,
+            alignment: Alignment(
+                aspirations: [health, home], goals: goals ?? [sleep, run], projects: [project], routines: []),
+            actions: actions, duoCycle: duoCycle, topics: topics)
+    }
+    func plan(day: Day = thursday, _ actions: [Action], starred: [Action] = []) -> DayPlan {
+        DayPlan(
+            DaySnapshot(life: life(actions), day: day, entry: DailyEntry(date: day, success: starred.map(\.id))))
+    }
+}
+
+@Test func todayGroupsActionsAndHidesEmptySections() {
+    let w = World()
+    let star = action("star", .p4), done = action("done star", .p1, done: thursday)
+    let late = action("late", .urgent, on: thursday.adding(-2))
+    let plan = w.plan([late, done, action("quick", .quick), action("urgent", .urgent), star], starred: [star, done])
+    #expect(plan.sections.map(\.kind) == [.success, .backlog, .today])
+    #expect(plan.sections[0].actions.map(\.title.text) == ["star", "done star"])
+    #expect(plan.sections[0].count == "1 of 2 done")
+    #expect(plan.sections[2].actions.map(\.title.text) == ["urgent", "quick"])
+}
+
+@Test func goalCardsShowWhatServesThemAndWhatIsMissing() {
+    let w = World()
+    let link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2)
+    let two = ["a", "b"].map { action($0, on: tuesday, done: tuesday, link) }
+    let plan = w.plan(two + [action("run", .p1, link)])
+    #expect(plan.cards.map(\.goal.title) == ["Run", "Sleep"], "dry Goals come last")
+    #expect(plan.cards[0].status == "1 open today")
+    #expect(plan.cards[0].squares == [.empty, .done(2), .empty, .planned, .empty, .empty, .empty])
+    #expect(plan.cards[1].isDry && plan.cards[1].status == "Nothing today")
+    #expect(plan.withoutGoal == [w.home])
+    #expect(w.plan(two).cards.first { $0.goal == w.run }?.status == "Nothing today, last moved Tue")
+}
+
+@Test func otherDaysHaveTheirOwnSections() {
+    let w = World(), wednesday = thursday.adding(-1)
+    let done = action("done", on: wednesday, done: wednesday), open = action("open", on: wednesday)
+    #expect(w.plan(day: wednesday, [done, open]).sections.map(\.kind) == [.completed, .notDone])
+    #expect(w.plan(day: thursday.adding(1), [action("next", on: thursday.adding(1))]).sections.map(\.kind) == [.planned])
+}
+
+// MARK: Gaps
+
+@Test func gapsAreWhatNothingIsPlannedFor() {
+    let w = World(), link = Action.Link.project(w.project.id)
+    #expect(w.life().gaps.map(\.title) == ["Plan", "Sleep", "Run", "Home"], "earliest target first")
+    // An overdue Action is a next Action for the Project, and nothing planned for the Goal.
+    let late = w.life([action("late", on: thursday.adding(-3), link)])
+    #expect(late.gaps.map(\.title) == ["Sleep", "Run", "Home"])
+    #expect(w.life([action("next", on: thursday.adding(3), link)]).gaps.map(\.title) == ["Sleep", "Home"])
+    #expect(late.gaps(in: w.health).map(\.reason) == ["Nothing planned", "Nothing planned"])
+}
+
+// MARK: Week
+
+private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [Int: [Action]] = [:]) -> WeekPlan {
+    WeekPlan(
+        WeekSnapshot(
+            life: life, monday: monday, review: WeeklyReview(week: monday),
+            days: (0..<7).map { .init(success: (starred[$0] ?? []).map(\.id)) }, trackers: []))
+}
+
+@Test func aWeekHasARowForEachGoalAndForWhatServesNone() {
+    let w = World(), link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2)
+    let star = action("star", .p4, link), late = action("late", on: tuesday, link)
+    let plan = week(
+        w.life([
+            star, late, action("first", .p1, link), action("did", on: tuesday, done: tuesday, link),
+            action("upkeep", on: thursday.adding(2)),
+        ]), starred: [3: [star]])
+    #expect(plan.rows.count == 4, "two Goals, one aspiration without a Goal, and upkeep")
+    let run = plan.rows[1]
+    #expect(run.cells[1].done.map(\.title.text) == ["did"] && run.cells[1].missed.map(\.title.text) == ["late"])
+    #expect(run.cells[3].chips.map(\.title.text) == ["late", "star", "first"])
+    #expect(run.status == "1 done" && !run.needsAttention && run.lastDay == 3)
+    #expect(plan.rows[0].status == "0 done, nothing planned" && plan.rows[0].needsAttention)
+    #expect(plan.rows[2].kind == .noGoal(w.home, .indigo))
+    #expect(plan.rows[3].kind == .upkeep && plan.rows[3].lastDay == 5)
+    #expect(week(w.life([]), thursday.monday.adding(-7)).rows[0].needsAttention == false, "a past week has no plan to miss")
+    #expect(week(w.life([]), thursday.monday.adding(7)).rows[0].status == "Nothing planned")
+}
+
+@Test func aCompleteReviewIsReadOnlyUntilReopened() {
+    var review = WeeklyReview(week: thursday.monday)
+    review.toggle(.pillars)
+    review.complete()
+    review.toggle(.pillars)
+    review.write("late thought")
+    #expect(review.done == [.pillars] && review.notes.isEmpty && review.isComplete)
+    review.reopen()
+    review.write("again")
+    #expect(review.notes == "again")
+}
+
+// MARK: DuoCycle
+
+@Test func aDuoCycleSaysWhatIsWrongWithIt() throws {
+    let current = DuoCycle(start: Day(iso: "2027-01-04")!)
+    let run = [DuoCycle.Priority(title: " Run ")]
+    #expect(throws: DuoCycle.Invalid.notADate) { try DuoCycle.new(start: "2 March", priorities: run, existing: []) }
+    #expect(throws: DuoCycle.Invalid.notAMonday(next: Day(iso: "2027-03-08")!)) {
+        try DuoCycle.new(start: "2027-03-02", priorities: run, existing: [current])
+    }
+    #expect(throws: DuoCycle.Invalid.overlaps(current)) {
+        try DuoCycle.new(start: "2027-02-22", priorities: run, existing: [current])
+    }
+    #expect(throws: DuoCycle.Invalid.noPriority) {
+        try DuoCycle.new(start: "2027-03-01", priorities: [.init(title: " ")], existing: [current])
+    }
+    let next = try DuoCycle.new(start: "2027-03-01", priorities: run + [.init(title: "")], existing: [current])
+    #expect(next.priorities == [.init(title: "Run")])
+    #expect(current.range == "4 Jan – 28 Feb")
+    #expect(DuoCycle.Invalid.overlaps(current).reason == "This overlaps the DuoCycle of 4 Jan – 28 Feb.")
+    #expect(!current.isLocked(on: Day(iso: "2027-01-10")!) && current.isLocked(on: Day(iso: "2027-01-11")!))
+}
+
+@Test func aLaneCountsWhatWasDoneAndSaysWhenThePlanEnds() {
+    let w = World(), link = Action.Link.project(w.project.id), first = Day(iso: "2027-01-05")!
+    let cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "8 km", goal: w.run.id, isAchieved: true)])
+    let plan = CyclePlan(
+        w.life([
+            action("a", on: first, done: first, link), action("b", on: thursday.adding(8), link),
+            action("after the cycle", on: Day(iso: "2027-04-01")!, link),
+        ]), cycle)
+    let lane = plan.priorities[0].lane!
+    #expect(lane.weeks == [1, 0, 0, 0])
+    #expect(lane.planned.map(\.title.text) == ["b"] && lane.warning == "Nothing planned after 5 Feb")
+    #expect(lane.targets == [w.project] && plan.achieved == 1)
+    #expect(plan.others.map(\.goal) == [w.sleep] && plan.others[0].warning == "Nothing planned")
+}
+
+// MARK: Year
+
+@Test func aYearPlacesEveryGoalAndTheDuoCyclesThatFit() {
+    let w = World(), health = w.health.id
+    func goal(_ title: String, _ target: String, _ status: Goal.Status) -> Goal {
+        Goal(id: RecordID(), aspiration: health, title: title, target: Day(iso: target)!, status: status)
+    }
+    let cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "x")])
+    let life = w.life(
+        goals: [
+            goal("late", "2027-01-12", .active), goal("next year", "2028-02-01", .active), w.run,
+            goal("someday", "2027-10-31", .notStarted), goal("check", "2027-01-29", .completed),
+            goal("dropped", "2027-05-01", .dropped),
+        ], duoCycle: cycle)
+    let year = YearPlan(life, year: 2027, cycles: [cycle])
+    let marks = year.rows[0].marks
+    #expect(marks.map(\.goal.title) == ["late", "Run", "next year", "someday", "check"])
+    #expect(marks[0].label == "Due 12 Jan, 16 days late" && marks[0].shape == .late(thursday))
+    #expect(marks[1].shape == .ribbon(from: thursday, to: w.run.target))
+    #expect(marks[1].label == "30 Jun, after 2 more DuoCycles")
+    #expect(marks[2].shape == .ribbon(from: thursday, to: Day(iso: "2027-12-31")!))
+    #expect(marks[2].label.hasPrefix("1 Feb 2028"))
+    #expect(marks[3].label == "31 Oct, Not started, after 4 more DuoCycles")
+    #expect(year.rows[0].status == "3 active, 1 completed" && year.rows[1].needsAttention)
+    #expect(year.slots.map(\.start.short) == ["4 Jan", "1 Mar", "26 Apr", "21 Jun", "16 Aug", "11 Oct"])
+    #expect(year.freeSlots == 5 && year.slots[0].kind == .current)
+    let past = YearPlan(life, year: 2026, cycles: [DuoCycle(start: Day(iso: "2026-01-05")!, priorities: [.init(title: "x", isAchieved: true)])])
+    #expect(past.slots.map(\.kind) == [.past(achieved: 1, of: 1)] && past.rows[0].marks.isEmpty)
+}
+
+// MARK: Knowledge
+
+@Test func topicsAreGroupedByWhatUsesThem() {
+    let w = World()
+    let running = Topic(title: "running"), idle = Topic(title: "Idle"), house = Topic(title: "House")
+    let goal = Goal(
+        id: RecordID(), aspiration: w.health.id, title: "Run", target: thursday, status: .active,
+        topics: [running.id, house.id])
+    let task = Action(title: try! Title("t"), doDate: thursday, priority: .p1, topics: [idle.id])
+    let both = NeuroBit(title: "Book", kind: .note, topics: [running.id, house.id])
+    let plan = TopicsPlan(
+        w.life([task], goals: [goal, w.sleep], topics: [running, idle, house, Topic(title: "Resting")]),
+        KnowledgeData(
+            neuroBits: [both], people: [Person(name: "Anika", topics: [running.id])], interactions: []))
+    #expect(plan.sections.map(\.id) == ["Feeding a Goal", "Open Actions only", "Resting"])
+    #expect(plan.sections[0].rows.map(\.topic.title) == ["House", "running"])
+    #expect(plan.cards.map(\.status) == ["1 NeuroBit, 1 person to draw on"], "an item counts once")
+    #expect(plan.withoutTopic == [w.sleep])
+}
+
+@Test func onlyCompletedMediaHasARating() {
+    var book = NeuroBit(title: "Book", kind: .media(.viewing, rating: nil))
+    book.rate(4)
+    #expect(book.rating == nil)
+    book.move(to: .completed)
+    book.rate(4)
+    #expect(book.rating == 4)
+    book.move(to: .viewing)
+    #expect(book.kind == .media(.viewing, rating: nil))
+    #expect(NeuroBit(title: "x", kind: .note, url: "https://www.runningrewired.com/a").site == "runningrewired.com")
+    #expect(NeuroBit.problem(withLink: "runningrewired") == "A link starts with http:// or https://")
+    #expect(NeuroBit.problem(withLink: "") == nil && NeuroBit.problem(withLink: "https://a.b") == nil)
+}
+
+@Test func theOneNotSpokenToForLongestComesFirst() {
+    let people = ["Ben", "Anika", "Zoe", "Cy"].map { Person(name: $0) }
+    let data = KnowledgeData(
+        neuroBits: [], people: people,
+        interactions: [
+            Interaction(person: people[0].id, on: thursday, note: ""),
+            Interaction(person: people[0].id, on: thursday.adding(-80), note: ""),
+            Interaction(person: people[2].id, on: thursday.adding(-20), note: ""),
+        ])
+    #expect(data.quietestFirst.map(\.name) == ["Anika", "Cy", "Zoe", "Ben"])
+    #expect(data.interactions(with: people[0].id).map(\.on) == [thursday, thursday.adding(-80)])
+    #expect([20, 57, 160].map(KnowledgeData.ago) == ["2 weeks ago", "8 weeks ago", "5 months ago"])
+}
+
+// MARK: Small rules
+
+@Test func weeksAreNamedAcrossMonths() {
+    #expect(Day.week(thursday.monday) == "25–31 January")
+    #expect(Day.week(Day(iso: "2027-03-29")!) == "29 March – 4 April")
+}
+
+@Test func pillarsAreCheckedByPlace() {
+    #expect(PillarsAndPurpose.problems(in: ["Health", " ", "health"]) == [1: "A Pillar is required", 2: "Already a Pillar"])
+}
+
+@Test func aTrackerNameIsTakenWhateverItsCase() {
+    let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1))
+    #expect(Tracker.problem(withName: "sleep ", among: [sleep]) == "Another Tracker is named Sleep.")
+    #expect(Tracker.problem(withName: "sleep", among: [sleep], except: sleep.id) == nil)
+    #expect(sleep.detail == "h, 1 decimal place")
+}
+
+@Test func aGoalsBranchesAreByTargetWithCompletedOnesLast() {
+    let world = World()
+    func project(_ title: String, _ target: Day, _ status: Project.Status = .active) -> Project {
+        Project(id: RecordID(), goal: world.run.id, title: title, target: target, status: status)
+    }
+    let routine = Routine(id: RecordID(), goal: world.run.id, title: "Jog", status: .active)
+    let dropped = Goal(id: RecordID(), aspiration: world.health.id, title: "Swim", target: thursday, status: .dropped)
+    let life = LifeData(
+        today: thursday,
+        alignment: Alignment(
+            aspirations: [world.health, world.home], goals: [dropped, world.run, world.sleep],
+            projects: [
+                project("Late", thursday.adding(20)), project("Finished", thursday.adding(-5), .completed),
+                project("Early", thursday.adding(10)),
+            ],
+            routines: [routine]),
+        actions: [])
+    let plan = AspirationPlan(life, world.health)
+    #expect(plan.goals.map(\.goal.title) == ["Sleep", "Run", "Swim"])
+    #expect(plan.goals[1].children.map(\.title) == ["Early", "Late", "Finished", "Jog"])
+    #expect(AspirationPlan(life, world.home).goals.isEmpty)
+}
+
+@Test func plannedActionsStartTodayAndOpenOnesIncludeOverdue() {
+    let world = World()
+    let link = Action.Link.project(world.project.id)
+    let life = world.life([
+        action("Next week", on: thursday.adding(7), link), action("Overdue", on: thursday.adding(-2), link),
+        action("Done", done: thursday, link), action("Low", .p3, link), action("High", .p1, link), action("Elsewhere"),
+    ])
+    #expect(life.planned(for: world.run).map(\.title.text) == ["High", "Low", "Next week"])
+    #expect(life.open(in: world.project).map(\.title.text) == ["Overdue", "High", "Low", "Next week"])
+    #expect(life.planned(for: world.sleep).isEmpty)
+}
+
+@Test func averagesShowEveryDecimalPlace() {
+    let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 2))
+    #expect(sleep.padded("7") == "7.00")
+    #expect(sleep.padded("7.5") == "7.50")
+    #expect(sleep.padded("7.25") == "7.25")
+    #expect(Tracker(name: "Steps", kind: .number(unit: "", decimals: 0)).padded("7") == "7")
+}
+
+@Test func aDateHasItsYearOnlyWhenItCouldBeMisread() {
+    #expect(Day(iso: "2027-12-01")!.short(today: thursday) == "1 Dec")
+    #expect(Day(iso: "2026-12-01")!.short(today: thursday) == "1 Dec")
+    #expect(Day(iso: "2026-01-28")!.short(today: thursday) == "28 Jan 2026")
+    #expect(Day(iso: "2028-01-28")!.short(today: thursday) == "28 Jan 2028")
+}

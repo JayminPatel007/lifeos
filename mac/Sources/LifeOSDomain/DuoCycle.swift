@@ -1,11 +1,84 @@
-/// Eight weeks from a Monday.
-public struct DuoCycle: Equatable, Sendable {
+import Foundation
+
+/// Eight weeks from a Monday, toward one to three priorities.
+public struct DuoCycle: Identifiable, Equatable, Sendable {
     public static let weeks = 8
+    public static let maxPriorities = 3
+
+    public struct Priority: Equatable, Sendable {
+        public let title: String
+        public let goal: RecordID<Goal>?
+        public var isAchieved: Bool
+        public init(title: String, goal: RecordID<Goal>? = nil, isAchieved: Bool = false) {
+            (self.title, self.goal, self.isAchieved) = (title, goal, isAchieved)
+        }
+    }
+
+    public enum Invalid: Error, Equatable {
+        case notADate
+        case notAMonday(next: Day)
+        case overlaps(DuoCycle)
+        case noPriority
+        public var reason: String {
+            switch self {
+            case .notADate: "Write the start as YYYY-MM-DD."
+            case .notAMonday(let next): "A DuoCycle starts on a Monday. Try \(next.dayOfMonth) \(next.monthName)."
+            case .overlaps(let other): "This overlaps the DuoCycle of \(other.range)."
+            case .noPriority: "Name at least one priority."
+            }
+        }
+    }
+
+    public let id: RecordID<DuoCycle>
     public let start: Day
-    public init(start: Day) { self.start = start }
+    public private(set) var priorities: [Priority]
+    public let version: Int64
+
+    /// A stored DuoCycle.
+    public init(id: RecordID<DuoCycle> = RecordID(), start: Day, priorities: [Priority] = [], version: Int64 = 0) {
+        (self.id, self.start, self.priorities, self.version) = (id, start, priorities, version)
+    }
+
+    /// A new one from what was typed. Priorities without a title are left out.
+    public static func new(start raw: String, priorities: [Priority], existing: [DuoCycle]) throws(Invalid) -> DuoCycle {
+        let start = try checkedStart(raw, existing: existing)
+        let named = Self.named(priorities)
+        guard !named.isEmpty else { throw .noPriority }
+        return DuoCycle(start: start, priorities: named)
+    }
+
+    public static func checkedStart(_ raw: String, existing: [DuoCycle]) throws(Invalid) -> Day {
+        guard let start = Day(iso: raw.trimmingCharacters(in: .whitespaces)) else { throw .notADate }
+        guard start.weekday == 0 else { throw .notAMonday(next: start.monday.adding(7)) }
+        let last = start.adding(weeks * 7 - 1)
+        if let other = existing.first(where: { $0.start <= last && start <= $0.lastDay }) { throw .overlaps(other) }
+        return start
+    }
+
+    private static func named(_ priorities: [Priority]) -> [Priority] {
+        priorities.compactMap { p in
+            let title = p.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            return title.isEmpty ? nil : Priority(title: title, goal: p.goal, isAchieved: p.isAchieved)
+        }
+    }
+
+    /// Other titles or Goals. The server refuses them from week 2 on.
+    public mutating func replacePriorities(_ new: [Priority]) throws(Invalid) {
+        let named = Self.named(new)
+        guard !named.isEmpty else { throw .noPriority }
+        priorities = named
+    }
+
+    public mutating func toggleAchieved(_ index: Int) { priorities[index].isAchieved.toggle() }
 
     public var lastDay: Day { start.adding(Self.weeks * 7 - 1) }
     /// The days after `today`, so the last day has none left.
     public func daysLeft(after today: Day) -> Int { max(0, today.days(until: lastDay)) }
     public var weekStarts: [Day] { (0..<Self.weeks).map { start.adding($0 * 7) } }
+    public func week(of day: Day) -> Int { start.days(until: day) / 7 }
+    /// The day the titles and Goals lock.
+    public var lockDay: Day { start.adding(7) }
+    public func isLocked(on day: Day) -> Bool { day >= lockDay }
+    /// "4 Jan – 28 Feb"
+    public var range: String { "\(start.short) – \(lastDay.short)" }
 }

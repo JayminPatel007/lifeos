@@ -16,7 +16,12 @@ public struct Title: Hashable, Sendable {
     public static let maxCharacters = 200
     public let text: String
 
-    public enum Invalid: Error, Equatable { case empty, tooLong }
+    public enum Invalid: Error, Equatable {
+        case empty, tooLong
+        public var reason: String {
+            self == .empty ? "Title is required" : "Title is longer than \(maxCharacters) characters"
+        }
+    }
 
     public init(_ raw: String) throws(Invalid) {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -26,38 +31,107 @@ public struct Title: Hashable, Sendable {
     }
 }
 
+/// A status a record can move to, and the button that does it.
+public struct Change<Status: Equatable & Sendable>: Equatable, Sendable {
+    public let verb: String
+    public let status: Status
+}
+
 public struct LifeAspiration: Identifiable, Equatable, Sendable {
     public let id: RecordID<LifeAspiration>
     public let title: String
+    public let why: String
     public let isActive: Bool
-    public init(id: RecordID<LifeAspiration>, title: String, isActive: Bool) {
-        (self.id, self.title, self.isActive) = (id, title, isActive)
+    public init(id: RecordID<LifeAspiration>, title: String, why: String = "", isActive: Bool) {
+        (self.id, self.title, self.why, self.isActive) = (id, title, why, isActive)
     }
 }
 
 public struct Goal: Identifiable, Equatable, Sendable {
+    /// In the order of the tree.
+    public enum Status: Int, Comparable, Sendable {
+        case active, notStarted, completed, dropped
+        public static func < (a: Status, b: Status) -> Bool { a.rawValue < b.rawValue }
+        public var name: String {
+            switch self {
+            case .active: "Active"
+            case .notStarted: "Not started"
+            case .completed: "Completed"
+            case .dropped: "Dropped"
+            }
+        }
+    }
+
     public let id: RecordID<Goal>
     public let aspiration: RecordID<LifeAspiration>
     public let title: String
     public let target: Day
-    public let isActive: Bool
-    public init(id: RecordID<Goal>, aspiration: RecordID<LifeAspiration>, title: String, target: Day, isActive: Bool) {
-        (self.id, self.aspiration, self.title, self.target, self.isActive) =
-            (id, aspiration, title, target, isActive)
+    public let status: Status
+    public let topics: [RecordID<Topic>]
+    public init(
+        id: RecordID<Goal>, aspiration: RecordID<LifeAspiration>, title: String, target: Day, status: Status,
+        topics: [RecordID<Topic>] = []
+    ) {
+        (self.id, self.aspiration, self.title, self.target, self.status, self.topics) =
+            (id, aspiration, title, target, status, topics)
+    }
+    public var isActive: Bool { status == .active }
+    public var changes: [Change<Status>] {
+        switch status {
+        case .notStarted: [Change(verb: "Activate", status: .active), Change(verb: "Drop", status: .dropped)]
+        case .active: [Change(verb: "Complete", status: .completed), Change(verb: "Drop", status: .dropped)]
+        case .completed, .dropped: [Change(verb: "Activate", status: .active)]
+        }
     }
 }
 
 public struct Project: Identifiable, Equatable, Sendable {
+    public enum Status: Sendable {
+        case planned, active, onHold, completed
+        public var name: String {
+            switch self {
+            case .planned: "Planned"
+            case .active: "Active"
+            case .onHold: "On hold"
+            case .completed: "Completed"
+            }
+        }
+    }
     public let id: RecordID<Project>
     public let goal: RecordID<Goal>
     public let title: String
-    public let isActive: Bool
-    public init(id: RecordID<Project>, goal: RecordID<Goal>, title: String, isActive: Bool) {
-        (self.id, self.goal, self.title, self.isActive) = (id, goal, title, isActive)
+    public let target: Day
+    public let status: Status
+    public init(id: RecordID<Project>, goal: RecordID<Goal>, title: String, target: Day, status: Status) {
+        (self.id, self.goal, self.title, self.target, self.status) = (id, goal, title, target, status)
+    }
+    public var isActive: Bool { status == .active }
+    public var changes: [Change<Status>] {
+        switch status {
+        case .planned: [Change(verb: "Activate", status: .active), Change(verb: "Hold", status: .onHold)]
+        case .active: [Change(verb: "Hold", status: .onHold), Change(verb: "Complete", status: .completed)]
+        case .onHold, .completed: [Change(verb: "Activate", status: .active)]
+        }
     }
 }
 
-public enum Routine {}
+public struct Routine: Identifiable, Equatable, Sendable {
+    public enum Status: Sendable {
+        case active, paused
+        public var name: String { self == .active ? "Active" : "Paused" }
+    }
+    public let id: RecordID<Routine>
+    public let goal: RecordID<Goal>
+    public let title: String
+    public let status: Status
+    public init(id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status) {
+        (self.id, self.goal, self.title, self.status) = (id, goal, title, status)
+    }
+    public var isActive: Bool { status == .active }
+    public var changes: [Change<Status>] {
+        [isActive ? Change(verb: "Pause", status: .paused) : Change(verb: "Resume", status: .active)]
+    }
+}
 
 /// A Life Aspiration's color, given out in creation order and starting
 /// again after the eighth.
@@ -71,33 +145,37 @@ public enum Hue: Int, CaseIterable, Sendable {
 public struct Alignment: Equatable, Sendable {
     /// In creation order.
     public let aspirations: [LifeAspiration]
+    /// By target.
     public let goals: [Goal]
     public let projects: [Project]
-    private let goalOfRoutine: [RecordID<Routine>: RecordID<Goal>]
+    public let routines: [Routine]
 
-    public init(
-        aspirations: [LifeAspiration], goals: [Goal], projects: [Project],
-        goalOfRoutine: [RecordID<Routine>: RecordID<Goal>]
-    ) {
-        (self.aspirations, self.goals, self.projects, self.goalOfRoutine) =
-            (aspirations, goals, projects, goalOfRoutine)
+    public init(aspirations: [LifeAspiration], goals: [Goal], projects: [Project], routines: [Routine]) {
+        (self.aspirations, self.goals, self.projects, self.routines) = (aspirations, goals, projects, routines)
     }
+
+    public func goal(_ id: RecordID<Goal>?) -> Goal? { goals.first { $0.id == id } }
 
     public func goal(servedBy action: Action) -> Goal? {
-        let id: RecordID<Goal>? =
-            switch action.link {
-            case .none: nil
-            case .project(let project): projects.first { $0.id == project }?.goal
-            case .routine(let routine): goalOfRoutine[routine]
-            }
-        return goals.first { $0.id == id }
+        switch action.link {
+        case .none: nil
+        case .project(let id): goal(projects.first { $0.id == id }?.goal)
+        case .routine(let id): goal(routines.first { $0.id == id }?.goal)
+        }
     }
 
-    public func aspiration(of goal: Goal) -> LifeAspiration? {
-        aspirations.first { $0.id == goal.aspiration }
+    public func aspiration(_ id: RecordID<LifeAspiration>?) -> LifeAspiration? {
+        aspirations.first { $0.id == id }
     }
+    public func aspiration(of goal: Goal) -> LifeAspiration? { aspiration(goal.aspiration) }
 
     public func hue(of aspiration: RecordID<LifeAspiration>) -> Hue? {
         aspirations.firstIndex { $0.id == aspiration }.map(Hue.init(position:))
+    }
+    public func hue(of goal: Goal?) -> Hue? { goal.flatMap { hue(of: $0.aspiration) } }
+
+    /// Active Goals of active Life Aspirations, grouped in creation order.
+    public var activeGoals: [Goal] {
+        aspirations.filter(\.isActive).flatMap { a in goals.filter { $0.aspiration == a.id && $0.isActive } }
     }
 }

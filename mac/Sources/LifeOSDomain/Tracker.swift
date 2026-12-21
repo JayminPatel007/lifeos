@@ -30,9 +30,62 @@ public struct Tracker: Identifiable, Equatable, Sendable {
     public let id: RecordID<Tracker>
     public let name: String
     public let kind: Kind
+    public let isArchived: Bool
+    public let position: Int
+    public let version: Int64
 
-    public init(id: RecordID<Tracker>, name: String, kind: Kind) {
-        (self.id, self.name, self.kind) = (id, name, kind)
+    public static let maxActive = 8
+
+    public init(
+        id: RecordID<Tracker> = RecordID(), name: String, kind: Kind, isArchived: Bool = false, position: Int = 0,
+        version: Int64 = 0
+    ) {
+        (self.id, self.name, self.kind, self.isArchived, self.position, self.version) =
+            (id, name, kind, isArchived, position, version)
+    }
+
+    /// The same Tracker with a change that the server allows. The kind never changes.
+    public func with(name: String? = nil, isArchived: Bool? = nil, position: Int? = nil) -> Tracker {
+        Tracker(
+            id: id, name: name ?? self.name, kind: kind, isArchived: isArchived ?? self.isArchived,
+            position: position ?? self.position, version: version)
+    }
+
+    /// Why `name` cannot be used, or `nil`.
+    public static func problem(withName name: String, among trackers: [Tracker], except id: RecordID<Tracker>? = nil)
+        -> String?
+    {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return "Name is required" }
+        if trimmed.count > 40 { return "Longer than 40 characters" }
+        return trackers.first { $0.id != id && $0.name.lowercased() == trimmed.lowercased() }
+            .map { "Another Tracker is named \($0.name)." }
+    }
+
+    public var kindName: String {
+        switch kind {
+        case .number: "Number"
+        case .scale: "Scale"
+        case .yesNo: "Yes/No"
+        }
+    }
+    /// "h, 1 decimal place"
+    public var detail: String {
+        switch kind {
+        case .number(let unit, let decimals):
+            [unit, decimals == 0 ? "whole numbers" : decimals == 1 ? "1 decimal place" : "\(decimals) decimal places"]
+                .filter { !$0.isEmpty }.joined(separator: ", ")
+        case .scale: "1 to 5"
+        case .yesNo: ""
+        }
+    }
+
+    /// A number with the decimal places of this Tracker, such as "2.0".
+    public func padded(_ text: String) -> String {
+        guard case .number(_, let decimals) = kind, decimals > 0 else { return text }
+        let places = text.split(separator: ".").dropFirst().first?.count ?? 0
+        guard places < decimals else { return text }
+        return text + (places == 0 ? "." : "") + String(repeating: "0", count: decimals - places)
     }
 
     /// Reads what was typed into a Number Tracker. `nil` when it is blank.
@@ -43,5 +96,24 @@ public struct Tracker: Identifiable, Equatable, Sendable {
         let places = text.split(separator: ".").dropFirst().first?.count ?? 0
         guard places <= decimals else { throw .tooManyDecimals(allowed: decimals) }
         return .number(text)
+    }
+}
+
+/// One Tracker over a week or a year.
+public struct TrackerSummary: Equatable, Sendable {
+    public let tracker: RecordID<Tracker>
+    public let daysRecorded: Int
+    /// Exact decimal text. `nil` for a Yes/No Tracker or with no value.
+    public let average: String?
+    public let yesDays: Int?
+    public init(tracker: RecordID<Tracker>, daysRecorded: Int, average: String?, yesDays: Int?) {
+        (self.tracker, self.daysRecorded, self.average, self.yesDays) = (tracker, daysRecorded, average, yesDays)
+    }
+    /// "7.0 h", "3.3", or "3 of 4".
+    public func text(for tracker: Tracker) -> String {
+        if let yesDays { return "\(yesDays) of \(daysRecorded)" }
+        guard let average else { return "" }
+        if case .number(let unit, _) = tracker.kind, !unit.isEmpty { return "\(tracker.padded(average)) \(unit)" }
+        return tracker.padded(average)
     }
 }

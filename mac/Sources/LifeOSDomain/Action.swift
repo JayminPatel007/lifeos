@@ -31,13 +31,14 @@ public struct Action: Identifiable, Equatable, Sendable {
     public let priority: Priority
     public let completedOn: Day?
     public let link: Link
+    public let topics: [RecordID<Topic>]
 
     public init(
         id: RecordID<Action> = RecordID(), title: Title, doDate: Day, priority: Priority,
-        completedOn: Day? = nil, link: Link = .none
+        completedOn: Day? = nil, link: Link = .none, topics: [RecordID<Topic>] = []
     ) {
-        (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link) =
-            (id, title, doDate, priority, completedOn, link)
+        (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link, self.topics) =
+            (id, title, doDate, priority, completedOn, link, topics)
     }
 
     public var isDone: Bool { completedOn != nil }

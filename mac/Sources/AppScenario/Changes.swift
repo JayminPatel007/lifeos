@@ -1,0 +1,257 @@
+import CoreGraphics
+import LifeOSDomain
+
+/// Uses every control that saves, and checks what the server stored.
+extension Scenario {
+    func changes() async throws {
+        try await seed(repository, today: today)
+        let app = try open()
+        func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
+        func day() async throws -> DaySnapshot { try await repository.day(today, in: life()) }
+
+        print("Day")
+        try app.see("6 of 13 serve a Goal")
+        try app.press("Complete Fix the sign-up email")
+        try await stored("it as done today") { try await action("Fix the sign-up email")?.completedOn == today }
+        try app.wait("the box to be checked") { try app.value(of: "Complete Fix the sign-up email") == "done" }
+        try app.press("Complete Fix the sign-up email")
+        try await stored("it as open again") { try await action("Fix the sign-up email")?.isDone == false }
+
+        try app.enter("Buy coffee", into: "New Action")
+        try app.see("Buy coffee, P2")
+        try await stored("the new Action") { try await action("Buy coffee")?.doDate == today }
+        try app.press("Star Buy coffee")
+        try app.see("Three is the most for one day.")
+        try check(try await day().entry.success.count == 3, "three stars to be the most")
+
+        print("the Action menu")
+        try app.press("Buy coffee, P2")
+        try app.press("More for Buy coffee")
+        try app.press("Cooking")
+        try await stored("its Topic") { try await action("Buy coffee")?.topics.count == 1 }
+        try app.press("Project of Buy coffee")
+        try app.press("Move savings")
+        try await stored("its Project") { try await action("Buy coffee")?.link != Action.Link.none }
+        try app.press("Mark notable…")
+        try app.enter("The good beans.", into: "Why")
+        try await stored("the Notable") { try await life().notables.first?.note == "The good beans." }
+        try app.gone("Mark notable")
+        try app.press("More for Buy coffee")
+        try app.press("Tomorrow")
+        try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }
+        try app.gone("Buy coffee, P2, serves Six months of savings")
+
+        print("the keyboard")
+        app.key(53)
+        app.key(125)
+        app.key(49)
+        try await stored("what Space completed") {
+            try await action("Finish the pricing page draft")?.completedOn == today
+        }
+        app.key(49)
+        try await stored("it as open again") { try await action("Finish the pricing page draft")?.isDone == false }
+
+        print("End of day")
+        try app.press("End of day")
+        try app.press("Clear Energy")
+        try app.press("Ran No")
+        try app.enter("2.55", into: "Deep work")
+        try app.see("At most 1 decimal place")
+        try app.enter("2.5", into: "Deep work")
+        try app.gone("At most 1 decimal place")
+        try app.type("Slow start,\ngood finish.", into: "Long reflection", role: "AXTextArea")
+        try app.press("Save reflection")
+        try await stored("the values and the reflection") {
+            let day = try await day()
+            let values = Dictionary(uniqueKeysWithValues: day.life.trackers.map { ($0.name, day.values[$0.id]) })
+            return values["Energy"] == .some(nil) && values["Ran"] == .yesNo(false) && values["Deep work"] == .number("2.5")
+                && day.entry.reflection == "Slow start,\ngood finish."
+        }
+        try app.press("Close")
+
+        print("other days")
+        try app.press("Day before")
+        try app.see("Wednesday, 27 January")
+        try app.see("Reply to Anika about the contract, P1, serves Open Fieldnote to customers")
+        try shoot(app, "past-day")
+        try app.press("Back to today")
+
+        print("Week")
+        func review() async throws -> WeeklyReview { try await repository.week(today.monday, in: life()).review }
+        try app.press("Week")
+        try app.press("Plan next week")
+        try await stored("the step") { try await review().done.contains(.planNextWeek) }
+        try app.press("Notes")
+        try app.type("Mornings work.", into: "Weekly notes", role: "AXTextArea")
+        try app.press("Close weekly review")
+        try await stored("the notes when the drawer closed") { try await review().notes == "Mornings work." }
+        try app.press("Complete weekly review")
+        try app.see("Reopen")
+        try await stored("the review as complete") { try await review().isComplete }
+        try app.press("Reopen")
+        try await stored("it as open") { try await !review().isComplete }
+        try app.press("Next week")
+        try app.see("1–7 February")
+        try shoot(app, "next-week")
+        try app.press("Previous week")
+        try app.press("Previous week")
+        try app.see("18–24 January")
+        try shoot(app, "last-week")
+
+        print("DuoCycle")
+        try app.press("DuoCycle")
+        try app.press("Mark Run 8 km without walking achieved")
+        try await stored("the priority as achieved") { try await life().duoCycle?.priorities[0].isAchieved == true }
+        try app.press("Plan the next DuoCycle")
+        try app.type("Finish a 10K without stopping", into: "Priority 1")
+        try app.press("Goal of priority 1")
+        try app.press("Run a 10K under 60 minutes")
+        try app.press("Create")
+        try app.see("The next DuoCycle starts on Monday, 1 March.")
+        try check(try await life().nextDuoCycle?.priorities[0].goal != nil, "the next DuoCycle to have its Goal")
+
+        print("a Life Aspiration")
+        func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
+        try app.press("Alignment Zone")
+        try app.press("A home people visit, 1 to fix")
+        try app.press("Add a Goal")
+        try app.type("Host twelve dinners", into: "Title")
+        try app.type("2027-12-15", into: "Target")
+        try app.press("Cooking")
+        try app.press("Create")
+        try app.see("Goal, Not started, target 15 Dec")
+        try check(try await goal("Host twelve dinners")?.topics.count == 1, "the Goal to have its Topic")
+        try app.press("Activate, Host twelve dinners")
+        try app.see("Goal, Active, target 15 Dec")
+        try app.press("Add project, Host twelve dinners")
+        try app.type("Fix the long table", into: "Title")
+        try app.enter("2027-02-20", into: "Target")
+        try app.press("Project Fix the long table")
+        try app.press("Activate, Fix the long table")
+        try app.press("Goal Host twelve dinners, Active")
+        try app.press("Add routine, Host twelve dinners")
+        try app.enter("Invite someone", into: "Title")
+        try app.press("Add Invite someone today")
+        try app.see("Added for today")
+        try shoot(app, "aspiration-new")
+        try app.press("Add an Action to Fix the long table")
+        try app.enter("Buy wood glue", into: "New Action")
+        try app.see("Buy wood glue, P2, serves Host twelve dinners")
+        try check(try await life().gaps.contains { $0.title == "A home people visit" } == false, "nothing left to fix there")
+
+        print("Purpose")
+        try app.press("Alignment Zone")
+        try app.press("Overview")
+        try app.press("Edit Purpose and Pillars")
+        try app.press("Add Pillar")
+        try app.type("health", into: "Pillar 5")
+        try app.see("Already a Pillar")
+        try app.type("Curiosity", into: "Pillar 5")
+        try app.press("Save")
+        try await stored("the Pillar") { try await repository.pillars().pillars.last == "Curiosity" }
+
+        print("Year")
+        try app.press("Year")
+        try app.press("Open annual review")
+        try app.type("Rest is work too.", into: "Lessons", role: "AXTextArea")
+        try app.press("Back to Year")
+        try await stored("the lessons on leaving the screen") {
+            try await repository.year(2027, in: life()).review.lessons == "Rest is work too."
+        }
+        try app.press("Show 2026")
+        try app.see("DuoCycles, 0 in 2026")
+        try shoot(app, "last-year")
+        try app.press("Show 2027")
+        try app.press("Show 2028")
+        try app.see("2028")
+        try shoot(app, "next-year")
+
+        print("Trackers")
+        func names() async throws -> [String] { try await life().activeTrackers.map(\.name) }
+        try app.press("Week")
+        try app.press("Sleep, 7.0 h")
+        try app.press("Move Sleep down")
+        try await stored("the order") { try await names() == ["Energy", "Sleep", "Ran", "Deep work"] }
+        try app.press("Rename Ran")
+        try app.enter("Moved", into: "Name of Ran")
+        try await stored("the name") { try await names().contains("Moved") }
+        try app.press("Archive Energy")
+        try await stored("it as archived") { try await names() == ["Sleep", "Moved", "Deep work"] }
+        try app.press("Restore Energy")
+        try await stored("it as active") { try await names() == ["Sleep", "Moved", "Deep work", "Energy"] }
+        try app.type("Water", into: "Tracker name")
+        try app.press("Decimals 0")
+        try app.enter("glasses", into: "Unit")
+        try await stored("the new Tracker") {
+            try await life().trackers.first { $0.name == "Water" }?.kind == .number(unit: "glasses", decimals: 0)
+        }
+
+        print("Knowledge")
+        func bit(_ title: String) async throws -> NeuroBit? {
+            try await repository.knowledge().neuroBits.first { $0.title == title }
+        }
+        try app.press("Knowledge")
+        try app.enter("Gardening", into: "New Topic")
+        try app.enter("What grows on a balcony", into: "Description")
+        try app.press("Topic Gardening")
+        try app.press("Link a Goal to Gardening")
+        try app.press("Host twelve dinners")
+        try app.see("Host twelve dinners, Active")
+        try app.enter("Herbs in pots", into: "New NeuroBit in Gardening")
+        try app.press("Create")
+        try await stored("the NeuroBit with its Topic") { try await bit("Herbs in pots")?.topics.count == 1 }
+        try app.gone("New NeuroBit")
+        try app.press("Herbs in pots")
+        try app.press("Start Herbs in pots")
+        try app.press("Complete Herbs in pots")
+        try app.press("Rate 4 of 5")
+        try await stored("its rating") { try await bit("Herbs in pots")?.kind == .media(.completed, rating: 4) }
+        try app.press("Show Notes")
+        try app.see("Menus for eight people")
+        try shoot(app, "notes")
+
+        try app.press("People")
+        try app.press("Person Lena Fischer")
+        try app.enter("Lent me the wide lens.", into: "What you talked about")
+        try app.press("Interaction 28 Jan")
+        try app.type("2027-01-27", into: "Edited date")
+        try app.press("Save interaction")
+        try app.press("Interaction 27 Jan")
+        try await stored("the interaction on its new day") {
+            let data = try await repository.knowledge()
+            let lena = data.people.first { $0.name == "Lena Fischer" }!
+            return data.interactions(with: lena.id).map(\.on) == [today.adding(-1)]
+        }
+        try app.press("Remembrance")
+        try app.press("Unmark Maya Chen")
+        try await stored("it as unmarked") { try await life().notables.contains { $0.title == "Maya Chen" } == false }
+        try app.press("Undo unmark")
+        try await stored("it as marked again") { try await life().notables.contains { $0.title == "Maya Chen" } }
+
+        print("someone else changes the same review")
+        try app.press("Week")
+        try app.see("25–31 January")
+        var other = try await review()
+        other.toggle(.priorities)
+        try await repository.save(other)
+        try app.press("Check Projects with no next Action")
+        try app.see("Someone else changed this review, so the change was not saved.")
+        try shoot(app, "changed-elsewhere")
+        try app.press("Reload")
+        try app.gone("Someone else changed this review, so the change was not saved.")
+        try app.see("4 of 5")
+
+        print("the server goes away and comes back")
+        try app.press("Focus Zone")
+        try app.see("Backlog, 2")
+        server.stop()
+        let bar = "Server unreachable."
+        try app.see(bar)
+        try shoot(app, "offline")
+        try check(try !app.isEnabled("Complete Fix the sign-up email"), "nothing to be savable without the server")
+        try server.start()
+        try app.gone(bar)
+        try app.wait("saving to work again") { try app.isEnabled("Complete Fix the sign-up email") }
+        print("  ok: the bar went away after the restart")
+    }
+}

@@ -1,0 +1,266 @@
+import LifeOSDomain
+import SwiftUI
+
+struct Choice: Identifiable {
+    let id = UUID()
+    let title: String
+    var isOn = false
+    let run: @MainActor () -> Void
+}
+
+/// A menu that opens under a control.
+struct Panel: Identifiable {
+    enum Content {
+        case choices([Choice]), action(RecordID<Action>), goalTopics(RecordID<Goal>), gaps
+    }
+    let id = UUID()
+    let content: Content
+    let anchor: CGRect
+}
+
+/// Every open menu, each over a layer that closes it.
+struct PanelLayer: View {
+    let store: AppStore
+    var body: some View {
+        ForEach(store.panels) { panel in
+            ZStack(alignment: .topLeading) {
+                Color.clear.contentShape(.rect).onTapGesture { store.closePanel() }.accessibilityHidden(true)
+                Under(anchor: panel.anchor) { PanelBox { PanelContent(store: store, content: panel.content) } }
+            }
+        }
+    }
+
+    /// Under its control, or above it when it would leave the window.
+    private struct Under: Layout {
+        let anchor: CGRect
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            proposal.replacingUnspecifiedDimensions()
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for view in subviews {
+                let size = view.sizeThatFits(.unspecified)
+                let below = anchor.maxY + 4
+                let y = below + size.height <= bounds.height - 8 ? below : max(8, anchor.minY - 4 - size.height)
+                let x = min(max(8, anchor.minX), bounds.width - 8 - size.width)
+                view.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(size))
+            }
+        }
+    }
+}
+
+private struct PanelBox<Content: View>: View {
+    @Environment(\.theme) private var theme
+    @ViewBuilder let content: Content
+    var body: some View {
+        content
+            .background(theme.panel, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.text3, lineWidth: 1) }
+            // Clicks between the controls stay in the menu.
+            .contentShape(.rect).onTapGesture {}
+    }
+}
+
+private struct PanelContent: View {
+    let store: AppStore
+    let content: Panel.Content
+    var body: some View {
+        switch content {
+        case .choices(let choices): ChoiceList(store: store, choices: choices)
+        case .action(let id):
+            if let life = store.life, let action = life.actions.first(where: { $0.id == id }) {
+                ActionMenu(store: store, life: life, action: action)
+            }
+        case .goalTopics(let id):
+            if let life = store.life, let goal = life.alignment.goal(id) {
+                VStack(alignment: .leading, spacing: 9) {
+                    PanelHeading(title: "Topics", count: "\(goal.topics.count) of \(Topic.maxPerItem)")
+                    TopicPicker(topics: life.topics, chosen: goal.topics) { topics in
+                        Task {
+                            await store.change(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                                try await repository.setTopics(topics, of: goal.id)
+                            }
+                        }
+                    }
+                    if let failure = store.failure { ErrorLine(failure.message) }
+                }
+                .padding(14).frame(width: 300, alignment: .leading)
+            }
+        case .gaps:
+            if let life = store.life {
+                VStack(spacing: 0) { ForEach(life.gaps) { GapRow(store: store, life: life, gap: $0) } }
+                    .padding(14).frame(width: 640)
+            }
+        }
+    }
+}
+
+private struct PanelHeading: View {
+    @Environment(\.theme) private var theme
+    let title: String
+    var count = ""
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).type(12.5, 600).foregroundStyle(theme.text2)
+            Text(count).type(12.5).foregroundStyle(theme.text3)
+        }
+        .frame(height: 16)
+    }
+}
+
+private struct ChoiceList: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let choices: [Choice]
+    var body: some View {
+        let rows = VStack(spacing: 0) {
+            ForEach(choices) { choice in
+                Hovering { hovering in
+                    PlainButton(choice.title) {
+                        store.closePanel()
+                        choice.run()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(choice.title).type(13.5, choice.isOn ? 600 : 400).lineLimit(1).truncationMode(.tail)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if choice.isOn { Icon(glyph: .check) }
+                        }
+                        .padding(.horizontal, 10).frame(height: 30)
+                        .background(hovering ? theme.raised : .clear, in: .rect(cornerRadius: 6))
+                    }
+                }
+            }
+        }
+        .padding(6)
+        // About ten rows, then it scrolls.
+        Group { if choices.count > 10 { ScrollView { rows }.frame(height: 312) } else { rows } }.frame(width: 236)
+    }
+}
+
+/// What can be done to one Action. `docs/design.md` section 9.1.
+private struct ActionMenu: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let action: Action
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if !action.isDone {
+                PanelHeading(title: "Move to")
+                HStack(spacing: 6) {
+                    let monday = store.today.monday.adding(7)
+                    dateButton("Tomorrow", store.today.adding(1))
+                    if monday != store.today.adding(1) { dateButton("\(monday.weekdayShort) \(monday.short)", monday) }
+                    Local("") { text in
+                        let day = Day(iso: text.wrappedValue)
+                        Field(
+                            name: "Move to date", text: text, prompt: "YYYY-MM-DD",
+                            isInvalid: text.wrappedValue.count >= 10 && day == nil, height: 30
+                        ) { if let day { move(to: day) } }
+                    }
+                }
+            }
+            PanelHeading(title: "Project").padding(.top, action.isDone ? 0 : 5)
+            project
+            PanelHeading(title: "Topics", count: "\(action.topics.count) of \(Topic.maxPerItem)").padding(.top, 5)
+            TopicPicker(topics: life.topics, chosen: action.topics) { topics in
+                Task {
+                    await store.change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                        try await repository.setTopics(topics, of: action.id)
+                    }
+                }
+            }
+            if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
+            theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
+            NotableMenuItems(store: store, item: .action(action.id), title: action.title.text)
+        }
+        .padding(14).frame(width: 300, alignment: .leading)
+    }
+
+    private func dateButton(_ title: String, _ day: Day) -> some View {
+        PlainButton(title) { move(to: day) } label: {
+            Text(title).type(12.5, 600).fixedSize().padding(.horizontal, 10).frame(height: 30)
+                .background(theme.raised, in: .rect(cornerRadius: 6))
+        }
+    }
+    private func move(to day: Day) { Task { await store.move(action, to: day) } }
+
+    @ViewBuilder private var project: some View {
+        if case .routine(let id) = action.link {
+            Text(life.alignment.routines.first { $0.id == id }.map { "From the Routine \($0.title)" } ?? "From a Routine")
+                .foregroundStyle(theme.text2)
+        } else {
+            let current: RecordID<Project>? = if case .project(let id) = action.link { id } else { nil }
+            let link = { (project: RecordID<Project>?) in
+                _ = Task {
+                    await store.change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                        try await repository.link(action.id, to: project)
+                    }
+                }
+            }
+            SelectField(
+                store: store, name: "Project of \(action.title.text)",
+                chosen: life.alignment.projects.first { $0.id == current }?.title ?? "No project",
+                choices: [Choice(title: "No project", isOn: current == nil) { link(nil) }]
+                    + life.alignment.projects.filter { $0.isActive || $0.id == current }.map { project in
+                        Choice(title: project.title, isOn: project.id == current) { link(project.id) }
+                    })
+        }
+    }
+}
+
+/// Mark notable, or edit and remove the mark.
+struct NotableMenuItems: View {
+    let store: AppStore
+    let item: Notable.Item
+    let title: String
+    var body: some View {
+        if let notable = store.life?.notable(item) {
+            row(.note, "Edit note…") { store.dialog = .notable(item, title: title, existing: notable) }
+            row(.spark, "Unmark notable") { Task { await store.unmark(notable) } }
+        } else {
+            row(.spark, "Mark notable…") { store.dialog = .notable(item, title: title, existing: nil) }
+        }
+    }
+    private func row(_ glyph: Icon.Glyph, _ title: String, _ run: @escaping () -> Void) -> some View {
+        PlainButton(title) {
+            store.closePanels()
+            run()
+        } label: {
+            HStack(spacing: 8) {
+                Icon(glyph: glyph)
+                Text(title)
+            }.frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+        }
+    }
+}
+
+/// One thing to fix, and the button that fixes it.
+struct GapRow: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let gap: Gap
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(theme.hue(life.aspiration(of: gap).flatMap(life.alignment.hue(of:)))).frame(width: 10, height: 10)
+            Text(gap.title).type(13.5, 600).lineLimit(1).help(gap.title)
+            Text([gap.reason, gap.target.map { "due \($0.short(today: life.today))" }].compactMap { $0 }.joined(separator: ", "))
+                .foregroundStyle(theme.attention).fixedSize()
+            Spacer(minLength: 0)
+            switch gap {
+            case .stalledProject(let project):
+                TextButton(title: "Add an Action", name: "Add an Action to \(project.title)") {
+                    store.planAction(for: project)
+                }
+            case .unplannedGoal(let goal): TextButton(title: "Open Goal", name: "Open Goal \(goal.title)") { store.open(goal) }
+            case .aspirationWithoutGoal(let aspiration):
+                TextButton(title: "Add a Goal", name: "Add a Goal to \(aspiration.title)") {
+                    store.closePanels()
+                    store.dialog = .newGoal(aspiration)
+                }
+            }
+        }
+        .frame(height: 32)
+    }
+}

@@ -1,13 +1,15 @@
 import Foundation
 
-/// The real server as its own process, on the database in `DATABASE_URL`.
+/// The real server as its own process, on a database of its own.
 final class Server {
     private let binary: String
     private var process: Process?
     private(set) var port = 0
 
-    init(binary: String) throws {
-        self.binary = binary
+    private let database: String
+
+    init(binary: String, database: String) throws {
+        (self.binary, self.database) = (binary, database)
         try start()
     }
 
@@ -16,6 +18,7 @@ final class Server {
         let process = Process(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: binary)
         process.arguments = ["serve", "--addr", "127.0.0.1:\(port)"]
+        process.environment = ProcessInfo.processInfo.environment.merging(["DATABASE_URL": database]) { $1 }
         process.standardOutput = output
         try process.run()
         self.process = process
