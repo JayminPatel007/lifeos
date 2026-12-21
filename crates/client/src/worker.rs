@@ -16,8 +16,8 @@ use domain::{
     PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Rating,
     ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
     Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle, TrackedValue,
-    Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName, Unit, Url,
-    WeekRollup, WeekStart, WeeklyReview, Year,
+    Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerSummary,
+    TrackerTally, TrackerYear, Unit, Url, WeekRollup, WeekStart, WeeklyReview, Year,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -30,6 +30,7 @@ use tonic::{Code, Status};
 use uuid::Uuid;
 
 use crate::aspiration_dashboard::Item;
+use crate::cycles_zone::WeekRollupView;
 use crate::pillars::StoredPillars;
 use crate::topic_page::TopicPageView;
 use crate::year_review::{CompletedGoal, YearRollupView};
@@ -281,7 +282,10 @@ pub enum Reply {
     DailyEntry(Result<DailyEntry, String>),
     DailyEntrySaved(Result<DailyEntry, SaveError>),
     /// The roll-up is boxed: its seven days would make every reply large.
-    WeeklyReview(WeekStart, Result<(WeeklyReview, Box<WeekRollup>), String>),
+    WeeklyReview(
+        WeekStart,
+        Result<(WeeklyReview, Box<WeekRollupView>), String>,
+    ),
     WeeklyReviewSaved(WeekStart, Result<WeeklyReview, SaveError>),
     /// The roll-up is boxed, like the week's.
     AnnualReview(Year, Result<(AnnualReview, Box<YearRollupView>), String>),
@@ -620,14 +624,23 @@ fn run(
                 let request = pb::GetWeeklyReviewRequest {
                     week: format_date(week.monday()),
                 };
-                let result = runtime.block_on(cycles.get_weekly_review(request));
+                let result = runtime.block_on(async {
+                    let response = cycles
+                        .get_weekly_review(request)
+                        .await
+                        .map_err(user_message)?
+                        .into_inner();
+                    // Listed after the roll-up, so the lineup holds every
+                    // Tracker the roll-up names: none is ever deleted.
+                    let lineup = list_trackers(&mut cycles).await?;
+                    Ok::<_, String>((response, lineup))
+                });
                 Reply::WeeklyReview(
                     week,
-                    result.map_err(user_message).and_then(|response| {
-                        let response = response.into_inner();
+                    result.and_then(|(response, lineup)| {
                         Ok((
                             parse_weekly_review(response.weekly_review)?,
-                            Box::new(parse_rollup(week, response.rollup)?),
+                            Box::new(parse_rollup(week, response.rollup, lineup)?),
                         ))
                     }),
                 )
@@ -661,14 +674,22 @@ fn run(
             }
             Command::GetAnnualReview(year) => {
                 let request = pb::GetAnnualReviewRequest { year: year.get() };
-                let result = runtime.block_on(cycles.get_annual_review(request));
+                let result = runtime.block_on(async {
+                    let response = cycles
+                        .get_annual_review(request)
+                        .await
+                        .map_err(user_message)?
+                        .into_inner();
+                    // Listed after the roll-up, as for the week.
+                    let lineup = list_trackers(&mut cycles).await?;
+                    Ok::<_, String>((response, lineup))
+                });
                 Reply::AnnualReview(
                     year,
-                    result.map_err(user_message).and_then(|response| {
-                        let response = response.into_inner();
+                    result.and_then(|(response, lineup)| {
                         Ok((
                             parse_annual_review(response.annual_review)?,
-                            Box::new(parse_year_rollup(response.rollup)?),
+                            Box::new(parse_year_rollup(response.rollup, lineup)?),
                         ))
                     }),
                 )
@@ -761,18 +782,7 @@ fn run(
                 })
             }
             Command::ListGoals => Reply::Goals(runtime.block_on(list_goals(&mut alignment))),
-            Command::ListTrackers => {
-                let result = runtime.block_on(cycles.list_trackers(pb::ListTrackersRequest {}));
-                Reply::Trackers(result.map_err(user_message).and_then(|response| {
-                    let trackers = response
-                        .into_inner()
-                        .trackers
-                        .into_iter()
-                        .map(parse_tracker)
-                        .collect::<Result<_, _>>()?;
-                    Ok(TrackerLineup::restore(trackers))
-                }))
-            }
+            Command::ListTrackers => Reply::Trackers(runtime.block_on(list_trackers(&mut cycles))),
             Command::DefineTracker { id, name, kind } => {
                 let request = pb::DefineTrackerRequest {
                     id: Uuid::from(id).to_string(),
@@ -1120,6 +1130,19 @@ const ALREADY_NOTABLE: &str = "Already Notable.";
 
 /// The Goals of every aspiration, one dashboard at a time: the server has
 /// no call that lists Goals alone.
+async fn list_trackers(cycles: &mut CycleServiceClient<Channel>) -> Result<TrackerLineup, String> {
+    let trackers = cycles
+        .list_trackers(pb::ListTrackersRequest {})
+        .await
+        .map_err(user_message)?
+        .into_inner()
+        .trackers
+        .into_iter()
+        .map(parse_tracker)
+        .collect::<Result<_, _>>()?;
+    Ok(TrackerLineup::restore(trackers))
+}
+
 async fn list_goals(alignment: &mut AlignmentServiceClient<Channel>) -> Result<Vec<Goal>, String> {
     let unreadable = |e: String| format!("The server sent a Goal the client cannot read: {e}");
     let aspirations = alignment
@@ -1359,7 +1382,11 @@ fn parse_weekly_review(review: Option<pb::WeeklyReview>) -> Result<WeeklyReview,
     ))
 }
 
-fn parse_rollup(week: WeekStart, rollup: Option<pb::WeekRollup>) -> Result<WeekRollup, String> {
+fn parse_rollup(
+    week: WeekStart,
+    rollup: Option<pb::WeekRollup>,
+    lineup: TrackerLineup,
+) -> Result<WeekRollupView, String> {
     let unreadable =
         |e: String| format!("The server sent a week roll-up the client cannot read: {e}");
     let rollup = rollup.ok_or_else(|| unreadable("no roll-up".to_owned()))?;
@@ -1384,13 +1411,62 @@ fn parse_rollup(week: WeekStart, rollup: Option<pb::WeekRollup>) -> Result<WeekR
             Some((id, week))
         }
     };
-    Ok(WeekRollup {
-        days,
-        aspirations_without_goal: rollup.aspirations_without_goal,
-        stalled_projects: rollup.stalled_projects,
-        duo_cycle,
-        trackers: Vec::new(),
+    let trackers = rollup
+        .trackers
+        .into_iter()
+        .map(|summary| parse_tracker_summary(summary, &lineup))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(unreadable)?;
+    let named = |id: TrackerId| trackers.iter().any(|s| s.tracker == id);
+    if let Some(entry) = days
+        .iter()
+        .flat_map(|d| &d.values)
+        .find(|e| !named(e.tracker()))
+    {
+        return Err(unreadable(format!(
+            "a value of {}, which is not among the week's Trackers",
+            Uuid::from(entry.tracker())
+        )));
+    }
+    Ok(WeekRollupView {
+        rollup: WeekRollup {
+            days,
+            aspirations_without_goal: rollup.aspirations_without_goal,
+            stalled_projects: rollup.stalled_projects,
+            duo_cycle,
+            trackers,
+        },
+        lineup,
     })
+}
+
+/// A summary of a Tracker the lineup holds, with the tally its kind has.
+fn parse_tracker_summary(
+    summary: pb::TrackerSummary,
+    lineup: &TrackerLineup,
+) -> Result<TrackerSummary, String> {
+    let id = TrackerId::from(parse_uuid(&summary.tracker_id)?);
+    let tracker = lineup.get(id).ok_or_else(|| {
+        format!(
+            "a summary of {}, a Tracker it did not list",
+            summary.tracker_id
+        )
+    })?;
+    let tally = match (tracker.kind(), summary.yes_days) {
+        (TrackerKind::YesNo, Some(yes)) => TrackerTally::YesDays(yes),
+        (TrackerKind::YesNo, None) => return Err("a Yes/No summary with no yes days".to_owned()),
+        (_, _) => TrackerTally::Average(parse_average(summary.average.as_deref())?),
+    };
+    Ok(TrackerSummary {
+        tracker: id,
+        days_recorded: summary.days_recorded,
+        tally,
+    })
+}
+
+fn parse_average(raw: Option<&str>) -> Result<Option<Decimal>, String> {
+    raw.map(|raw| Decimal::parse(raw).map_err(|e| format!("the average {raw:?}: {e}")))
+        .transpose()
 }
 
 fn parse_day_rollup(day: pb::DayRollup) -> Result<DayRollup, String> {
@@ -1410,7 +1486,11 @@ fn parse_day_rollup(day: pb::DayRollup) -> Result<DayRollup, String> {
         completed: day.completed,
         success,
         reflection: day.reflection,
-        values: Vec::new(),
+        values: day
+            .values
+            .into_iter()
+            .map(parse_tracker_entry)
+            .collect::<Result<_, _>>()?,
     })
 }
 
@@ -1433,7 +1513,10 @@ fn parse_annual_review(review: Option<pb::AnnualReview>) -> Result<AnnualReview,
     ))
 }
 
-fn parse_year_rollup(rollup: Option<pb::YearRollup>) -> Result<YearRollupView, String> {
+fn parse_year_rollup(
+    rollup: Option<pb::YearRollup>,
+    lineup: TrackerLineup,
+) -> Result<YearRollupView, String> {
     let unreadable =
         |e: String| format!("The server sent a year roll-up the client cannot read: {e}");
     let rollup = rollup.ok_or_else(|| unreadable("no roll-up".to_owned()))?;
@@ -1464,6 +1547,24 @@ fn parse_year_rollup(rollup: Option<pb::YearRollup>) -> Result<YearRollupView, S
             slot.1 = count.count;
         }
     }
+    let trackers = rollup
+        .trackers
+        .into_iter()
+        .map(|t| {
+            let summary = t.summary.ok_or("a Tracker's year with no summary")?;
+            let summary = parse_tracker_summary(summary, &lineup)?;
+            let months: Vec<Option<Decimal>> = t
+                .months
+                .iter()
+                .map(|m| parse_average(m.average.as_deref()))
+                .collect::<Result<_, _>>()?;
+            let months = months
+                .try_into()
+                .map_err(|m: Vec<_>| format!("{} months", m.len()))?;
+            Ok(TrackerYear { summary, months })
+        })
+        .collect::<Result<_, String>>()
+        .map_err(unreadable)?;
     Ok(YearRollupView {
         actions_completed: rollup.actions_completed,
         goals_completed,
@@ -1471,6 +1572,8 @@ fn parse_year_rollup(rollup: Option<pb::YearRollup>) -> Result<YearRollupView, S
         weekly_reviews_completed: rollup.weekly_reviews_completed,
         weeks: rollup.weeks,
         notables_by_kind,
+        trackers,
+        lineup,
     })
 }
 

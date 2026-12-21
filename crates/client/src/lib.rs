@@ -17,6 +17,7 @@ mod remembrance;
 mod topic_chips;
 mod topic_page;
 mod tracked_day;
+mod tracker_rollup;
 mod trackers;
 mod versioned;
 mod widgets;
