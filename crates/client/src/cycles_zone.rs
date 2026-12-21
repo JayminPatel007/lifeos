@@ -6,8 +6,8 @@
 use chrono::{Datelike, Days, NaiveDate};
 use domain::{
     AnnualReview, DayRollup, DuoCycle, DuoCycleError, DuoCycleId, DuoPriority, Goal, GoalId,
-    GoalStatus, ReviewStep, Title, Tracker, TrackerId, TrackerLineup, WeekRollup, WeekStart,
-    WeeklyReview, WeeklyReviewError, Year,
+    GoalStatus, ReviewStep, Title, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerLineup,
+    WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError, Year,
 };
 use egui::accesskit::Role;
 use egui::text::LayoutJob;
@@ -19,7 +19,7 @@ use egui::{
 
 use crate::aspiration_dashboard::ACTIVE_COLOR;
 use crate::daily_entry::{CHIP_GAP, DAY_CHIP, done_name, success_chip};
-use crate::tracker_rollup::{summary_row, values_job};
+use crate::tracker_rollup::{ValueColumns, paint_values, summary_row};
 use crate::trackers::TrackersView;
 use crate::versioned::{Draft, Edit, Effect, Why};
 use crate::widgets::{ERROR_COLOR, PillStyle, pending_label, pill, row_button, segmented};
@@ -40,6 +40,10 @@ const REFLECTION_SIZE: f32 = 12.5;
 const COUNT_GAP: f32 = 10.0;
 /// The most of a day's second line its values take beside a reflection.
 const VALUES_SHARE: f32 = 0.6;
+/// The space between the days and the Trackers card.
+const CARD_GAP: f32 = 10.0;
+/// A Tracker's row in the Trackers card.
+const SUMMARY_HEIGHT: f32 = 18.0;
 /// Keeps the arrows still while the week's name changes length.
 const WEEK_NAME_WIDTH: f32 = 196.0;
 const YEAR_NAME_WIDTH: f32 = 64.0;
@@ -559,7 +563,7 @@ impl CyclesZone {
                         if let Some(view) = &self.rollup
                             && !view.rollup.trackers.is_empty()
                         {
-                            ui.add_space(12.0);
+                            ui.add_space(CARD_GAP);
                             trackers_card(ui, view);
                         }
                         ui.add_space(12.0);
@@ -778,9 +782,34 @@ impl CyclesZone {
     /// empty.
     fn days(&self, ui: &mut Ui, today: NaiveDate) {
         ui.spacing_mut().item_spacing.y = 0.0;
+        let values: Vec<Vec<_>> = match &self.rollup {
+            Some(view) => view
+                .rollup
+                .days
+                .iter()
+                .map(|day| {
+                    let tracker =
+                        |e: &TrackerEntry| Some((view.lineup.get(e.tracker())?, e.value()));
+                    day.values.iter().filter_map(tracker).collect()
+                })
+                .collect(),
+            None => vec![Vec::new(); 7],
+        };
+        // Beside a reflection the values take at most VALUES_SHARE of the
+        // line, so the columns fit that on every day of a week with one.
+        let line = ui.available_width() - DATE_WIDTH - DATE_GAP;
+        let reflected = self
+            .rollup
+            .as_ref()
+            .is_some_and(|r| r.rollup.days.iter().any(|d| !d.reflection.is_empty()));
+        let width = if reflected { line * VALUES_SHARE } else { line };
+        let columns = self.rollup.as_ref().and_then(|view| {
+            let order = view.rollup.trackers.iter().map(|s| s.tracker);
+            ValueColumns::fit(ui, order, &values, width)
+        });
         for (i, date) in self.week.days().into_iter().enumerate() {
-            let day = self.rollup.as_ref().map(|r| (&r.rollup.days[i], &r.lineup));
-            day_row(ui, date, day, date == today);
+            let day = self.rollup.as_ref().map(|r| &r.rollup.days[i]);
+            day_row(ui, date, day, &values[i], columns.as_ref(), date == today);
         }
         if let Some(message) = self.review.load_error() {
             ui.add_space(6.0);
@@ -1049,20 +1078,21 @@ impl DuoForm {
 }
 
 /// Each Tracker's summary of the week in a card like the DuoCycle's, under
-/// the days whose values it sums up.
+/// the days whose values it sums up. A little tighter than the DuoCycle's,
+/// so three Trackers fit under the week in the 520-point window.
 fn trackers_card(ui: &mut Ui, view: &WeekRollupView) {
     Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .corner_radius(CornerRadius::same(6))
-        .inner_margin(Margin::symmetric(12, 10))
+        .inner_margin(Margin::symmetric(12, 8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 0.0;
             ui.label(RichText::new("Trackers").strong());
-            ui.add_space(4.0);
+            ui.add_space(2.0);
             for summary in &view.rollup.trackers {
                 if let Some(tracker) = view.lineup.get(summary.tracker) {
-                    summary_row(ui, tracker, summary);
+                    summary_row(ui, tracker, summary, SUMMARY_HEIGHT);
                 }
             }
         });
@@ -1194,7 +1224,14 @@ fn week_bar(ui: &mut Ui, week: u8) {
 /// One day of the week: its date, its success Actions over its reflection,
 /// how many Actions were completed that day, and its Tracker values at the
 /// right end under the count. Today's date is marked.
-fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<(&DayRollup, &TrackerLineup)>, today: bool) {
+fn day_row(
+    ui: &mut Ui,
+    date: NaiveDate,
+    day: Option<&DayRollup>,
+    values: &[(&Tracker, TrackedValue)],
+    columns: Option<&ValueColumns>,
+    today: bool,
+) {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, DAY_ROW_HEIGHT), Sense::hover());
     let weekday = date.format("%A").to_string();
@@ -1240,14 +1277,9 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<(&DayRollup, &TrackerLineup
         visuals.widgets.noninteractive.bg_stroke,
     );
 
-    let Some((day, lineup)) = day else {
+    let Some(day) = day else {
         return;
     };
-    let values: Vec<_> = day
-        .values
-        .iter()
-        .filter_map(|e| Some((lineup.get(e.tracker())?, e.value())))
-        .collect();
     let has_reflection = !day.reflection.is_empty();
     // A day with values has two lines: its chips with the count at the
     // right end, over its reflection with the values at the right end.
@@ -1328,21 +1360,10 @@ fn day_row(ui: &mut Ui, date: NaiveDate, day: Option<(&DayRollup, &TrackerLineup
         } else {
             bottom_line.width()
         };
-        let (job, names) = values_job(ui, values.into_iter(), width);
-        let galley = ui.painter().layout_job(job);
-        let values_rect = Rect::from_min_size(
-            egui::pos2(
-                rect.right() - galley.size().x,
-                bottom_line.center().y - galley.size().y / 2.0,
-            ),
-            galley.size(),
-        );
+        let (values_rect, names, elided) = paint_values(ui, bottom_line, values, columns, width);
         let response = ui.interact(values_rect, Id::unique(("values", date)), Sense::hover());
         let name = format!("{weekday} values: {names}");
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
-        let elided = galley.elided;
-        ui.painter()
-            .galley(values_rect.min, galley, Color32::PLACEHOLDER);
         if elided {
             response.on_hover_text(names);
         }

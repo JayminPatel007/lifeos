@@ -3,7 +3,12 @@
 //! Trackers view, with a fourth renamed, moved, archived, and restored
 //! there, then records today's values in the Focus Zone's End of day
 //! section, checks a value with too many decimal places stores nothing,
-//! and checks that a rebuilt App shows the same values.
+//! and checks that a rebuilt App shows the same values. Part `rollup`
+//! seeds two more days of the week and five earlier days of the year
+//! through gRPC, checks each day's values and the week's summaries in the
+//! Week view and the year's summaries and monthly bars in the Year view,
+//! archives Ran and finds its history still in the Week view, then
+//! restarts the server and rebuilds the App.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +23,10 @@ use egui_kittest::kittest::{NodeT, Queryable, by};
 use proto::lifeos::v1::tracked_value::Value;
 
 const SCENARIO: &str = "tracking";
-const TODAY: &str = "2027-01-11";
+/// A Wednesday, so the week holds two days before it.
+const TODAY: &str = "2027-06-16";
+/// The Monday of TODAY's week.
+const WEEK: &str = "2027-06-14";
 const WAIT: Duration = Duration::from_secs(10);
 const SLEEP: &str = "Sleep";
 const ENERGY: &str = "Energy";
@@ -46,8 +54,9 @@ enum Form {
 
 #[test]
 fn tracking() {
-    let stack = Stack::start();
+    let mut stack = Stack::start();
     define(&stack);
+    rollup(&mut stack);
 }
 
 /// Part `define`.
@@ -453,4 +462,212 @@ fn type_into(harness: &mut Harness<'_, App>, name: &str, text: &str) {
         .get_by_role_and_label(Role::TextInput, name)
         .type_text(text);
     harness.step();
+}
+
+/// The values seeded through gRPC: Sleep, Energy, and Ran on each day.
+/// The week's Monday and Tuesday, with TODAY's 7.5, 4, and yes, make Sleep
+/// average 7.2 and Ran yes on 2 of 3 days. March has no values, and
+/// January and May have Ran on no day of theirs.
+const SEEDED: [(&str, &str, u32, bool); 7] = [
+    ("2027-01-20", "6.5", 2, false),
+    ("2027-02-10", "7.0", 3, true),
+    ("2027-04-07", "8.0", 5, true),
+    ("2027-04-08", "7.0", 4, true),
+    ("2027-05-12", "7.5", 4, false),
+    ("2027-06-14", "6.0", 3, true),
+    ("2027-06-15", "8.0", 4, false),
+];
+
+/// What each day's row of the week reads. The days after TODAY have none.
+const WEEK_DAYS: [&str; 3] = [
+    "Monday values: Sleep 6.0 h, Energy 3 of 5, Ran yes",
+    "Tuesday values: Sleep 8.0 h, Energy 4 of 5, Ran no",
+    "Wednesday values: Sleep 7.5 h, Energy 4 of 5, Ran yes",
+];
+const WEEK_SLEEP: &str = "Sleep: average 7.2 h over 3 days";
+const WEEK_ENERGY: &str = "Energy: average 3.7 of 5 over 3 days";
+const WEEK_RAN: &str = "Ran: yes on 2 of 3 days";
+const WEEK_RAN_ARCHIVED: &str = "Ran, archived: yes on 2 of 3 days";
+const YEAR_SLEEP: &str = "Sleep: average 7.2 h over 8 days";
+const YEAR_ENERGY: &str = "Energy: average 3.6 of 5 over 8 days";
+const YEAR_RAN: &str = "Ran: yes on 5 of 8 days";
+const YEAR_RAN_ARCHIVED: &str = "Ran, archived: yes on 5 of 8 days";
+/// The year's months as the bars read them. March and July to December
+/// have no values, so no bar, and January's Ran is a bar of none.
+const YEAR_BARS: [&str; 3] = [
+    "Sleep by month: Jan 6.5 h, Feb 7.0 h, Mar no values, Apr 7.5 h, May 7.5 h, Jun 7.2 h, \
+     Jul no values, Aug no values, Sep no values, Oct no values, Nov no values, Dec no values",
+    "Energy by month: Jan 2.0 of 5, Feb 3.0 of 5, Mar no values, Apr 4.5 of 5, May 4.0 of 5, \
+     Jun 3.7 of 5, Jul no values, Aug no values, Sep no values, Oct no values, Nov no values, \
+     Dec no values",
+    "Ran by month: Jan 0% yes, Feb 100% yes, Mar no values, Apr 100% yes, May 0% yes, \
+     Jun 67% yes, Jul no values, Aug no values, Sep no values, Oct no values, Nov no values, \
+     Dec no values",
+];
+
+/// Part `rollup`.
+fn rollup(stack: &mut Stack) {
+    seed(stack);
+    let mut harness = open_app(stack);
+    open_tab(&mut harness, "Cycles");
+    wait_for_week(&mut harness, WEEK_RAN);
+    shot(&mut harness, SCENARIO, "week-trackers");
+
+    select_tab(&mut harness, "Year");
+    wait_for_year(&mut harness, YEAR_RAN);
+    shot(&mut harness, SCENARIO, "year-trackers");
+
+    archive_ran(&mut harness);
+    select_tab(&mut harness, "Week");
+    wait_for_week(&mut harness, WEEK_RAN_ARCHIVED);
+    cross_check_rollups(stack);
+    drop(harness);
+
+    stack.restart_server();
+    let mut harness = open_app(stack);
+    open_tab(&mut harness, "Cycles");
+    wait_for_week(&mut harness, WEEK_RAN_ARCHIVED);
+    shot(&mut harness, SCENARIO, "after-restart");
+    select_tab(&mut harness, "Year");
+    wait_for_year(&mut harness, YEAR_RAN_ARCHIVED);
+}
+
+fn seed(stack: &Stack) {
+    let mut api = stack.cycle_api();
+    let id = |api: &mut e2e::CycleApi, name: &str| {
+        api.list_trackers()
+            .into_iter()
+            .find(|t| t.name == name)
+            .unwrap_or_else(|| panic!("{name} is defined"))
+            .id
+    };
+    let (sleep, energy, ran) = (id(&mut api, SLEEP), id(&mut api, ENERGY), id(&mut api, RAN));
+    for (on, hours, energy_point, ran_yes) in SEEDED {
+        api.record_value(&sleep, on, Value::Number(hours.to_owned()));
+        api.record_value(&energy, on, Value::Scale(energy_point));
+        api.record_value(&ran, on, Value::YesNo(ran_yes));
+    }
+}
+
+/// Waits until the Week view shows each recorded day's values, no values
+/// on the days after TODAY, and the Trackers card with Ran's summary read
+/// as `ran`.
+fn wait_for_week(harness: &mut Harness<'_, App>, ran: &str) {
+    wait_until(harness, "the week's values and summaries", WAIT, |h| {
+        WEEK_DAYS
+            .iter()
+            .chain(&[WEEK_SLEEP, WEEK_ENERGY, ran])
+            .all(|label| h.query_by_label(label).is_some())
+    });
+    for day in ["Thursday", "Friday", "Saturday", "Sunday"] {
+        assert!(
+            harness
+                .query_all_by_label_contains(&format!("{day} values"))
+                .next()
+                .is_none(),
+            "{day} has no values"
+        );
+    }
+}
+
+/// Waits until the Year view shows each Tracker's summary, Ran's read as
+/// `ran`, and its bars.
+fn wait_for_year(harness: &mut Harness<'_, App>, ran: &str) {
+    wait_until(harness, "the year's summaries and bars", WAIT, |h| {
+        [YEAR_SLEEP, YEAR_ENERGY, ran]
+            .iter()
+            .chain(&YEAR_BARS)
+            .all(|label| h.query_by_label(label).is_some())
+    });
+}
+
+/// Archives Ran in the Trackers view. It leaves the End of day section,
+/// where Sleep and Energy stay.
+fn archive_ran(harness: &mut Harness<'_, App>) {
+    select_tab(harness, "Trackers");
+    wait_for_rows(
+        harness,
+        &[SLEEP_ROW, ENERGY_ROW, RAN_ROW, STRETCHED_ROW],
+        true,
+    );
+    harness.get_by_label(&format!("Archive {RAN}")).click();
+    wait_until(harness, "Ran archived", WAIT, |h| {
+        settled(h) && h.query_by_label(&format!("Restore {RAN}")).is_some()
+    });
+    open_tab(harness, "Focus Zone");
+    wait_until(harness, "End of day without Ran", WAIT, |h| {
+        h.query_by_role_and_label(Role::TextInput, SLEEP).is_some()
+            && h.query_by_role_and_label(Role::RadioButton, &format!("{ENERGY} 4"))
+                .is_some()
+            && h.query_by_label(RAN).is_none()
+            && h.query_by_label(&format!("{RAN} yes")).is_none()
+    });
+    open_tab(harness, "Cycles");
+}
+
+/// The server's week and year roll-ups hold what the views show.
+fn cross_check_rollups(stack: &Stack) {
+    let mut api = stack.cycle_api();
+    let names: Vec<(String, String)> = api
+        .list_trackers()
+        .into_iter()
+        .map(|t| (t.id, t.name))
+        .collect();
+    let name = |id: &str| {
+        names
+            .iter()
+            .find(|(i, _)| i == id)
+            .map(|(_, n)| n.clone())
+            .unwrap_or_default()
+    };
+    let week = api.weekly_review(WEEK).rollup.expect("a week roll-up");
+    let summaries: Vec<(String, u32, Option<String>, Option<u32>)> = week
+        .trackers
+        .iter()
+        .map(|t| {
+            (
+                name(&t.tracker_id),
+                t.days_recorded,
+                t.average.clone(),
+                t.yes_days,
+            )
+        })
+        .collect();
+    assert_eq!(
+        summaries,
+        [
+            (SLEEP.to_owned(), 3, Some("7.2".to_owned()), None),
+            (ENERGY.to_owned(), 3, Some("3.7".to_owned()), None),
+            (RAN.to_owned(), 3, None, Some(2)),
+        ],
+        "Ran, archived, still sums up its week"
+    );
+    let year = api.annual_review(2027).rollup.expect("a year roll-up");
+    let sleep = year
+        .trackers
+        .iter()
+        .find(|t| {
+            t.summary
+                .as_ref()
+                .is_some_and(|s| name(&s.tracker_id) == SLEEP)
+        })
+        .expect("Sleep's year");
+    let months: Vec<Option<&str>> = sleep.months.iter().map(|m| m.average.as_deref()).collect();
+    assert_eq!(
+        months,
+        [
+            Some("6.5"),
+            Some("7"),
+            None,
+            Some("7.5"),
+            Some("7.5"),
+            Some("7.2"),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None
+        ]
+    );
 }

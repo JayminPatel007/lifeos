@@ -505,7 +505,7 @@ fn trackers(ui: &mut Ui, rollup: &YearRollupView) {
         if i > 0 {
             ui.add_space(TRACKER_GAP);
         }
-        summary_row(ui, tracker, &year.summary);
+        summary_row(ui, tracker, &year.summary, ITEM_HEIGHT);
         ui.add_space(2.0);
         month_bars_ui(ui, tracker, &year.months);
     }

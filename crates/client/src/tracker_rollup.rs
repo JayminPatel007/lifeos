@@ -1,20 +1,23 @@
 //! How the Week and Year views write what a Tracker recorded: one day's
 //! value, a period's summary, and a year's twelve months as a row of bars.
 
-use domain::{Decimal, TrackedValue, Tracker, TrackerKind, TrackerSummary, TrackerTally};
+use std::sync::Arc;
+
+use domain::{
+    Decimal, TrackedValue, Tracker, TrackerId, TrackerKind, TrackerSummary, TrackerTally,
+};
 use egui::accesskit::Role;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
-use egui::{
-    Align2, Color32, FontId, Rect, Sense, TextWrapMode, Ui, WidgetInfo, WidgetText, pos2, vec2,
-};
+use egui::{Align2, Color32, FontId, Galley, Rect, Sense, Ui, WidgetInfo, pos2, vec2};
 
 use crate::trackers::{ARCHIVED_STRENGTH, kind_color};
 
 pub const NAME_SIZE: f32 = 13.5;
 pub const NOTE_SIZE: f32 = 12.5;
-const ROW_HEIGHT: f32 = 20.0;
 /// The space between a Tracker's name and its summary.
 const NAME_GAP: f32 = 8.0;
+/// The space between an archived Tracker's name and "archived".
+const ARCHIVED_GAP: f32 = 6.0;
 const BARS_HEIGHT: f32 = 18.0;
 const BAR_GAP: f32 = 3.0;
 /// A month with a value never paints shorter, so a month of zeros still
@@ -127,11 +130,11 @@ pub fn summary_text(tracker: &Tracker, summary: &TrackerSummary) -> SummaryText 
 }
 
 /// The Tracker's name, weak once archived, and its summary at the right
-/// end. Read as "Sleep: average 7.2 h over 3 days", with ", archived" after
+/// end, on a row `height` tall. Read as "Sleep: average 7.2 h over 3 days", with ", archived" after
 /// the name of an archived Tracker.
-pub fn summary_row(ui: &mut Ui, tracker: &Tracker, summary: &TrackerSummary) {
+pub fn summary_row(ui: &mut Ui, tracker: &Tracker, summary: &TrackerSummary, height: f32) {
     let (rect, response) =
-        ui.allocate_exact_size(vec2(ui.available_width(), ROW_HEIGHT), Sense::hover());
+        ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let text = summary_text(tracker, summary);
     let visuals = ui.visuals();
     let mut job = LayoutJob::default();
@@ -149,18 +152,36 @@ pub fn summary_row(ui: &mut Ui, tracker: &Tracker, summary: &TrackerSummary) {
     }
     let summary_galley = ui.painter().layout_job(job);
     let name = tracker.name().as_str();
+    // An archived Tracker's name is weak, with "archived" after it.
+    let mut name_job = LayoutJob {
+        wrap: TextWrapping {
+            max_width: rect.width() - summary_galley.size().x - NAME_GAP,
+            max_rows: 1,
+            break_anywhere: true,
+            overflow_character: Some('…'),
+        },
+        ..LayoutJob::default()
+    };
     let name_color = if tracker.archived() {
         visuals.weak_text_color()
     } else {
         visuals.text_color()
     };
-    let name_galley = WidgetText::from(egui::RichText::new(name).size(NAME_SIZE).color(name_color))
-        .into_galley(
-            ui,
-            Some(TextWrapMode::Truncate),
-            rect.width() - summary_galley.size().x - NAME_GAP,
-            egui::TextStyle::Body,
-        );
+    name_job.append(
+        name,
+        0.0,
+        TextFormat::simple(FontId::proportional(NAME_SIZE), name_color),
+    );
+    if tracker.archived() {
+        let format = TextFormat {
+            font_id: FontId::proportional(NOTE_SIZE),
+            color: visuals.weak_text_color(),
+            italics: true,
+            ..TextFormat::default()
+        };
+        name_job.append("archived", ARCHIVED_GAP, format);
+    }
+    let name_galley = ui.painter().layout_job(name_job);
     let archived = if tracker.archived() { ", archived" } else { "" };
     let label = format!("{name}{archived}: {}", text.name);
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &label));
@@ -169,7 +190,7 @@ pub fn summary_row(ui: &mut Ui, tracker: &Tracker, summary: &TrackerSummary) {
     painter.galley(
         pos2(rect.left(), top(name_galley.size().y)),
         name_galley,
-        name_color,
+        Color32::PLACEHOLDER,
     );
     painter.galley(
         pos2(
@@ -292,16 +313,103 @@ fn slot(row: Rect, i: usize) -> Rect {
     Rect::from_min_size(pos2(left, row.top()), vec2(width, row.height()))
 }
 
-/// The day's values on one line, each Tracker's name weak and its value
-/// after it, cut short with "…" past `width`. `values` pairs each value
-/// with its Tracker.
-pub fn values_job<'a>(
+const VALUE_GAP: f32 = 12.0;
+const NAME_VALUE_GAP: f32 = 4.0;
+
+/// A Tracker's name, weak, and its value as a day's row shows them.
+fn value_galleys(ui: &Ui, tracker: &Tracker, value: TrackedValue) -> [Arc<Galley>; 2] {
+    let font = FontId::proportional(NOTE_SIZE);
+    let visuals = ui.visuals();
+    let painter = ui.painter();
+    [
+        painter.layout_no_wrap(
+            tracker.name().as_str().to_owned(),
+            font.clone(),
+            visuals.weak_text_color(),
+        ),
+        painter.layout_no_wrap(value_text(tracker, value).0, font, visuals.text_color()),
+    ]
+}
+
+/// Where each Tracker's value sits on every day's row of a week, so a
+/// Tracker's values line up from day to day: one column per Tracker with a
+/// value that week, as wide as its widest name and value.
+pub struct ValueColumns {
+    columns: Vec<(TrackerId, f32)>,
+}
+
+impl ValueColumns {
+    /// The columns of `order`'s Trackers that have a value in `days`, in
+    /// that order. `None` when side by side they are wider than `width`.
+    pub fn fit(
+        ui: &Ui,
+        order: impl Iterator<Item = TrackerId>,
+        days: &[Vec<(&Tracker, TrackedValue)>],
+        width: f32,
+    ) -> Option<Self> {
+        let columns: Vec<(TrackerId, f32)> = order
+            .filter_map(|id| {
+                let widths = days
+                    .iter()
+                    .flatten()
+                    .filter(|(t, _)| t.id() == id)
+                    .map(|(t, v)| {
+                        let [name, value] = value_galleys(ui, t, *v);
+                        name.size().x + NAME_VALUE_GAP + value.size().x
+                    });
+                Some((id, widths.reduce(f32::max)?))
+            })
+            .collect();
+        let columns = ValueColumns { columns };
+        (columns.width() <= width).then_some(columns)
+    }
+
+    fn width(&self) -> f32 {
+        let gaps = self.columns.len().saturating_sub(1) as f32 * VALUE_GAP;
+        self.columns.iter().map(|(_, w)| w).sum::<f32>() + gaps
+    }
+}
+
+/// Paints a day's values at the right end of `line`, each Tracker's name
+/// weak and its value after it: in `columns` when the week's values fit
+/// them, or else one after another, cut short with "…" past `width`.
+/// Returns where they are, what a screen reader hears, and whether any
+/// was cut.
+pub fn paint_values(
     ui: &Ui,
-    values: impl Iterator<Item = (&'a Tracker, TrackedValue)>,
+    line: Rect,
+    values: &[(&Tracker, TrackedValue)],
+    columns: Option<&ValueColumns>,
     width: f32,
-) -> (LayoutJob, String) {
-    const VALUE_GAP: f32 = 12.0;
-    const NAME_VALUE_GAP: f32 = 4.0;
+) -> (Rect, String, bool) {
+    let names = values
+        .iter()
+        .map(|(tracker, value)| {
+            let name = tracker.name().as_str();
+            format!("{name} {}", value_text(tracker, *value).1)
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let painter = ui.painter();
+    let top = |height: f32| line.center().y - height / 2.0;
+    if let Some(columns) = columns {
+        let mut left = line.right() - columns.width();
+        let rect = Rect::from_min_max(pos2(left, line.top()), line.max);
+        for (id, column) in &columns.columns {
+            if let Some((tracker, value)) = values.iter().find(|(t, _)| t.id() == *id) {
+                let [name, value] = value_galleys(ui, tracker, *value);
+                let value_left = left + name.size().x + NAME_VALUE_GAP;
+                painter.galley(pos2(left, top(name.size().y)), name, Color32::PLACEHOLDER);
+                painter.galley(
+                    pos2(value_left, top(value.size().y)),
+                    value,
+                    Color32::PLACEHOLDER,
+                );
+            }
+            left += column + VALUE_GAP;
+        }
+        return (rect, names, false);
+    }
     let visuals = ui.visuals();
     let font = FontId::proportional(NOTE_SIZE);
     let mut job = LayoutJob {
@@ -313,29 +421,32 @@ pub fn values_job<'a>(
         },
         ..LayoutJob::default()
     };
-    let mut names = Vec::new();
-    for (i, (tracker, value)) in values.enumerate() {
-        let (text, name) = value_text(tracker, value);
-        let tracker_name = tracker.name().as_str();
+    for (i, (tracker, value)) in values.iter().enumerate() {
         let gap = if i == 0 { 0.0 } else { VALUE_GAP };
         job.append(
-            tracker_name,
+            tracker.name().as_str(),
             gap,
             TextFormat::simple(font.clone(), visuals.weak_text_color()),
         );
         job.append(
-            &text,
+            &value_text(tracker, *value).0,
             NAME_VALUE_GAP,
             TextFormat::simple(font.clone(), visuals.text_color()),
         );
-        names.push(format!("{tracker_name} {name}"));
     }
-    (job, names.join(", "))
+    let galley = painter.layout_job(job);
+    let rect = Rect::from_min_size(
+        pos2(line.right() - galley.size().x, top(galley.size().y)),
+        galley.size(),
+    );
+    let elided = galley.elided;
+    painter.galley(rect.min, galley, Color32::PLACEHOLDER);
+    (rect, names, elided)
 }
 
 #[cfg(test)]
 mod tests {
-    use domain::{Decimals, ScaleValue, TrackerId, TrackerName, Unit};
+    use domain::{Decimals, ScaleValue, TrackerName, Unit};
 
     use super::*;
 
