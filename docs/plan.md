@@ -858,13 +858,118 @@ P6.2 and P6.3 are independent and can be built at the same time.
   - **‹** shows last year's empty review. **›** comes back.
   - Restart the server and rebuild the App. The review, the roll-up, and Remembrance are unchanged. Screenshot `05-after-restart.png`.
 - [x] Perf: the Year view frame probe with a full roll-up. Gate: median 500 microseconds or less. Re-run the Cycles week probe. Measured on 2026-12-21: Year view median 90.4 to 90.8 microseconds, Cycles week 130 to 134, Focus Zone 106 to 107.
-- [ ] Review: you see the three screenshots. Slice 6 is done when you approve them.
+- [x] Review: you see the three screenshots. Slice 6 is done when you approve them.
+
+## Phase 7: Tracking (slice 7)
+
+Slice 7 adds the "tracking" part of Bradley's daily entry (`oPyeiiJyGA8`). His tracked fields are not public, so LifeOS does not guess them. You define your own **Trackers**, such as "Sleep" in hours, "Energy" on a 1 to 5 scale, or "Ran" as yes or no. Each day's entry records a value per Tracker. The weekly review and the annual review roll the values up.
+
+The slice is done when `scripts/e2e.sh tracking` passes and you approve its screenshots. Every earlier scenario must keep passing.
+
+### Decisions for phase 7
+
+These are LifeOS decisions. Bradley's public videos do not settle them.
+
+| Topic | Decision | Reason |
+| --- | --- | --- |
+| Who defines Trackers | You do. LifeOS ships with none. | Bradley's fields are not public, and a fixed set would be a guess. |
+| Tracker kinds | **Number** (with a unit such as "h" or "km", and 0 to 2 decimal places), **Scale** (1 to 5), and **Yes/No**. | These three cover sleep, mood, energy, habits, and distances. |
+| How many | At most 8 active Trackers. | A daily entry has to stay quick to fill in. |
+| Archiving | **Archive** hides a Tracker from new entries and keeps its history. An archived Tracker can be restored. Nothing is deleted. | Old weeks and years must still roll up. |
+| A day's values | Optional per Tracker. One value per Tracker per day. Saving again replaces it, and **Clear** removes it. | Missing a day is normal and must not block anything. |
+| Which days | Today and any past day, never a future day. | You record what happened. |
+| Where you enter values | In the Focus Zone's **End of day** section, one compact control per active Tracker. | Bradley keeps the daily entry in the Focus Zone. |
+| Where you define Trackers | A **Trackers** view in the Cycles tab, beside Week and Year. | Trackers are part of the cycles. |
+| Weekly roll-up | Each day row shows its values. The week shows, per Tracker, the average for Number and Scale, or the count of yes days for Yes/No, and the number of days recorded. | A week is short enough to read every day. |
+| Year roll-up | Per Tracker: the year's average or yes count, the days recorded, and the 12 monthly averages as a small bar row. | A year needs a trend, not 365 numbers. |
+
+### Data shape for slice 7
+
+```rust
+// crates/domain
+id!(TrackerId);
+enum TrackerKind { Number { unit: Unit, decimals: u8 }, Scale, YesNo }
+struct Tracker { id: TrackerId, name: TrackerName, kind: TrackerKind, archived: bool, position: u8, version: i64 }
+enum TrackedValue { Number(Decimal), Scale(u8), Yes(bool) }   // checked against the Tracker's kind
+struct TrackerEntry { tracker: TrackerId, on: NaiveDate, value: TrackedValue }
+
+struct TrackerSummary { tracker: TrackerId, days_recorded: u32, average: Option<Decimal>, yes_days: Option<u32> }
+// WeekRollup gains `trackers: Vec<TrackerSummary>` and each DayRollup gains its values.
+// YearRollup gains `trackers: Vec<(TrackerSummary, [Option<Decimal>; 12])>`.
+```
+
+### Pull requests in landing order
+
+Every PR targets `main`. A PR that needs an unmerged one says which to merge first.
+
+| PR | Change | Depends on | Review-gated |
+| --- | --- | --- | --- |
+| P7.1 | `Tracker` and `TrackerEntry` in domain, the `trackers` and `tracker_entries` tables, `DefineTracker`, `SaveTracker`, `ListTrackers`, `RecordValue`, `ClearValue`, and `ListValues(from, to)` | main | no |
+| P7.2 | The Trackers view in the Cycles tab, and the values in the Focus Zone's End of day section | P7.1 | yes |
+| P7.3 | Tracker summaries in the week and year roll-ups on the server | P7.1 | no |
+| P7.4 | Tracker values and summaries in the Week and Year views, and the full `tracking` scenario | P7.2, P7.3 | yes |
+
+P7.2 and P7.3 are independent and can be built at the same time.
+
+### P7.1 Trackers on the server
+
+- [ ] Depends on: main.
+- [ ] Files: `crates/domain/src/tracker.rs`, `crates/domain/tests/tracker.rs`, `crates/server/migrations/0015_trackers.sql`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,db,grpc}/trackers.rs`, `crates/server/tests/trackers.rs`.
+- [ ] Change: the `Tracker` aggregate and the `TrackerEntry` record, their tables, and these calls on CycleService: `DefineTracker` (idempotent by id), `SaveTracker` with a version (rename, archive, restore, move), `ListTrackers`, `RecordValue(tracker, on, value, today)`, `ClearValue(tracker, on)`, and `ListValues(from, to)`.
+- [ ] Unit: a ninth active Tracker fails. A Scale value of 0 or 6 fails. A Number with more decimals than allowed fails. A Yes/No value on a Number Tracker fails. A future date fails. Changing a Tracker's kind fails.
+- [ ] Live: in `crates/server/tests/trackers.rs`, through gRPC only:
+  - Define one Tracker of each kind and record a value for each on two days. `ListValues` returns exactly those.
+  - Recording again on the same day replaces the value, and Clear removes it.
+  - Recording on an archived Tracker gets `FAILED_PRECONDITION`, and its old values still list.
+  - Recording for tomorrow gets `INVALID_ARGUMENT`.
+  - A stale save gets `ABORTED`.
+  - Values survive a restart.
+- [ ] Perf: n/a until P7.3.
+
+### P7.2 Trackers in the app
+
+- [ ] Depends on: P7.1.
+- [ ] Files: `crates/client/src/{trackers.rs,cycles_zone.rs,daily_entry.rs,focus_zone.rs,worker.rs,app.rs}`, `crates/e2e/tests/tracking.rs`, `crates/e2e/src/lib.rs`.
+- [ ] Change:
+  - The Cycles tab's switcher gains **Trackers**. It lists active Trackers in order, with **New tracker** (name, kind, unit and decimals for Number), and with rename, **Archive**, and **Restore** for each. Archived Trackers show below.
+  - The Focus Zone's **End of day** section shows one compact control per active Tracker: a number field with its unit, five scale dots, or a yes and no toggle. Each saves on change, and **Clear** removes the value.
+- [ ] Live: `scripts/e2e.sh tracking`, part `define`. Pass conditions:
+  - Define "Sleep" (Number, h, 1 decimal), "Energy" (Scale), and "Ran" (Yes/No). Screenshot `01-trackers.png`.
+  - Record Sleep 7.5, Energy 4, and Ran yes for today in the Focus Zone. Screenshot `02-end-of-day-values.png`.
+  - An Energy click beyond 5 is impossible, and a Sleep value of "7.55" shows an inline error and stores nothing.
+  - Rebuild the App. The values are unchanged.
+- [ ] Perf: the Focus Zone probe with 3 active Trackers. Gate: median 119 microseconds.
+- [ ] Review: you see the two screenshots before merge.
+
+### P7.3 Tracker roll-ups on the server
+
+- [ ] Depends on: P7.1.
+- [ ] Files: `crates/domain/src/{weekly_review.rs,annual_review.rs,tracker.rs}`, `crates/domain/tests/{weekly_review.rs,annual_review.rs}`, `proto/lifeos/v1/cycles.proto`, `crates/server/src/{app,grpc}/{weekly_reviews,annual_reviews}.rs`, `crates/server/tests/{weekly_reviews.rs,annual_reviews.rs,cycles_perf.rs}`.
+- [ ] Change: `WeekRollup` gains each day's values and a `TrackerSummary` per Tracker. `YearRollup` gains a `TrackerSummary` and 12 monthly averages per Tracker. Archived Trackers count wherever they have values in the period.
+- [ ] Unit: the average of Sleep 7.5, 6.0, and 8.0 is 7.2 at one decimal place. Yes/No counts only yes days. A month with no values has no average, not 0. A value on 31 December counts in December.
+- [ ] Live: a seeded week and a seeded year match every summary exactly, through gRPC only.
+- [ ] Perf: re-run `GetWeeklyReview` (gate 10 ms) and `GetAnnualReview` (gate 10 ms) with 8 Trackers recorded every day for a year.
+
+### P7.4 Tracking in the Week and Year views, and the full scenario
+
+- [ ] Depends on: P7.2, P7.3.
+- [ ] Files: `crates/client/src/{cycles_zone.rs,year_review.rs,worker.rs}`, `crates/e2e/tests/tracking.rs`, `crates/e2e/tests/cycles_perf.rs`.
+- [ ] Change:
+  - Week view: each day row shows its values compactly, and a **Trackers** card shows each Tracker's week summary.
+  - Year view: the roll-up card gains each Tracker's year summary with a 12-bar monthly row.
+- [ ] Live: the full `scripts/e2e.sh tracking` scenario runs `define` and `rollup` in one test. The `rollup` part passes these conditions:
+  - Seed two more days of values through gRPC. The Week view shows each day's values, Sleep averaging 7.2, and Ran on 2 of 3 days. Screenshot `03-week-trackers.png`.
+  - The Year view shows each Tracker's year summary and its monthly bars. Screenshot `04-year-trackers.png`.
+  - Archive "Ran". It leaves the End of day section, and its history still shows in the Week view.
+  - Restart the server and rebuild the App. Everything is unchanged. Screenshot `05-after-restart.png`.
+- [ ] Perf: the Week and Year view probes with 8 Trackers. Gate: median 500 microseconds each.
+- [ ] Review: you see the three screenshots. Slice 7 is done when you approve them.
 
 ## Later phases (outline)
 
 Each phase below gets its own detailed plan, with the same boxes, after the phase before it lands.
 
-- **Tracking.** Tracked values in daily entries once their fields are decided.
+- None planned. Ideas so far: search across the system, and charts on the Year view.
 
 Out of scope: the AI Layer, specialty pipelines, sync with other devices, and authentication. The server listens on `127.0.0.1` only.
 
