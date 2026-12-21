@@ -1,0 +1,149 @@
+# LifeOS
+
+LifeOS is a Mac app modeled on August Bradley's PPV Pro. It has two processes:
+
+- `server` owns a Postgres database that runs in Docker and serves a gRPC API with tonic.
+- `LifeOS`, in `mac/`, is a native Swift app that talks to the server over gRPC.
+
+The first client, an egui window in `crates/client`, still works. It goes away in the last step of [docs/swift-plan.md](docs/swift-plan.md).
+
+The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in [GLOSSARY.md](GLOSSARY.md). The design of every screen is in [docs/design.md](docs/design.md). The build plan is in [docs/plan.md](docs/plan.md).
+
+## Prerequisites
+
+- **Rust.** `rust-toolchain.toml` pins Rust 1.100.1, and `rustup` installs it on the first `cargo` command. Make sure `~/.cargo/bin` is on your `PATH`:
+
+  ```sh
+  export PATH="$HOME/.cargo/bin:$PATH"
+  ```
+
+- **macOS 15 or later, with Swift 6.** Xcode or its Command Line Tools have it. `xcode-select --install` installs the tools alone. If you use Xcode, accept its license once with `sudo xcodebuild -license`.
+- **Docker Desktop**, running. Postgres runs in Docker through `compose.yaml`.
+- You do **not** need to install `protoc`. The Rust build uses `protox`, and the Swift build compiles its own copy.
+
+## Start the app step by step
+
+Run every command from the repository root.
+
+### 1. Start Postgres
+
+```sh
+docker compose up -d --wait
+```
+
+This starts `postgres:17` on `127.0.0.1:55432` with user, password, and database all set to `lifeos`. The `--wait` flag returns once the healthcheck passes. The data lives in the `pgdata` Docker volume, so it survives restarts.
+
+### 2. Point the server at the database
+
+The server reads the database URL from `DATABASE_URL`:
+
+```sh
+export DATABASE_URL=postgres://lifeos:lifeos@127.0.0.1:55432/lifeos
+```
+
+### 3. Start the server
+
+In the same terminal:
+
+```sh
+cargo run -p server -- serve --addr 127.0.0.1:50051
+```
+
+`serve` applies any pending migrations first, then listens for gRPC on the given address. The first build takes a few minutes. Leave this terminal open.
+
+To apply migrations without starting the server, run:
+
+```sh
+cargo run -p server -- migrate
+```
+
+### 4. Start the app
+
+Open a second terminal in the repository root:
+
+```sh
+swift run --package-path mac LifeOS
+```
+
+The first build takes a few minutes, because it compiles gRPC. The LifeOS window then opens and connects to `127.0.0.1:50051`. If the server listens on another address, pass it with `--server`:
+
+```sh
+swift run --package-path mac LifeOS --server 127.0.0.1:6000
+```
+
+The app needs no `DATABASE_URL`. Only the server talks to Postgres.
+
+| Keys | Do |
+| --- | --- |
+| `⌘1` to `⌘4` | Open Focus Zone, Alignment Zone, Cycles, or Knowledge |
+| `⌘N` | Add an Action |
+| `⇧⌘L` | Switch between dark and light |
+
+To start the egui client instead, run `cargo run -p client`.
+
+### 5. Stop everything
+
+1. Quit the app.
+2. Press `Ctrl+C` in the server terminal.
+3. Stop Postgres:
+
+   ```sh
+   docker compose down
+   ```
+
+   Your data stays in the `pgdata` volume. To delete it as well, run `docker compose down -v`. This cannot be undone.
+
+## Run the tests
+
+The domain tests, in Rust and in Swift, need nothing else running:
+
+```sh
+cargo test -p domain
+swift test --package-path mac
+```
+
+Server tests and end-to-end scenarios need Postgres from step 1. They create their own databases, so they do not touch your data.
+
+```sh
+cargo test -p server
+```
+
+The Mac scenarios drive the real app against the real server and save screenshots to `artifacts/e2e/mac/`. Your terminal needs Accessibility permission, in System Settings > Privacy & Security, and the screen must be unlocked. [mac/README.md](mac/README.md) lists the scenarios.
+
+```sh
+scripts/mac-e2e.sh
+```
+
+Each egui scenario starts the real `server` binary, drives the client's `App` with `egui_kittest`, and saves screenshots to `artifacts/e2e/<scenario>/`. The scenarios are the files in `crates/e2e/tests/`. Run one with:
+
+```sh
+scripts/e2e.sh focus_zone
+```
+
+The script starts Postgres, builds the server, runs the scenario, and lists the screenshots.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `cargo: command not found` | Add `~/.cargo/bin` to your `PATH`. See Prerequisites. |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop, then run step 1 again. |
+| `DATABASE_URL is not set` | Run the `export` in step 2 in the terminal that runs the server. |
+| Port `55432` is already in use | Stop whatever holds the port, or change the host port in `compose.yaml` and in `DATABASE_URL`. |
+| `You have not agreed to the Xcode license agreements` | Run `sudo xcodebuild -license`. |
+| The app opens but shows no data | Check that the server is running and that `--server` matches its `--addr`. |
+
+## Repository layout
+
+```
+proto/lifeos/v1/    the gRPC contract
+crates/domain/      the pure domain model, with no I/O
+crates/proto/       code generated from the .proto files
+crates/server/      the server binary: application services, Postgres repositories, gRPC services, migrations
+mac/                the Swift app, its rules, and its end-to-end scenarios
+crates/client/      the egui client, to be removed
+crates/e2e/         end-to-end scenarios for the egui client
+scripts/mac-e2e.sh  runs the Mac scenarios
+scripts/e2e.sh      runs one egui scenario
+docs/               the design, the plans, and research notes
+```
