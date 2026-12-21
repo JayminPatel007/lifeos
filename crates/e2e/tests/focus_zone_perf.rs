@@ -6,7 +6,9 @@
 //! other half show **Topics…**. Half the rows are Notable, with a note, and
 //! show the marker after their title. The three rows at the top are success
 //! Actions, so they show in the "Today a success if…" strip, and every row
-//! has a star. Run it with
+//! has a star. Three active Trackers, a Number, a Scale, and a Yes/No, each
+//! with today's value, show their controls in the End of day section. Run
+//! it with
 //! `cargo test -p e2e --release --test focus_zone_perf -- --ignored --nocapture`.
 //!
 //! A frame is one `harness.step()`: the App's UI pass plus the AccessKit tree
@@ -23,7 +25,9 @@ use e2e::{Stack, wait_for_label};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable, by};
-use proto::lifeos::v1::{NotableKind, Priority, ProjectStatus};
+use proto::lifeos::v1::tracked_value::Value;
+use proto::lifeos::v1::tracker_kind::Kind;
+use proto::lifeos::v1::{NotableKind, NumberKind, Priority, ProjectStatus, ScaleKind, YesNoKind};
 
 const ACTIONS: usize = 200;
 const STARS: usize = 3;
@@ -118,7 +122,24 @@ fn focus_zone_median_frame_with_200_actions_is_within_budget() {
         .take(STARS)
         .map(|row| row.action.expect("an open row has an Action").id)
         .collect();
-    stack.cycle_api().save_daily_entry(TODAY, &top, "");
+    let mut cycles = stack.cycle_api();
+    cycles.save_daily_entry(TODAY, &top, "");
+    let trackers = [
+        (
+            "Sleep",
+            Kind::Number(NumberKind {
+                unit: "h".to_owned(),
+                decimals: 1,
+            }),
+            Value::Number("7.5".to_owned()),
+        ),
+        ("Energy", Kind::Scale(ScaleKind {}), Value::Scale(4)),
+        ("Ran", Kind::YesNo(YesNoKind {}), Value::YesNo(true)),
+    ];
+    for (name, kind, value) in trackers {
+        let id = cycles.define_tracker(name, kind);
+        cycles.record_value(&id, TODAY, value);
+    }
 
     let (empty, _) = frame_times(&stack, EMPTY_DAY, "Nothing planned for today.");
     // The first Urgent Action sorts to the top.
@@ -172,6 +193,7 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
         .filter(|l| l.contains(", ") && l.matches("Seeded Action").count() == 1)
         .count();
     let starred = harness.query_all_by_label_contains("Unstar ").count();
+    let cleared = harness.query_all_by_label_contains("Clear ").count();
     let strip = harness.query_all_by_role(Role::ListItem).count();
     let chips = harness
         .query_all_by_label_contains("Choose Topics for Seeded Action")
@@ -184,7 +206,7 @@ fn frame_times(stack: &Stack, today: &str, ready: &str) -> (Vec<Duration>, usize
     println!(
         "of the {} rows laid out, {project} show a project name, {routine} a routine name, \
          {chips} Topic chips, {notable} a Notable marker, and {starred} a filled star. \
-         The strip shows {strip} Actions.",
+         The strip shows {strip} Actions. End of day shows {cleared} recorded Tracker values.",
         labels.len()
     );
     (times, labels.len())
