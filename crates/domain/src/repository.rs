@@ -123,6 +123,13 @@ pub trait ActionRepository {
         topic: TopicId,
         done_in: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+
+    /// Every open Action, and every Action completed on one of `done_in`, by
+    /// Do Date, then id.
+    fn open_or_completed_in(
+        &self,
+        done_in: RangeInclusive<NaiveDate>,
+    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 }
 
 /// What happened when a Goal, Project or Routine was offered for storage.
@@ -188,7 +195,7 @@ pub trait GoalRepository {
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
 
-    /// Every Goal, in no set order.
+    /// Every Goal, by target date, then creation order.
     fn list(&self) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
 
     /// Replaces the stored Topics of `goal` with its Topics. A status change
@@ -247,6 +254,9 @@ pub trait ProjectRepository {
     fn open_action_counts_of_active(
         &self,
     ) -> impl Future<Output = Result<OpenActionCounts, Self::Error>> + Send;
+
+    /// Every Project, by target date, then creation order.
+    fn list(&self) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `Routine` aggregates.
@@ -276,6 +286,9 @@ pub trait RoutineRepository {
         &self,
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
+
+    /// Every Routine, in creation order.
+    fn list(&self) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
 }
 
 /// Loads and stores the one `PillarsAndPurpose` of the app.
@@ -634,6 +647,13 @@ pub trait InteractionRepository {
     fn of_person(
         &self,
         person: PersonId,
+    ) -> impl Future<Output = Result<Vec<Interaction>, Self::Error>> + Send;
+
+    /// Every Person's interactions on or after `from`, by Person id, then
+    /// newest first.
+    fn since(
+        &self,
+        from: NaiveDate,
     ) -> impl Future<Output = Result<Vec<Interaction>, Self::Error>> + Send;
 }
 

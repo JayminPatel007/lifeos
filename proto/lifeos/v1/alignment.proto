@@ -24,6 +24,9 @@ service AlignmentService {
   rpc ListAspirations(ListAspirationsRequest) returns (ListAspirationsResponse);
   // One aspiration with its Goals and each Goal's Projects.
   rpc GetAspirationDashboard(GetAspirationDashboardRequest) returns (GetAspirationDashboardResponse);
+  // Every aspiration, oldest first, with every Goal and Project by target
+  // date and every Routine, each then in creation order.
+  rpc ListAlignment(ListAlignmentRequest) returns (ListAlignmentResponse);
   // The app's one Purpose and Pillars. A new install has an empty Purpose,
   // no Pillars, and version 0.
   rpc GetPillars(GetPillarsRequest) returns (GetPillarsResponse);
@@ -139,6 +142,15 @@ message ListAspirationsRequest {}
 
 message ListAspirationsResponse {
   repeated LifeAspiration aspirations = 1;
+}
+
+message ListAlignmentRequest {}
+
+message ListAlignmentResponse {
+  repeated LifeAspiration aspirations = 1;
+  repeated Goal goals = 2;
+  repeated Project projects = 3;
+  repeated Routine routines = 4;
 }
 
 message GetAspirationDashboardRequest {

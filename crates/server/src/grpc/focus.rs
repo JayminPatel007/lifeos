@@ -14,6 +14,9 @@ use crate::db::cycles::PgDailyEntries;
 
 type Zone = FocusZone<PgActions, PgRoutines, PgDailyEntries>;
 
+/// The longest range `ListActions` takes: a year and the weeks around it.
+const MAX_LISTED_DAYS: i64 = 400;
+
 pub struct Focus {
     zone: Zone,
 }
@@ -78,6 +81,28 @@ impl FocusService for Focus {
             completed_today: view.completed_today.iter().map(to_proto).collect(),
             project_titles,
             routine_titles,
+        }))
+    }
+
+    async fn list_actions(
+        &self,
+        request: Request<pb::ListActionsRequest>,
+    ) -> Result<Response<pb::ListActionsResponse>, Status> {
+        let req = request.into_inner();
+        let from = parse_date("from", &req.from)?;
+        let to = parse_date("to", &req.to)?;
+        if to < from {
+            return Err(invalid("to", "to is before from"));
+        }
+        if (to - from).num_days() >= MAX_LISTED_DAYS {
+            return Err(invalid(
+                "to",
+                format!("the range is over {MAX_LISTED_DAYS} days"),
+            ));
+        }
+        let actions = self.zone.list_actions(from..=to).await.map_err(status)?;
+        Ok(Response::new(pb::ListActionsResponse {
+            actions: actions.iter().map(to_proto).collect(),
         }))
     }
 

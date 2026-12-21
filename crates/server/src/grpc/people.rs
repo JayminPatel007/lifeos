@@ -69,6 +69,17 @@ impl PeopleRpcs {
         })
     }
 
+    pub async fn list_interactions(
+        &self,
+        req: pb::ListInteractionsRequest,
+    ) -> Result<pb::ListInteractionsResponse, Status> {
+        let from = parse_date("from", &req.from)?;
+        let interactions = self.zone.interactions_since(from).await.map_err(status)?;
+        Ok(pb::ListInteractionsResponse {
+            interactions: interactions.iter().map(interaction_to_proto).collect(),
+        })
+    }
+
     pub async fn add_interaction(
         &self,
         req: pb::AddInteractionRequest,
