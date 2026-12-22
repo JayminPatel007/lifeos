@@ -1,3 +1,5 @@
+# The development database. An installed app runs its own copy of this file,
+# with another project name and port, so the two share nothing.
 name: lifeos-ppv
 
 services:
@@ -8,7 +10,7 @@ services:
       POSTGRES_PASSWORD: lifeos
       POSTGRES_DB: lifeos
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${LIFEOS_DB_PORT:-55432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

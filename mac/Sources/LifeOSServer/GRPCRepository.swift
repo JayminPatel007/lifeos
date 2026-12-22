@@ -19,11 +19,15 @@ public final class GRPCRepository: LifeOSRepository {
     }()
 
     public init(host: String, port: Int) throws {
-        let client = GRPCClient(
-            transport: try .http2NIOPosix(
-                target: .ipv4(address: host, port: port), transportSecurity: .plaintext))
+        let client = try Self.client(host: host, port: port)
         self.client = client
         connections = Task { try await client.runConnections() }
+    }
+
+    static func client(host: String, port: Int) throws -> GRPCClient<Transport> {
+        GRPCClient(
+            transport: try .http2NIOPosix(
+                target: .ipv4(address: host, port: port), transportSecurity: .plaintext))
     }
 
     deinit { connections.cancel() }

@@ -25,8 +25,13 @@ let package = Package(
         ),
         .target(name: "LifeOSUI", dependencies: ["LifeOSDomain"], resources: [.copy("Resources")]),
         .executableTarget(name: "LifeOS", dependencies: ["LifeOSUI", "LifeOSServer"]),
+        // What keeps an installed server running. No processes, no network.
+        .target(name: "ServerSupervision"),
+        // The menu bar icon that runs the server of an installed app.
+        .executableTarget(name: "ServerMenu", dependencies: ["ServerSupervision", "LifeOSServer"]),
         // Seeds a server, then drives the built app from outside.
         .executableTarget(name: "AppScenario", dependencies: ["LifeOSServer"]),
         .testTarget(name: "LifeOSDomainTests", dependencies: ["LifeOSDomain"]),
+        .testTarget(name: "ServerSupervisionTests", dependencies: ["ServerSupervision"]),
     ]
 )
