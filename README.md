@@ -21,7 +21,15 @@ The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in
 - **Docker Desktop**, running. Postgres runs in Docker through `compose.yaml`.
 - You do **not** need to install `protoc`. The Rust build uses `protox`, and the Swift build compiles its own copy.
 
-## Start the app step by step
+## Use it every day
+
+`scripts/release.sh 1.0.0` builds `LifeOS.app` from GitHub's `main`, installs it in `~/Applications`, and starts its server at every login, with an icon in the menu bar. It has its own database, apart from development. [docs/releasing.md](docs/releasing.md) covers releases, backups, and going back.
+
+## Develop
+
+`scripts/dev.sh` does the steps below in one command: Postgres, the server, and the app, titled LifeOS Dev. Quit the app to stop the server.
+
+## Start the development app step by step
 
 Run every command from the repository root.
 
@@ -143,6 +151,8 @@ crates/server/      the server binary: application services, Postgres repositori
 mac/                the Swift app, its rules, and its end-to-end scenarios
 crates/client/      the egui client, to be removed
 crates/e2e/         end-to-end scenarios for the egui client
+scripts/dev.sh      runs the development app
+scripts/release.sh  releases main as the installed app
 scripts/mac-e2e.sh  runs the Mac scenarios
 scripts/e2e.sh      runs one egui scenario
 docs/               the design, the plans, and research notes

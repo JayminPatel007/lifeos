@@ -4,7 +4,7 @@
 #
 # Usage: scripts/deploy.sh <version> [backup.dump]
 # With a backup, the database becomes that backup. Use it to go back over a migration.
-set -Eeuo pipefail
+set -euo pipefail
 
 source "$(dirname "$0")/instance.sh"
 [[ $# -eq 1 || $# -eq 2 ]] || die "usage: scripts/deploy.sh <version> [backup.dump]"
@@ -79,7 +79,7 @@ had_data=$(docker volume ls -q --filter "name=^${project}_pgdata$")
 stop_server
 backup=
 undo() {
-  trap - ERR INT TERM
+  trap - EXIT
   set +e
   echo "error: $version did not start. See $logs" >&2
   stop_server
@@ -100,7 +100,7 @@ undo() {
 if [[ -d $previous && ! -d $installed ]]; then mv "$previous" "$installed"; fi
 [[ ! -d $previous ]] || rm -r "$previous"
 [[ ! -d $installed ]] || cp -Rc "$installed" "$previous"
-trap undo ERR INT TERM
+trap undo EXIT
 
 compose up -d --wait
 if [[ -n $had_data ]]; then
@@ -120,6 +120,6 @@ cp -Rc "$release" "$installed.new"
 mv "$installed.new" "$installed"
 start_server
 healthy "$version"
-trap - ERR INT TERM
+trap - EXIT
 [[ ! -d $previous ]] || rm -r "$previous"
 echo "$name $version is running. Open it from $installed"

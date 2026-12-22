@@ -3,7 +3,10 @@
 
 mod common;
 
+use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::PingRequest;
@@ -29,6 +32,36 @@ async fn ping_reports_db_not_ok_when_the_database_is_gone() {
     let reply = ping(server.addr).await;
 
     assert!(!reply.db_ok);
+}
+
+/// A server whose parent goes away must not keep the port.
+#[tokio::test]
+async fn the_server_stops_when_its_stdin_closes() {
+    let db = TestDatabase::create().await;
+    let mut server = Command::new(env!("CARGO_BIN_EXE_server"))
+        .args(["serve", "--addr", "127.0.0.1:0", "--until-stdin-closes"])
+        .env("DATABASE_URL", db.url())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("spawn server binary");
+    let mut line = String::new();
+    BufReader::new(server.stdout.take().expect("stdout is piped"))
+        .read_line(&mut line)
+        .expect("read stdout");
+    assert!(line.starts_with("listening on "), "{line}");
+    assert!(server.try_wait().expect("ask for its state").is_none());
+
+    drop(server.stdin.take());
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while server.try_wait().expect("ask for its state").is_none() {
+        if Instant::now() > deadline {
+            server.kill().expect("kill the server");
+            panic!("the server outlived its stdin");
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 async fn ping(addr: SocketAddr) -> proto::lifeos::v1::PingResponse {

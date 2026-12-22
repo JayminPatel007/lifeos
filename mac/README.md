@@ -8,6 +8,8 @@ The Swift client, which will replace `crates/client`. It has every screen of [`d
 | `LifeOSServer` | The gRPC client. `lifeos` links to `proto/lifeos`, and the build generates the messages from it |
 | `LifeOSUI` | The screens, colors and fonts |
 | `LifeOS` | The app |
+| `ServerSupervision` | The rules that keep an installed server running |
+| `ServerMenu` | The menu bar icon that runs the server of an installed app. See [`docs/releasing.md`](../docs/releasing.md) |
 | `AppScenario` | The end-to-end scenarios, which drive the app through macOS Accessibility |
 
 It needs macOS 15 and the Command Line Tools. Xcode is optional: `@State` ships only with Xcode, so the views do without it. With the server running, from the repository root:

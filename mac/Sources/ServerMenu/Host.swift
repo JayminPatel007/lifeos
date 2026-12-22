@@ -9,6 +9,8 @@ actor Host {
     private let installation: Installation
     private let health: ServerHealth
     private var process: Process?
+    /// Held open while this program lives. The server stops when it closes.
+    private var lifeline: Pipe?
     private var hasStarted = false
 
     init(_ installation: Installation) throws {
@@ -52,13 +54,13 @@ actor Host {
 
     private func startServer() throws(Failure) {
         do {
-            let process = Process(), log = try openLog()
+            let process = Process(), lifeline = Pipe(), log = try openLog()
             process.executableURL = installation.server
-            process.arguments = ["serve", "--addr", "127.0.0.1:\(installation.serverPort)"]
+            process.arguments = ["serve", "--addr", "127.0.0.1:\(installation.serverPort)", "--until-stdin-closes"]
             process.environment = ["DATABASE_URL": installation.databaseURL]
-            (process.standardInput, process.standardOutput, process.standardError) = (FileHandle.nullDevice, log, log)
+            (process.standardInput, process.standardOutput, process.standardError) = (lifeline, log, log)
             try process.run()
-            (self.process, hasStarted) = (process, true)
+            (self.process, self.lifeline, hasStarted) = (process, lifeline, true)
         } catch { throw Failure(reason: "Cannot start the server: \(error.localizedDescription)") }
     }
 
