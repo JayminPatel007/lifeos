@@ -6,7 +6,12 @@ use sqlx::postgres::PgConnectOptions;
 
 pub enum Command {
     Migrate,
-    Serve { addr: SocketAddr },
+    /// With `until_stdin_closes`, the server also stops when whoever holds the
+    /// other end of its stdin does, however that one ended.
+    Serve {
+        addr: SocketAddr,
+        until_stdin_closes: bool,
+    },
 }
 
 pub struct Config {
@@ -25,14 +30,21 @@ impl Command {
     pub fn parse(args: &[String]) -> Result<Self, ConfigError> {
         match args {
             [cmd] if cmd == "migrate" => Ok(Command::Migrate),
-            [cmd, flag, value] if cmd == "serve" && flag == "--addr" => {
+            [cmd, flag, value, rest @ ..]
+                if cmd == "serve"
+                    && flag == "--addr"
+                    && (rest.is_empty() || rest == ["--until-stdin-closes"]) =>
+            {
                 let addr = value.parse().map_err(|e: std::net::AddrParseError| {
                     ConfigError::InvalidAddr {
                         value: value.clone(),
                         reason: e.to_string(),
                     }
                 })?;
-                Ok(Command::Serve { addr })
+                Ok(Command::Serve {
+                    addr,
+                    until_stdin_closes: !rest.is_empty(),
+                })
             }
             _ => Err(ConfigError::Usage),
         }
@@ -63,9 +75,9 @@ impl Config {
 impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ConfigError::Usage => {
-                f.write_str("usage: server migrate | server serve --addr <ip:port>")
-            }
+            ConfigError::Usage => f.write_str(
+                "usage: server migrate | server serve --addr <ip:port> [--until-stdin-closes]",
+            ),
             ConfigError::InvalidAddr { value, reason } => write!(
                 f,
                 "--addr {value:?} is not an IP address and port such as 127.0.0.1:50051: {reason}"

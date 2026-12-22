@@ -54,7 +54,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
     match command {
         Command::Migrate => run_migrate(&config).await,
-        Command::Serve { addr } => {
+        Command::Serve {
+            addr,
+            until_stdin_closes,
+        } => {
+            if until_stdin_closes {
+                std::thread::spawn(exit_when_stdin_closes);
+            }
             migrate::run(&config.database).await?;
             let pool = PgPoolOptions::new()
                 .acquire_timeout(DB_ACQUIRE_TIMEOUT)
@@ -62,6 +68,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             grpc::serve(addr, pool).await
         }
     }
+}
+
+fn exit_when_stdin_closes() {
+    let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+    std::process::exit(0);
 }
 
 async fn run_migrate(config: &Config) -> Result<(), Box<dyn std::error::Error>> {
