@@ -4,12 +4,19 @@ import LifeOSServer
 import LifeOSUI
 import SwiftUI
 
+/// What `scripts/bundle.sh` wrote into the app. Without a bundle, this is the
+/// development app, so a build from source never opens the installed data.
+enum Installed {
+    static let name = Bundle.main.object(forInfoDictionaryKey: "LifeOSName") as? String ?? "LifeOS Dev"
+    static let serverPort = Bundle.main.object(forInfoDictionaryKey: "LifeOSServerPort") as? Int ?? 50051
+}
+
 /// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--background] [--snapshot file.png]
 ///
 /// `--today` fixes the date, `--background` never takes focus, and
 /// `--snapshot` writes the window's content on SIGUSR1. Scenarios use these.
 struct Options {
-    var host = "127.0.0.1", port = 50051
+    var host = "127.0.0.1", port = Installed.serverPort
     var today: Day?
     var theme: Theme?
     var background = false
@@ -64,7 +71,7 @@ app.setActivationPolicy(options.background ? .accessory : .regular)
 // Without an Edit menu, copy, paste and undo do nothing in a text field.
 let menu = NSMenu()
 let appMenu = NSMenu(), editMenu = NSMenu(title: "Edit")
-appMenu.addItem(withTitle: "Quit LifeOS", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+appMenu.addItem(withTitle: "Quit \(Installed.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 for (title, action, key) in [
     ("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("Cut", #selector(NSText.cut(_:)), "x"),
     ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"),
@@ -115,7 +122,7 @@ menu.addItem(goItem)
 let window = NSWindow(
     contentRect: NSRect(origin: .zero, size: RootView.windowSize),
     styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-window.title = "LifeOS"
+window.title = Installed.name
 window.contentView = NSHostingView(rootView: RootView(store: store))
 window.setContentSize(RootView.windowSize)
 window.contentMinSize = RootView.windowSize
