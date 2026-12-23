@@ -16,6 +16,7 @@ struct Panel: Identifiable {
     let id = UUID()
     let content: Content
     let anchor: CGRect
+    var isActionMenu: Bool { if case .action = content { true } else { false } }
 }
 
 /// Every open menu, each over a layer that closes it.
@@ -160,8 +161,8 @@ private struct ActionMenu: View {
                     // Half a date is not a mistake until Return.
                     let isWrong = draft.isSubmitted && day == nil
                     Field(
-                        name: "Move to date", text: $draft.text, prompt: "Another date, such as 1 May", isInvalid: isWrong,
-                        height: 30
+                        name: "Move to date", text: $draft.text, prompt: "A date, such as today or 1 May", isInvalid: isWrong,
+                        height: 30, startsFocused: true
                     ) { if let day { move(to: day) } else { draft.isSubmitted = true } }
                     if isWrong { ErrorLine(dateExample) } else if let day {
                         Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)

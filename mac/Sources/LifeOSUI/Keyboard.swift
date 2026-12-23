@@ -1,5 +1,6 @@
 import AppKit
 import LifeOSDomain
+import SwiftUI
 
 extension AppStore {
     /// The keys that no focused control has taken. `true` when it was used.
@@ -7,6 +8,9 @@ extension AppStore {
         let window = event.window ?? NSApp.windows.first
         let responder = window?.firstResponder
         let isTyping = responder is NSText
+        // A text field passes Tab on by itself.
+        let isInField = (responder as? NSText)?.isFieldEditor ?? false
+        let isOnList = responder is ListStop.KeyView || responder === window || responder === window?.contentView
         let isPlain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
         if isAskingToDiscard, event.modifierFlags.intersection([.command, .option, .control]) == .command,
             event.charactersIgnoringModifiers == "d"
@@ -20,9 +24,16 @@ extension AppStore {
             if closeTopmost() { return true }
             if isTyping { return window?.makeFirstResponder(nil) ?? false }
             return false
-        case 125 where !isTyping && dialog == nil: return moveSelection(1)
-        case 126 where !isTyping && dialog == nil: return moveSelection(-1)
-        case 49 where !isTyping && dialog == nil && (responder === window || responder === window?.contentView):
+        case 48 where !isInField:
+            // The list has the keyboard still, but is under a menu. Tab starts in the menu.
+            if isScreenCovered, responder is ListStop.KeyView { window?.makeFirstResponder(nil) }
+            // Also from a text area, which would put a tab in the text. Option-Tab still does.
+            if event.modifierFlags.contains(.shift) { window?.selectPreviousKeyView(nil) } else { window?.selectNextKeyView(nil) }
+            return true
+        case 125 where !isTyping && !isScreenCovered: return moveSelection(1)
+        case 126 where !isTyping && !isScreenCovered: return moveSelection(-1)
+        case 36, 76: return isOnList && !isScreenCovered && openMenuOfSelection()
+        case 49 where !isTyping && !isScreenCovered && isOnList:
             guard let action = plan?.actions.first(where: { $0.id == selection }), !isUnreachable, !action.isExpected else { return false }
             Task { await toggleDone(action) }
             return true
@@ -49,7 +60,7 @@ extension AppStore {
             return items[min(max(index + step, 0), items.count - 1)]
         }
         switch place {
-        case .day: selection = next(plan?.actions.map(\.id) ?? [], after: selection)
+        case .day: select(next(plan?.actions.map(\.id) ?? [], after: selection))
         case .aspiration(let id):
             guard let life, let aspiration = life.alignment.aspiration(id) else { return false }
             let nodes = AspirationPlan(life, aspiration).goals.flatMap { goal in
@@ -67,5 +78,40 @@ extension AppStore {
         default: return false
         }
         return true
+    }
+}
+
+/// Holds the keyboard for the list of Actions, so that Tab stops there between the header and the footer.
+///
+/// An AppKit view, because in a window that is not in front, SwiftUI does not take Tab from a `focusable` view.
+/// Scenarios and simulated users work in such a window.
+struct ListStop: View {
+    let store: AppStore
+    @StateObject private var holder = Holder()
+
+    var body: some View {
+        Representable(holder: holder, gotKeyboard: store.listGotKeyboard)
+            .answers(.actionList, of: store) { holder.view.window?.makeFirstResponder(holder.view) }
+    }
+
+    final class KeyView: NSView {
+        var gotKeyboard: () -> Void = {}
+        override var acceptsFirstResponder: Bool { true }
+        override func becomeFirstResponder() -> Bool {
+            gotKeyboard()
+            return true
+        }
+    }
+    @MainActor private final class Holder: ObservableObject { let view = KeyView() }
+    private struct Representable: NSViewRepresentable {
+        let holder: Holder
+        let gotKeyboard: () -> Void
+        func makeNSView(context: Context) -> KeyView {
+            holder.view.setAccessibilityElement(true)
+            holder.view.setAccessibilityRole(.group)
+            holder.view.setAccessibilityLabel("Actions")
+            return holder.view
+        }
+        func updateNSView(_ view: KeyView, context: Context) { view.gotKeyboard = gotKeyboard }
     }
 }

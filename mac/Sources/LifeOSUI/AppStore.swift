@@ -35,6 +35,8 @@ public final class AppStore {
     /// Typed text that only its own button or Return saves.
     struct KeptText { let name: String, value: Any, isTyped: Bool }
     struct Failure { let subject: UUID?, message: String }
+    /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
+    enum KeyRequest: Equatable { case newAction, actionList, actionMenu(RecordID<Action>) }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
 
     private let repository: any LifeOSRepository
@@ -74,6 +76,7 @@ public final class AppStore {
         didSet {
             if dialog != nil { dialogNumber += 1 }
             (isFormTyped, isAskingToDiscard) = (dialog?.startsTyped ?? false, false)
+            if oldValue != nil, dialog == nil { returnToList() }
         }
     }
     /// Tells a form from the one before it, which may still be fading out with its text.
@@ -82,11 +85,13 @@ public final class AppStore {
     private var isFormTyped = false
     /// The open form asks whether to throw that away.
     private(set) var isAskingToDiscard = false
-    private(set) var panels: [Panel] = []
+    private(set) var panels: [Panel] = [] {
+        // A list of choices takes no keyboard, so there is none to give back.
+        didSet { if oldValue.contains(where: \.isActionMenu), !panels.contains(where: \.isActionMenu) { returnToList() } }
+    }
     var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveText(on: [place]) } } }
     private(set) var isReviewOpen = false
-    /// Goes up when the New Action field should take the keyboard.
-    private(set) var newActionFocus = 0
+    private(set) var keyRequest: KeyRequest?
 
     var draftTitle = ""
     var draftPriority = Priority.p2
@@ -135,7 +140,7 @@ public final class AppStore {
         saveText(on: [self.place])
         lastPlace[self.place.zone] = self.place
         self.place = place
-        (selection, node, failure, conflict, loadFailure, unmarked) = (nil, nil, nil, nil, nil, nil)
+        (selection, node, failure, conflict, loadFailure, unmarked, keyRequest) = (nil, nil, nil, nil, nil, nil, nil)
         Task { await load() }
     }
     func open(_ day: Day) { go(.day(day)) }
@@ -162,8 +167,29 @@ public final class AppStore {
     func planAction(for project: Project? = nil) {
         go(.day(today))
         draftProject = project?.id
-        newActionFocus += 1
+        keyRequest = .newAction
     }
+
+    /// Selects an Action, and gives its list the keyboard.
+    func select(_ action: RecordID<Action>?) {
+        selection = action
+        keyRequest = action == nil ? nil : .actionList
+    }
+    /// The list got the keyboard. The selection shows it, so there is always one.
+    func listGotKeyboard() { if selection == nil { selection = plan?.actions.first?.id } }
+    /// `false` when the selected Action has no menu.
+    func openMenuOfSelection() -> Bool {
+        guard let action = plan?.actions.first(where: { $0.id == selection }), hasMenu(action) else { return false }
+        keyRequest = .actionMenu(action.id)
+        return true
+    }
+    /// An Action of a past day, and a Routine that is still to come, can only be read.
+    func hasMenu(_ action: Action) -> Bool { day >= today && !isUnreachable && !action.isExpected }
+    func didAnswer(_ request: KeyRequest) { if keyRequest == request { keyRequest = nil } }
+    /// Something is open over the screen.
+    var isScreenCovered: Bool { dialog != nil || !panels.isEmpty || isEndOfDayOpen }
+    /// After the Action menu or a dialog, the keyboard goes back to the selected Action.
+    private func returnToList() { if case .day = place, selection != nil { keyRequest = .actionList } }
 
     func show(_ content: Panel.Content, under frame: CGRect) { panels.append(Panel(content: content, anchor: frame)) }
     func closePanel() { _ = panels.popLast() }
@@ -248,6 +274,7 @@ public final class AppStore {
 
     private func show(_ fresh: DaySnapshot, _ takingTheirs: Bool) {
         if takingTheirs { reflections.accept(fresh.entry) } else { reflections.refresh(fresh.entry) }
+        if let before = plan, fresh.day == day { selection = DayPlan(fresh).selection(selection, before: before) }
         daySnapshot = fresh
     }
     private func show(_ fresh: WeekSnapshot, _ takingTheirs: Bool) {

@@ -58,6 +58,14 @@ public struct DayPlan: Equatable, Sendable {
 
     public var actions: [Action] { sections.flatMap(\.actions) }
 
+    /// What is selected after a change. When the selected Action has left the list,
+    /// it is the one that took its place, so that going down the list goes on.
+    public func selection(_ id: RecordID<Action>?, before: DayPlan) -> RecordID<Action>? {
+        guard let id, !actions.contains(where: { $0.id == id }) else { return id }
+        guard let index = before.actions.firstIndex(where: { $0.id == id }), !actions.isEmpty else { return nil }
+        return actions[min(index, actions.count - 1)].id
+    }
+
     public init(_ s: DaySnapshot) {
         let sections = Self.sections(s)
         let shown = sections.flatMap(\.actions)

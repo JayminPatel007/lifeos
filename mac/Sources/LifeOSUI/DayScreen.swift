@@ -106,6 +106,7 @@ struct DayScreen: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background { ListStop(store: store) }
     }
 
     private func cards(_ plan: DayPlan, _ alignment: LifeOSDomain.Alignment) -> some View {
@@ -197,8 +198,7 @@ private struct DayHeader: View {
         .overlay {
             if isTyping { RoundedRectangle(cornerRadius: 11).strokeBorder(theme.accent, lineWidth: 2).padding(-3) }
         }
-        .onAppear { if store.newActionFocus > 0 { isTyping = true } }
-        .onChange(of: store.newActionFocus) { isTyping = true }
+        .answers(.newAction, of: store) { isTyping = true }
         .disabled(store.isUnreachable)
     }
 }
@@ -235,7 +235,7 @@ private struct ActionRow: View {
                 if action.isOverdue(on: store.today) {
                     Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
                 }
-                if snapshot.day >= store.today, !store.isUnreachable, !action.isExpected, isSelected || hovering { menu }
+                if store.hasMenu(action), isSelected || hovering { menu }
                 trailing
                 Circle().fill(theme.hue(goal.flatMap { snapshot.alignment.hue(of: $0.aspiration) }))
                     .frame(width: 10, height: 10)
@@ -248,7 +248,7 @@ private struct ActionRow: View {
     }
 
     private var title: some View {
-        Button { store.selection = action.id } label: {
+        Button { store.select(action.id) } label: {
             Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
                 .strikethrough(action.isDone)
                 .foregroundStyle(action.isDone ? theme.text3 : theme.text)
@@ -285,12 +285,16 @@ private struct ActionRow: View {
     }
 
     private var menu: some View {
-        MenuButton(name: "More for \(action.title.text)") {
-            store.selection = action.id
-            store.show(.action(action.id), under: $0)
-        } label: {
-            Icon(glyph: .dots, size: 16).foregroundStyle(theme.text)
-                .frame(width: 24, height: 22).background(theme.panel, in: .rect(cornerRadius: 5))
+        Placed { frame in
+            let open = {
+                store.selection = action.id
+                store.show(.action(action.id), under: frame())
+            }
+            PlainButton("More for \(action.title.text)", action: open) {
+                Icon(glyph: .dots, size: 16).foregroundStyle(theme.text)
+                    .frame(width: 24, height: 22).background(theme.panel, in: .rect(cornerRadius: 5))
+            }
+            .answers(.actionMenu(action.id), of: store, open)
         }
     }
 

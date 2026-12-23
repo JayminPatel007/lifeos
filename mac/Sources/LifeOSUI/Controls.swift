@@ -48,6 +48,16 @@ extension View {
     func startsFocused(_ isOn: Bool, _ focus: FocusState<Bool>.Binding) -> some View {
         task { if isOn { focus.wrappedValue = true } }
     }
+    /// Does what a key asked for, now or as soon as this view is there.
+    func answers(_ request: AppStore.KeyRequest, of store: AppStore, _ run: @escaping () -> Void) -> some View {
+        task(id: store.keyRequest == request) {
+            guard store.keyRequest == request else { return }
+            store.didAnswer(request)
+            run()
+        }
+    }
+    /// Keeps Tab out while a menu, dialog, or panel is over it. It looks the same, unlike with `disabled`.
+    func covered(_ isCovered: Bool) -> some View { focusable(!isCovered, interactions: []) }
 }
 
 /// Tells its content whether the pointer is over it.
@@ -60,7 +70,7 @@ struct Hovering<Content: View>: View {
 let windowSpace = "window"
 
 /// Remembers where a control is, to open a menu under it.
-private struct Placed<Content: View>: View {
+struct Placed<Content: View>: View {
     private final class Box: ObservableObject { var frame = CGRect.zero }
     @StateObject private var box = Box()
     @ViewBuilder let content: (@escaping () -> CGRect) -> Content

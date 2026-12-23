@@ -84,6 +84,17 @@ private struct World {
     #expect(plan.sections[2].actions.map(\.title.text) == ["urgent", "quick"])
 }
 
+@Test func theSelectionStaysInPlaceWhenItsActionLeavesTheList() {
+    let w = World()
+    let a = action("a", .p1), b = action("b", .p2), c = action("c", .p3)
+    let before = w.plan([a, b, c])
+    #expect(w.plan([a, c]).selection(b.id, before: before) == c.id, "the one that took its place")
+    #expect(w.plan([a, b]).selection(c.id, before: before) == b.id, "the last one, after the last has left")
+    #expect(w.plan([]).selection(a.id, before: before) == nil)
+    #expect(w.plan([c, b, a]).selection(b.id, before: before) == b.id, "still there")
+    #expect(w.plan([a]).selection(nil, before: before) == nil, "nothing was selected")
+}
+
 @Test func goalCardsShowWhatServesThemAndWhatIsMissing() {
     let w = World()
     let link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2)
