@@ -262,9 +262,10 @@ struct Field: View {
     var startsFocused = false
     /// Whether the text is saved, at the right in the field.
     var status: String?
+    /// Before `leave`, so that a closure after the parentheses is for Return.
+    var submit: () -> Void = {}
     /// For text that saves when the keyboard leaves the field. Return leaves it.
     var leave: (() -> Void)?
-    var submit: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 8) {
