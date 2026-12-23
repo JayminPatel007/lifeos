@@ -1,0 +1,821 @@
+use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
+use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
+use proto::lifeos::v1::{
+    DefineTrackerRequest, ScaleKind, SetGoalTopicsRequest, TrackerKind, tracker_kind,
+};
+use serde_json::{Value, json};
+use uuid::Uuid;
+
+use crate::actions::create_topic;
+use crate::rig::{LifeOs, TODAY, lifeos};
+
+const LONG: &str = "To \"keep up\" with $(them), and it's `fine`.\n\n- 👩‍👩‍👧 – ñ\n\nAlways.";
+
+fn id_of(answer: &Value, thing: &str) -> String {
+    answer[thing]["id"].as_str().expect("an id").to_owned()
+}
+
+fn create_aspiration(life: &LifeOs, title: &str) -> String {
+    id_of(&life.json(&["aspiration", "create", title]), "aspiration")
+}
+
+fn create_goal(life: &LifeOs, title: &str, aspiration: &str, target: &str) -> String {
+    let create = ["goal", "create", title, "--aspiration", aspiration];
+    let created = life.json(&[&create as &[&str], &["--target", target]].concat());
+    id_of(&created, "goal")
+}
+
+fn create_project(life: &LifeOs, title: &str, goal: &str, target: &str) -> String {
+    let create = ["project", "create", title, "--goal", goal];
+    let created = life.json(&[&create as &[&str], &["--target", target]].concat());
+    id_of(&created, "project")
+}
+
+async fn create_tracker(life: &LifeOs, name: &str) -> String {
+    let id = Uuid::new_v4().to_string();
+    CycleServiceClient::new(life.channel().await)
+        .define_tracker(DefineTrackerRequest {
+            id: id.clone(),
+            name: name.into(),
+            kind: Some(TrackerKind {
+                kind: Some(tracker_kind::Kind::Scale(ScaleKind {})),
+            }),
+        })
+        .await
+        .expect("DefineTracker succeeds");
+    id
+}
+
+fn titles(items: &Value) -> Vec<&str> {
+    let items = items.as_array().expect("a list");
+    (items.iter())
+        .map(|item| item["title"].as_str().expect("a title"))
+        .collect()
+}
+
+/// What the skill shows: a Goal with a Project and its first Action.
+#[tokio::test]
+async fn a_goal_is_planned_down_to_its_first_action() {
+    let life = LifeOs::start().await;
+    let create = ["aspiration", "create", "Health that lasts", "--why"];
+    let health = life.json(&[&create as &[&str], &["For the children"]].concat());
+    let health_id = id_of(&health, "aspiration");
+    assert_eq!(
+        health,
+        json!({
+            "schema_version": 1,
+            "aspiration": {
+                "id": health_id,
+                "title": "Health that lasts",
+                "why": "For the children",
+                "activity": "active",
+            },
+        })
+    );
+    let show_health = ["aspiration", "show", &health_id];
+    assert_eq!(
+        life.json(&show_health)["aspiration"]["needs_active_goal"],
+        true
+    );
+
+    let goal_id = create_goal(&life, "Run a 10K", &health_id, "2027-06-30");
+    let started = life.json(&["goal", "status", &goal_id, "active"]);
+    assert_eq!(
+        started,
+        json!({
+            "schema_version": 1,
+            "goal": {
+                "id": goal_id,
+                "title": "Run a 10K",
+                "status": "active",
+                "target": "2027-06-30",
+                "created_on": TODAY,
+                "aspiration_id": health_id,
+                "topic_ids": [],
+                "tracker_id": null,
+            },
+        })
+    );
+    let project_id = create_project(&life, "Build a base", &goal_id, "2027-03-31");
+    let started = life.json(&["project", "status", &project_id, "active"]);
+    let project = json!({
+        "id": project_id,
+        "title": "Build a base",
+        "status": "active",
+        "target": "2027-03-31",
+        "goal_id": goal_id,
+    });
+    assert_eq!(started["project"], project);
+    let open_actions = |life: &LifeOs| {
+        let shown = life.json(&show_health);
+        shown["aspiration"]["goals"][0]["projects"][0]["open_actions"].clone()
+    };
+    assert_eq!(open_actions(&life), 0);
+    life.json(&["action", "add", "Buy shoes", "--project", &project_id]);
+    assert_eq!(open_actions(&life), 1);
+
+    let create = ["routine", "create", "Morning run", "--goal", &goal_id];
+    let routine = life.json(&[&create as &[&str], &["--days", "fri,mon"]].concat());
+    let routine_id = id_of(&routine, "routine");
+    assert_eq!(
+        routine["routine"],
+        json!({
+            "id": routine_id,
+            "title": "Morning run",
+            "status": "active",
+            "days": ["mon", "fri"],
+            "goal_id": goal_id,
+        })
+    );
+    assert_eq!(
+        titles(&life.json(&["today"])["open"]),
+        ["Buy shoes", "Morning run"]
+    );
+
+    assert_eq!(
+        life.json(&show_health)["aspiration"],
+        json!({
+            "id": health_id,
+            "title": "Health that lasts",
+            "why": "For the children",
+            "activity": "active",
+            "needs_active_goal": false,
+            "goals": [{
+                "id": goal_id,
+                "title": "Run a 10K",
+                "status": "active",
+                "target": "2027-06-30",
+                "created_on": TODAY,
+                "projects": [{
+                    "id": project_id,
+                    "title": "Build a base",
+                    "status": "active",
+                    "target": "2027-03-31",
+                    "open_actions": 1,
+                }],
+                "routines": [{
+                    "id": routine_id,
+                    "title": "Morning run",
+                    "status": "active",
+                    "days": ["mon", "fri"],
+                }],
+            }],
+        })
+    );
+    assert_eq!(
+        life.run(&show_health).stdout,
+        format!(
+            "Health that lasts\nId: {health_id}\n\nWhy\nFor the children\n\nGoals (1)\n  \
+             {goal_id}  2027-06-30  active       Run a 10K\n    \
+             Project  {project_id}  2027-03-31  active     Build a base  [open Actions: 1]\n    \
+             Routine  {routine_id}  active  mon,fri                      Morning run\n"
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_list_leaves_out_long_texts_and_names_each_parent() {
+    let life = LifeOs::start().await;
+    for (thing, things, none) in [
+        ("aspiration", "aspirations", "No Life Aspirations.\n"),
+        ("goal", "goals", "No Goals found.\n"),
+        ("project", "projects", "No Projects found.\n"),
+        ("routine", "routines", "No Routines.\n"),
+    ] {
+        assert_eq!(
+            life.json(&[thing, "list"]),
+            json!({ "schema_version": 1, things: [] })
+        );
+        assert_eq!(life.run(&[thing, "list"]).stdout, none);
+    }
+
+    let health = create_aspiration(&life, "Health");
+    let work = create_aspiration(&life, "Work");
+    let ship = create_goal(&life, "Ship it", &work, "2027-02-01");
+    let race = create_goal(&life, "Race", &health, "2027-09-01");
+    let run = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    life.json(&["goal", "status", &run, "active"]);
+    let shoes = create_project(&life, "Find shoes", &run, "2027-05-01");
+    let base = create_project(&life, "Build a base", &run, "2027-03-31");
+    create_project(&life, "Write the page", &ship, "2027-01-20");
+    life.json(&["project", "status", &shoes, "on-hold"]);
+    life.json(&["routine", "create", "Morning run", "--goal", &run]);
+
+    assert_eq!(
+        life.json(&["aspiration", "list"])["aspirations"],
+        json!([
+            { "id": health, "title": "Health", "activity": "active" },
+            { "id": work, "title": "Work", "activity": "active" },
+        ])
+    );
+    let goals = |filter: &[&str]| life.json(&[&["goal", "list"], filter].concat())["goals"].take();
+    // By Life Aspiration first, though "Ship it" has the first target.
+    assert_eq!(titles(&goals(&[])), ["Run a 10K", "Race", "Ship it"]);
+    assert_eq!(
+        titles(&goals(&["--aspiration", &health])),
+        ["Run a 10K", "Race"]
+    );
+    assert_eq!(
+        titles(&goals(&["--status", "not-started"])),
+        ["Race", "Ship it"]
+    );
+    let not_started = ["--aspiration", &health, "--status", "not-started"];
+    assert_eq!(
+        goals(&not_started),
+        json!([{
+            "id": race,
+            "title": "Race",
+            "status": "not-started",
+            "target": "2027-09-01",
+            "created_on": TODAY,
+            "aspiration": { "id": health, "title": "Health" },
+            "topic_ids": [],
+            "tracker_id": null,
+        }])
+    );
+    let projects =
+        |filter: &[&str]| life.json(&[&["project", "list"], filter].concat())["projects"].take();
+    assert_eq!(
+        titles(&projects(&[])),
+        ["Write the page", "Build a base", "Find shoes"]
+    );
+    assert_eq!(
+        titles(&projects(&["--goal", &run])),
+        ["Build a base", "Find shoes"]
+    );
+    assert_eq!(titles(&projects(&["--status", "on-hold"])), ["Find shoes"]);
+    let base_view = json!({
+        "id": base,
+        "title": "Build a base",
+        "status": "planned",
+        "target": "2027-03-31",
+        "goal": { "id": run, "title": "Run a 10K" },
+    });
+    assert_eq!(
+        projects(&["--goal", &run, "--status", "planned"]),
+        json!([base_view])
+    );
+    assert_eq!(life.json(&["project", "show", &base])["project"], base_view);
+
+    let routine = life.json(&["routine", "list"])["routines"][0].take();
+    assert_eq!(
+        (&routine["days"], &routine["goal"]),
+        (&json!([]), &json!({ "id": run, "title": "Run a 10K" }))
+    );
+    let show = ["routine", "show", routine["id"].as_str().unwrap()];
+    assert_eq!(life.json(&show)["routine"], routine);
+
+    let text = life.run(&["goal", "list", "--aspiration", &work]).stdout;
+    assert_eq!(
+        text,
+        format!("{ship}  2027-02-01  not-started  Ship it  [Life Aspiration: Work]\n")
+    );
+    let text = life.run(&["project", "show", &base]).stdout;
+    assert_eq!(
+        text,
+        format!(
+            "Build a base\nId: {base}\nStatus: planned\nTarget: 2027-03-31\n\
+             Goal: {run}  Run a 10K\n"
+        )
+    );
+}
+
+#[tokio::test]
+async fn show_names_what_a_goal_links_to() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let other = create_goal(&life, "Sleep", &health, "2027-06-30");
+    let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+    create_project(&life, "Darken the bedroom", &other, "2027-03-31");
+    let topic = create_topic(&life, "Running").await;
+    let tracker = create_tracker(&life, "Energy").await;
+    KnowledgeServiceClient::new(life.channel().await)
+        .set_goal_topics(SetGoalTopicsRequest {
+            goal_id: goal.clone(),
+            topic_ids: vec![topic.clone()],
+        })
+        .await
+        .expect("SetGoalTopics succeeds");
+    life.json(&["goal", "tracker", &goal, &tracker]);
+
+    assert_eq!(
+        life.json(&["goal", "show", &goal])["goal"],
+        json!({
+            "id": goal,
+            "title": "Run a 10K",
+            "status": "not-started",
+            "target": "2027-06-30",
+            "created_on": TODAY,
+            "aspiration": { "id": health, "title": "Health" },
+            "topics": [{ "id": topic, "title": "Running" }],
+            "tracker": { "id": tracker, "title": "Energy" },
+            "projects": [{
+                "id": project,
+                "title": "Build a base",
+                "status": "planned",
+                "target": "2027-03-31",
+            }],
+            "routines": [],
+        })
+    );
+    assert_eq!(
+        life.run(&["goal", "show", &goal]).stdout,
+        format!(
+            "Run a 10K\nId: {goal}\nStatus: not-started\nTarget: 2027-06-30\nCreated: {TODAY}\n\
+             Life Aspiration: {health}  Health\nTracker: {tracker}  Energy\n\
+             Topic: {topic}  Running\n\nProjects (1)\n  \
+             {project}  2027-03-31  planned    Build a base\n\nRoutines (0)\n"
+        )
+    );
+}
+
+/// A command without its thing and id, the field it changes, and the value after.
+type FieldChange<'a> = (&'a [&'a str], &'a str, Value);
+
+/// Each change leaves every other field as it was.
+#[tokio::test]
+async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let work = create_aspiration(&life, "Work");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let topic = create_topic(&life, "Running").await;
+    let (energy, mood) = (
+        create_tracker(&life, "Energy").await,
+        create_tracker(&life, "Mood").await,
+    );
+    KnowledgeServiceClient::new(life.channel().await)
+        .set_goal_topics(SetGoalTopicsRequest {
+            goal_id: goal.clone(),
+            topic_ids: vec![topic],
+        })
+        .await
+        .expect("SetGoalTopics succeeds");
+    life.json(&["goal", "tracker", &goal, &energy]);
+    let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let create = ["routine", "create", "Morning run", "--goal", &goal];
+    let routine = life.json(&[&create as &[&str], &["--days", "mon,wed"]].concat());
+    let routine = id_of(&routine, "routine");
+
+    let tables: [(&str, &str, &[FieldChange]); 3] = [
+        (
+            "goal",
+            &goal,
+            &[
+                (&["status", "active"], "status", json!("active")),
+                (&["edit", "--title", "Run"], "title", json!("Run")),
+                (
+                    &["edit", "--target", "2027-07-31"],
+                    "target",
+                    json!("2027-07-31"),
+                ),
+                (
+                    &["edit", "--aspiration", &work],
+                    "aspiration_id",
+                    json!(work),
+                ),
+                (&["tracker", &mood], "tracker_id", json!(mood)),
+                (&["tracker", "--no-tracker"], "tracker_id", Value::Null),
+                (&["status", "dropped"], "status", json!("dropped")),
+                (&["edit", "--title", "Jog"], "title", json!("Jog")),
+            ],
+        ),
+        (
+            "project",
+            &project,
+            &[
+                (&["status", "on-hold"], "status", json!("on-hold")),
+                (&["edit", "--title", "Base"], "title", json!("Base")),
+                (
+                    &["edit", "--target", "tomorrow"],
+                    "target",
+                    json!("2027-01-12"),
+                ),
+                (&["status", "active"], "status", json!("active")),
+                (&["status", "completed"], "status", json!("completed")),
+            ],
+        ),
+        (
+            "routine",
+            &routine,
+            &[
+                (&["pause"], "status", json!("paused")),
+                (&["edit", "--title", "Run"], "title", json!("Run")),
+                (
+                    &["edit", "--days", "sun,tue"],
+                    "days",
+                    json!(["tue", "sun"]),
+                ),
+                (&["edit", "--no-days"], "days", json!([])),
+                (&["resume"], "status", json!("active")),
+            ],
+        ),
+    ];
+    for (thing, id, changes) in tables {
+        // Editing a title to what it is changes nothing, and answers with all.
+        let title = life.json(&[thing, "show", id])[thing]["title"].take();
+        let same = ["edit", id, "--title", title.as_str().unwrap()];
+        let mut record = life.json(&[&[thing], &same as &[&str]].concat())[thing].take();
+        for (command, field, value) in changes {
+            let (verb, rest) = command.split_first().unwrap();
+            let before = life.json(&[thing, "show", id])[thing].take();
+            record[field] = value.clone();
+
+            let changed = life.json(&[&[thing, *verb, id], rest].concat());
+
+            assert_eq!(changed[thing], record, "{thing} {command:?}");
+            let after = life.json(&[thing, "show", id])[thing].take();
+            let shown_as = field.trim_end_matches("_id");
+            for (name, value) in after.as_object().unwrap() {
+                let is_same = *value == before[name];
+                assert_eq!(is_same, name != shown_as, "{thing} {command:?}: {name}");
+            }
+        }
+    }
+
+    let both = ["--title", "Run far", "--target", "2027-08-31"];
+    let changed = life.json(&[&["goal", "edit", &goal] as &[&str], &both].concat());
+    assert_eq!(changed["goal"]["title"], "Run far");
+    assert_eq!(changed["goal"]["target"], "2027-08-31");
+}
+
+#[tokio::test]
+async fn each_change_says_what_it_did() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let create = ["routine", "create", "Morning run", "--goal", &goal];
+    let routine = id_of(&life.json(&create), "routine");
+
+    for (command, says, id) in [
+        (
+            &["goal", "edit", &goal, "--title", "Run"] as &[&str],
+            "Saved the Goal \"Run\", to reach by 2027-06-30.",
+            &goal,
+        ),
+        (
+            &["goal", "status", &goal, "dropped"],
+            "The Goal \"Run\" is dropped now.",
+            &goal,
+        ),
+        (
+            &["goal", "tracker", &goal, "--no-tracker"],
+            "No Tracker measures the Goal \"Run\" now.",
+            &goal,
+        ),
+        (
+            &["project", "edit", &project, "--target", TODAY],
+            "Saved the Project \"Build a base\", to finish by 2027-01-11.",
+            &project,
+        ),
+        (
+            &["project", "status", &project, "on-hold"],
+            "The Project \"Build a base\" is on-hold now.",
+            &project,
+        ),
+        (
+            &["routine", "edit", &routine, "--days", "mon,wed"],
+            "Saved the Routine \"Morning run\", on mon,wed.",
+            &routine,
+        ),
+        (
+            &["routine", "edit", &routine, "--no-days"],
+            "Saved the Routine \"Morning run\", on no days by itself.",
+            &routine,
+        ),
+        (
+            &["routine", "pause", &routine],
+            "Paused the Routine \"Morning run\".",
+            &routine,
+        ),
+        (
+            &["routine", "resume", &routine],
+            "Resumed the Routine \"Morning run\".",
+            &routine,
+        ),
+    ] {
+        let run = life.run(command);
+
+        assert_eq!(run.exit, 0, "{run:?}");
+        assert_eq!(run.stdout, format!("{says}\nId: {id}\n"));
+    }
+}
+
+#[tokio::test]
+async fn the_same_create_twice_leaves_one() {
+    let life = LifeOs::start().await;
+    let parent = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &parent, "2027-06-30");
+
+    for (thing, things, fields) in [
+        ("aspiration", "aspirations", &["--why", "Why not"] as &[_]),
+        (
+            "goal",
+            "goals",
+            &["--aspiration", &parent, "--target", "2027-06-30"],
+        ),
+        (
+            "project",
+            "projects",
+            &["--goal", &goal, "--target", "2027-06-30"],
+        ),
+        (
+            "routine",
+            "routines",
+            &["--goal", &goal, "--days", "mon,wed"],
+        ),
+    ] {
+        let id = Uuid::new_v4().to_string();
+        let create = |title| [&[thing, "create", title, "--id", &id], fields].concat();
+        let count = || {
+            let listed = life.json(&[thing, "list"]);
+            listed[things].as_array().unwrap().len()
+        };
+        let before = count();
+
+        let first = life.json(&create("The same"));
+        assert_eq!(first[thing]["id"], json!(id));
+        assert_eq!(life.json(&create("The same")), first);
+        assert_eq!(count(), before + 1);
+
+        let other = life.run(&[&create("Another") as &[&str], &["--json"]].concat());
+        assert_eq!(other.exit, 4, "{other:?}");
+        assert_eq!(other.error()["code"], "conflict");
+        assert_eq!(count(), before + 1);
+    }
+}
+
+#[tokio::test]
+async fn a_goal_created_again_on_another_day_keeps_its_day() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let id = Uuid::new_v4().to_string();
+    let create = [
+        "goal",
+        "create",
+        "Run a 10K",
+        "--aspiration",
+        &health,
+        "--target",
+        "2027-06-30",
+        "--id",
+        &id,
+        "--json",
+    ];
+    let first = life.json(&create[..create.len() - 1]);
+
+    let addr = life.addr().to_string();
+    let next_day = ["--server", &addr, "--today", "2027-01-12"];
+    let again = lifeos(&[&create as &[&str], &next_day].concat());
+
+    assert_eq!(again.exit, 0, "{again:?}");
+    let again: Value = serde_json::from_str(&again.stdout).unwrap();
+    assert_eq!(again, first);
+    assert_eq!(again["goal"]["created_on"], TODAY);
+}
+
+#[tokio::test]
+async fn a_long_why_comes_back_unchanged() {
+    let life = LifeOs::start().await;
+    let path = std::env::temp_dir().join(format!("lifeos-{}.md", Uuid::new_v4()));
+    std::fs::write(&path, LONG).unwrap();
+
+    let create = ["aspiration", "create", "Health", "--why-file"];
+    let from_file = life.json(&[&create as &[&str], &[path.to_str().unwrap()]].concat());
+    std::fs::remove_file(&path).unwrap();
+    let stdin = life.run_with_stdin(&[&create as &[&str], &["-"]].concat(), LONG);
+
+    assert_eq!(from_file["aspiration"]["why"], LONG);
+    assert_eq!(stdin.exit, 0, "{stdin:?}");
+    let listed = life.json(&["aspiration", "list"]);
+    let ids: Vec<_> = (listed["aspirations"].as_array().unwrap().iter())
+        .map(|aspiration| aspiration["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    for id in ids {
+        let shown = life.json(&["aspiration", "show", id]);
+        assert_eq!(shown["aspiration"]["why"], LONG);
+        let text = life.run(&["aspiration", "show", id]).stdout;
+        assert!(text.contains(&format!("\nWhy\n{LONG}\n")), "{text}");
+    }
+}
+
+#[tokio::test]
+async fn a_refusal_says_what_is_wrong() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let id = &Uuid::new_v4().to_string();
+    let target = "2027-06-30";
+    let before = life.json(&["aspiration", "show", &health]);
+
+    for (command, code, says) in [
+        // In the server's words.
+        (
+            &["aspiration", "show", id] as &[&str],
+            "not_found",
+            "aspiration_id: no Life Aspiration has id",
+        ),
+        (
+            &[
+                "goal",
+                "create",
+                "Race",
+                "--aspiration",
+                id,
+                "--target",
+                target,
+            ],
+            "not_found",
+            "aspiration_id: no Life Aspiration has id",
+        ),
+        (
+            &["goal", "edit", &goal, "--aspiration", id],
+            "not_found",
+            "aspiration_id: no Life Aspiration has id",
+        ),
+        (
+            &["goal", "status", id, "active"],
+            "not_found",
+            "goal_id: no Goal has id",
+        ),
+        (
+            &["goal", "status", &goal, "completed"],
+            "refused",
+            "a NotStarted Goal cannot become Completed",
+        ),
+        (
+            &["goal", "tracker", &goal, id],
+            "not_found",
+            "tracker_id: no Tracker has id",
+        ),
+        (
+            &[
+                "project", "create", "Shoes", "--goal", id, "--target", target,
+            ],
+            "not_found",
+            "goal_id: no Goal has id",
+        ),
+        (
+            &["project", "status", &project, "completed"],
+            "refused",
+            "a Planned Project cannot become Completed",
+        ),
+        (
+            &["routine", "create", "Run", "--goal", id],
+            "not_found",
+            "goal_id: no Goal has id",
+        ),
+        (
+            &["routine", "pause", id],
+            "not_found",
+            "routine_id: no Routine has id",
+        ),
+        (
+            &[
+                "pillars", "edit", "--pillar", "Health", "--pillar", "health",
+            ],
+            "invalid",
+            "Pillar 2 repeats an earlier Pillar",
+        ),
+        // The server has no call that refuses these.
+        (&["goal", "show", id], "not_found", "`lifeos goal list`"),
+        (
+            &["goal", "edit", id, "--title", "Race"],
+            "not_found",
+            "`lifeos goal list`",
+        ),
+        (
+            &["goal", "list", "--aspiration", id],
+            "not_found",
+            "`lifeos aspiration list`",
+        ),
+        (
+            &["project", "show", id],
+            "not_found",
+            "`lifeos project list`",
+        ),
+        (
+            &["project", "edit", id, "--title", "Shoes"],
+            "not_found",
+            "`lifeos project list`",
+        ),
+        (
+            &["project", "list", "--goal", id],
+            "not_found",
+            "`lifeos goal list`",
+        ),
+        (
+            &["routine", "show", id],
+            "not_found",
+            "`lifeos routine list`",
+        ),
+        (
+            &["routine", "edit", id, "--no-days"],
+            "not_found",
+            "`lifeos routine list`",
+        ),
+    ] {
+        let run = life.run(&[command, &["--json"]].concat());
+
+        assert_eq!(run.exit, 4, "{run:?}");
+        let error = run.error();
+        assert_eq!(error["code"], code, "{error}");
+        assert!(error["message"].as_str().unwrap().contains(says), "{error}");
+    }
+    assert_eq!(life.json(&["aspiration", "show", &health]), before);
+}
+
+#[tokio::test]
+async fn pillars_and_purpose_leave_each_other() {
+    let life = LifeOs::start().await;
+    let show = |life: &LifeOs| life.json(&["pillars", "show"])["pillars_and_purpose"].take();
+    assert_eq!(
+        life.json(&["pillars", "show"]),
+        json!({
+            "schema_version": 1,
+            "pillars_and_purpose": { "purpose": "", "pillars": [], "version": 0 },
+        })
+    );
+    assert_eq!(
+        life.run(&["pillars", "show"]).stdout,
+        "No Purpose.\n\nNo Pillars.\n"
+    );
+
+    for (edit, stdin, purpose, pillars) in [
+        (
+            &["--pillar", "Health", "--pillar", "Family"] as &[&str],
+            "",
+            "",
+            &["Health", "Family"] as &[&str],
+        ),
+        (&["--purpose-file", "-"], LONG, LONG, &["Health", "Family"]),
+        (
+            &["--purpose", "- To be here"],
+            "",
+            "- To be here",
+            &["Health", "Family"],
+        ),
+        (
+            &["--append", "--purpose", "And there."],
+            "",
+            "- To be here\n\nAnd there.",
+            &["Health", "Family"],
+        ),
+        (
+            &["--pillar", "Craft"],
+            "",
+            "- To be here\n\nAnd there.",
+            &["Craft"],
+        ),
+        (&["--no-pillars", "--purpose", "Rest"], "", "Rest", &[]),
+        (&["--pillar", "Craft", "--purpose", ""], "", "", &["Craft"]),
+    ] {
+        let run = life.run_with_stdin(&[&["pillars", "edit", "--json"], edit].concat(), stdin);
+
+        assert_eq!(run.exit, 0, "{run:?}");
+        let mut saved: Value = serde_json::from_str(&run.stdout).unwrap();
+        let saved = saved["pillars_and_purpose"].take();
+        assert_eq!(saved["purpose"], purpose, "{edit:?}");
+        assert_eq!(saved["pillars"], json!(pillars), "{edit:?}");
+        assert_eq!(show(&life), saved);
+    }
+
+    let edit = ["pillars", "edit", "--purpose", "To be here"];
+    assert_eq!(
+        life.run(&edit).stdout,
+        "Saved.\n\nPurpose\nTo be here\n\nPillars (1)\n  Craft\n"
+    );
+}
+
+#[tokio::test]
+async fn old_pillars_are_stale_and_change_nothing() {
+    let life = LifeOs::start().await;
+    let edit = ["pillars", "edit"];
+    let save = |rest: &[&str]| life.json(&[&edit, rest].concat())["pillars_and_purpose"].take();
+    let read = save(&["--purpose", "Mine"])["version"].to_string();
+    let newer = save(&["--purpose", "Newer"]);
+
+    for fields in [
+        &["--purpose", "Mine"] as &[&str],
+        &["--purpose", "Mine", "--append"],
+        &["--pillar", "Health"],
+        &["--no-pillars"],
+    ] {
+        let run = life.run(&[&edit, fields, &["--if-version", &read, "--json"]].concat());
+
+        assert_eq!(run.exit, 4, "{run:?}");
+        assert_eq!(run.error()["code"], "stale");
+        assert_eq!(
+            life.json(&["pillars", "show"])["pillars_and_purpose"],
+            newer
+        );
+    }
+
+    let version = newer["version"].to_string();
+    let saved = save(&["--pillar", "Health", "--if-version", &version]);
+    assert_eq!(saved["pillars"], json!(["Health"]));
+}

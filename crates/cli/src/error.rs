@@ -91,6 +91,14 @@ impl Error {
         }
     }
 
+    /// For what the server has no call to fetch by its id. `command` lists it.
+    pub fn not_found(thing: &str, id: &str, command: &str) -> Self {
+        Error::Refused {
+            refusal: Refusal::NotFound,
+            message: format!("no {thing} has id {id}. `lifeos {command} list` lists them all"),
+        }
+    }
+
     pub fn stale() -> Self {
         Error::Refused {
             refusal: Refusal::Stale,

@@ -2,12 +2,17 @@
 //! server, and prints the answer as text or JSON. The server keeps every rule.
 
 mod action;
+mod alignment;
 mod args;
+mod aspiration;
 mod date;
 mod day;
 mod error;
+mod goal;
 mod long_text;
+mod pillars;
 mod priority;
+mod project;
 mod routine;
 mod server;
 mod target;
@@ -63,7 +68,11 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
         }
         Command::Projects => ProjectsView::new(server.list_active_projects().await?).into(),
         Command::Action(command) => command.run(&server, today).await?,
+        Command::Aspiration(command) => command.run(&server).await?,
+        Command::Goal(command) => command.run(&server, today).await?,
+        Command::Project(command) => command.run(&server, today).await?,
         Command::Routine(command) => command.run(&server, today).await?,
+        Command::Pillars(command) => command.run(&server).await?,
         Command::Day(command) => command.run(&server, today).await?,
     })
 }

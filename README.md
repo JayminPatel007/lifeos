@@ -135,6 +135,20 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action link <id> --project <id>` | Links it to a Project, or to none with `--no-project` |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use, or clears it with `--no-neurobit` |
 | `lifeos routine add-today <id>` | Puts a Routine on today's list |
+| `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
+| `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |
+| `lifeos goal show <id>` | Shows a Goal with its Topics, Tracker, Projects, and Routines |
+| `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet |
+| `lifeos goal edit <id> --target 2027-07-31` | Changes a Goal's title, target, or Life Aspiration |
+| `lifeos goal status <id> active` | Starts, completes, drops, or reopens a Goal |
+| `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it, or none with `--no-tracker` |
+| `lifeos project list` | Lists the Projects of every status, or some with `--goal` and `--status`. `show <id>` has one |
+| `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
+| `lifeos project status <id> active` | Starts, holds, completes, or reopens a Project |
+| `lifeos routine list` | Lists the Routines. `show <id>` has one |
+| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `edit <id>` changes its title or days |
+| `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
+| `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |
 | `lifeos day show` | Shows a day's success Actions and its reflection |
 | `lifeos day star <action-id>` | Stars a success Action of the day. `unstar` takes the star away |
 | `lifeos day reflect --reflection "Slept well."` | Writes the day's reflection |
@@ -149,7 +163,7 @@ A date is `today`, `tomorrow`, or `YYYY-MM-DD`. `lifeos action add --help` lists
 
 A long text has two flags, such as `--reflection "<text>"` and `--reflection-file <path>`, where `-` is stdin. `--append` adds the text as a paragraph after what is there.
 
-Two programs can change the same text at once. The JSON of `lifeos day show` has a `version`. Pass it back as `--if-version` to save only if nothing changed meanwhile.
+Two programs can change the same text at once. The JSON of `lifeos day show` and `lifeos pillars show` has a `version`. Pass it back as `--if-version` to save only if nothing changed meanwhile.
 
 With `--json`, a command prints one JSON document, and an error is JSON on stderr. The exit code says what happened:
 
@@ -158,7 +172,7 @@ With `--json`, a command prints one JSON document, and an error is JSON on stder
 | 0 | It worked |
 | 1 | Something else failed |
 | 2 | The arguments are wrong, and nothing was sent |
-| 3 | LifeOS did not answer. An `action add` may have landed all the same. The error gives its id: run the same command again with `--id` and that id, and the Action is added once |
+| 3 | LifeOS did not answer. An `action add` or a `create` may have landed all the same. The error gives an id: run the same command again with `--id` and that id, and it is added once |
 | 4 | LifeOS refused, such as for an id it does not know. With the code `stale`, the text changed after you read it, and nothing was saved |
 
 ### Ask an AI agent
@@ -170,7 +184,12 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
 ```json
 {
   "permissions": {
-    "allow": ["Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)"]
+    "allow": [
+      "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
+      "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
+      "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
+      "Bash(lifeos pillars show *)"
+    ]
   }
 }
 ```
