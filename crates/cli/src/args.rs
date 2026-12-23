@@ -18,6 +18,7 @@ use crate::pillars::PillarsCommand;
 use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
 use crate::target::Target;
+use crate::tracker::TrackerCommand;
 use crate::view::VERSION;
 use crate::weekly_review::WeeklyReviewCommand;
 
@@ -107,6 +108,9 @@ pub enum Command {
     /// Read or write a year's review
     #[command(subcommand)]
     AnnualReview(AnnualReviewCommand),
+    /// List, define, or change Trackers, and record their values
+    #[command(subcommand)]
+    Tracker(TrackerCommand),
 }
 
 impl ServerArgs {
