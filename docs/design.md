@@ -416,9 +416,9 @@ The left 216 of a row in Week, DuoCycle, and Year. A 4 point bar in the hue, the
 | Fill | `panel` | `panel` | `panel` |
 | Edge | 1 point `text_3`, radius 12 | 1 point `line`, radius 14 | 1 point `line` at the left, and the shadow |
 | Behind it | Unchanged | Scrim | Unchanged and usable |
-| Closes with | Escape, or a click outside | Escape or **Cancel** | Escape or × |
+| Closes with | Escape, or a click outside | **Cancel**, or Escape when nothing is typed | Escape or × |
 
-A dialog has 24 of padding, a title, rows with an 86 point label column, and buttons at the bottom right with the primary one last. If a dialog has unsaved text, a click outside does nothing.
+A dialog has 24 of padding, a title, rows with an 86 point label column, and buttons at the bottom right with the primary one last. A click outside does nothing. When something is typed or changed, Escape and the ⌘ shortcuts do not close the dialog. The buttons give way to "Discard what you typed?" with **Discard ⌘D** and **Keep editing**. Escape again, or typing on, goes back to the form.
 
 A menu opens under its button and moves up when it would leave the window.
 
@@ -468,7 +468,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 **Curves, x 650 to 790.** From each linked Action's dot to its Goal card. Unlinked Actions have a `none` dot and no curve.
 
-**Footer, 58 high.** **End of day** opens the panel below. Then up to four Trackers and a one-line reflection. With more than four active Trackers, show the first three and "5 more", which opens the panel. Enter saves the reflection.
+**Footer, 58 high.** **End of day** opens the panel below. Then up to four Trackers and a one-line reflection. With more than four active Trackers, show the first three and "5 more", which opens the panel. Enter leaves the field, and leaving it saves the reflection. At the right in the field is "Not saved yet" while something waits, then "Saved" for three seconds.
 
 | Click | Result |
 |---|---|
@@ -492,7 +492,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
 
-**End of day panel.** 660 wide, above the footer at the right. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them.
+**End of day panel.** 660 wide, above the footer at the right. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
 ![End of day](design/eod.png)
 
@@ -516,7 +516,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 **Footer, 74 high.** "Weekly review 2 of 5", the five steps, **Notes**, and **Complete**. Steps 2 and 3 show how many aspirations and Projects need attention.
 
-**Weekly review drawer.** Opens from **Notes**. It has the steps, the week's reflections, and the notes, which take the height left over.
+**Weekly review drawer.** Opens from **Notes**. It has the steps, the week's reflections, and the notes, which take the height left over. The notes save on leaving the field, the drawer, or the week. "Not saved yet" and "Saved" are at the right of their heading.
 
 ![Weekly review](design/review.png)
 
@@ -583,7 +583,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 
 ![Annual review](design/annual.png)
 
-The left column has Highlights, Lessons, and Next year's focus, each six lines and growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen. The side panel has the year's totals, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
+The left column has Highlights, Lessons, and Next year's focus, each six lines and growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
 
 ### 9.5 Alignment Zone: Overview
 
@@ -748,7 +748,13 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 
 **Saving.** Checkboxes, stars, status buttons, Topics, and Tracker values save at once. Forms save on their button or Enter. Free text saves as described on its screen. While saving, show the new state with "Saving…". If it fails, go back to the old state and say why.
 
-**Two windows.** If the server says a record changed, keep what was typed, and show the "changed elsewhere" bar with **Reload**.
+**Typed text.** Nothing typed is lost without a word.
+
+- The reflection, the weekly notes, the annual review, and Tracker numbers save on every way out: leaving the field, another screen, the end of the day, and quitting. If the save fails, the text stays with its day, week, or year. When the server was away, the app saves it once it is back.
+- Text that only a button or Enter saves, such as a new Topic or an interaction, is still there after a visit to another screen.
+- Quitting, or closing the window, saves first. If something is left that cannot be saved, such as an open form, a message lists it: "Some text is not saved", with **Go back** and **Quit without saving**.
+
+**Two windows.** If the server says a record changed, keep what was typed, and show the "changed elsewhere" bar with **Reload**. Typed text never replaces what the other window wrote. **Reload** takes the other text where the two conflict, and keeps the rest.
 
 **Offline.** The client already pings every second. Show the bar after three failed pings, so a blip does not flash. Remove it when a ping succeeds, and reload the current screen. While it shows, disable everything that saves. Drop the current "Connected to server" status line.
 
@@ -760,7 +766,8 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 | Up, Down | Move the selection in a list |
 | Space | Complete the selected Action, or press the focused button |
 | Enter | Submit a form, or open the selected item |
-| Escape | Close the menu, dialog, or drawer, then clear the selection |
+| Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
+| ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
 | ⌘N | Focus the New Action field in Day |
 | ⌘⇧L | Switch between dark and light. The choice is remembered |
@@ -840,7 +847,7 @@ These were decided to complete this document. The owner has not reviewed them on
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Notes** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
 - **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
-- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, and "show N, then more" limits.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, three-second "Saved", the question before a form is discarded, and "show N, then more" limits.
 
 One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
 
