@@ -110,7 +110,8 @@ extension Action {
             id: try RecordID(wire: message.id), title: title, doDate: try Day(wire: message.doDate),
             priority: priority, completedOn: message.hasCompletedOn ? try Day(wire: message.completedOn) : nil,
             droppedOn: message.hasDroppedOn ? try Day(wire: message.droppedOn) : nil,
-            link: link, topics: try message.topicIds.map { try RecordID(wire: $0) }, time: time,
+            link: link, neuroBit: message.hasNeurobitID ? try RecordID(wire: message.neurobitID) : nil,
+            topics: try message.topicIds.map { try RecordID(wire: $0) }, time: time,
             passedDays: Set(try message.passedDays.map { try Day(wire: $0) }))
     }
 }
@@ -232,20 +233,31 @@ extension Topic {
 
 extension NeuroBit {
     init(_ m: Lifeos_V1_NeuroBit) throws {
-        let kind: Kind
-        switch m.kind {
-        case .note: kind = .note
-        case .document: kind = .document
+        self.init(
+            id: try RecordID(wire: m.id), title: m.title,
+            kind: try Kind(m.kind, m.stage, rating: m.hasRating ? Int(m.rating) : nil), url: m.url, body: m.body,
+            topics: try m.topicIds.map { try RecordID(wire: $0) }, version: m.version)
+    }
+}
+extension NeuroBitSummary {
+    init(_ m: Lifeos_V1_NeuroBitSummary) throws {
+        self.init(
+            id: try RecordID(wire: m.id), title: m.title,
+            kind: try NeuroBit.Kind(m.kind, m.stage, rating: m.hasRating ? Int(m.rating) : nil))
+    }
+}
+extension NeuroBit.Kind {
+    init(_ kind: Lifeos_V1_NeuroBitKind, _ stage: Lifeos_V1_MediaStage, rating: Int?) throws {
+        switch kind {
+        case .note: self = .note
+        case .document: self = .document
         case .media:
-            guard let stage = Stage.allCases.first(where: { Lifeos_V1_MediaStage($0) == m.stage }) else {
+            guard let stage = NeuroBit.Stage.allCases.first(where: { Lifeos_V1_MediaStage($0) == stage }) else {
                 throw unreadable("Media without a stage")
             }
-            kind = .media(stage, rating: m.hasRating ? Int(m.rating) : nil)
+            self = .media(stage, rating: rating)
         default: throw unreadable("a NeuroBit without a kind")
         }
-        self.init(
-            id: try RecordID(wire: m.id), title: m.title, kind: kind, url: m.url, body: m.body,
-            topics: try m.topicIds.map { try RecordID(wire: $0) }, version: m.version)
     }
 }
 extension Lifeos_V1_NeuroBitKind {

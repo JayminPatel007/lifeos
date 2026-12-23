@@ -13,6 +13,7 @@ extension Scenario {
             return data.people.first { $0.name == name }.map { data.interactions(with: $0.id) } ?? []
         }
 
+        func bit(_ title: String) async throws -> NeuroBit? { try await known().neuroBits.first { $0.title == title } }
         func topics(of ids: [RecordID<Topic>]?) async throws -> [String] {
             try await life().topics.filter { ids?.contains($0.id) == true }.map(\.title).sorted()
         }
@@ -69,8 +70,54 @@ extension Scenario {
         try app.press("Start Index funds, explained")
         try app.see("Complete Index funds, explained")
 
+        print("a Note, and the Action it is for")
+        let pricing = "What good pricing pages share", page = "Write the pricing page"
+        func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
+        try app.press("NeuroBits")
+        try app.press(pricing)
+        try app.press("Add an Action for \(pricing)")
+        try app.wait("the name of the Note in New Action") { try app.text(in: "New Action") == pricing }
+        try app.wait("the cursor in New Action") { try app.isFocused("New Action") }
+        try app.type(page, into: "New Action")
+        try shoot(app, "knowledge-new-action")
+        app.key(36)
+        try app.see("Open \(pricing)")
+        try check(!app.isShowing("Leave out \(pricing)"), "New Action to be empty again")
+        try await stored("the Action with its Note") {
+            let (made, note) = (try await action(page), try await bit(pricing))
+            return made?.neuroBit != nil && made?.neuroBit == note?.id && made?.doDate == today
+        }
+        try app.press("\(page), P2")
+        try shoot(app, "knowledge-action-row")
+        app.key(6, .maskCommand)
+        try app.see("Restore \(page)")
+        try await stored("it dropped by ⌘Z, with its Note") {
+            let gone = try await action(page)
+            return gone?.isDropped == true && gone?.neuroBit != nil
+        }
+        try app.press("Restore \(page)")
+        try app.see("Complete \(page)")
+        try app.press("Open \(pricing)")
+        try app.see("Complete \(page)")
+        try check(try app.isSelected(pricing), "the Note to open")
+        try shoot(app, "knowledge-used-in")
+
+        print("another NeuroBit for an Action that is there")
+        try app.press("Day")
+        try app.press("\(page), P2")
+        try app.press("More for \(page)")
+        try app.press("NeuroBit of \(page)")
+        try app.press("Obviously Awesome")
+        try await stored("the other one") { try await action(page)?.neuroBit == bit("Obviously Awesome")?.id }
+        try shoot(app, "knowledge-action-menu")
+        app.key(53)
+        try app.gone("Move to")
+        app.key(6, .maskCommand)
+        try await stored("the Note again after ⌘Z") { try await action(page)?.neuroBit == bit(pricing)?.id }
+
         print("a book, and who recommended it")
-        func bit(_ title: String) async throws -> NeuroBit? { try await known().neuroBits.first { $0.title == title } }
+        try app.press("Knowledge")
+        try app.press("NeuroBits")
         try app.press("New NeuroBit")
         try shoot(app, "knowledge-new-media")
         try app.press("Kind Note")

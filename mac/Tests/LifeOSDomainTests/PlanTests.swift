@@ -715,6 +715,34 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     #expect(data.interactions(about: product).isEmpty)
 }
 
+@Test func aNeuroBitListsWhatPutsItToUse() {
+    let note = RecordID<NeuroBit>()
+    func using(
+        _ title: String, _ priority: Priority = .p2, due: Day = thursday, done: Day? = nil, dropped: Day? = nil
+    ) -> Action {
+        Action(
+            title: try! Title(title), doDate: due, priority: priority, completedOn: done, droppedOn: dropped, neuroBit: note)
+    }
+    let life = World().life([
+        using("later"), using("first", .p1, due: thursday.adding(4)), using("dropped", dropped: thursday),
+        using("a month ago", done: thursday.adding(-30)), using("done", done: thursday.adding(-29)),
+        using("done today", done: thursday), action("other"),
+    ])
+    let uses = life.openAndDoneLately { $0.neuroBit == note }
+    #expect(uses.open.map(\.title.text) == ["first", "later"])
+    #expect(uses.done.map(\.title.text) == ["done today", "done"])
+}
+
+@Test func anActionKeepsItsNeuroBitWhenItMoves() {
+    let note = RecordID<NeuroBit>(), other = RecordID<NeuroBit>()
+    let task = Action(title: try! Title("Write the page"), doDate: thursday, priority: .p1, neuroBit: note)
+    #expect(task.moved(to: thursday.adding(2), today: thursday).neuroBit == note)
+    #expect(ActionChange.use(other).undone(for: task) == [.use(note)])
+    #expect(ActionChange.use(nil).undone(for: task) == [.use(note)])
+    #expect(ActionChange.use(note).undone(for: task) == [])
+    #expect(!ActionChange.use(nil).canTakeStar(of: task, today: thursday))
+}
+
 // MARK: Small rules
 
 @Test func weeksAreNamedAcrossMonths() {

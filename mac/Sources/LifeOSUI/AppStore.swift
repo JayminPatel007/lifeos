@@ -125,6 +125,7 @@ public final class AppStore {
     var draftTitle = "" { didSet { if draftTitle != oldValue { newActionChanged() } } }
     var draftPriority = Priority.p2 { didSet { newActionChanged() } }
     var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
+    var draftNeuroBit: RecordID<NeuroBit>? { didSet { newActionChanged() } }
     private var reflections = Drafts<DailyEntry>()
     private var weeklyNotes = Drafts<WeeklyReview>()
     private var annualTexts = Drafts<AnnualReview>()
@@ -181,6 +182,14 @@ public final class AppStore {
         go(.aspiration(goal.aspiration))
         node = .goal(goal.id)
     }
+    func open(_ bit: RecordID<NeuroBit>) {
+        go(.neuroBits)
+        selectedBit = bit
+    }
+    func open(_ person: RecordID<Person>) {
+        go(.people)
+        selectedPerson = person
+    }
     func open(_ zone: Zone) {
         guard zone != place.zone else { return closeEverything() }
         switch zone {
@@ -208,6 +217,13 @@ public final class AppStore {
         go(.day(dayToPlan))
         draftProject = project?.id
         keyRequest = .newAction
+    }
+    /// Opens Day with an Action ready that puts `bit` to use. It starts with the name of `bit`, unless something is typed.
+    func planAction(using bit: NeuroBit) {
+        planAction()
+        let named = life?.neuroBits.first { $0.id == draftNeuroBit }?.title
+        if draftTitle.allSatisfy(\.isWhitespace) || draftTitle == named { draftTitle = bit.title }
+        draftNeuroBit = bit.id
     }
     func plan(_ goal: Goal, by step: NextStep) {
         switch step {
@@ -448,7 +464,8 @@ public final class AppStore {
         do { title = try Title(draftTitle) } catch { return refuse(error.reason, typedIn: .newAction) }
         forgetTyping()
         let action = Action(
-            title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none)
+            title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
+            neuroBit: draftNeuroBit)
         let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
             try await repository.create(action)
         }
@@ -456,7 +473,7 @@ public final class AppStore {
             // Its Action has no row yet, so the header says it.
             refuse(refusal.message, typedIn: .newAction)
         } else {
-            (draftTitle, draftPriority, draftProject) = ("", .p2, nil)
+            (draftTitle, draftPriority, draftProject, draftNeuroBit) = ("", .p2, nil, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
             remember(Step(parts: [.init(action: action, back: [.drop(on: today)])]))
         }

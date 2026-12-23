@@ -255,6 +255,7 @@ private struct ActionMenu: View {
             if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
             theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
             VStack(spacing: 0) {
+                if !life.neuroBits.isEmpty { neuroBit }
                 if let day = action.missedDay(before: store.today) {
                     MenuRow(store: store, glyph: .check, title: "Done on \(day.short(today: store.today))") {
                         change(.complete(on: day))
@@ -312,6 +313,23 @@ private struct ActionMenu: View {
             // ⌘Z can change it under the field.
             .onChange(of: action.time) { if written != action.time { draft = TimeDraft(text: action.time?.text ?? "") } }
         }
+    }
+
+    /// A row and not a field, so that the menu still fits the smallest window.
+    private var neuroBit: some View {
+        let used = life.neuroBit(of: action)
+        let choices =
+            [Choice(title: "No NeuroBit", isOn: used == nil) { change(.use(nil)) }]
+            + life.neuroBits.map { bit in Choice(title: bit.title, isOn: bit.id == used?.id) { change(.use(bit.id)) } }
+        return MenuButton(name: "NeuroBit of \(action.title.text)") { store.show(.choices(choices), under: $0) } label: {
+            HStack(spacing: 8) {
+                Icon(glyph: used?.kind.glyph ?? .books)
+                Text(used?.title ?? "Choose a NeuroBit").lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Icon(glyph: .down)
+            }.frame(minHeight: 28)
+        }
+        .accessibilityValue(used?.title ?? "none")
     }
 
     @ViewBuilder private var project: some View {

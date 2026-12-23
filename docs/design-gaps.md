@@ -45,6 +45,9 @@ Here the app follows the doc's text, or adds something small. Each is a choice f
 | DuoCycle header | "1 of 3 achieved" | "1 of 3 achieved, Locked since 11 January" | Small addition |
 | Life Aspiration footer | No ⋯ | ⋯ before **Add a Goal** | Holds the less used actions |
 | NeuroBits side panel | No **Edit** | **Edit** | Section 9.10 asks for it |
+| NeuroBits side panel | No **Used in** | **Used in** and **Add an Action** | A Note can say which Action it is for (section 9.10) |
+| New NeuroBit: Media | No **Text** | **Text** | For who recommended it, and why |
+| Topics: counts | NeuroBits, people, open Actions | Interactions too | An interaction can have Topics |
 | Week footer | "Weekly review 2 of 5", **Notes**, "1 Project with no next Action" | The week too, **Open review**, "1 to fix" | The review stays on this week when next week is open, and the count opens a list. The drawer has the count in full |
 | Week footer | Step titles wrap on two lines | Some fit on one | Spacing only |
 

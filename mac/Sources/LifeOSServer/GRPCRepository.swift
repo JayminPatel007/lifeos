@@ -90,6 +90,7 @@ extension GRPCRepository {
                     $0.priority = Lifeos_V1_Priority(action.priority)
                     // Only a Project can be chosen. A Routine adds its own Actions.
                     if case .project(let project) = action.link { $0.projectID = project.text }
+                    if let bit = action.neuroBit { $0.neurobitID = bit.text }
                 }, options: Self.options)
         }
     }
@@ -146,6 +147,16 @@ extension GRPCRepository {
                 .with {
                     $0.id = id.text
                     if let project { $0.projectID = project.text }
+                }, options: Self.options)
+        }
+    }
+
+    public func use(_ bit: RecordID<NeuroBit>?, for action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionNeuroBit(
+                .with {
+                    $0.id = action.text
+                    if let bit { $0.neurobitID = bit.text }
                 }, options: Self.options)
         }
     }

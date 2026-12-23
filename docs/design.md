@@ -323,7 +323,7 @@ A text area has 10 of vertical padding and a line height of 20. A date field is 
 
 An error lasts as long as what it is about. When the text changes, the error goes, or follows the text if the app can tell that it is still wrong. A form that closes takes its error with it. Something that may be a mistake and is still allowed is said in `attention` under the field, with no outline.
 
-The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. An error is at its right, and the field gives it room.
+The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. An error is at its right, and the field gives it room.
 
 ### Checkbox
 
@@ -361,7 +361,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Action row
 
-29 high, radius 6. From the left: checkbox, star, title, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
+29 high, radius 6. From the left: checkbox, star, title, the icon of the NeuroBit it puts to use, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
 
 | State | Look |
 |---|---|
@@ -489,6 +489,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | The star | Adds or removes the success star |
 | A Goal card | Opens its Life Aspiration with the Goal selected |
 | The row menu | Opens the Action menu |
+| The NeuroBit icon | Opens the NeuroBit |
 
 **Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
@@ -521,6 +522,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
 - **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
+- **Choose a NeuroBit** sets the one that the Action puts to use, from all of them by title, or "No NeuroBit". The row then has its icon and name. It is a row and not a field, so that the menu still fits a window 780 high.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
 - **Done on 28 Jan** completes an overdue Action on its Do Date, for one that was done and not checked off. An Action completed after its Do Date has it too.
 - **Drop** lets the Action go. A done Action does not have it.
@@ -738,13 +740,15 @@ A section shows eight rows, then "4 more", which expands it in place. When nothi
 
 A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan, Viewing, and Completed, with a 3 point rule under each heading in `line`, `text`, and `done`. Notes and Documents are 32 high rows in two columns below. Filtered to one kind, they become cards that also show the text and the link. Lists sort by title.
 
-**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. **Edit** at the top right opens the form with the kind fixed.
+**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, **Used in**, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. **Edit** at the top right opens the form with the kind fixed.
 
 | Stage | Buttons |
 |---|---|
 | Plan | Start, Complete |
 | Viewing | Complete |
 | Completed | Rewatch, which clears the rating |
+
+**Used in** lists the open Actions that put the NeuroBit to use, with working checkboxes, then the ones done in the last 30 days. "No Action lately." when there are none. A dropped Action is not in it. **Add an Action** opens Day, on today, with the NeuroBit in New Action and its title filled in to change. What is already typed there stays. Return adds the Action, and ⌘Z drops it, as with any new Action.
 
 Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet".
 
@@ -842,8 +846,9 @@ Most of the design uses data the client already has. These reads are new. Editin
 | Interactions of every Person in the last 84 days | People |
 | The last done Action of each Project and Routine, however long ago | Day (cards), Life Aspiration |
 | Every Tracker over the four weeks up to a day | Day (cards), Life Aspiration |
+| The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 
-Only the Tracker that a Goal names is a new stored field. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+Three links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 
@@ -897,7 +902,7 @@ These were decided to complete this document. The owner has not reviewed them on
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Open review** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
 - **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
-- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, and "show N, then more" limits.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, that an Action keeps its NeuroBit when dropped, and "show N, then more" limits.
 
 One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
 

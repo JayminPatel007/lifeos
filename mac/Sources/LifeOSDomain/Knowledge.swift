@@ -119,6 +119,16 @@ public struct NeuroBit: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A NeuroBit where only its name shows.
+public struct NeuroBitSummary: Identifiable, Equatable, Sendable {
+    public let id: RecordID<NeuroBit>
+    public let title: String
+    public let kind: NeuroBit.Kind
+    public init(id: RecordID<NeuroBit>, title: String, kind: NeuroBit.Kind) {
+        (self.id, self.title, self.kind) = (id, title, kind)
+    }
+}
+
 public struct Interaction: Identifiable, Equatable, Sendable {
     public let id: RecordID<Interaction>
     public let person: RecordID<Person>

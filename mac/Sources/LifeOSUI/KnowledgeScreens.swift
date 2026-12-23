@@ -222,8 +222,7 @@ private struct TopicsScreen: View {
             if viewing.isEmpty { Text("Nothing in progress.").foregroundStyle(theme.text3) }
             ForEach(viewing.prefix(3)) { bit in
                 PlainButton("Open \(bit.title)") {
-                    store.go(.neuroBits)
-                    store.selectedBit = bit.id
+                    store.open(bit.id)
                 } label: {
                     HStack(spacing: 9) {
                         Icon(glyph: .media, size: 16).foregroundStyle(theme.text2)
@@ -335,11 +334,8 @@ private struct TopicPage: View {
                     knowledge.people.first { $0.id == talk.person }.map { .talk(talk, with: $0) }
                 }),
         ])
-        let actions = life.actions.filter { $0.topics.contains(topic.id) }
         let goals = life.alignment.goals.filter { $0.topics.contains(topic.id) && $0.isAhead }
-        let recent = actions.filter { ($0.completedOn ?? .init(iso: "0001-01-01")!) >= life.today.adding(-30) }
-            .sorted { $0.completedOn! > $1.completedOn! }
-        let open = LifeData.inOrder(actions.filter(\.isOpen))
+        let (open, recent) = life.openAndDoneLately { $0.topics.contains(topic.id) }
         let served = place([
             section(goals.count == 1 ? "Goal" : "Goals", goals.map(Line.goal), gap: 0),
             section("Open Actions", open.map(Line.open), gap: 10),
@@ -438,8 +434,7 @@ private struct TopicPage: View {
                     Text(bit.stage?.name ?? bit.site).type(12.5).foregroundStyle(theme.text2)
                 }
             } open: {
-                store.go(.neuroBits)
-                store.selectedBit = bit.id
+                store.open(bit.id)
             }
         case .person(let person):
             let last = knowledge.interactions(with: person.id).first
@@ -447,15 +442,13 @@ private struct TopicPage: View {
                 Text(last.map { "Last spoke \($0.on.short(today: life.today))" } ?? "No interactions yet").type(12.5)
                     .foregroundStyle(theme.text2)
             } open: {
-                store.go(.people)
-                store.selectedPerson = person.id
+                store.open(person.id)
             }
         case .talk(let talk, let person):
             ListRow(glyph: .interaction, title: talk.firstLine.isEmpty ? "No note" : talk.firstLine) {
                 Text("\(person.name), \(talk.on.short(today: life.today))").type(12.5).foregroundStyle(theme.text2)
             } open: {
-                store.go(.people)
-                store.selectedPerson = person.id
+                store.open(person.id)
             }
         case .goal(let goal):
             PlainButton("\(goal.title), \(goal.status.name)") { store.open(goal) } label: {
@@ -466,22 +459,7 @@ private struct TopicPage: View {
                 ) {}.frame(height: 74)
             }
         case .open(let action), .done(let action):
-            HStack(spacing: 11) {
-                if action.isDone {
-                    Icon(glyph: .check, size: 16).foregroundStyle(theme.done)
-                } else {
-                    Checkbox(
-                        name: "Complete \(action.title.text)", isOn: false,
-                        isSaving: store.saving.contains(action.id.uuid)
-                    ) { Task { await store.toggleDone(action) } }.disabled(store.isUnreachable)
-                }
-                Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
-                    .foregroundStyle(action.isDone ? theme.text2 : theme.text).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                let day = action.completedOn ?? action.doDate
-                Text(day == life.today && !action.isDone ? "Today" : day.short(today: life.today)).type(12.5)
-                    .foregroundStyle(action.isOverdue(on: life.today) ? theme.attention : theme.text2)
-            }.padding(.horizontal, 10).frame(height: Self.row)
+            ActionLine(store: store, action: action).padding(.horizontal, 10)
         case .more(let title, let count):
             PlainButton("\(count) more \(title)") { expanded.wrappedValue.insert(title) } label: {
                 Text("\(count) more").foregroundStyle(theme.text2).padding(.leading, 38).frame(height: Self.row)
@@ -510,7 +488,32 @@ private struct ListRow<Trailing: View>: View {
                 .padding(.horizontal, 10).frame(height: 32)
                 .background(isSelected ? theme.raised : hovering ? theme.panel : .clear, in: .rect(cornerRadius: 6))
             }
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
+    }
+}
+
+/// An Action under what it is about, 32 high.
+private struct ActionLine: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let action: Action
+    var body: some View {
+        HStack(spacing: 11) {
+            if action.isDone {
+                Icon(glyph: .check, size: 16).foregroundStyle(theme.done)
+            } else {
+                Checkbox(
+                    name: "Complete \(action.title.text)", isOn: false, isSaving: store.saving.contains(action.id.uuid)
+                ) { Task { await store.toggleDone(action) } }.disabled(store.isUnreachable)
+            }
+            Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
+                .foregroundStyle(action.isDone ? theme.text2 : theme.text).lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            let day = action.completedOn ?? action.doDate
+            Text(day == store.today && !action.isDone ? "Today" : day.short(today: store.today)).type(12.5)
+                .foregroundStyle(action.isOverdue(on: store.today) ? theme.attention : theme.text2)
+        }.frame(height: 32)
     }
 }
 
@@ -750,6 +753,15 @@ private struct NeuroBitsScreen: View {
             FactRow(label: "Topics") { TopicTags(store: store, topics: bit.topics) }
             NotableRow(store: store, item: .neuroBit(bit.id), title: bit.title)
             if let failure = store.failure, failure.subject == bit.id.uuid { ErrorLine(failure.message) }
+            HStack {
+                Text("Used in").type(14, 650)
+                Spacer()
+                TextButton(title: "Add an Action", name: "Add an Action for \(bit.title)") { store.planAction(using: bit) }
+                    .disabled(store.isUnreachable)
+            }.padding(.top, 12)
+            let uses = life.openAndDoneLately { $0.neuroBit == bit.id }
+            if uses.open.isEmpty && uses.done.isEmpty { Text("No Action lately.").foregroundStyle(theme.text3) }
+            VStack(spacing: 0) { ForEach(uses.open + uses.done) { ActionLine(store: store, action: $0) } }
             Text("Feeds").type(14, 650).padding(.top, 12)
             if goals.isEmpty { Text("No Goal uses its Topics yet.").foregroundStyle(theme.attention) }
             ForEach(goals) { goal in
@@ -1218,11 +1230,9 @@ private struct RemembranceScreen: View {
                 store.open(action?.completedOn ?? action?.doDate ?? notable.markedOn)
                 store.selection = id
             case .neuroBit(let id):
-                store.go(.neuroBits)
-                store.selectedBit = id
+                store.open(id)
             case .person(let id):
-                store.go(.people)
-                store.selectedPerson = id
+                store.open(id)
             }
         }
     }
