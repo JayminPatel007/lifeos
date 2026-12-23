@@ -1,5 +1,5 @@
 ---
-data: sample
+open:
 ---
 
 # The daily user

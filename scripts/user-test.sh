@@ -4,7 +4,9 @@
 # touch neither the development nor the installed data.
 #
 #   scripts/user-test.sh setup                     check this Mac, build, and print a new run's name
-#   scripts/user-test.sh open <run>/<name> [empty] start a session with the sample life, or with nothing
+#   scripts/user-test.sh open <run>/<name> [empty] [later=<days>] [light]
+#                                                  start a session. It has the sample life, on the day that
+#                                                  life is written for, in the dark theme, unless told otherwise
 #   scripts/user-test.sh help                      the commands for using the app
 #   scripts/user-test.sh close <run>[/<name>]      stop the sessions and drop their databases
 #   scripts/user-test.sh publish <run> <name>/<number>...
@@ -81,7 +83,7 @@ stop() { # <pid file> <program>
 }
 
 start_app() {
-  nohup "$bin/LifeOS" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" --theme dark \
+  nohup "$bin/LifeOS" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" --theme "$(cat "$dir/theme")" \
     --background --snapshot "$dir/snapshot.png" </dev/null >>"$dir/app.log" 2>&1 &
   echo $! >"$dir/app.pid"
   # The first screen loads from the server.
@@ -100,7 +102,19 @@ look() {
   "$bin/AppSession" "$(cat "$dir/app.pid")" "$dir/snapshot.png" look "$shot"
 }
 
-open_session() {
+open_session() { # [empty] [later=<days>] [light]
+  local word data=sample later=0 theme=dark
+  for word in "$@"; do
+    case $word in
+    empty) data=empty ;;
+    light) theme=light ;;
+    later=*)
+      later=${word#later=}
+      [[ $later =~ ^[0-9]{1,3}$ ]] || die "later= takes a number of days"
+      ;;
+    *) die "open does not know “${word}”" ;;
+    esac
+  done
   [[ ! -e $dir ]] || die "$session exists already"
   [[ -d $bin ]] || die "there is no run ${session%%/*}. Run setup first."
   mkdir -p "$dir/shots"
@@ -111,6 +125,7 @@ open_session() {
   echo 0 >"$dir/actions.count"
   # The sample life is written around this day.
   echo 2027-01-28 >"$dir/today"
+  echo "$theme" >"$dir/theme"
   DATABASE_URL="postgres://lifeos:lifeos@127.0.0.1:55432/$db" \
     nohup "$bin/server" serve --addr 127.0.0.1:0 </dev/null >"$dir/server.log" 2>&1 &
   echo $! >"$dir/server.pid"
@@ -122,9 +137,11 @@ open_session() {
   done
   [[ -n $port ]] || die "the server did not start: $(cat "$dir/server.log")"
   echo "$port" >"$dir/port"
-  [[ ${1:-} == empty ]] || "$bin/AppSession" seed "$port" "$(cat "$dir/today")"
+  [[ $data == empty ]] || "$bin/AppSession" seed "$port" "$(cat "$dir/today")"
+  date -j -v+"$later"d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"
+  mv "$dir/today.new" "$dir/today"
   start_app
-  echo "open ${1:-sample life}" >"$dir/log.txt"
+  echo "open${*:+ $*}" >"$dir/log.txt"
   look
 }
 

@@ -1,13 +1,19 @@
 ---
 name: user-test
 description: Send subagents to use LifeOS as real people would, then file GitHub issues for the bugs, usability problems, and missing features they run into.
-argument-hint: "[testers, 1-5, default 3] [focus]"
+argument-hint: "[testers, 1-5, default 3 | persona names] [focus]"
 disable-model-invocation: true
 ---
 
 # User test
 
-Arguments: `$ARGUMENTS`. A leading number is how many testers to send: 3 without one, 5 at most. Anything after it is the **focus**.
+Arguments: `$ARGUMENTS`. They start with who to send, and anything after that is the **focus**:
+
+- **Names** of personas, such as `planner returner`: send those.
+- **A number**: send that many, from the first persona on.
+- **Neither**: send the first 3.
+
+Send 5 at most, because each runs an app, a server, and a database on this Mac. If more are asked for, send the first 5 and say so in the report.
 
 You are the **moderator**. Testers know only what the window shows them; you know the code and the docs. They report what happened to them, and you decide what is an issue. The user has chosen to have issues filed without being asked first, in a public repository.
 
@@ -15,10 +21,7 @@ You are the **moderator**. Testers know only what the window shows them; you kno
 
 Run `scripts/user-test.sh setup`. It prints the run's name. If it fails for Docker, a locked screen, or Accessibility permission, report `needs input:` with the fix it names, and stop.
 
-The personas are the files in `personas/`, in the order of their numbers. Take as many as there are testers, from the first. A file's name without its number is the session's name, and its `data` says how the session starts:
-
-- `empty`: `scripts/user-test.sh open <run>/<name> empty`
-- `sample`: `scripts/user-test.sh open <run>/<name>`
+The personas are the files in `personas/`, in the order of their numbers. A file's name without its number is the persona's name, and the session's. Open one for each tester, with the words that the file has after `open:`, if any: `scripts/user-test.sh open <run>/<name> <words>`.
 
 Done when every session has printed its first screen.
 
@@ -43,8 +46,9 @@ Make one list of every finding from every report, and merge those with the same 
 
 Drop what comes from the **driver** and not the app:
 
-- The window is in the background, so nothing hovers, no tooltip shows, and links do not open.
+- Testers cannot hover, so they see no tooltips, and links do not open. A row that is highlighted on its own is under the real pointer of this Mac.
 - `fill` sets a field's whole text at once.
+- `reopen` and `next-day` start in the theme that the session began with, whatever the tester switched to.
 - Tab skips buttons unless Keyboard navigation is on in System Settings. `defaults read -g AppleKeyboardUIMode` fails or prints 0 when it is off.
 - A name that `look` lists strangely is an accessibility finding only when a VoiceOver user would be misled by it.
 

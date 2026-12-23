@@ -1,5 +1,5 @@
 ---
-data: empty
+open: empty
 ---
 
 # The newcomer
