@@ -2,6 +2,8 @@
 
 Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for all of them.
 
+## Days
+
 | Command | Does |
 | --- | --- |
 | `lifeos day show` | Shows today's Success Actions and reflection. A date after it shows that day |
@@ -11,8 +13,6 @@ Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for a
 | `lifeos day reflect --if-version <n> --reflection '<text>'` | Replaces today's reflection |
 
 `star`, `unstar`, and `reflect` take `--on <date>` for another day. For a text of several lines, use `--reflection-file <path>`, or `--reflection-file -` for stdin.
-
-## Answers
 
 Every `day` command prints the day as it is now:
 
@@ -28,9 +28,148 @@ Every `day` command prints the day as it is now:
 }
 ```
 
-## Rules
-
 - A star needs an Action that is on that day. For one on another day, move the Action first, or star it with `--on`.
 - When the user tells you about their day, use `--append`. Write what they said, in their words.
 - To rewrite a reflection, read it with `day show`, and show the user the new text before you save it with `--if-version` and that `version`.
 - When a `reflect --append` exits 3, it may have landed. Read the day before you run it again, or the paragraph is there twice.
+
+## DuoCycles
+
+A DuoCycle is eight weeks from a Monday, with 1 to 3 priorities: what would make it a success.
+
+| Command | Does |
+| --- | --- |
+| `lifeos duo-cycle show` | Shows the DuoCycle that holds today |
+| `lifeos duo-cycle create --start <monday> --priority '<title>'` | Starts one. Repeat `--priority` for up to 3 |
+| `lifeos duo-cycle priority add '<title>'` | Adds a priority. `--goal <id>` links it to a Goal |
+| `lifeos duo-cycle priority edit <n>` | Changes only what you name: `--title '<title>'`, and `--goal <id>` or `--no-goal` |
+| `lifeos duo-cycle priority remove <n>` | Removes a priority. The ones after it move up by one |
+| `lifeos duo-cycle priority achieve <n>` | Marks a priority achieved |
+| `lifeos duo-cycle priority unachieve <n>` | Marks it not achieved |
+
+`show` and every `priority` command take `--on <date>` for the DuoCycle that holds that day. `edit` and `remove` take `--if-version <n>`. Every command prints the DuoCycle as it is now:
+
+```json
+{
+  "schema_version": 1,
+  "duo_cycle": {
+    "id": "0198b1c2-2222-7a10-9c44-5a1f0e6b2d71",
+    "start": "2027-01-11",
+    "end": "2027-03-07",
+    "week": 1,
+    "priorities": [
+      {
+        "number": 1,
+        "title": "Run three times a week",
+        "goal": { "id": "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", "title": "Run a 10K" },
+        "achieved": false
+      }
+    ],
+    "version": 2
+  }
+}
+```
+
+- `<n>` is the `number` of the priority. Read the DuoCycle first, and send its `version` with `edit` and `remove`, so that the number still means the same priority.
+- After the first week, the titles and Goals are locked. Then only `achieve` and `unachieve` work.
+- Ask before you remove a priority or replace its title.
+- When a `priority add` exits 3, it may have landed. Show the DuoCycle before you run it again, or the priority is there twice.
+- `week` is the week of the day you asked about, and `null` after `create`.
+- `not_found` can mean that no DuoCycle holds the day. Offer to start one.
+
+## Weekly reviews
+
+| Command | Does |
+| --- | --- |
+| `lifeos weekly-review show` | Shows this week's review, and what happened on its days |
+| `lifeos weekly-review check <step>` | Checks off a step |
+| `lifeos weekly-review uncheck <step>` | Takes the check away |
+| `lifeos weekly-review edit --append --notes '<text>'` | Adds a paragraph to the notes |
+| `lifeos weekly-review edit --if-version <n> --notes '<text>'` | Replaces the notes |
+| `lifeos weekly-review complete --if-version <n>` | Completes the review. It is read-only then |
+| `lifeos weekly-review reopen` | Opens a complete review again |
+
+Each takes `--week <date>`, with any day of the week. For notes of several lines, use `--notes-file <path>`, or `--notes-file -` for stdin.
+
+A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-priorities`, or `plan-next-week`.
+
+`show` prints this. A change prints only `weekly_review`. The example has one step and one day of each list:
+
+```json
+{
+  "schema_version": 1,
+  "weekly_review": {
+    "week": "2027-01-11",
+    "steps": [{ "step": "pillars", "done": true }],
+    "notes": "Rest more.",
+    "completed": false,
+    "version": 4
+  },
+  "rollup": {
+    "days": [
+      {
+        "date": "2027-01-11",
+        "actions_completed": 3,
+        "success": [{ "id": "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71", "title": "Fix the sign-up email", "done": true }],
+        "reflection": "Slept well.",
+        "values": [{ "tracker": { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Sleep" }, "value": "7.5" }]
+      }
+    ],
+    "aspirations_without_goal": 1,
+    "stalled_projects": 0,
+    "duo_cycle": { "id": "0198b1c2-2222-7a10-9c44-5a1f0e6b2d71", "week": 1 },
+    "trackers": [
+      {
+        "tracker": { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Sleep" },
+        "days_recorded": 1,
+        "average": "7.5",
+        "yes_days": null
+      }
+    ]
+  }
+}
+```
+
+- `aspirations_without_goal` counts Life Aspirations with no active Goal. `stalled_projects` counts Active Projects with no open Action. Both are as of now, also for a past week.
+- `average` and `value` are exact text. Do not round them. A Yes/No Tracker has `yes_days` in place of an `average`.
+
+### Do a weekly review with the user
+
+1. Agree on the week. On a Monday, the user often means the week before: `--week <a day of it>`. Use the same `--week` in every command below.
+2. Run `weekly-review show`. Say what was done, which Success Actions were not, and what the Trackers say.
+3. Go through each step that is not done, in order. Check it off with `weekly-review check <step>` once the user says that it is done.
+   - `pillars`: run `lifeos pillars show`, and ask how the week fits them. This is their thinking, not yours.
+   - `aspirations-without-goal`: if there are any, compare `lifeos aspiration list` with `lifeos goal list --status active`. Name each active one without a Goal, and ask what to aim for.
+   - `stalled-projects`: if there are any, compare `lifeos projects` with the open Actions of `lifeos action list`. Ask for a next Action for each Project that has none, and add it with `lifeos action add --project <id>`.
+   - `duo-cycle-priorities`: run `lifeos duo-cycle show`, and ask how each priority goes. Mark one achieved only when the user says so.
+   - `plan-next-week`: run `lifeos action list --to <next Sunday>`, and add or move Actions as the user decides.
+4. Ask what to note, and save it with `weekly-review edit --append`.
+5. Show the notes and the steps, and ask whether to complete the review. If they say yes, run `weekly-review complete --if-version <version>` with the `version` of what you showed. Steps can stay open.
+
+## Annual reviews
+
+| Command | Does |
+| --- | --- |
+| `lifeos annual-review show` | Shows this year's review, and what happened in the year |
+| `lifeos annual-review edit --append --highlights '<text>'` | Adds a paragraph to the highlights |
+| `lifeos annual-review edit --if-version <n> --lessons '<text>'` | Replaces the lessons |
+| `lifeos annual-review complete --if-version <n>` | Completes the review. It is read-only then |
+| `lifeos annual-review reopen` | Opens a complete review again |
+
+Each takes a year right after its name, as in `annual-review show 2026`. `edit` takes one or more of `--highlights`, `--lessons`, and `--next-focus`, which is the focus of the year after. Each has a form for a file, such as `--lessons-file <path>`, and one of them can be `-` for stdin. With `--append`, every text you give is added to its own field. Without it, every text you give replaces its field.
+
+`annual_review` has `year`, `highlights`, `lessons`, `next_focus`, `completed`, and `version`. A change prints only that. `show` also prints `rollup`:
+
+- `actions_completed`, and `weekly_reviews_completed` out of the year's `weeks`
+- `goals_completed`, each with `id`, `title`, and `target`. A Goal is in the year of its target date
+- `duo_cycles` that start in the year, each with its `priorities` and how many are `achieved`
+- `notables`, a `count` for each `kind`
+- `trackers`, as in a weekly review, each with the averages of its 12 `months`. A month with no value is `null`. For a Yes/No Tracker, a month is the share of yes days, such as `0.67`
+
+## Rules for reviews
+
+- Reviews are private, and `weekly-review show` also has the week's reflections. Read one only when the request needs it, and do not copy it into other tools or files.
+- Ask before you complete or reopen a review.
+- A complete review is read-only. An edit of one fails with `refused`. Tell the user, and reopen it only if they say so.
+- When the user tells you what to note, use `--append`. To rewrite a text, read it with `show`, show the user the new text, and save it with `--if-version` and that `version`.
+- When an `edit --append` exits 3, it may have landed. Read the review before you run it again.
