@@ -2,6 +2,8 @@
 //! server first, with `cargo build -p server`.
 
 mod actions;
+mod coverage;
+mod day;
 mod failures;
 mod projects;
 mod rig;

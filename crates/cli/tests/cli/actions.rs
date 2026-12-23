@@ -1,7 +1,10 @@
+use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
+use proto::lifeos::v1::{CreateNeuroBitRequest, CreateTopicRequest, NeuroBitKind};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::rig::{LifeOs, TODAY, YESTERDAY};
+use crate::today::create_monday_routine;
 
 const TOMORROW: &str = "2027-01-12";
 
@@ -51,6 +54,8 @@ async fn add_stores_every_field() {
                 "priority": "p1",
                 "project_id": project_id,
                 "routine_id": null,
+                "neurobit_id": null,
+                "topic_ids": [],
                 "completed_on": null,
                 "dropped_on": null,
             },
@@ -193,4 +198,211 @@ async fn a_control_character_does_not_reach_the_terminal() {
     assert!(added.stdout.contains("Buy milk [31m now"), "{added:?}");
     assert!(today.contains("Buy milk [31m now\n"), "{today:?}");
     assert_eq!(titles(&life.json(&["today"])["open"]), [title]);
+}
+
+async fn create_topic(life: &LifeOs, title: &str) -> String {
+    let id = Uuid::new_v4().to_string();
+    KnowledgeServiceClient::new(life.channel().await)
+        .create_topic(CreateTopicRequest {
+            id: id.clone(),
+            title: title.into(),
+            description: String::new(),
+        })
+        .await
+        .expect("CreateTopic succeeds");
+    id
+}
+
+async fn create_note(life: &LifeOs, title: &str) -> String {
+    let id = Uuid::new_v4().to_string();
+    KnowledgeServiceClient::new(life.channel().await)
+        .create_neuro_bit(CreateNeuroBitRequest {
+            id: id.clone(),
+            title: title.into(),
+            kind: NeuroBitKind::Note.into(),
+            url: String::new(),
+            body: String::new(),
+            topic_ids: vec![],
+        })
+        .await
+        .expect("CreateNeuroBit succeeds");
+    id
+}
+
+/// Each change leaves every other field as it was.
+#[tokio::test]
+async fn each_field_of_an_action_changes_alone() {
+    let life = LifeOs::start().await;
+    let goal_id = life.create_goal().await;
+    let project_id = life.create_project(&goal_id, "Build a base").await;
+    let other_project = life.create_project(&goal_id, "Find a coach").await;
+    let topic_id = create_topic(&life, "Running").await;
+    let (note, other_note) = (
+        create_note(&life, "Training plan").await,
+        create_note(&life, "Shoe sizes").await,
+    );
+    let add = life.json(&[
+        "action",
+        "add",
+        "Buy shoes",
+        "--do",
+        "tomorrow",
+        "--priority",
+        "p3",
+        "--time",
+        "15:30",
+        "--project",
+        &project_id,
+        "--neurobit",
+        &note,
+        "--topic",
+        &topic_id,
+    ]);
+    let id = id_of(&add);
+    let mut action = add["action"].clone();
+    assert_eq!(action["time"], "15:30");
+    assert_eq!(action["topic_ids"], json!([topic_id]));
+
+    for (command, field, value) in [
+        (
+            &["rename", &id, "Buy trail shoes"] as &[&str],
+            "title",
+            json!("Buy trail shoes"),
+        ),
+        (&["priority", &id, "p1"], "priority", json!("p1")),
+        (&["time", &id, "08:05"], "time", json!("08:05")),
+        (&["time", &id, "--no-time"], "time", Value::Null),
+        (
+            &["link", &id, "--project", &other_project],
+            "project_id",
+            json!(other_project),
+        ),
+        (&["link", &id, "--no-project"], "project_id", Value::Null),
+        (
+            &["neurobit", &id, &other_note],
+            "neurobit_id",
+            json!(other_note),
+        ),
+        (
+            &["neurobit", &id, "--no-neurobit"],
+            "neurobit_id",
+            Value::Null,
+        ),
+    ] {
+        action[field] = value;
+
+        let changed = life.json(&[&["action"], command].concat());
+
+        assert_eq!(changed["action"], action, "{command:?}");
+    }
+}
+
+#[tokio::test]
+async fn list_has_every_open_action_and_the_others_of_the_days() {
+    let life = LifeOs::start().await;
+    let goal_id = life.create_goal().await;
+    let project_id = life.create_project(&goal_id, "Build a base").await;
+    let topic_id = create_topic(&life, "Running").await;
+    let note = create_note(&life, "Training plan").await;
+    assert_eq!(life.json(&["action", "list"])["actions"], json!([]));
+    let future = id_of(&life.json(&[
+        "action",
+        "add",
+        "Race",
+        "--do",
+        "2027-03-01",
+        "--project",
+        &project_id,
+        "--topic",
+        &topic_id,
+        "--neurobit",
+        &note,
+    ]));
+    let done = id_of(&life.json(&["action", "add", "Stretch"]));
+    life.json(&["action", "complete", &done, "--on", YESTERDAY]);
+    let dropped = id_of(&life.json(&["action", "add", "Swim", "--do", "2027-02-01"]));
+    life.json(&["action", "drop", &dropped]);
+    life.json(&["day", "star", &future, "--on", "2027-03-01"]);
+
+    let today = life.json(&["action", "list"]);
+
+    assert_eq!(
+        (&today["from"], &today["to"]),
+        (&json!(TODAY), &json!(TODAY))
+    );
+    assert_eq!(titles(&today["actions"]), ["Stretch", "Swim", "Race"]);
+    let race = &today["actions"][2];
+    assert_eq!(race["starred"], true);
+    assert_eq!(
+        race["project"],
+        json!({ "id": project_id, "title": "Build a base" })
+    );
+    assert_eq!(
+        race["topics"],
+        json!([{ "id": topic_id, "title": "Running" }])
+    );
+    assert_eq!(
+        race["neurobit"],
+        json!({ "id": note, "title": "Training plan" })
+    );
+    assert_eq!(today["actions"][0]["starred"], Value::Null);
+    let text = life.run(&["action", "list"]).stdout;
+    assert!(text.contains("Swim  [dropped]\n"), "{text}");
+    assert!(
+        text.contains("Race  [Project: Build a base]  [NeuroBit: Training plan]  [Topic: Running]"),
+        "{text}"
+    );
+
+    // One end alone also names a range, on either side of today.
+    let past = life.json(&["action", "list", "--to", "2027-01-05"]);
+    assert_eq!(
+        (&past["from"], &past["to"]),
+        (&json!("2027-01-05"), &json!("2027-01-05"))
+    );
+    assert_eq!(titles(&past["actions"]), ["Race"]);
+    let ahead = life.json(&["action", "list", "--from", "2027-02-01"]);
+    assert_eq!(
+        (&ahead["from"], &ahead["to"]),
+        (&json!("2027-02-01"), &json!("2027-02-01"))
+    );
+    assert_eq!(titles(&ahead["actions"]), ["Swim", "Race"]);
+}
+
+#[tokio::test]
+async fn a_half_done_add_says_that_the_action_exists() {
+    let life = LifeOs::start().await;
+    let topic_id = create_topic(&life, "Running").await;
+    let unknown = Uuid::new_v4().to_string();
+    let add = ["action", "add", "Buy shoes", "--time", "15:30", "--topic"];
+
+    let half = life.run(&[&add as &[&str], &[&unknown, "--json"]].concat());
+
+    assert_eq!(half.exit, 4);
+    let error = half.error();
+    assert_eq!(error["code"], "not_found");
+    let id = error["action_id"].as_str().unwrap();
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains(&format!("added with the id {id}")),
+        "{message}"
+    );
+    // The message says to repeat it with the id, corrected.
+    let whole = life.json(&[&add as &[&str], &[&topic_id, "--id", id]].concat());
+    assert_eq!(whole["action"]["topic_ids"], json!([topic_id]));
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Buy shoes"]);
+}
+
+#[tokio::test]
+async fn a_routine_comes_on_today_once() {
+    let life = LifeOs::start().await;
+    let goal_id = life.create_goal().await;
+    let routine_id = create_monday_routine(&life, &goal_id, "Morning run").await;
+
+    let first = life.json(&["routine", "add-today", &routine_id, "--priority", "p1"]);
+
+    assert_eq!(first["action"]["title"], "Morning run");
+    assert_eq!(first["action"]["priority"], "p1");
+    assert_eq!(first["action"]["routine_id"], json!(routine_id));
+    assert_eq!(life.json(&["routine", "add-today", &routine_id]), first);
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Morning run"]);
 }

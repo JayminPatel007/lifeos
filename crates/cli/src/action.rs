@@ -1,0 +1,425 @@
+use std::collections::HashMap;
+use std::fmt::Write;
+
+use chrono::NaiveDate;
+use clap::{Args, Subcommand};
+use domain::{ActionId, NeuroBitId, Priority, ProjectId, TimeOfDay, Title, TopicId};
+use proto::lifeos::v1 as pb;
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::args::parse_id;
+use crate::date::{Day, parse_day};
+use crate::error::Error;
+use crate::priority;
+use crate::server::Server;
+use crate::text::OneLine;
+use crate::view::{
+    ActionView, Answer, Change, ChangedView, State, Titled, View, iso_date, linked, titled,
+};
+
+#[derive(Debug, PartialEq, Eq, Subcommand)]
+pub enum ActionCommand {
+    /// List every open Action, and the others of some days
+    ///
+    /// Every open Action is listed, whatever its Do Date. Beside them come the
+    /// Actions that were done, dropped, or due from --from to --to.
+    List {
+        /// The first day [default: today, or --to when that is earlier]
+        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        from: Option<Day>,
+        /// The last day [default: today, or --from when that is later]
+        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        to: Option<Day>,
+    },
+    /// Add an Action
+    Add(NewAction),
+    /// Mark an Action done
+    Complete {
+        /// An id from `lifeos today`
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// The day it was done: today or an earlier YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        on: Day,
+    },
+    /// Open a done or dropped Action again
+    Reopen {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+    },
+    /// Move an open Action to another day
+    Move {
+        /// An id from `lifeos today` or `lifeos action list`
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// The new Do Date: today, tomorrow, or YYYY-MM-DD
+        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        to: Day,
+    },
+    /// Let an open Action go. Nothing is deleted, and reopen brings it back
+    Drop {
+        /// An id from `lifeos today` or `lifeos action list`
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+    },
+    /// Change an Action's title
+    Rename {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// The new title, in quotes
+        #[arg(value_parser = Title::parse)]
+        title: Title,
+    },
+    /// Change an Action's priority
+    Priority {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// urgent, scheduled, p1, p2, p3, p4, quick, or reminder
+        #[arg(value_parser = priority::parse)]
+        priority: Priority,
+    },
+    /// Set or clear the time of day an Action is for
+    Time {
+        /// The id of an open or done Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// Such as 15:30
+        #[arg(value_name = "HH:MM", value_parser = TimeOfDay::parse)]
+        #[arg(required_unless_present = "no_time", conflicts_with = "no_time")]
+        time: Option<TimeOfDay>,
+        /// Clear the time
+        #[arg(long)]
+        no_time: bool,
+    },
+    /// Link an Action to a Project, or to none
+    ///
+    /// Either replaces the link of an Action that belongs to a Routine.
+    Link {
+        /// The id of an open or done Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// An id from `lifeos projects`
+        #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]
+        #[arg(required_unless_present = "no_project", conflicts_with = "no_project")]
+        project: Option<ProjectId>,
+        /// Unlink it
+        #[arg(long)]
+        no_project: bool,
+    },
+    /// Set or clear the NeuroBit that an Action puts to use
+    Neurobit {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// The id of the NeuroBit
+        #[arg(value_parser = parse_id::<NeuroBitId>)]
+        #[arg(
+            required_unless_present = "no_neurobit",
+            conflicts_with = "no_neurobit"
+        )]
+        neurobit: Option<NeuroBitId>,
+        /// Clear it
+        #[arg(long)]
+        no_neurobit: bool,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq, Args)]
+pub struct NewAction {
+    /// What to do, in quotes, such as "Buy milk"
+    #[arg(value_parser = Title::parse)]
+    title: Title,
+    /// The Do Date: today, tomorrow, or YYYY-MM-DD
+    #[arg(long = "do", value_name = "DATE", default_value = "today", value_parser = parse_day)]
+    do_date: Day,
+    /// urgent, scheduled, p1, p2, p3, p4, quick, or reminder
+    #[arg(long, default_value = "p2", value_parser = priority::parse)]
+    priority: Priority,
+    /// The time of day it is for, such as 15:30
+    #[arg(long, value_name = "HH:MM", value_parser = TimeOfDay::parse)]
+    time: Option<TimeOfDay>,
+    /// The Project it belongs to, with an id from `lifeos projects`
+    #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]
+    project: Option<ProjectId>,
+    /// The NeuroBit it puts to use
+    #[arg(long, value_name = "ID", value_parser = parse_id::<NeuroBitId>)]
+    neurobit: Option<NeuroBitId>,
+    /// A Topic it links to. Repeat it for more, up to 5
+    #[arg(long = "topic", value_name = "ID", value_parser = parse_id::<TopicId>)]
+    topics: Vec<TopicId>,
+    /// A UUID for the new Action. A repeat with the same id and fields adds nothing
+    #[arg(long, value_name = "UUID", value_parser = parse_id::<ActionId>)]
+    id: Option<ActionId>,
+}
+
+impl ActionCommand {
+    pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
+        let mut focus = server.focus();
+        match self {
+            ActionCommand::List { from, to } => {
+                let from = from.map(|day| day.date(today));
+                let to = to.map(|day| day.date(today));
+                list(
+                    server,
+                    from.unwrap_or_else(|| to.map_or(today, |to| to.min(today))),
+                    to.unwrap_or_else(|| from.map_or(today, |from| from.max(today))),
+                )
+                .await
+            }
+            ActionCommand::Add(new) => new.add(server, today).await,
+            ActionCommand::Complete { id, on } => {
+                let reply = server.call(focus.complete_action(pb::CompleteActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    on: on.date(today).to_string(),
+                }));
+                changed(Change::Completed, reply.await?.action)
+            }
+            ActionCommand::Reopen { id } => {
+                let reply = server.call(focus.reopen_action(pb::ReopenActionRequest {
+                    id: Uuid::from(id).to_string(),
+                }));
+                changed(Change::Reopened, reply.await?.action)
+            }
+            ActionCommand::Move { id, to } => {
+                let reply = server.call(focus.reschedule_action(pb::RescheduleActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    to: to.date(today).to_string(),
+                    today: today.to_string(),
+                }));
+                changed(Change::Moved, reply.await?.action)
+            }
+            ActionCommand::Drop { id } => {
+                let reply = server.call(focus.drop_action(pb::DropActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    on: today.to_string(),
+                }));
+                changed(Change::Dropped, reply.await?.action)
+            }
+            ActionCommand::Rename { id, title } => {
+                let reply = server.call(focus.rename_action(pb::RenameActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    title: title.as_str().to_owned(),
+                }));
+                changed(Change::Renamed, reply.await?.action)
+            }
+            ActionCommand::Priority { id, priority } => {
+                let reply = server.call(focus.set_action_priority(pb::SetActionPriorityRequest {
+                    id: Uuid::from(id).to_string(),
+                    priority: priority::to_proto(priority).into(),
+                }));
+                changed(Change::Prioritized, reply.await?.action)
+            }
+            ActionCommand::Time { id, time, .. } => {
+                changed(Change::Timed, set_time(server, id, time).await?)
+            }
+            ActionCommand::Link { id, project, .. } => {
+                let reply = server.call(focus.link_action(pb::LinkActionRequest {
+                    id: Uuid::from(id).to_string(),
+                    project_id: project.map(|id| Uuid::from(id).to_string()),
+                }));
+                changed(Change::Linked, reply.await?.action)
+            }
+            ActionCommand::Neurobit { id, neurobit, .. } => {
+                let reply = server.call(focus.set_action_neuro_bit(pb::SetActionNeuroBitRequest {
+                    id: Uuid::from(id).to_string(),
+                    neurobit_id: neurobit.map(|id| Uuid::from(id).to_string()),
+                }));
+                changed(Change::NeuroBitSet, reply.await?.action)
+            }
+        }
+    }
+}
+
+impl NewAction {
+    /// The create takes no time and no Topics, so each needs a call after it.
+    async fn add(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
+        let id = self.id.unwrap_or_else(ActionId::new);
+        let request = pb::CreateActionRequest {
+            id: Uuid::from(id).to_string(),
+            title: self.title.as_str().to_owned(),
+            do_date: self.do_date.date(today).to_string(),
+            priority: priority::to_proto(self.priority).into(),
+            project_id: self.project.map(|id| Uuid::from(id).to_string()),
+            neurobit_id: self.neurobit.map(|id| Uuid::from(id).to_string()),
+        };
+        let mut action = server
+            .call(server.focus().create_action(request))
+            .await
+            .map_err(|e| e.of_create("Action", id))?
+            .action;
+        if self.time.is_some() {
+            action = set_time(server, id, self.time)
+                .await
+                .map_err(|e| e.after_add(id))?;
+        }
+        if !self.topics.is_empty() {
+            let request = pb::SetActionTopicsRequest {
+                action_id: Uuid::from(id).to_string(),
+                topic_ids: self
+                    .topics
+                    .into_iter()
+                    .map(|id| Uuid::from(id).to_string())
+                    .collect(),
+            };
+            action = server
+                .call(server.knowledge().set_action_topics(request))
+                .await
+                .map_err(|e| e.after_add(id))?
+                .action;
+        }
+        changed(Change::Added, action)
+    }
+}
+
+async fn set_time(
+    server: &Server,
+    id: ActionId,
+    time: Option<TimeOfDay>,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionTimeRequest {
+        id: Uuid::from(id).to_string(),
+        time: time.map(|time| time.to_string()),
+    };
+    let reply = server.call(server.focus().set_action_time(request)).await?;
+    Ok(reply.action)
+}
+
+pub fn changed(change: Change, action: Option<pb::Action>) -> Result<Answer, Error> {
+    let action = action.ok_or_else(|| Error::unreadable("an answer without its Action"))?;
+    Ok(ChangedView::new(change, action)?.into())
+}
+
+async fn list(server: &Server, from: NaiveDate, to: NaiveDate) -> Result<Answer, Error> {
+    let (mut alignment, mut neurobits, mut topics) =
+        (server.alignment(), server.knowledge(), server.knowledge());
+    let (actions, alignment, neurobits, topics) = tokio::try_join!(
+        server.list_actions(from, to),
+        server.call(alignment.list_alignment(pb::ListAlignmentRequest {})),
+        server.call(neurobits.list_neuro_bit_summaries(pb::ListNeuroBitSummariesRequest {})),
+        server.call(topics.list_topics(pb::ListTopicsRequest {})),
+    )?;
+    let titles = Titles {
+        projects: (alignment.projects.into_iter())
+            .map(|project| (project.id, project.title))
+            .collect(),
+        routines: (alignment.routines.into_iter())
+            .map(|routine| (routine.id, routine.title))
+            .collect(),
+        neurobits: (neurobits.neurobits.into_iter())
+            .map(|neurobit| (neurobit.id, neurobit.title))
+            .collect(),
+        topics: (topics.topics.into_iter())
+            .filter_map(|summary| summary.topic)
+            .map(|topic| (topic.id, topic.title))
+            .collect(),
+    };
+    Ok(ActionsView {
+        from,
+        to,
+        actions: (actions.actions.into_iter())
+            .map(|action| ListedAction::new(action, &actions.open_success_ids, &titles))
+            .collect::<Result<_, _>>()?,
+    }
+    .into())
+}
+
+struct Titles {
+    projects: HashMap<String, String>,
+    routines: HashMap<String, String>,
+    neurobits: HashMap<String, String>,
+    topics: HashMap<String, String>,
+}
+
+#[derive(Debug, Serialize)]
+struct ActionsView {
+    #[serde(serialize_with = "iso_date")]
+    from: NaiveDate,
+    #[serde(serialize_with = "iso_date")]
+    to: NaiveDate,
+    /// By Do Date.
+    actions: Vec<ListedAction>,
+}
+
+#[derive(Debug, Serialize)]
+struct ListedAction {
+    #[serde(flatten)]
+    action: ActionView,
+    /// Absent for one that is not open. `lifeos day show` has those stars.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    starred: Option<bool>,
+    project: Option<Titled>,
+    routine: Option<Titled>,
+    neurobit: Option<Titled>,
+    topics: Vec<Titled>,
+}
+
+impl ListedAction {
+    fn new(action: pb::Action, starred: &[String], titles: &Titles) -> Result<Self, Error> {
+        Ok(ListedAction {
+            project: linked(action.project_id.as_ref(), &titles.projects)?,
+            routine: linked(action.routine_id.as_ref(), &titles.routines)?,
+            neurobit: linked(action.neurobit_id.as_ref(), &titles.neurobits)?,
+            topics: (action.topic_ids.iter())
+                .map(|id| titled(id, &titles.topics))
+                .collect::<Result<_, _>>()?,
+            starred: (action.completed_on.is_none() && action.dropped_on.is_none())
+                .then(|| starred.contains(&action.id)),
+            action: ActionView::new(action)?,
+        })
+    }
+}
+
+impl View for ActionsView {
+    fn text(&self) -> String {
+        if self.actions.is_empty() {
+            return format!(
+                "No open Actions, and no others from {} to {}.",
+                self.from, self.to
+            );
+        }
+        let mut text = String::new();
+        for ListedAction {
+            action,
+            starred,
+            project,
+            routine,
+            neurobit,
+            topics,
+        } in &self.actions
+        {
+            let star = if *starred == Some(true) { "★" } else { " " };
+            let time = action.time.as_deref().unwrap_or("");
+            write!(
+                text,
+                "{}  {}  {star} {:<9} {time:<5}  {}",
+                action.id,
+                action.do_date,
+                action.priority,
+                OneLine(&action.title)
+            )
+            .expect("a String takes every write");
+            match action.state {
+                State::Open => {}
+                State::Done => text += "  [done]",
+                State::Dropped => text += "  [dropped]",
+            }
+            let links = [
+                ("Project", project),
+                ("Routine", routine),
+                ("NeuroBit", neurobit),
+            ];
+            let links = links
+                .into_iter()
+                .filter_map(|(kind, link)| link.as_ref().map(|link| (kind, link)));
+            for (kind, link) in links.chain(topics.iter().map(|topic| ("Topic", topic))) {
+                text += &format!("  [{kind}: {}]", OneLine(&link.title));
+            }
+            text.push('\n');
+        }
+        text
+    }
+}

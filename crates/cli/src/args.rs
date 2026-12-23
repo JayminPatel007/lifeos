@@ -4,12 +4,13 @@ use std::net::SocketAddr;
 use chrono::NaiveDate;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Args, CommandFactory, Parser, Subcommand};
-use domain::{ActionId, Priority, ProjectId, Title};
 use uuid::Uuid;
 
-use crate::date::{Day, parse_date, parse_day};
+use crate::action::ActionCommand;
+use crate::date::parse_date;
+use crate::day::DayCommand;
 use crate::error::Error;
-use crate::priority;
+use crate::routine::RoutineCommand;
 use crate::target::Target;
 use crate::view::VERSION;
 
@@ -69,61 +70,15 @@ pub enum Command {
     Today,
     /// List the Active Projects, with their ids
     Projects,
-    /// Add, complete, reopen, move, or drop an Action
+    /// List, add, complete, or change Actions
     #[command(subcommand)]
     Action(ActionCommand),
-}
-
-#[derive(Debug, PartialEq, Eq, Subcommand)]
-pub enum ActionCommand {
-    /// Add an Action
-    Add {
-        /// What to do, in quotes, such as "Buy milk"
-        #[arg(value_parser = Title::parse)]
-        title: Title,
-        /// The Do Date: today, tomorrow, or YYYY-MM-DD
-        #[arg(long = "do", value_name = "DATE", default_value = "today", value_parser = parse_day)]
-        do_date: Day,
-        /// urgent, scheduled, p1, p2, p3, p4, quick, or reminder
-        #[arg(long, default_value = "p2", value_parser = priority::parse)]
-        priority: Priority,
-        /// The Project it belongs to, with an id from `lifeos projects`
-        #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]
-        project: Option<ProjectId>,
-        /// A UUID for the new Action. A repeat with the same id and fields adds nothing
-        #[arg(long, value_name = "UUID", value_parser = parse_id::<ActionId>)]
-        id: Option<ActionId>,
-    },
-    /// Mark an Action done
-    Complete {
-        /// An id from `lifeos today`
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
-        /// The day it was done: today or an earlier YYYY-MM-DD
-        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
-        on: Day,
-    },
-    /// Open a done or dropped Action again
-    Reopen {
-        /// The id of the Action
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
-    },
-    /// Move an open Action to another day
-    Move {
-        /// An id from `lifeos today`
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
-        /// The new Do Date: today, tomorrow, or YYYY-MM-DD
-        #[arg(long, value_name = "DATE", value_parser = parse_day)]
-        to: Day,
-    },
-    /// Let an open Action go. Nothing is deleted, and reopen brings it back
-    Drop {
-        /// An id from `lifeos today`
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
-    },
+    /// Put a Routine on today's list
+    #[command(subcommand)]
+    Routine(RoutineCommand),
+    /// Read a day's entry, star its success Actions, or write its reflection
+    #[command(subcommand)]
+    Day(DayCommand),
 }
 
 impl ServerArgs {
@@ -252,7 +207,7 @@ fn names_a_flag(e: &clap::Error) -> bool {
     matches!(e.get(ContextKind::InvalidArg), Some(ContextValue::String(arg)) if arg.starts_with('-'))
 }
 
-fn parse_id<T: From<Uuid>>(raw: &str) -> Result<T, String> {
+pub fn parse_id<T: From<Uuid>>(raw: &str) -> Result<T, String> {
     Uuid::parse_str(raw)
         .map(T::from)
         .map_err(|_| "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71".to_owned())

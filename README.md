@@ -128,6 +128,16 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
 | `lifeos action move <id> --to tomorrow` | Moves an open Action to another day |
 | `lifeos action drop <id>` | Drops an open Action |
+| `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to` |
+| `lifeos action rename <id> "Buy oat milk"` | Changes an Action's title |
+| `lifeos action priority <id> p1` | Changes its priority |
+| `lifeos action time <id> 15:30` | Sets its time of day, or clears it with `--no-time` |
+| `lifeos action link <id> --project <id>` | Links it to a Project, or to none with `--no-project` |
+| `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use, or clears it with `--no-neurobit` |
+| `lifeos routine add-today <id>` | Puts a Routine on today's list |
+| `lifeos day show` | Shows a day's success Actions and its reflection |
+| `lifeos day star <action-id>` | Stars a success Action of the day. `unstar` takes the star away |
+| `lifeos day reflect --reflection "Slept well."` | Writes the day's reflection |
 
 Every command needs exactly one of these, so that nothing changes your own data by accident:
 
@@ -137,6 +147,10 @@ Every command needs exactly one of these, so that nothing changes your own data 
 
 A date is `today`, `tomorrow`, or `YYYY-MM-DD`. `lifeos action add --help` lists the priorities.
 
+A long text has two flags, such as `--reflection "<text>"` and `--reflection-file <path>`, where `-` is stdin. `--append` adds the text as a paragraph after what is there.
+
+Two programs can change the same text at once. The JSON of `lifeos day show` has a `version`. Pass it back as `--if-version` to save only if nothing changed meanwhile.
+
 With `--json`, a command prints one JSON document, and an error is JSON on stderr. The exit code says what happened:
 
 | Exit code | Meaning |
@@ -145,18 +159,18 @@ With `--json`, a command prints one JSON document, and an error is JSON on stder
 | 1 | Something else failed |
 | 2 | The arguments are wrong, and nothing was sent |
 | 3 | LifeOS did not answer. An `action add` may have landed all the same. The error gives its id: run the same command again with `--id` and that id, and the Action is added once |
-| 4 | LifeOS refused, such as for an id it does not know |
+| 4 | LifeOS refused, such as for an id it does not know. With the code `stale`, the text changed after you read it, and nothing was saved |
 
 ### Ask an AI agent
 
 Installing LifeOS also gives Claude Code, Codex, Cursor, and Gemini CLI [a skill](skills/lifeos/SKILL.md) for `lifeos`. Ask one of them "What should I do today?" or "Add a call with the bank tomorrow". [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the links are.
 
-To let Claude Code read LifeOS without asking you each time, add this to `~/.claude/settings.json`. It still asks before it changes anything:
+To let Claude Code read LifeOS without asking you each time, add this to `~/.claude/settings.json`. It still asks before it changes anything, and before it reads a private text, such as a reflection:
 
 ```json
 {
   "permissions": {
-    "allow": ["Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)"]
+    "allow": ["Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)"]
   }
 }
 ```
