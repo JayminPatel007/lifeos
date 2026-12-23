@@ -280,6 +280,8 @@ extension Scenario {
         }
         try app.press("Show 2026")
         try app.see("DuoCycles, 0 in 2026")
+        try app.see("2026, is over")
+        try check(!app.names().contains { $0.contains("priorities achieved") }, "no count of priorities in a year without a DuoCycle")
         try shoot(app, "last-year")
         try app.press("Show 2027")
         try app.press("Show 2028")

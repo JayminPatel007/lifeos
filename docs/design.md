@@ -257,7 +257,7 @@ Other cases of the time strip:
 |---|---|---|
 | No DuoCycle | None | No cells. One line: "A DuoCycle is eight weeks toward one to three priorities. Start one, and the days left show here.", with **New DuoCycle** at the right. The DuoCycle screen has no strip then, because it says the same |
 | DuoCycle saved, not begun | Days until it starts, and "days until / your DuoCycle starts" | All cells `text_2`, no today mark |
-| Past year | "0" and "days left / in 2026" | All months `gone` |
+| Past year | "2026" and "is over" | All months `gone` |
 | Coming year | Days until 1 January, and "days until / 2028 starts" | All months `text_2` |
 
 ## 7. Lines: the shared drawing rules
@@ -636,7 +636,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 - **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long, and otherwise 10 to its right.
 - **Dropped Goals** are not shown.
 
-**Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun, weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
+**Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun (left out when none has), weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
 
 **Annual review.** A page with a back button, the year, and **Complete**.
 

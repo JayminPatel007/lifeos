@@ -200,9 +200,11 @@ struct YearScreen: View {
         let done = year.goalsCompleted.compactMap(year.life.alignment.goal)
         return HStack(spacing: isNarrow ? 16 : 36) {
             fact("\(done.count)", done.count == 1 ? "Goal completed" : "Goals completed", done.first?.title ?? "none yet")
-            fact(
-                "\(year.priorities.count(where: \.isAchieved)) of \(year.priorities.count)", "priorities achieved",
-                "in \(year.begunCycles.count) DuoCycle\(year.begunCycles.count == 1 ? "" : "s")")
+            if !year.priorities.isEmpty {
+                fact(
+                    "\(year.priorities.count(where: \.isAchieved)) of \(year.priorities.count)", "priorities achieved",
+                    "in \(year.begunCycles.count) DuoCycle\(year.begunCycles.count == 1 ? "" : "s")")
+            }
             fact("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews", "complete")
             PlainButton("\(year.notables.count) Notables, see Remembrance") { store.go(.remembrance(self.year)) } label: {
                 fact("\(year.notables.count)", year.notables.count == 1 ? "Notable" : "Notables", "see Remembrance")
