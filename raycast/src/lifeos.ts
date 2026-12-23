@@ -2,10 +2,14 @@
 
 import { actionCalls } from "./calls/actions.ts";
 import { alignmentCalls } from "./calls/alignment.ts";
+import { cycleCalls } from "./calls/cycles.ts";
+import { dayCalls } from "./calls/days.ts";
+import { knowledgeCalls } from "./calls/knowledge.ts";
 import { trackerCalls } from "./calls/trackers.ts";
 import { runnerOf, type Cli } from "./cli.ts";
 
-export type { Answer, LifeOsError, Titled } from "./cli.ts";
+export { all } from "./cli.ts";
+export type { Answer, LifeOsError, Titled, VersionedText } from "./cli.ts";
 export {
   PRIORITIES,
   timeProblem,
@@ -22,13 +26,23 @@ export {
   type Routine,
   type ShownGoal,
 } from "./calls/alignment.ts";
+export type * from "./calls/cycles.ts";
+export { NEUROBIT_KINDS } from "./calls/knowledge.ts";
+export type * from "./calls/knowledge.ts";
 export { valueText, type Tracker } from "./calls/trackers.ts";
 
 export type LifeOs = ReturnType<typeof lifeOsAt>;
 
 export function lifeOsAt(cli: Cli) {
   const run = runnerOf(cli);
-  return { ...actionCalls(run), ...alignmentCalls(run), ...trackerCalls(run) };
+  return {
+    ...actionCalls(run),
+    ...alignmentCalls(run),
+    ...dayCalls(run),
+    ...cycleCalls(run),
+    ...knowledgeCalls(run),
+    ...trackerCalls(run),
+  };
 }
 
 export function fromPreferences({ instance, lifeosPath }: Preferences) {

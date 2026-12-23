@@ -63,6 +63,31 @@ export function only<K extends string, T>(key: K, value: z.ZodType<T>): z.ZodTyp
   return z.object({ [key]: value }).transform((document) => document[key] as T);
 }
 
+/** Every answer, or the first failure among them. */
+export async function all<T extends readonly unknown[]>(
+  ...asked: { [K in keyof T]: Promise<Answer<T[K]>> }
+): Promise<Answer<T>> {
+  const values: unknown[] = [];
+  for (const answer of await Promise.all<Answer<unknown>>(asked)) {
+    if (!answer.ok) return answer;
+    values.push(answer.value);
+  }
+  return { ok: true, value: values as unknown as T };
+}
+
+/** A long text, with the version that a save over it has to name. */
+export interface VersionedText {
+  text: string;
+  version: number;
+}
+
+/** The arguments and the stdin that set a long text. The CLI refuses an empty stdin. */
+export function longText(field: string, text: string): { args: string[]; stdin?: string } {
+  return text.trim() === ""
+    ? { args: [`--${field}`, ""] }
+    : { args: [`--${field}-file`, "-"], stdin: text };
+}
+
 export const titled = z.object({ id: z.string(), title: z.string() });
 export type Titled = z.infer<typeof titled>;
 

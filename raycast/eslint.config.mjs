@@ -1,4 +1,7 @@
 import raycastConfig from "@raycast/eslint-config";
 import { defineConfig, globalIgnores } from "eslint/config";
 
-export default defineConfig([globalIgnores(["dist", "raycast-env.d.ts"]), ...raycastConfig]);
+export default defineConfig([
+  globalIgnores(["dist", ".raycast-build-*", "raycast-env.d.ts"]),
+  ...raycastConfig,
+]);

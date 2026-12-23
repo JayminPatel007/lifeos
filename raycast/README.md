@@ -1,13 +1,21 @@
 # LifeOS for Raycast
 
-Commands and a Root Search widget. They run the [`lifeos` command line](../README.md#use-the-command-line), so the extension has no rules of its own.
+Commands and Root Search widgets. They run the [`lifeos` command line](../README.md#use-the-command-line), so the extension has no rules of its own.
 
 - **Add Action** adds an Action with a Do Date, a priority, and a Project.
 - **Today** lists the Backlog and today's Actions. It completes, moves, stars, and drops them, and changes their title, priority, time, Project, NeuroBit, and Topics. The star of a Backlog Action brings it to today.
 - **Goals and Projects** lists your Goals by Life Aspiration. A Goal opens with its Projects and Routines. You can create and edit all three, and change their status.
 - **Routines** adds a Routine to today, and pauses, resumes, creates, and edits Routines.
 - **Log Trackers** shows today's value of each active Tracker, and records or clears it.
+- **Reflect** writes the reflection of today or an earlier day.
+- **DuoCycle** shows the week and the priorities, and marks one achieved or not. Start a DuoCycle in the app.
+- **Weekly Review** shows what this week or the week before brought. It checks off the steps, writes the notes, and completes or reopens the review.
+- **Search Knowledge** finds NeuroBits, People, and Topics, and opens the page of each. It moves Media along, rates it, and marks a NeuroBit or a Person Notable.
+- **Add NeuroBit** and **Log Interaction** are forms for quick capture.
 - The **Today** widget shows the first open Actions, starred ones first, and completes them.
+- The **Trackers** widget shows today's value of each active Tracker, and the **DuoCycle** widget shows the week and its priorities.
+
+When a reflection or the notes of a review changed elsewhere while you typed, nothing is overwritten. The form keeps your text, shows the newer one, and lets you load it or put it above yours.
 
 ## Install it
 
@@ -23,7 +31,7 @@ npm run dev
 Then, in Raycast:
 
 1. Open the settings of the LifeOS extension, and set **Which LifeOS** to **Production**. It starts as Development, so nothing touches your own data before that. The commands say **Development Data** in their title until you do.
-2. Run **Manage Widgets**, and add **Today**.
+2. Run **Manage Widgets**, and add **Today**, **Trackers**, and **DuoCycle**.
 
 After an update of this folder, run both commands again.
 

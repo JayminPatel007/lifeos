@@ -11,6 +11,7 @@ import {
 import { lifeos, screenTitle } from "./screen.tsx";
 import { TextForm } from "./text-form.tsx";
 import { change } from "./toasts.ts";
+import { TopicPicker } from "./topic-picker.tsx";
 import { label } from "./words.ts";
 
 /** Every change of an open Action that leaves it open. */
@@ -97,7 +98,7 @@ export function ActionEdits({ action, reload }: { action: OpenAction; reload: ()
           title="Set NeuroBit"
           icon={Icon.LightBulb}
           shortcut={{ modifiers: ["cmd", "shift"], key: "n" }}
-          load={lifeos.neurobitChoices}
+          load={lifeos.neurobits}
           none="No NeuroBit"
           chosen={action.neurobit_id ?? undefined}
           choose={(neurobit) => edit("NeuroBit set", () => lifeos.setNeuroBit(id, neurobit))}
@@ -196,7 +197,7 @@ function TopicsForm({
   save: (topicIds: string[]) => Promise<boolean>;
 }) {
   const { pop } = useNavigation();
-  const { data: topics, isLoading } = usePromise(lifeos.topicChoices);
+  const { data: topics, isLoading } = usePromise(lifeos.topics);
 
   // Without the Topics there is nothing to submit: it would unlink them all.
   return (
@@ -217,11 +218,7 @@ function TopicsForm({
       }
     >
       {topics?.ok && (
-        <Form.TagPicker id="topicIds" title="Topics" defaultValue={chosen} info="Up to 5">
-          {topics.value.map(({ id, title }) => (
-            <Form.TagPicker.Item key={id} value={id} title={title} />
-          ))}
-        </Form.TagPicker>
+        <TopicPicker id="topicIds" topics={topics.value} defaultValue={chosen} info="Up to 5" />
       )}
       {topics?.ok === false && <Form.Description title="No Topics" text={topics.error.message} />}
     </Form>

@@ -2,7 +2,7 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "lifeos",
   "title": "LifeOS",
-  "description": "See and change your day in LifeOS",
+  "description": "See and change your day, your reviews, and your Knowledge in LifeOS",
   "icon": "icon.png",
   "author": "lifeos",
   "platforms": [
@@ -50,6 +50,48 @@
       "subtitle": "LifeOS",
       "description": "Record today's value of each Tracker",
       "mode": "view"
+    },
+    {
+      "name": "reflect",
+      "title": "Reflect",
+      "subtitle": "LifeOS",
+      "description": "Write how the day went",
+      "mode": "view"
+    },
+    {
+      "name": "duo-cycle",
+      "title": "DuoCycle",
+      "subtitle": "LifeOS",
+      "description": "See the week and the priorities, and mark one achieved",
+      "mode": "view"
+    },
+    {
+      "name": "weekly-review",
+      "title": "Weekly Review",
+      "subtitle": "LifeOS",
+      "description": "See what the week brought, check off the steps, and write the notes",
+      "mode": "view"
+    },
+    {
+      "name": "knowledge",
+      "title": "Search Knowledge",
+      "subtitle": "LifeOS",
+      "description": "Find NeuroBits, People, and Topics, and rate or mark what mattered",
+      "mode": "view"
+    },
+    {
+      "name": "add-neurobit",
+      "title": "Add NeuroBit",
+      "subtitle": "LifeOS",
+      "description": "Add Media, a Note, or a Document to LifeOS",
+      "mode": "view"
+    },
+    {
+      "name": "log-interaction",
+      "title": "Log Interaction",
+      "subtitle": "LifeOS",
+      "description": "Note that you were in touch with a Person",
+      "mode": "view"
     }
   ],
   "widgets": [
@@ -57,6 +99,18 @@
       "name": "today",
       "title": "Today",
       "description": "The open Actions of today and the Backlog",
+      "interval": "15m"
+    },
+    {
+      "name": "trackers",
+      "title": "Trackers",
+      "description": "Today's value of each active Tracker",
+      "interval": "15m"
+    },
+    {
+      "name": "duo-cycle",
+      "title": "DuoCycle",
+      "description": "The week of the DuoCycle and its priorities",
       "interval": "15m"
     }
   ],
@@ -92,8 +146,8 @@
     "dev": "ray develop",
     "build": "ray build -e dist -o dist",
     "lint": "eslint . && prettier --check .",
-    "test": "node --test tests/lifeos.test.ts tests/day.test.ts tests/words.test.ts",
-    "test:real": "node --test tests/real.test.ts tests/goals.real.test.ts"
+    "test": "node --test tests/lifeos.test.ts tests/day.test.ts tests/words.test.ts tests/draft.test.ts tests/reviews.test.ts tests/knowledge.test.ts",
+    "test:real": "node --test tests/real.test.ts tests/goals.real.test.ts tests/reviews.real.test.ts"
   },
   "dependencies": {
     "@raycast/api": "^2.18.1",

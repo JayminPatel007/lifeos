@@ -1,5 +1,6 @@
 import { Action, ActionPanel, Alert, confirmAlert, Icon, Keyboard, List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
+import { EMPTY_TRACKERS } from "./day.ts";
 import { valueText, type Tracker } from "./lifeos.ts";
 import { Empty, lifeos, Reload, screenTitle } from "./screen.tsx";
 import { TextForm } from "./text-form.tsx";
@@ -14,15 +15,7 @@ export default function LogTrackers() {
       navigationTitle={screenTitle("Log Trackers")}
       searchBarPlaceholder="Search Trackers"
     >
-      <Empty
-        answer={answer}
-        words={{
-          title: "No active Trackers",
-          subtitle: "Add one in the LifeOS app",
-          cannot: "Cannot show the Trackers",
-        }}
-        reload={revalidate}
-      />
+      <Empty answer={answer} words={EMPTY_TRACKERS} reload={revalidate} />
       {answer?.ok && (
         <List.Section title={answer.value.date}>
           {answer.value.trackers.map((tracker) => (

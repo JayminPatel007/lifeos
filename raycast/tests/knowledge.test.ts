@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  canRate,
+  filtered,
+  linkCounts,
+  markOf,
+  nextStages,
+  personMarkdown,
+  topicMarkdown,
+  urlProblem,
+  type Collections,
+} from "../src/knowledge-model.ts";
+import type { TopicPage } from "../src/lifeos.ts";
+import { plain } from "../src/plain.ts";
+
+const topic = { id: "t", title: "Sleep", goals: 0, actions: 2, neurobits: 1, people: 0 };
+
+test("Media moves only to the stages that LifeOS allows, and nothing else has one", () => {
+  assert.deepEqual(nextStages({ stage: "plan" }), ["viewing", "completed"]);
+  assert.deepEqual(nextStages({ stage: "viewing" }), ["completed"]);
+  assert.deepEqual(nextStages({ stage: "completed" }), ["viewing"]);
+  assert.deepEqual(nextStages({ stage: null }), []);
+});
+
+test("only completed Media can be rated", () => {
+  assert.equal(canRate({ stage: "completed" }), true);
+  for (const stage of ["plan", "viewing", null] as const) assert.equal(canRate({ stage }), false);
+});
+
+test("a filter shows one kind, and All shows every one", () => {
+  const collections: Collections = {
+    neurobits: [],
+    people: [{ id: "p", name: "Ana", last_interaction: null, topics: [] }],
+    topics: [topic],
+  };
+
+  assert.deepEqual(filtered(collections, "all"), collections);
+  assert.deepEqual(filtered(collections, "topics"), { neurobits: [], people: [], topics: [topic] });
+});
+
+test("a mark belongs to an item of its own kind", () => {
+  const mark = { id: "m", item: { kind: "person", id: "x" }, marked_on: "2027-01-11", note: "" };
+
+  assert.equal(markOf([mark], "person", "x"), mark);
+  assert.equal(markOf([mark], "neurobit", "x"), undefined);
+});
+
+test("a Topic counts only what links to it", () => {
+  assert.equal(linkCounts(topic), "2 Actions, 1 NeuroBit");
+  assert.equal(linkCounts({ ...topic, actions: 0, neurobits: 0 }), "");
+});
+
+test("a URL is blank, or an address on the web", () => {
+  for (const url of [undefined, " ", "https://example.com/a?b=c", " HTTP://example.com "]) {
+    assert.equal(urlProblem(url), undefined);
+  }
+  for (const url of ["example.com", "ftp://example.com", "javascript:alert(1)", "https://"]) {
+    assert.ok(urlProblem(url), url);
+  }
+});
+
+test("typed text keeps its lines and indents, and no part of it is Markdown", () => {
+  assert.equal(plain("one\ntwo\n\nthree"), "one  \ntwo\n\nthree");
+  assert.equal(plain("  - [a](b)"), "\u00a0\u00a0\\- \\[a\\]\\(b\\)");
+  assert.equal(plain("Zoë 👩‍👩‍👧 “hi”"), "Zoë 👩‍👩‍👧 “hi”");
+});
+
+test("a Person's page has the note, and each interaction with its day", () => {
+  const person = { id: "p", title: "Ana" };
+  const markdown = personMarkdown({
+    person: { id: "p", name: "Ana", note: "Met in Porto", topics: [] },
+    interactions: [
+      {
+        id: "i",
+        person,
+        on: "2027-01-11",
+        note: "Had coffee",
+        topics: [{ id: "t", title: "Sleep" }],
+      },
+    ],
+  });
+
+  for (const part of ["Met in Porto", "### 11 Jan 2027", "Had coffee", "About Sleep"]) {
+    assert.ok(markdown.includes(part), part);
+  }
+});
+
+test("a Topic's page has a section only for what links to it", () => {
+  const page: TopicPage = {
+    topic: { id: "t", title: "Sleep", description: "" },
+    goals: [],
+    open_actions: [{ id: "a", title: "Buy a pillow", do_date: "2027-01-12" }],
+    recent_done: [],
+    neurobits: [],
+    people: [],
+    interactions: [],
+  };
+
+  assert.ok(topicMarkdown(page).includes("## Open Actions\n\n- Buy a pillow, 12 Jan 2027"));
+  assert.ok(!topicMarkdown(page).includes("## Goals"));
+  assert.ok(topicMarkdown({ ...page, open_actions: [] }).includes("Nothing links to it."));
+});

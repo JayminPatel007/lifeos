@@ -1,3 +1,4 @@
+import { failureState } from "./failure.ts";
 import type { Answer, OpenAction } from "./lifeos.ts";
 
 /** Raycast shows no more than these. */
@@ -21,6 +22,12 @@ export const EMPTY_TODAY: EmptyWords = {
   cannot: "Cannot show today",
 };
 
+export const EMPTY_TRACKERS: EmptyWords = {
+  title: "No active Trackers",
+  subtitle: "Add one in the LifeOS app",
+  cannot: "Cannot show the Trackers",
+};
+
 export function emptyState(
   answer: Answer<unknown>,
   isDevelopment: boolean,
@@ -29,16 +36,5 @@ export function emptyState(
   if (answer.ok) {
     return { title, subtitle: isDevelopment ? "In the development data" : subtitle };
   }
-  const { kind, message } = answer.error;
-  switch (kind) {
-    case "cli-not-found":
-      return { title: "CLI not found", subtitle: message };
-    case "unreachable":
-      return { title: "LifeOS is not running", subtitle: message };
-    case "refused":
-    case "stale":
-    case "unreadable":
-    case "other":
-      return { title: cannot, subtitle: message };
-  }
+  return failureState(answer.error, cannot);
 }
