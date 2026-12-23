@@ -1,0 +1,207 @@
+//! Every call of the server has a command, or a reason to have none. And
+//! every command is in the skill, and in the table that `failures` runs.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::failures::COMMANDS;
+use crate::rig::lifeos;
+
+enum Use {
+    /// The commands that make the call.
+    By(&'static [&'static str]),
+    /// No command makes it, for this reason.
+    #[expect(dead_code, reason = "the reason is for the reader")]
+    Never(&'static str),
+    /// Issue #161 has yet to bring its command.
+    ToDo,
+}
+use Use::{By, Never, ToDo};
+
+const CALLS: &[(&str, Use)] = &[
+    // System
+    ("Ping", By(&["status"])),
+    // Focus
+    ("CreateAction", By(&["action add"])),
+    ("ListFocus", By(&["today"])),
+    (
+        "ListActions",
+        By(&[
+            "today",
+            "action list",
+            "day show",
+            "day star",
+            "day unstar",
+            "day reflect",
+        ]),
+    ),
+    ("LinkAction", By(&["action link"])),
+    ("SetActionNeuroBit", By(&["action neurobit"])),
+    ("RescheduleAction", By(&["action move"])),
+    ("SetActionTime", By(&["action add", "action time"])),
+    ("RenameAction", By(&["action rename"])),
+    ("SetActionPriority", By(&["action priority"])),
+    ("DropAction", By(&["action drop"])),
+    ("CompleteAction", By(&["action complete"])),
+    ("ReopenAction", By(&["action reopen"])),
+    ("AddRoutineToday", By(&["routine add-today"])),
+    ("PlanRoutines", By(&["today"])),
+    // Alignment
+    ("CreateAspiration", ToDo),
+    ("CreateGoal", ToDo),
+    ("EditGoal", ToDo),
+    ("SetGoalTracker", ToDo),
+    ("CreateProject", ToDo),
+    ("EditProject", ToDo),
+    ("SetGoalStatus", ToDo),
+    ("ListAspirations", ToDo),
+    ("GetAspirationDashboard", ToDo),
+    ("ListAlignment", By(&["action list"])),
+    ("GetPillars", ToDo),
+    ("SetPillars", ToDo),
+    ("CreateRoutine", ToDo),
+    ("EditRoutine", ToDo),
+    ("SetRoutineStatus", ToDo),
+    ("SetProjectStatus", ToDo),
+    ("ListActiveProjects", By(&["projects"])),
+    // Days and reviews
+    (
+        "GetDailyEntry",
+        By(&["day show", "day star", "day unstar", "day reflect"]),
+    ),
+    (
+        "SaveDailyEntry",
+        By(&["day star", "day unstar", "day reflect"]),
+    ),
+    ("CreateDuoCycle", ToDo),
+    ("SaveDuoCycle", ToDo),
+    ("CurrentDuoCycle", ToDo),
+    ("GetWeeklyReview", ToDo),
+    ("SaveWeeklyReview", ToDo),
+    ("GetAnnualReview", ToDo),
+    ("SaveAnnualReview", ToDo),
+    // Trackers
+    ("DefineTracker", ToDo),
+    ("SaveTracker", ToDo),
+    ("ListTrackers", ToDo),
+    ("RecordValue", ToDo),
+    ("ClearValue", ToDo),
+    ("ListValues", ToDo),
+    ("SummarizeTrackers", ToDo),
+    // Knowledge
+    ("CreateTopic", ToDo),
+    ("UpdateTopic", ToDo),
+    ("ListTopics", By(&["action list"])),
+    ("SetActionTopics", By(&["action add"])),
+    ("SetGoalTopics", ToDo),
+    ("GetTopicPage", ToDo),
+    ("CreateNeuroBit", ToDo),
+    ("SaveNeuroBit", ToDo),
+    ("ListNeuroBits", ToDo),
+    ("ListNeuroBitSummaries", By(&["action list"])),
+    ("CreatePerson", ToDo),
+    ("SavePerson", ToDo),
+    ("ListPeople", ToDo),
+    ("GetPerson", ToDo),
+    ("AddInteraction", ToDo),
+    ("EditInteraction", ToDo),
+    ("ListInteractions", ToDo),
+    ("MarkNotable", ToDo),
+    ("EditNotable", ToDo),
+    ("UnmarkNotable", ToDo),
+    ("ListNotables", ToDo),
+];
+
+#[test]
+fn every_call_has_a_row() {
+    let mut calls = Vec::new();
+    for file in files_under(&repository().join("proto"), "proto") {
+        let text = fs::read_to_string(file).unwrap();
+        calls.extend(text.lines().filter_map(|line| {
+            let (name, _) = line.trim().strip_prefix("rpc ")?.split_once('(')?;
+            Some(name.trim().to_owned())
+        }));
+    }
+    calls.sort_unstable();
+    let mut rows: Vec<_> = CALLS.iter().map(|(call, _)| (*call).to_owned()).collect();
+    rows.sort_unstable();
+
+    assert_eq!(rows, calls, "left: the table, right: the .proto files");
+}
+
+#[test]
+fn every_command_has_a_row_and_an_example() {
+    let commands = commands();
+    let in_rows: BTreeSet<_> = (CALLS.iter())
+        .flat_map(|(_, by)| match by {
+            By(commands) => *commands,
+            Never(_) | ToDo => &[],
+        })
+        .map(|command| (*command).to_owned())
+        .collect();
+    assert_eq!(in_rows, commands, "left: the table, right: --help");
+
+    for command in &commands {
+        let words: Vec<_> = command.split(' ').collect();
+        assert!(
+            COMMANDS.iter().any(|example| example.starts_with(&words)),
+            "`failures::COMMANDS` has no {command}"
+        );
+    }
+}
+
+#[test]
+fn the_skill_has_every_command() {
+    let skill: String = files_under(&repository().join("skills/lifeos"), "md")
+        .iter()
+        .map(|file| fs::read_to_string(file).unwrap())
+        .collect();
+
+    for command in commands() {
+        let is_there = skill
+            .split(&format!("lifeos {command}"))
+            .skip(1)
+            .any(|rest| rest.starts_with([' ', '`']));
+        assert!(is_there, "the skill has no `lifeos {command}`");
+    }
+}
+
+/// Every command that `--help` lists, such as "action add".
+fn commands() -> BTreeSet<String> {
+    let mut commands = BTreeSet::new();
+    let mut groups = vec![String::new()];
+    while let Some(group) = groups.pop() {
+        let args: Vec<_> = group.split_whitespace().chain(["--help"]).collect();
+        let help = lifeos(&args).stdout;
+        let Some((_, listed)) = help.split_once("Commands:\n") else {
+            assert!(commands.insert(group), "a command is listed twice");
+            continue;
+        };
+        let names = listed
+            .lines()
+            .take_while(|line| !line.is_empty())
+            .filter(|line| line.starts_with("  ") && !line.starts_with("   "))
+            .filter_map(|line| line.split_whitespace().next())
+            .filter(|name| *name != "help");
+        groups.extend(names.map(|name| format!("{group} {name}").trim().to_owned()));
+    }
+    commands
+}
+
+fn repository() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn files_under(folder: &Path, extension: &str) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(files_under(&path, extension));
+        } else if path.extension().is_some_and(|found| found == extension) {
+            files.push(path);
+        }
+    }
+    files
+}

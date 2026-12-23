@@ -1,9 +1,9 @@
 //! A server on a database of its own for one test, and `lifeos` run on it.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -48,6 +48,22 @@ impl LifeOs {
     pub fn run(&self, args: &[&str]) -> Run {
         let addr = self.addr().to_string();
         lifeos(&[args, &["--server", &addr, "--today", TODAY]].concat())
+    }
+
+    /// As `run`, with `stdin` for the command to read.
+    pub fn run_with_stdin(&self, args: &[&str], stdin: &str) -> Run {
+        let addr = self.addr().to_string();
+        let mut child = lifeos_command(&[args, &["--server", &addr, "--today", TODAY]].concat())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("run lifeos");
+        let mut pipe = child.stdin.take().expect("stdin is piped");
+        pipe.write_all(stdin.as_bytes())
+            .expect("lifeos reads stdin");
+        drop(pipe);
+        Run::of(child.wait_with_output().expect("lifeos exits"))
     }
 
     /// Runs `lifeos <args> --json`, which must succeed.
@@ -142,6 +158,14 @@ pub struct Run {
 }
 
 impl Run {
+    fn of(output: Output) -> Self {
+        Run {
+            exit: output.status.code().expect("lifeos exits by itself"),
+            stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
+            stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+        }
+    }
+
     /// The error of a failed run with `--json`, which leaves stdout empty.
     pub fn error(&self) -> Value {
         assert_eq!(self.stdout, "", "{self:?}");
@@ -152,12 +176,7 @@ impl Run {
 }
 
 pub fn lifeos(args: &[&str]) -> Run {
-    let output = lifeos_command(args).output().expect("run lifeos");
-    Run {
-        exit: output.status.code().expect("lifeos exits by itself"),
-        stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
-        stderr: String::from_utf8(output.stderr).expect("stderr is UTF-8"),
-    }
+    Run::of(lifeos_command(args).output().expect("run lifeos"))
 }
 
 pub fn lifeos_command(args: &[&str]) -> Command {

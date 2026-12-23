@@ -6,8 +6,9 @@ use uuid::Uuid;
 
 use crate::rig::{LifeOs, TODAY, lifeos};
 
-/// Each command, with arguments that are right.
-const COMMANDS: &[&[&str]] = &[
+/// Each command, with arguments that are right. `coverage` checks that none
+/// is missing.
+pub const COMMANDS: &[&[&str]] = &[
     &["status"],
     &["today"],
     &["projects"],
@@ -16,6 +17,17 @@ const COMMANDS: &[&[&str]] = &[
     &["action", "reopen", ID],
     &["action", "move", ID, "--to", "tomorrow"],
     &["action", "drop", ID],
+    &["action", "list", "--from", TODAY],
+    &["action", "rename", ID, "Buy oat milk"],
+    &["action", "priority", ID, "p1"],
+    &["action", "time", ID, "15:30"],
+    &["action", "link", ID, "--no-project"],
+    &["action", "neurobit", ID, "--no-neurobit"],
+    &["routine", "add-today", ID],
+    &["day", "show"],
+    &["day", "star", ID],
+    &["day", "unstar", ID],
+    &["day", "reflect", "--reflection", "- Ran before work"],
 ];
 const ID: &str = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 
@@ -57,6 +69,25 @@ fn a_wrong_argument_says_what_to_type() {
         ),
         (&["action", "drop", "0198b1c2"], "full id"),
         (&["action", "move", ID], "--to"),
+        (&["action", "time", ID], "HH:MM"),
+        (&["action", "time", ID, "9:30"], "15:30"),
+        (&["action", "time", ID, "09:30", "--no-time"], "--no-time"),
+        (&["action", "link", ID], "--project"),
+        (&["action", "neurobit", ID], "NEUROBIT"),
+        (&["day", "reflect"], "--reflection"),
+        (
+            &["day", "reflect", "--reflection", "--append"],
+            "right after",
+        ),
+        (
+            &["day", "reflect", "--reflection-file", "no/such"],
+            "no/such",
+        ),
+        // The tests give no stdin, as when a program before a pipe fails.
+        (
+            &["day", "reflect", "--reflection-file", "-"],
+            "stdin is empty",
+        ),
     ] {
         let run = lifeos(&[args, &["--server", "127.0.0.1:1"]].concat());
 

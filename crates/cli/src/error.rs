@@ -26,13 +26,23 @@ pub enum Error {
     Refused { refusal: Refusal, message: String },
     #[error("{0}")]
     Internal(String),
-    /// An add that may have landed all the same.
+    /// A create that may have landed all the same. `thing` is what it makes,
+    /// such as "Action".
     #[error(
-        "{cause} The Action may or may not have been added. Run the same command again with \
-         --id {} and the same fields, and it is added once",
-        Uuid::from(*.id)
+        "{cause} The {thing} may or may not have been added. Run the same command again with \
+         --id {id} and the same fields, and it is added once"
     )]
-    AddUnknown { id: ActionId, cause: Box<Error> },
+    CreateUnknown {
+        thing: &'static str,
+        id: Uuid,
+        cause: Box<Error>,
+    },
+    /// The Action is there, and a later call of the same add failed.
+    #[error(
+        "The Action was added with the id {id}, but its time or Topics are not all set: {cause} \
+         To finish it, run the command again with --id {id}, corrected if need be"
+    )]
+    HalfAdded { id: Uuid, cause: Box<Error> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +51,8 @@ pub enum Refusal {
     Conflict,
     Invalid,
     NotAllowed,
+    /// It changed after it was read.
+    Stale,
 }
 
 impl Error {
@@ -62,6 +74,7 @@ impl Error {
             Code::AlreadyExists => Refusal::Conflict,
             Code::InvalidArgument => Refusal::Invalid,
             Code::FailedPrecondition => Refusal::NotAllowed,
+            Code::Aborted => return Self::stale(),
             code => {
                 return Error::Internal(format!(
                     "the server failed: {}.",
@@ -76,6 +89,25 @@ impl Error {
             refusal,
             message: status.message().to_owned(),
         }
+    }
+
+    pub fn stale() -> Self {
+        Error::Refused {
+            refusal: Refusal::Stale,
+            message: "it changed after you read it, so nothing was saved. Read it again, and \
+                      make your change to what it says now"
+                .to_owned(),
+        }
+    }
+
+    pub fn is_stale(&self) -> bool {
+        matches!(
+            self,
+            Error::Refused {
+                refusal: Refusal::Stale,
+                ..
+            }
+        )
     }
 
     fn no_connection(target: Target) -> Self {
@@ -93,14 +125,22 @@ impl Error {
         ))
     }
 
-    /// The failure of an add of `id`. Only a refusal says that nothing landed.
-    pub fn of_add(self, id: ActionId) -> Self {
+    /// The failure of a create. Only a refusal says that nothing landed.
+    pub fn of_create(self, thing: &'static str, id: impl Into<Uuid>) -> Self {
         match self {
-            Error::Unreachable(_) | Error::Internal(_) => Error::AddUnknown {
-                id,
+            Error::Unreachable(_) | Error::Internal(_) => Error::CreateUnknown {
+                thing,
+                id: id.into(),
                 cause: Box::new(self),
             },
-            Error::Usage { .. } | Error::Refused { .. } | Error::AddUnknown { .. } => self,
+            _ => self,
+        }
+    }
+
+    pub fn after_add(self, id: ActionId) -> Self {
+        Error::HalfAdded {
+            id: id.into(),
+            cause: Box::new(self),
         }
     }
 
@@ -113,9 +153,10 @@ impl Error {
                 Refusal::Conflict => "conflict",
                 Refusal::Invalid => "invalid",
                 Refusal::NotAllowed => "refused",
+                Refusal::Stale => "stale",
             },
             Error::Internal(_) => "internal",
-            Error::AddUnknown { cause, .. } => cause.code(),
+            Error::CreateUnknown { cause, .. } | Error::HalfAdded { cause, .. } => cause.code(),
         }
     }
 
@@ -125,7 +166,9 @@ impl Error {
             Error::Usage { .. } => 2,
             Error::Unreachable(_) => 3,
             Error::Refused { .. } => 4,
-            Error::AddUnknown { cause, .. } => cause.exit_code(),
+            Error::CreateUnknown { cause, .. } | Error::HalfAdded { cause, .. } => {
+                cause.exit_code()
+            }
         }
     }
 
@@ -138,8 +181,15 @@ impl Error {
             _ => self.to_string(),
         };
         let mut error = json!({ "code": self.code(), "message": message });
-        if let Error::AddUnknown { id, .. } = self {
-            error["action_id"] = json!(Uuid::from(*id).to_string());
+        match self {
+            Error::CreateUnknown {
+                thing: "Action",
+                id,
+                ..
+            }
+            | Error::HalfAdded { id, .. } => error["action_id"] = json!(id.to_string()),
+            Error::CreateUnknown { id, .. } => error["id"] = json!(id.to_string()),
+            _ => {}
         }
         json!({ "error": error }).to_string()
     }
@@ -156,6 +206,7 @@ mod tests {
             (Status::already_exists("no"), "conflict", 4),
             (Status::invalid_argument("no"), "invalid", 4),
             (Status::failed_precondition("no"), "refused", 4),
+            (Status::aborted("no"), "stale", 4),
             (Status::unavailable("no"), "unreachable", 3),
             (Status::deadline_exceeded("no"), "unreachable", 3),
             (Status::internal("no"), "internal", 1),
@@ -170,7 +221,7 @@ mod tests {
     #[test]
     fn an_add_carries_its_id_unless_the_server_refused_it() {
         let id: ActionId = Uuid::from_u128(0x0198b1c2_7d3e_7a10_9c44_5a1f0e6b2d71).into();
-        let of_add = |status| Error::from_status(&status, Target::Dev).of_add(id);
+        let of_add = |status| Error::from_status(&status, Target::Dev).of_create("Action", id);
 
         for (status, code, exit) in [
             (Status::unavailable("no"), "unreachable", 3),

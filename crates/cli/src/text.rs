@@ -1,20 +1,12 @@
 //! The answers and errors as text for a person. Each Action is one line.
 
-use std::fmt;
+use std::fmt::{self, Write};
 
 use crate::error::Error;
 use crate::view::{
-    Change, ChangedView, FocusItem, ProjectsView, StatusView, Timing, TodayView, View,
+    Change, ChangedAction, ChangedView, FocusItem, ProjectsView, StatusView, Timing, TodayView,
+    View,
 };
-
-pub fn view(view: &View) -> String {
-    match view {
-        View::Status(status) => status_text(status),
-        View::Today(today) => today_text(today),
-        View::Projects(projects) => projects_text(projects),
-        View::Changed(changed) => changed_text(changed),
-    }
-}
 
 pub fn error(e: &Error) -> String {
     match e {
@@ -23,6 +15,30 @@ pub fn error(e: &Error) -> String {
             help: Some(help),
         } => format!("error: {message}\n\n{}", help.trim_end()),
         _ => format!("error: {e}"),
+    }
+}
+
+impl View for StatusView {
+    fn text(&self) -> String {
+        status_text(self)
+    }
+}
+
+impl View for TodayView {
+    fn text(&self) -> String {
+        today_text(self)
+    }
+}
+
+impl View for ProjectsView {
+    fn text(&self) -> String {
+        projects_text(self)
+    }
+}
+
+impl View for ChangedView {
+    fn text(&self) -> String {
+        changed_text(self)
     }
 }
 
@@ -72,7 +88,12 @@ fn projects_text(ProjectsView { projects }: &ProjectsView) -> String {
 }
 
 fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
-    let action = &action.action;
+    let ChangedAction {
+        action,
+        project_id,
+        neurobit_id,
+        ..
+    } = action;
     let title = OneLine(&action.title);
     let do_date = &action.do_date;
     let what = match change {
@@ -81,6 +102,26 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
         Change::Reopened => format!("Reopened \"{title}\", for {do_date}."),
         Change::Moved => format!("Moved \"{title}\" to {do_date}."),
         Change::Dropped => format!("Dropped \"{title}\"{}.", on(&action.dropped_on)),
+        Change::Renamed => format!("Renamed it to \"{title}\"."),
+        Change::Prioritized => {
+            format!("Set the priority of \"{title}\" to {}.", action.priority)
+        }
+        Change::Timed => match &action.time {
+            Some(time) => format!("Set the time of \"{title}\" to {time}."),
+            None => format!("\"{title}\" has no time now."),
+        },
+        Change::Linked => match project_id {
+            Some(id) => format!("Linked \"{title}\" to the Project {id}."),
+            None => format!("\"{title}\" belongs to no Project now."),
+        },
+        Change::NeuroBitSet => match neurobit_id {
+            Some(id) => format!("\"{title}\" uses the NeuroBit {id} now."),
+            None => format!("\"{title}\" uses no NeuroBit now."),
+        },
+        Change::PutOnToday => format!(
+            "\"{title}\" is on the list for {do_date}, {}.",
+            action.priority
+        ),
     };
     format!("{what}\nId: {}", action.id)
 }
@@ -102,6 +143,7 @@ impl fmt::Display for FocusLine<'_> {
             starred,
             project,
             routine,
+            ..
         } = self.0;
         write!(
             f,
@@ -130,15 +172,29 @@ impl fmt::Display for FocusLine<'_> {
 
 /// Free text with a space for each character that would break the line,
 /// reorder it, or drive the terminal.
-struct OneLine<'a>(&'a str);
+pub struct OneLine<'a>(pub &'a str);
 
 impl fmt::Display for OneLine<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for c in self.0.chars() {
-            let is_unsafe =
-                c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-            fmt::Write::write_char(f, if is_unsafe { ' ' } else { c })?;
-        }
-        Ok(())
+        write_safe(self.0, false, f)
     }
+}
+
+/// Free text that keeps its lines and tabs, and is otherwise as in `OneLine`.
+pub struct Paragraphs<'a>(pub &'a str);
+
+impl fmt::Display for Paragraphs<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_safe(self.0, true, f)
+    }
+}
+
+fn write_safe(text: &str, keep_lines: bool, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    for c in text.chars() {
+        let is_layout = keep_lines && matches!(c, '\n' | '\t');
+        let is_unsafe =
+            c.is_control() || matches!(c, '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        f.write_char(if is_unsafe && !is_layout { ' ' } else { c })?;
+    }
+    Ok(())
 }

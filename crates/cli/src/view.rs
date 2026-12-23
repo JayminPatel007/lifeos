@@ -19,28 +19,33 @@ pub const VERSION: &str = match option_env!("LIFEOS_VERSION") {
     None => "dev",
 };
 
-#[derive(Debug, Serialize)]
-#[serde(untagged)]
-pub enum View {
-    Status(StatusView),
-    Today(TodayView),
-    Projects(ProjectsView),
-    Changed(ChangedView),
+/// What a command answers, for a program and for a person.
+pub trait View: Serialize {
+    fn text(&self) -> String;
 }
 
-impl View {
-    pub fn to_json(&self) -> String {
+/// A view in both of its forms.
+pub struct Answer {
+    pub json: String,
+    pub text: String,
+}
+
+impl<V: View> From<V> for Answer {
+    fn from(view: V) -> Self {
         #[derive(Serialize)]
-        struct Document<'a> {
+        struct Document<'a, V> {
             schema_version: u32,
             #[serde(flatten)]
-            view: &'a View,
+            view: &'a V,
         }
-        serde_json::to_string(&Document {
-            schema_version: SCHEMA_VERSION,
-            view: self,
-        })
-        .expect("a view has only string keys")
+        Answer {
+            json: serde_json::to_string(&Document {
+                schema_version: SCHEMA_VERSION,
+                view: &view,
+            })
+            .expect("a view has only string keys"),
+            text: view.text(),
+        }
     }
 }
 
@@ -81,6 +86,8 @@ pub struct FocusItem {
     pub starred: Option<bool>,
     pub project: Option<Titled>,
     pub routine: Option<Titled>,
+    pub neurobit_id: Option<String>,
+    pub topic_ids: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -103,6 +110,12 @@ pub enum Change {
     Reopened,
     Moved,
     Dropped,
+    Renamed,
+    Prioritized,
+    Timed,
+    Linked,
+    NeuroBitSet,
+    PutOnToday,
 }
 
 /// An Action as a change returns it, with ids and no titles.
@@ -112,6 +125,8 @@ pub struct ChangedAction {
     pub action: ActionView,
     pub project_id: Option<String>,
     pub routine_id: Option<String>,
+    pub neurobit_id: Option<String>,
+    pub topic_ids: Vec<String>,
 }
 
 /// What every answer says about an Action.
@@ -142,8 +157,8 @@ pub enum Timing {
     Today,
 }
 
-/// A Project or a Routine.
-#[derive(Debug, Serialize)]
+/// Something that another thing links to, by its name.
+#[derive(Debug, Clone, Serialize)]
 pub struct Titled {
     pub id: String,
     pub title: String,
@@ -212,6 +227,8 @@ impl ChangedView {
             action: ChangedAction {
                 project_id: action.project_id.clone(),
                 routine_id: action.routine_id.clone(),
+                neurobit_id: action.neurobit_id.clone(),
+                topic_ids: action.topic_ids.clone(),
                 action: ActionView::new(action)?,
             },
         })
@@ -233,6 +250,8 @@ impl FocusItem {
         Ok(FocusItem {
             project: linked(action.project_id.as_ref(), &titles.projects)?,
             routine: linked(action.routine_id.as_ref(), &titles.routines)?,
+            neurobit_id: action.neurobit_id.clone(),
+            topic_ids: action.topic_ids.clone(),
             action: ActionView::new(action)?,
             timing,
             starred,
@@ -241,7 +260,7 @@ impl FocusItem {
 }
 
 impl ActionView {
-    fn new(action: pb::Action) -> Result<Self, Error> {
+    pub fn new(action: pb::Action) -> Result<Self, Error> {
         Ok(ActionView {
             state: match (&action.completed_on, &action.dropped_on) {
                 (None, None) => State::Open,
@@ -261,19 +280,23 @@ impl ActionView {
     }
 }
 
-fn linked(id: Option<&String>, titles: &HashMap<String, String>) -> Result<Option<Titled>, Error> {
-    id.map(|id| {
-        let title = titles
-            .get(id)
-            .ok_or_else(|| Error::unreadable("an Action whose Project or Routine has no title"))?;
-        Ok(Titled {
-            id: id.clone(),
-            title: title.clone(),
-        })
-    })
-    .transpose()
+pub fn linked(
+    id: Option<&String>,
+    titles: &HashMap<String, String>,
+) -> Result<Option<Titled>, Error> {
+    id.map(|id| titled(id, titles)).transpose()
 }
 
-fn iso_date<S: Serializer>(date: &NaiveDate, serializer: S) -> Result<S::Ok, S::Error> {
+pub fn titled(id: &str, titles: &HashMap<String, String>) -> Result<Titled, Error> {
+    let title = titles
+        .get(id)
+        .ok_or_else(|| Error::unreadable("a link to something that has no title"))?;
+    Ok(Titled {
+        id: id.to_owned(),
+        title: title.clone(),
+    })
+}
+
+pub fn iso_date<S: Serializer>(date: &NaiveDate, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.collect_str(date)
 }

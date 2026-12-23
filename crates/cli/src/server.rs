@@ -2,23 +2,20 @@ use std::future::Future;
 use std::time::Duration;
 
 use chrono::NaiveDate;
-use domain::{ActionId, Priority, ProjectId, Title};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
+use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use proto::lifeos::v1::{
-    Action, CompleteActionRequest, CreateActionRequest, DropActionRequest, ListActionsRequest,
-    ListActionsResponse, ListActiveProjectsRequest, ListFocusRequest, ListFocusResponse,
-    PingRequest, PingResponse, PlanRoutinesRequest, Project, ReopenActionRequest,
-    RescheduleActionRequest,
+    ListActionsRequest, ListActionsResponse, ListActiveProjectsRequest, ListFocusRequest,
+    ListFocusResponse, PingRequest, PingResponse, PlanRoutinesRequest, Project,
 };
 use tokio::time::timeout;
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Response, Status};
-use uuid::Uuid;
 
 use crate::error::Error;
-use crate::priority;
 use crate::target::Target;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
@@ -65,11 +62,14 @@ impl Server {
             .await
     }
 
-    pub async fn list_actions(&self, day: NaiveDate) -> Result<ListActionsResponse, Error> {
-        let day = day.to_string();
+    pub async fn list_actions(
+        &self,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<ListActionsResponse, Error> {
         self.call(self.focus().list_actions(ListActionsRequest {
-            from: day.clone(),
-            to: day,
+            from: from.to_string(),
+            to: to.to_string(),
         }))
         .await
     }
@@ -82,84 +82,27 @@ impl Server {
         Ok(reply.projects)
     }
 
-    /// A repeat with the same id and fields adds nothing.
-    pub async fn create_action(
-        &self,
-        id: ActionId,
-        title: &Title,
-        do_date: NaiveDate,
-        priority: Priority,
-        project: Option<ProjectId>,
-    ) -> Result<Action, Error> {
-        let request = CreateActionRequest {
-            id: Uuid::from(id).to_string(),
-            title: title.as_str().to_owned(),
-            do_date: do_date.to_string(),
-            priority: priority::to_proto(priority).into(),
-            project_id: project.map(|id| Uuid::from(id).to_string()),
-            neurobit_id: None,
-        };
-        changed(self.call(self.focus().create_action(request)).await?.action)
-    }
-
-    pub async fn complete_action(&self, id: ActionId, on: NaiveDate) -> Result<Action, Error> {
-        let request = CompleteActionRequest {
-            id: Uuid::from(id).to_string(),
-            on: on.to_string(),
-        };
-        changed(
-            self.call(self.focus().complete_action(request))
-                .await?
-                .action,
-        )
-    }
-
-    pub async fn reopen_action(&self, id: ActionId) -> Result<Action, Error> {
-        let request = ReopenActionRequest {
-            id: Uuid::from(id).to_string(),
-        };
-        changed(self.call(self.focus().reopen_action(request)).await?.action)
-    }
-
-    pub async fn reschedule_action(
-        &self,
-        id: ActionId,
-        to: NaiveDate,
-        today: NaiveDate,
-    ) -> Result<Action, Error> {
-        let request = RescheduleActionRequest {
-            id: Uuid::from(id).to_string(),
-            to: to.to_string(),
-            today: today.to_string(),
-        };
-        changed(
-            self.call(self.focus().reschedule_action(request))
-                .await?
-                .action,
-        )
-    }
-
-    pub async fn drop_action(&self, id: ActionId, on: NaiveDate) -> Result<Action, Error> {
-        let request = DropActionRequest {
-            id: Uuid::from(id).to_string(),
-            on: on.to_string(),
-        };
-        changed(self.call(self.focus().drop_action(request)).await?.action)
-    }
-
     fn system(&self) -> SystemServiceClient<Channel> {
         SystemServiceClient::new(self.channel.clone())
     }
 
-    fn focus(&self) -> FocusServiceClient<Channel> {
+    pub fn focus(&self) -> FocusServiceClient<Channel> {
         FocusServiceClient::new(self.channel.clone())
     }
 
-    fn alignment(&self) -> AlignmentServiceClient<Channel> {
+    pub fn alignment(&self) -> AlignmentServiceClient<Channel> {
         AlignmentServiceClient::new(self.channel.clone())
     }
 
-    async fn call<T>(
+    pub fn cycles(&self) -> CycleServiceClient<Channel> {
+        CycleServiceClient::new(self.channel.clone())
+    }
+
+    pub fn knowledge(&self) -> KnowledgeServiceClient<Channel> {
+        KnowledgeServiceClient::new(self.channel.clone())
+    }
+
+    pub async fn call<T>(
         &self,
         reply: impl Future<Output = Result<Response<T>, Status>>,
     ) -> Result<T, Error> {
@@ -173,8 +116,4 @@ impl Server {
             ))),
         }
     }
-}
-
-fn changed(action: Option<Action>) -> Result<Action, Error> {
-    action.ok_or_else(|| Error::unreadable("an answer without its Action"))
 }
