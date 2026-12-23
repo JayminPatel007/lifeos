@@ -1,0 +1,174 @@
+import LifeOSDomain
+
+/// A server in memory, which refuses a save over a newer version as the real one does.
+///
+/// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
+/// What no test asks for yet refuses.
+actor FakeServer {
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, reschedule, life }
+
+    let today: Day
+    let alignment: Alignment
+    private(set) var actions: [Action]
+    private(set) var cycle: DuoCycle?
+    private(set) var trackers: [Tracker]
+    private(set) var bits: [NeuroBit]
+    private(set) var entries: [Day: DailyEntry]
+
+    private var toHold: Set<Request> = []
+    private var held: [Request: [CheckedContinuation<Void, Never>]] = [:]
+
+    init(
+        today: Day, alignment: Alignment = Alignment(aspirations: [], goals: [], projects: [], routines: []),
+        actions: [Action] = [], cycle: DuoCycle? = nil, trackers: [Tracker] = [], bits: [NeuroBit] = [],
+        entries: [DailyEntry] = []
+    ) {
+        (self.today, self.alignment, self.actions) = (today, alignment, actions)
+        (self.cycle, self.trackers, self.bits) = (cycle, trackers, bits)
+        self.entries = Dictionary(uniqueKeysWithValues: entries.map { ($0.date, $0) })
+    }
+
+    func hold(_ request: Request) { toHold.insert(request) }
+    /// How many requests of a kind wait now.
+    func waiting(_ request: Request) -> Int { held[request]?.count ?? 0 }
+    /// Lets the one go that has waited the longest.
+    func release(_ request: Request) { if waiting(request) > 0 { held[request]?.removeFirst().resume() } }
+
+    private func arrive(_ request: Request) async {
+        guard toHold.remove(request) != nil else { return }
+        await withCheckedContinuation { held[request, default: []].append($0) }
+    }
+    private func check(_ version: Int64, _ stored: Int64) throws(ServerRefusal) {
+        if version != stored { throw ServerRefusal(.changedElsewhere, "Someone else changed this") }
+    }
+    /// Takes the star of an Action that leaves its day, which changes the entry of that day.
+    private func takeStar(of id: RecordID<Action>) {
+        for (day, entry) in entries where entry.isStarred(id) {
+            entries[day] = DailyEntry(
+                date: day, success: entry.success.filter { $0 != id }, reflection: entry.reflection, version: entry.version + 1)
+        }
+    }
+    private var refusal: ServerRefusal { ServerRefusal(.refused, "The fake server cannot do this") }
+}
+
+extension FakeServer: ScreenReader {
+    func ping() async throws(ServerRefusal) {}
+    func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
+        await arrive(.life)
+        return LifeData(
+            today: today, alignment: alignment, actions: actions, duoCycle: cycle, trackers: trackers)
+    }
+    func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
+        DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day))
+    }
+    func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot { throw refusal }
+    func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
+    func knowledge() async throws(ServerRefusal) -> KnowledgeData {
+        KnowledgeData(neuroBits: bits, people: [], interactions: [])
+    }
+    func completedReviews(in cycle: DuoCycle) async throws(ServerRefusal) -> Set<Day> { [] }
+}
+
+extension FakeServer: CycleRepository {
+    func save(_ entry: DailyEntry) async throws(ServerRefusal) -> DailyEntry {
+        await arrive(.saveEntry)
+        try check(entry.version, entries[entry.date]?.version ?? 0)
+        let stored = DailyEntry(
+            date: entry.date, success: entry.success, reflection: entry.reflection, version: entry.version + 1)
+        entries[entry.date] = stored
+        return stored
+    }
+    func save(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal) {
+        await arrive(.saveCycle)
+        try check(cycle.version, self.cycle?.version ?? 0)
+        self.cycle = DuoCycle(id: cycle.id, start: cycle.start, priorities: cycle.priorities, version: cycle.version + 1)
+    }
+    func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview { throw refusal }
+    func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview { throw refusal }
+    func create(_ cycle: DuoCycle) async throws(ServerRefusal) { throw refusal }
+}
+
+extension FakeServer: TrackerRepository {
+    /// Moving one shifts others, and each that shifts goes up one version.
+    func save(_ tracker: Tracker) async throws(ServerRefusal) {
+        await arrive(.saveTracker)
+        guard let stored = trackers.first(where: { $0.id == tracker.id }) else { throw refusal }
+        var active = trackers.filter { $0.id != tracker.id && !$0.isArchived }
+        let archived = trackers.filter { $0.id != tracker.id && $0.isArchived } + (tracker.isArchived ? [tracker] : [])
+        if !tracker.isArchived {
+            guard (0...active.count).contains(tracker.position) else { throw refusal }
+            active.insert(tracker, at: tracker.position)
+        }
+        try check(tracker.version, stored.version)
+        let before = Dictionary(uniqueKeysWithValues: trackers.map { ($0.id, $0) })
+        trackers = (active.enumerated().map { $1.with(position: $0) } + archived).map { next in
+            guard next != before[next.id] else { return next }
+            return Tracker(
+                id: next.id, name: next.name, kind: next.kind, isArchived: next.isArchived, position: next.position,
+                version: next.version + 1)
+        }
+    }
+    func define(_ tracker: Tracker) async throws(ServerRefusal) { throw refusal }
+    func record(_ value: TrackedValue?, for tracker: RecordID<Tracker>, on day: Day, today: Day) async throws(ServerRefusal) {
+        throw refusal
+    }
+}
+
+extension FakeServer: ActionRepository {
+    func reschedule(_ id: RecordID<Action>, to day: Day, today: Day) async throws(ServerRefusal) {
+        await arrive(.reschedule)
+        guard let index = actions.firstIndex(where: { $0.id == id }) else { throw refusal }
+        actions[index] = actions[index].moved(to: day, today: today)
+        takeStar(of: id)
+    }
+    func planRoutines(today: Day) async throws(ServerRefusal) {}
+    func create(_ action: Action) async throws(ServerRefusal) { throw refusal }
+    func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
+    func reopen(_ id: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
+    func drop(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
+    func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal) { throw refusal }
+    func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal) { throw refusal }
+    func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
+    func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) { throw refusal }
+    func use(_ bit: RecordID<NeuroBit>?, for action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
+    func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
+    func addToday(_ routine: RecordID<Routine>, today: Day) async throws(ServerRefusal) { throw refusal }
+}
+
+extension FakeServer: KnowledgeRepository {
+    func save(_ bit: NeuroBit) async throws(ServerRefusal) -> NeuroBit {
+        await arrive(.saveBit)
+        guard let index = bits.firstIndex(where: { $0.id == bit.id }) else { throw refusal }
+        try check(bit.version, bits[index].version)
+        bits[index] = NeuroBit(
+            id: bit.id, title: bit.title, kind: bit.kind, url: bit.url, body: bit.body, topics: bit.topics,
+            version: bit.version + 1)
+        return bits[index]
+    }
+    func create(_ topic: Topic) async throws(ServerRefusal) { throw refusal }
+    func save(_ topic: Topic) async throws(ServerRefusal) { throw refusal }
+    func create(_ bit: NeuroBit) async throws(ServerRefusal) { throw refusal }
+    func create(_ person: Person) async throws(ServerRefusal) { throw refusal }
+    func save(_ person: Person) async throws(ServerRefusal) { throw refusal }
+    func add(_ interaction: Interaction) async throws(ServerRefusal) { throw refusal }
+    func edit(_ interaction: Interaction) async throws(ServerRefusal) { throw refusal }
+    func mark(_ notable: Notable) async throws(ServerRefusal) { throw refusal }
+    func setNote(_ note: String, of notable: RecordID<Notable>) async throws(ServerRefusal) { throw refusal }
+    func unmark(_ notable: RecordID<Notable>) async throws(ServerRefusal) { throw refusal }
+}
+
+extension FakeServer: AlignmentRepository {
+    func pillars() async throws(ServerRefusal) -> PillarsAndPurpose { PillarsAndPurpose() }
+    func save(_ pillars: PillarsAndPurpose) async throws(ServerRefusal) { throw refusal }
+    func create(_ aspiration: LifeAspiration) async throws(ServerRefusal) { throw refusal }
+    func create(_ goal: Goal) async throws(ServerRefusal) { throw refusal }
+    func save(_ goal: Goal) async throws(ServerRefusal) { throw refusal }
+    func create(_ project: Project) async throws(ServerRefusal) { throw refusal }
+    func save(_ project: Project) async throws(ServerRefusal) { throw refusal }
+    func create(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
+    func save(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
+    func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }
+    func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal) { throw refusal }
+    func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) { throw refusal }
+    func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }
+}

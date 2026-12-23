@@ -4,6 +4,25 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-24
+
+### Changed
+
+- When the tabs of your Life Aspirations do not fit, **All 9** at their right lists every one, and the tab of the open one is always in sight. ([#147])
+- With no NeuroBits yet, the screen says what they are and has one button to add the first. ([#153])
+
+### Fixed
+
+- Two quick changes to a DuoCycle priority, a Tracker, or a NeuroBit are both saved. Before, the second could be refused as someone else’s. ([#145])
+- The reflection is saved also when you move or drop a starred Action of that day at the same moment. Before, it could be refused as someone else’s change. ([#146])
+- The Action menu opens over the list, and no longer covers the Goal cards. ([#148])
+- A DuoCycle start date that is not a Monday suggests the Monday before it, such as 1 March for 2 March. ([#149])
+- A day with hundreds of Actions, and a long list of NeuroBits, open about as fast as short ones. The arrow keys keep the selected Action in sight. ([#150])
+- A past year says "2026 is over" instead of "0 days left", and a year with no DuoCycle has no count of priorities. ([#151])
+- The side panel of NeuroBits shows an item of the chosen filter, and the arrow keys stay in it. ([#152])
+- Buttons do not fade under the pointer when macOS asks for reduced motion. ([#154])
+- A late Project shows the title of its next Action, and its date follows. The date no longer covers "Planned" either. ([#155])
+
 ## [1.2.0] - 2026-12-24
 
 This release changes the database. Going back to 1.1.0 needs the backup that the install made. See [docs/releasing.md](docs/releasing.md#go-back).
@@ -116,7 +135,8 @@ The first release: a native Mac app and its server, which starts at login and ha
 - **Cycles:** the Week, DuoCycle, and Year, with weekly and annual reviews.
 - **Knowledge:** Topics, NeuroBits, People, and Notables to remember.
 
-[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.2.0...main
+[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.3.0...main
+[1.3.0]: https://github.com/JayminPatel007/lifeos/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/JayminPatel007/lifeos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/JayminPatel007/lifeos/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/JayminPatel007/lifeos/releases/tag/v1.0.0
@@ -190,3 +210,14 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#131]: https://github.com/JayminPatel007/lifeos/issues/131
 [#132]: https://github.com/JayminPatel007/lifeos/issues/132
 [#133]: https://github.com/JayminPatel007/lifeos/issues/133
+[#145]: https://github.com/JayminPatel007/lifeos/issues/145
+[#146]: https://github.com/JayminPatel007/lifeos/issues/146
+[#147]: https://github.com/JayminPatel007/lifeos/issues/147
+[#148]: https://github.com/JayminPatel007/lifeos/issues/148
+[#149]: https://github.com/JayminPatel007/lifeos/issues/149
+[#150]: https://github.com/JayminPatel007/lifeos/issues/150
+[#151]: https://github.com/JayminPatel007/lifeos/issues/151
+[#152]: https://github.com/JayminPatel007/lifeos/issues/152
+[#153]: https://github.com/JayminPatel007/lifeos/issues/153
+[#154]: https://github.com/JayminPatel007/lifeos/issues/154
+[#155]: https://github.com/JayminPatel007/lifeos/issues/155

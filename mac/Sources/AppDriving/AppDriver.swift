@@ -140,6 +140,11 @@ package final class AppDriver {
 
     package func height(of name: String) throws -> CGFloat { frame(try find(name))?.height ?? 0 }
 
+    /// Where a control or a text is on the display, in points.
+    package func area(of name: String, role: String = kAXButtonRole) throws -> CGRect {
+        frame(try find(name, role: role)) ?? .null
+    }
+
     /// The room for text in a field, in points.
     package func width(of name: String) throws -> CGFloat {
         frame(try find(name, role: kAXTextFieldRole))?.width ?? 0

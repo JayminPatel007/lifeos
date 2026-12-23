@@ -97,7 +97,8 @@ extension AppStore {
                     }
             }
             node = next(nodes, after: node ?? nodes.first)
-        case .neuroBits: selectedBit = next(knowledge?.neuroBits.map(\.id) ?? [], after: selectedBit)
+        case .neuroBits:
+            if let bit = next(knowledge?.neuroBits(in: bitFilter).map(\.id) ?? [], after: selectedBit) { choose(bit) }
         case .people: selectedPerson = next(knowledge?.quietestFirst.map(\.id) ?? [], after: selectedPerson)
         default: return false
         }

@@ -72,6 +72,18 @@ public struct NeuroBit: Identifiable, Equatable, Sendable {
             }
         }
     }
+    /// What the NeuroBits screen lists.
+    public enum Filter: String, CaseIterable, Sendable {
+        case all = "All", media = "Media", notes = "Notes", documents = "Documents"
+        public func includes(_ bit: NeuroBit) -> Bool {
+            switch self {
+            case .all: true
+            case .media: bit.stage != nil
+            case .notes: bit.kind == .note
+            case .documents: bit.kind == .document
+            }
+        }
+    }
     public let id: RecordID<NeuroBit>
     public let title: String
     public private(set) var kind: Kind
@@ -162,7 +174,7 @@ public struct Person: Identifiable, Equatable, Sendable {
 /// Everything in the Knowledge zone but the Topics, which every screen shares.
 public struct KnowledgeData: Equatable, Sendable {
     /// By title.
-    public let neuroBits: [NeuroBit]
+    public private(set) var neuroBits: [NeuroBit]
     public let people: [Person]
     /// Newest first for each Person.
     private let interactions: [RecordID<Person>: [Interaction]]
@@ -172,6 +184,12 @@ public struct KnowledgeData: Equatable, Sendable {
         self.people = people
         self.interactions = Dictionary(grouping: interactions, by: \.person)
             .mapValues { $0.sorted { $0.on > $1.on } }
+    }
+
+    /// Takes what the server stored in a save, before everything is read again.
+    public mutating func didStore(_ bit: NeuroBit) {
+        guard let index = neuroBits.firstIndex(where: { $0.id == bit.id }), bit.version >= neuroBits[index].version else { return }
+        neuroBits[index] = bit
     }
 
     public func interactions(with person: RecordID<Person>) -> [Interaction] { interactions[person] ?? [] }
@@ -197,8 +215,10 @@ public struct KnowledgeData: Equatable, Sendable {
     public func shown(_ chosen: RecordID<Person>?) -> RecordID<Person>? {
         people.contains { $0.id == chosen } ? chosen : quietestFirst.first?.id
     }
-    /// The NeuroBit to show: `chosen` while there is one, or else the first in the order of the screen.
-    public func shown(_ chosen: RecordID<NeuroBit>?) -> RecordID<NeuroBit>? {
+    public func neuroBits(in filter: NeuroBit.Filter) -> [NeuroBit] { neuroBits.filter(filter.includes) }
+    /// The NeuroBit to show: `chosen` while the filter has it, or else the first in the order of the screen.
+    public func shown(_ chosen: RecordID<NeuroBit>?, in filter: NeuroBit.Filter) -> RecordID<NeuroBit>? {
+        let neuroBits = neuroBits(in: filter)
         if neuroBits.contains(where: { $0.id == chosen }) { return chosen }
         let media = NeuroBit.Stage.allCases.lazy.compactMap { stage in neuroBits.first { $0.stage == stage } }
         return (media.first ?? neuroBits.first { $0.kind == .note } ?? neuroBits.first)?.id

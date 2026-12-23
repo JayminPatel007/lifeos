@@ -257,7 +257,7 @@ Other cases of the time strip:
 |---|---|---|
 | No DuoCycle | None | No cells. One line: "A DuoCycle is eight weeks toward one to three priorities. Start one, and the days left show here.", with **New DuoCycle** at the right. The DuoCycle screen has no strip then, because it says the same |
 | DuoCycle saved, not begun | Days until it starts, and "days until / your DuoCycle starts" | All cells `text_2`, no today mark |
-| Past year | "0" and "days left / in 2026" | All months `gone` |
+| Past year | "2026" and "is over" | All months `gone` |
 | Coming year | Days until 1 January, and "days until / 2028 starts" | All months `text_2` |
 
 ## 7. Lines: the shared drawing rules
@@ -287,7 +287,7 @@ Other cases of the time strip:
 | Completed Goal | Filled circle, 18 across, with a check |
 | Conversation with a Person | Filled circle, 12 across, `text` |
 
-**When labels collide.** Each line has one row above it (next Action at the left, warning at the right) and one below it (targets). Cut the next Action's label with "…" where the warning begins. When two targets on one row are too close, keep the earlier label and show the other on hover.
+**When labels collide.** Each line has one row above it (next Action at the left, warning at the right) and one below it (targets). Cut the next Action's label with "…" where the warning begins. A Project that is late, or due too soon to leave room before its tick, has its date after the next Action, on the same row. When two targets on one row are too close, keep the earlier label and show the other on hover.
 
 **Dates that do not fit the calendar.**
 
@@ -373,7 +373,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Section tab
 
-32 high, 13 of side padding, radius 8. The current one is `raised`, `text`, weight 650. The others are `text_2`. In the Alignment Zone a tab starts with a 10 point dot in the aspiration's hue, and ends with the number of things to fix in `attention`, hidden at zero. The current tab says it in words, "2 to fix". The number is underlined and opens the list of what it counts (section 9.3). If the tabs do not fit, the sentence at the right goes first. After that the tabs scroll sideways, the one exception to the no-sideways rule.
+32 high, 13 of side padding, radius 8. The current one is `raised`, `text`, weight 650. The others are `text_2`. In the Alignment Zone a tab starts with a 10 point dot in the aspiration's hue, and ends with the number of things to fix in `attention`, hidden at zero. The current tab says it in words, "2 to fix". The number is underlined and opens the list of what it counts (section 9.3). If the tabs do not fit, the sentence at the right goes first. After that the tabs scroll sideways, the one exception to the no-sideways rule, with the current one in sight. **All 9** then stays at their right, and opens a menu of every Life Aspiration.
 
 ### Action row
 
@@ -450,7 +450,7 @@ The left 216 of a row in Week, DuoCycle, and Year. A 4 point bar in the hue, the
 
 A dialog has 24 of padding, a title, rows with an 86 point label column, and buttons at the bottom right with the primary one last. A click outside does nothing. When something is typed or changed, Escape and the ⌘ shortcuts do not close the dialog. The buttons give way to "Discard what you typed?" with **Discard ⌘D** and **Keep editing**. Escape again, or typing on, goes back to the form.
 
-A menu opens under its button and moves up when it would leave the window.
+A menu opens under its button, and above it when it would leave the window. With room for neither, it opens as low as it fits. The Action menu has ⋯ at its middle, so that it stays over the list and clear of the Goal cards.
 
 ### Messages
 
@@ -636,7 +636,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 - **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long, and otherwise 10 to its right.
 - **Dropped Goals** are not shown.
 
-**Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun, weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
+**Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun (left out when none has), weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
 
 **Annual review.** A page with a back button, the year, and **Complete**.
 
@@ -762,7 +762,7 @@ A section shows eight rows, then "4 more", which expands it in place. When nothi
 
 A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan, Viewing, and Completed, with a 3 point rule under each heading in `line`, `text`, and `done`. Notes and Documents are 32 high rows in two columns below. Filtered to one kind, they become cards that also show the text and the link. Lists sort by title.
 
-**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, **Used in**, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. **Edit** at the top right opens the form with the kind fixed.
+**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, **Used in**, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. A filter that leaves it out selects its own first item. A new item, or one opened from elsewhere, that the filter leaves out sets the filter back to All. **Edit** at the top right opens the form with the kind fixed.
 
 | Stage | Buttons |
 |---|---|
@@ -772,7 +772,9 @@ A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan,
 
 **Used in** lists the open Actions that put the NeuroBit to use, with working checkboxes, then the ones done in the last 30 days. "No Action lately." when there are none. A dropped Action is not in it. **Add an Action** opens Day, on today, with the NeuroBit in New Action and its title filled in to change. What is already typed there stays. Return adds the Action, and ⌘Z drops it, as with any new Action.
 
-Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet".
+Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet". A filter with nothing in it says so in the panel, such as "No Notes yet."
+
+With no NeuroBit at all, the screen is the centered empty state of section 8: "No NeuroBits yet", "A NeuroBit is something you watch, read, or write down.", and **New NeuroBit**.
 
 **New NeuroBit.** 560 wide. Kind, Title, Link, Topics, and Text. Link shows for Media or a Document. The hints in Title and Text are for the kind:
 

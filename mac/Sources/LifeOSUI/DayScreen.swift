@@ -59,39 +59,32 @@ struct DayScreen: View {
     private func content(_ snapshot: DaySnapshot, _ plan: DayPlan) -> some View {
         GeometryReader { window in
             let width = window.size.width - 48
-            ScrollView(.vertical) {
-                ZStack(alignment: .topLeading) {
-                    Canvas { context, _ in
-                        let layout = DayLayout(
-                            plan: plan, alignment: snapshot.alignment, entry: snapshot.entry,
-                            selection: store.selection, width: width)
-                        for curve in layout.curves {
-                            let middle = (curve.start.x + curve.end.x) / 2
-                            var path = Path()
-                            path.move(to: curve.start)
-                            path.addCurve(
-                                to: curve.end, control1: CGPoint(x: middle, y: curve.start.y),
-                                control2: CGPoint(x: middle, y: curve.end.y))
-                            context.stroke(
-                                path, with: .color(theme.hue(curve.hue).opacity(curve.opacity)), lineWidth: curve.width)
+            ScrollViewReader { reader in
+                ScrollView(.vertical) {
+                    ZStack(alignment: .topLeading) {
+                        CurveLayer(store: store, snapshot: snapshot, plan: plan, width: width)
+                        HStack(alignment: .top, spacing: DayLayout.curveGap(width)) {
+                            list(snapshot, plan)
+                            cards(plan, snapshot.life)
                         }
                     }
-                    .accessibilityHidden(true)
-                    HStack(alignment: .top, spacing: DayLayout.curveGap(width)) {
-                        list(snapshot, plan)
-                        cards(plan, snapshot.life)
-                    }
+                    .frame(width: width, alignment: .topLeading)
+                    .frame(minHeight: window.size.height, alignment: .topLeading)
+                    .padding(.horizontal, 24)
                 }
-                .frame(width: width, alignment: .topLeading)
-                .frame(minHeight: window.size.height, alignment: .topLeading)
-                .padding(.horizontal, 24)
+                .scrollIndicators(.never)
+                // The arrow keys can select a row that is out of sight.
+                .onChange(of: store.selection) { _, selection in if let selection { reader.scrollTo(Line.ID.action(selection)) } }
+                // A row out of sight is not there to open its menu.
+                .onChange(of: store.keyRequest) { _, request in
+                    if case .actionMenu(let id) = request { reader.scrollTo(Line.ID.action(id)) }
+                }
             }
-            .scrollIndicators(.never)
         }
     }
 
     private func list(_ snapshot: DaySnapshot, _ plan: DayPlan) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             if plan.sections.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(emptyTitle).type(15, 650)
@@ -102,32 +95,48 @@ struct DayScreen: View {
                 }
                 .padding(8)
             }
-            ForEach(plan.sections, id: \.kind) { section in
-                HStack(alignment: .bottom, spacing: 14) {
-                    HStack(spacing: 8) {
-                        if case .success = section.kind {
-                            Icon(glyph: .star, filled: true).foregroundStyle(theme.star).offset(y: 2.25)
-                        }
-                        Text(section.title).type(13.5, 650)
-                        Text(section.count).type(13.5).foregroundStyle(theme.text3)
-                    }
-                    .frame(height: 18).padding(.leading, 8).padding(.bottom, 4)
-                    .accessibilityElement(children: .combine)
-                    if section.kind == .backlog, section.actions.count > 1 {
-                        Placed { frame in
-                            TextButton(title: "Move all…", name: "Move all in the Backlog") {
-                                store.show(.backlog, under: frame())
-                            }
-                        }
-                        .disabled(store.isUnreachable)
-                    }
+            // One flat list. In one per section, a lazy stack shows an Action that changes section as it was before.
+            ForEach(plan.sections.flatMap { [Line.heading($0)] + $0.actions.map(Line.action) }) { line in
+                switch line {
+                case .heading(let section): heading(section)
+                case .action(let action): ActionRow(store: store, snapshot: snapshot, action: action)
                 }
-                .frame(height: DayLayout.rowHeight, alignment: .bottom)
-                ForEach(section.actions) { ActionRow(store: store, snapshot: snapshot, action: $0) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background { ListStop(store: store) }
+    }
+
+    private enum Line: Identifiable {
+        case heading(DayPlan.Section), action(Action)
+        enum ID: Hashable { case heading(DayPlan.Section.Kind), action(RecordID<Action>) }
+        var id: ID {
+            switch self {
+            case .heading(let section): .heading(section.kind)
+            case .action(let action): .action(action.id)
+            }
+        }
+    }
+
+    private func heading(_ section: DayPlan.Section) -> some View {
+        HStack(alignment: .bottom, spacing: 14) {
+            HStack(spacing: 8) {
+                if case .success = section.kind {
+                    Icon(glyph: .star, filled: true).foregroundStyle(theme.star).offset(y: 2.25)
+                }
+                Text(section.title).type(13.5, 650)
+                Text(section.count).type(13.5).foregroundStyle(theme.text3)
+            }
+            .frame(height: 18).padding(.leading, 8).padding(.bottom, 4)
+            .accessibilityElement(children: .combine)
+            if section.kind == .backlog, section.actions.count > 1 {
+                Placed { frame in
+                    TextButton(title: "Move all…", name: "Move all in the Backlog") { store.show(.backlog, under: frame()) }
+                }
+                .disabled(store.isUnreachable)
+            }
+        }
+        .frame(height: DayLayout.rowHeight, alignment: .bottom)
     }
 
     private func cards(_ plan: DayPlan, _ life: LifeData) -> some View {
@@ -164,6 +173,39 @@ struct DayScreen: View {
         }
         .padding(.top, DayLayout.cardsTop)
         .frame(width: DayLayout.cardWidth)
+    }
+}
+
+/// The curves from the Actions to their Goals. Those of the rows out of sight are left out.
+private struct CurveLayer: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let snapshot: DaySnapshot
+    let plan: DayPlan
+    let width: CGFloat
+
+    var body: some View {
+        // In whole rows, so that this draws again for each row and not for each point.
+        Local(0...0) { $rows in
+            Canvas { context, _ in
+                let layout = DayLayout(
+                    plan: plan, alignment: snapshot.alignment, entry: snapshot.entry, selection: store.selection, width: width)
+                for curve in layout.curves where rows.contains(DayLayout.row(at: curve.start.y)) {
+                    let middle = (curve.start.x + curve.end.x) / 2
+                    var path = Path()
+                    path.move(to: curve.start)
+                    path.addCurve(
+                        to: curve.end, control1: CGPoint(x: middle, y: curve.start.y),
+                        control2: CGPoint(x: middle, y: curve.end.y))
+                    context.stroke(path, with: .color(theme.hue(curve.hue).opacity(curve.opacity)), lineWidth: curve.width)
+                }
+            }
+            .accessibilityHidden(true)
+            .onGeometryChange(for: ClosedRange<Int>.self) { space in
+                guard let seen = space.bounds(of: .scrollView(axis: .vertical)) else { return 0...0 }
+                return DayLayout.row(at: seen.minY)...DayLayout.row(at: seen.maxY)
+            } action: { rows = $0 }
+        }
     }
 }
 

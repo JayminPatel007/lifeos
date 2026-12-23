@@ -259,7 +259,7 @@ struct TimeStrip: View {
     private func countdown(_ figure: Figure, @ViewBuilder calendar: () -> some View) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 11) {
-                Text("\(figure.days)").type(46, 700).kerning(-1.5).frame(height: 46).fixedSize()
+                Text(String(figure.number)).type(46, 700).kerning(-1.5).frame(height: 46).fixedSize()
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(figure.words, id: \.self) { Text($0).frame(height: 16) }
                 }
@@ -274,13 +274,14 @@ struct TimeStrip: View {
     private var year: Int? { if case .year(let year) = store.place { year } else { nil } }
     private var cycle: DuoCycle? { store.life?.duoCycle ?? store.life?.nextDuoCycle }
 
-    private typealias Figure = (days: Int, words: [String])
+    private typealias Figure = (number: Int, words: [String])
 
     private func figure(of year: Int) -> Figure? {
         guard let first = Day(year: year, month: 1, day: 1), let last = Day(year: year, month: 12, day: 31) else { return nil }
+        if last < store.today { return (year, ["is over"]) }
         return first > store.today
             ? (store.today.days(until: first), ["days until", "\(year) starts"])
-            : (max(0, store.today.days(until: last)), ["days left", "in \(year)"])
+            : (store.today.days(until: last), ["days left", "in \(year)"])
     }
 
     private func figure(of cycle: DuoCycle) -> Figure {

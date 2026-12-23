@@ -153,8 +153,10 @@ extension Scenario {
 
         print("DuoCycle")
         try app.press("DuoCycle")
+        // The second comes before the first is saved.
         try app.press("Mark Run 8 km without walking achieved")
-        try await stored("the priority as achieved") { try await life().duoCycle?.priorities[0].isAchieved == true }
+        try app.press("Mark Twenty people using the beta achieved")
+        try await stored("both priorities as achieved") { try await life().duoCycle?.priorities.allSatisfy(\.isAchieved) == true }
         try app.press("Plan the next DuoCycle")
         try app.type("Finish a 10K without stopping", into: "Priority 1")
         try app.press("Goal of priority 1")
@@ -263,7 +265,7 @@ extension Scenario {
 
         print("Year")
         try app.press("Year")
-        try app.see("2 of 3, priorities achieved, in 1 DuoCycle")
+        try app.see("3 of 3, priorities achieved, in 1 DuoCycle")
         try app.press("Edit the DuoCycle from 1 Mar")
         try app.enter("Host Mum in May", into: "Priority 2")
         try await stored("the change made from Year") {
@@ -278,6 +280,8 @@ extension Scenario {
         }
         try app.press("Show 2026")
         try app.see("DuoCycles, 0 in 2026")
+        try app.see("2026, is over")
+        try check(!app.names().contains { $0.contains("priorities achieved") }, "no count of priorities in a year without a DuoCycle")
         try shoot(app, "last-year")
         try app.press("Show 2027")
         try app.press("Show 2028")
@@ -290,6 +294,12 @@ extension Scenario {
         try app.press("Sleep, 7.0 h")
         try app.press("Move Sleep down")
         try await stored("the order") { try await names() == ["Energy", "Sleep", "Ran", "Deep work"] }
+        try app.press("Move Deep work up")
+        try app.press("Move Deep work up")
+        try await stored("both moves") { try await names() == ["Energy", "Deep work", "Sleep", "Ran"] }
+        try app.press("Move Deep work down")
+        try app.press("Move Deep work down")
+        try await stored("both moves back") { try await names() == ["Energy", "Sleep", "Ran", "Deep work"] }
         try app.press("Rename Ran")
         try app.enter("Moved", into: "Name of Ran")
         try await stored("the name") { try await names().contains("Moved") }

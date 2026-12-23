@@ -10,13 +10,21 @@ extension Scenario {
         for (tab, words, name) in [
             ("Week", "No active Goals yet", "week-empty"), ("DuoCycle", "Nothing is steering these weeks", "nocycle"),
             ("Year", "DuoCycles, 5 more fit this year", "year-empty"), ("Knowledge", "No Topics yet", "topics-empty"),
-            ("NeuroBits", "No NeuroBits yet. A NeuroBit is something you watch, read, or write down.", "bits-empty"),
+            ("NeuroBits", "No NeuroBits yet", "bits-empty"),
             ("People", "No people yet", "people-empty"), ("Remembrance", "Nothing marked Notable in 2027.", "remember-empty"),
         ] {
             try app.press(tab)
             try app.see(words)
             try shoot(app, name)
         }
+
+        try app.press("NeuroBits")
+        try app.press("Add the first NeuroBit")
+        try app.press("Kind Note")
+        try app.enter("What rest looks like", into: "Title")
+        try app.see("Show Notes")
+        try app.press("Show Media")
+        try app.see("No Media yet.")
 
         print("Actions without a Goal")
         try app.press("Focus Zone")

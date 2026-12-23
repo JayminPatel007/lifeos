@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Drives the Swift app through its scenarios, against the real server and databases of their own.
 # The terminal needs Accessibility permission: System Settings > Privacy & Security.
-# Usage: scripts/mac-e2e.sh [dark] [light] [changes] [editing] [past-days] [goals] [planning] [typing] [keyboard] [knowledge] [zoom] [first-use]
+# Usage: scripts/mac-e2e.sh [dark] [light] [changes] [editing] [past-days] [goals] [planning] [typing] [keyboard] [knowledge] [crowded] [zoom] [first-use]
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -15,7 +15,7 @@ swift build "${build[@]}"
 bin=$(swift build "${build[@]}" --show-bin-path)
 
 sql() { docker compose exec -T postgres psql -q -U lifeos -c "$1"; }
-scenarios=(${@:-dark light changes editing past-days goals planning typing keyboard knowledge zoom first-use})
+scenarios=(${@:-dark light changes editing past-days goals planning typing keyboard knowledge crowded zoom first-use})
 databases=() logs=$(mktemp -d)
 cleanup() {
   for db in "${databases[@]}"; do sql "DROP DATABASE IF EXISTS $db WITH (FORCE)"; done

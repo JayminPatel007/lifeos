@@ -70,6 +70,15 @@ struct Hovering<Content: View>: View {
     var body: some View { Local(false) { isOn in content(isOn.wrappedValue).onHover { isOn.wrappedValue = $0 } } }
 }
 
+/// Fades to the look of a control under the pointer, unless macOS asks for less motion.
+struct HoverFade: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isHot: Bool
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .linear(duration: 0.08), value: isHot)
+    }
+}
+
 /// The space that menus are placed in: the whole window.
 let windowSpace = "window"
 
@@ -130,7 +139,7 @@ struct TextButton: View {
                 .contentShape(.rect)
             }
             .buttonStyle(AsDrawn())
-            .animation(.linear(duration: 0.08), value: isHot)
+            .modifier(HoverFade(isHot: isHot))
             .accessibilityLabel(name ?? title)
         }
     }
@@ -151,7 +160,7 @@ struct IconButton: View {
                     .contentShape(.rect)
             }
             .buttonStyle(AsDrawn())
-            .animation(.linear(duration: 0.08), value: hovering)
+            .modifier(HoverFade(isHot: hovering))
             .accessibilityLabel(name)
         }
     }

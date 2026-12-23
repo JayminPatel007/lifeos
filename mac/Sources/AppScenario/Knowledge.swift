@@ -118,6 +118,14 @@ extension Scenario {
         print("a book, and who recommended it")
         try app.press("Knowledge")
         try app.press("NeuroBits")
+        try app.press("Obviously Awesome")
+        try app.press("Show Notes")
+        try app.gone("Add an Action for Obviously Awesome")
+        try await stored("the first Note in the panel") {
+            let first = try await repository.knowledge().neuroBits(in: .notes).first
+            return try app.isSelected(first?.title ?? "")
+        }
+        try shoot(app, "knowledge-notes")
         try app.press("New NeuroBit")
         try shoot(app, "knowledge-new-media")
         try app.press("Kind Note")
@@ -128,6 +136,7 @@ extension Scenario {
         try app.type("Priya, for the community page.", into: "Text", role: "AXTextArea")
         try app.press("Create")
         try app.see("Priya, for the community page.")
+        try check(app.isSelected("Working in Public"), "the new Media to be listed, though only Notes were")
         try shoot(app, "knowledge-media-text")
         try await stored("why it is on the list") {
             try await bit("Working in Public")?.body == "Priya, for the community page."

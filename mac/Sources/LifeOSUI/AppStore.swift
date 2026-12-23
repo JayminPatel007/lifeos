@@ -62,6 +62,7 @@ public final class AppStore {
     private let clock: () -> Day
     private let saveTheme: (Theme) -> Void
     private var generation = 0
+    @ObservationIgnored private var newestLoad: Task<Void, Never>?
     private var failedPings = 0
     private var lastPlace: [Zone: Place] = [:]
 
@@ -97,9 +98,9 @@ public final class AppStore {
     private(set) var theme: Theme
     var selection: RecordID<Action>?
     var node: Node?
-    var selectedBit: RecordID<NeuroBit>?
+    private(set) var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
-    var bitFilter: NeuroBit.Kind?
+    private(set) var bitFilter = NeuroBit.Filter.all
     /// What is looked for in the Knowledge zone. While there is something, what was found takes the place of the screen.
     var search = ""
     var dialog: Dialog? {
@@ -133,8 +134,10 @@ public final class AppStore {
     private var annualTexts = Drafts<AnnualReview>()
     private var typedNumbers: [NumberKey: TypedNumber] = [:]
     private(set) var kept: [String: KeptText] = [:]
-    /// The last save of a day or a review. The next one waits for it, so that both have the newest version.
+    /// The last save of a record with a version. The next one waits for it, so that both have the newest version.
     private var recordSave: Task<Void, Never>?
+    /// How many of those have not ended.
+    private var turns = 0
     /// A review is being completed, so its text takes no more typing.
     private(set) var isCompleting = false
     /// The server was away when text should have been saved.
@@ -188,7 +191,16 @@ public final class AppStore {
     }
     func open(_ bit: RecordID<NeuroBit>) {
         go(.neuroBits)
+        choose(bit)
+    }
+    /// Shows `bit` in the side panel. A filter that hides it goes back to All.
+    func choose(_ bit: RecordID<NeuroBit>) {
+        if knowledge?.neuroBits(in: bitFilter).contains(where: { $0.id == bit }) != true { bitFilter = .all }
         selectedBit = bit
+    }
+    func filterNeuroBits(_ filter: NeuroBit.Filter) {
+        bitFilter = filter
+        selectedBit = knowledge?.shown(selectedBit, in: filter)
     }
     func open(_ person: RecordID<Person>) {
         go(.people)
@@ -329,9 +341,20 @@ public final class AppStore {
     // MARK: Loading
 
     public func load() async { await load(takingTheirs: false) }
+    /// Ends once what it asked for, or something newer, is in `life`.
     private func load(takingTheirs: Bool) async {
         generation += 1
+        var seen = generation
         let mine = generation, place = place
+        let loading = Task { await load(place, as: mine, takingTheirs) }
+        newestLoad = loading
+        await loading.value
+        while seen != generation {
+            seen = generation
+            await newestLoad?.value
+        }
+    }
+    private func load(_ place: Place, as mine: Int, _ takingTheirs: Bool) async {
         let week: Day =
             switch place {
             case .day(let day): day.monday
@@ -384,7 +407,7 @@ public final class AppStore {
     }
     /// A panel shows what was chosen, not the first in its list: a change to that item can put another first.
     private func show(_ fresh: KnowledgeData) {
-        (selectedPerson, selectedBit) = (fresh.shown(selectedPerson), fresh.shown(selectedBit))
+        (selectedPerson, selectedBit) = (fresh.shown(selectedPerson), fresh.shown(selectedBit, in: bitFilter))
         knowledge = fresh
     }
     private func show(_ fresh: YearSnapshot, _ takingTheirs: Bool) {
@@ -500,6 +523,13 @@ public final class AppStore {
     /// Changes an Action, so that ⌘Z can take it back.
     @discardableResult
     func apply(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
+        // Taking its star changes the day, which may be being saved.
+        guard change.leavesDay else { return await applyNow(change, to: id) }
+        var refusal: ServerRefusal?
+        await inTurn { [self] in refusal = await applyNow(change, to: id) }.value
+        return refusal
+    }
+    private func applyNow(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
         forgetTyping()
         var step: Step?
         let refusal = await save(id.uuid) { (repository, today) async throws(ServerRefusal) in
@@ -509,6 +539,8 @@ public final class AppStore {
             try await repository.apply(change, to: action, today: today)
             let back = change.undone(for: action)
             if !back.isEmpty { step = Step(parts: [.init(action: action, back: back)], entry: entry) }
+            // What is typed for that day goes over the entry without the star, also when another screen is open by now.
+            if let entry, entry.isStarred(id), let now = try? await repository.day(entry.date, in: life).entry { didStore(now) }
         }
         guard refusal == nil, let step else { return refusal }
         remember(step)
@@ -594,14 +626,16 @@ public final class AppStore {
         if let step { remember(step) }
     }
 
-    /// Does `work` once every save before it has ended. A change to an Action can
-    /// take its star from a day, so `work` waits for those too.
+    /// Does `work` once every save before it has ended, and every change that has a subject. A change
+    /// to an Action can take its star from a day.
     private func inTurn(_ work: @escaping () async -> Void) -> Task<Void, Never> {
         let last = recordSave
+        turns += 1
         let next = Task {
             await last?.value
             while let subject = saving.first { await end(of: subject) }
             await work()
+            turns -= 1
         }
         recordSave = next
         return next
@@ -629,7 +663,7 @@ public final class AppStore {
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
         guard case .day = place, dialog == nil, !isEndOfDayOpen, !isUnreachable else { return false }
-        return !steps.isEmpty || !saving.isEmpty
+        return !steps.isEmpty || !saving.isEmpty || turns > 0
     }
 
     /// Takes back the last change, and selects its Action.
@@ -918,6 +952,50 @@ public final class AppStore {
         let stored = try await repository.save(review)
         annualTexts.didSave(review, as: stored)
         didStore(stored)
+    }
+
+    // MARK: DuoCycles, Trackers, and NeuroBits
+
+    // The server refuses a save over a newer version. So each change waits for the ones
+    // before it, and starts from what they left, not from what was on screen at the click.
+
+    func toggleAchieved(_ index: Int, in id: RecordID<DuoCycle>) async {
+        await inTurn { [self] in
+            guard var cycle = life?.duoCycle, cycle.id == id else { return }
+            cycle.toggleAchieved(index)
+            await change { [cycle] (repository, today) async throws(ServerRefusal) in
+                try await repository.save(cycle, today: today)
+            }
+        }.value
+    }
+
+    /// `edit` gets the Tracker, and how many are active. A change to one can shift
+    /// others, so it waits for changes to every Tracker.
+    @discardableResult
+    func changeTracker(_ id: RecordID<Tracker>, _ edit: @escaping (Tracker, _ active: Int) -> Tracker) async -> ServerRefusal? {
+        var refusal: ServerRefusal?
+        await inTurn { [self] in
+            guard let life, let tracker = life.trackers.first(where: { $0.id == id }) else { return }
+            let changed = edit(tracker, life.activeTrackers.count)
+            refusal = await change(id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.save(changed) }
+        }.value
+        return refusal
+    }
+    /// Up or down the list, and no further than its end.
+    func moveTracker(_ id: RecordID<Tracker>, by step: Int) async {
+        await changeTracker(id) { tracker, active in tracker.with(position: min(max(tracker.position + step, 0), active - 1)) }
+    }
+
+    func changeNeuroBit(_ id: RecordID<NeuroBit>, _ edit: @escaping (inout NeuroBit) -> Void) async {
+        await inTurn { [self] in
+            guard var bit = knowledge?.neuroBits.first(where: { $0.id == id }) else { return }
+            edit(&bit)
+            await change(id.uuid) { [self, bit] (repository, _) async throws(ServerRefusal) in
+                // Another screen may be open by now, and that one does not load NeuroBits.
+                let stored = try await repository.save(bit)
+                knowledge?.didStore(stored)
+            }
+        }.value
     }
 
     // MARK: Notables

@@ -63,7 +63,8 @@ struct KnowledgeScreen: View {
                     store.dialog = .neuroBit(editing: nil, topics: [id], title: $0)
                 }
             case .neuroBits:
-                TextButton(title: "New NeuroBit", size: .page, isPrimary: true) {
+                // With none yet, the button in the middle of the screen is the one to press.
+                TextButton(title: "New NeuroBit", size: .page, isPrimary: store.knowledge?.neuroBits.isEmpty == false) {
                     store.dialog = .neuroBit(editing: nil, topics: [], title: "")
                 }
             case .people: AddField(store: store, name: "New person") { store.dialog = .person(editing: nil, name: $0) }
@@ -633,49 +634,40 @@ private struct NeuroBitsScreen: View {
     let life: LifeData
     let knowledge: KnowledgeData
 
-    private enum Filter: String, CaseIterable { case all = "All", media = "Media", notes = "Notes", documents = "Documents" }
-    private var filter: Filter {
-        switch store.bitFilter {
-        case nil: .all
-        case .media: .media
-        case .note: .notes
-        case .document: .documents
-        }
-    }
-    private var notes: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .note } }
-    private var documents: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .document } }
+    private var filter: NeuroBit.Filter { store.bitFilter }
     private var selected: NeuroBit? { knowledge.neuroBits.first { $0.id == store.selectedBit } }
 
     var body: some View {
+        if knowledge.neuroBits.isEmpty {
+            EmptyScreen(title: "No NeuroBits yet", text: "A NeuroBit is something you watch, read, or write down.") {
+                TextButton(title: "New NeuroBit", size: .page, isPrimary: true, name: "Add the first NeuroBit") {
+                    store.dialog = .neuroBit(editing: nil, topics: [], title: "")
+                }.disabled(store.isUnreachable)
+            }
+        } else {
+            columns
+        }
+    }
+
+    private var columns: some View {
         TwoColumns(hasRule: false) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     SegmentedControl(
-                        segments: Filter.allCases.map { ($0, $0.rawValue) }, chosen: filter, size: .filter, name: "Show"
-                    ) {
-                        store.bitFilter =
-                            switch $0 {
-                            case .all: nil
-                            case .media: .media(.plan, rating: nil)
-                            case .notes: .note
-                            case .documents: .document
-                            }
-                    }.padding(.bottom, 14)
+                        segments: NeuroBit.Filter.allCases.map { ($0, $0.rawValue) }, chosen: filter, size: .filter, name: "Show"
+                    ) { store.filterNeuroBits($0) }.padding(.bottom, 14)
                     if filter == .all || filter == .media { pipeline.padding(.bottom, 18) }
-                    if filter == .all {
-                        HStack(alignment: .top, spacing: 24) {
-                            rows("Notes", notes)
-                            rows("Documents", documents)
-                        }
-                    } else if filter == .notes { cards("Notes", notes) } else if filter == .documents {
-                        cards("Documents", documents)
+                    switch filter {
+                    case .all:
+                        HStack(alignment: .top, spacing: 24) { rows(.notes); rows(.documents) }
+                    case .media: EmptyView()
+                    case .notes, .documents: cards(filter)
                     }
                 }.padding(EdgeInsets(top: 14, leading: 24, bottom: 20, trailing: 24))
             }.scrollIndicators(.never)
         } side: {
             if let selected { side(selected) } else {
-                Text("No NeuroBits yet. A NeuroBit is something you watch, read, or write down.")
-                    .foregroundStyle(theme.text3)
+                Text("No \(filter.rawValue) yet.").foregroundStyle(theme.text3)
             }
         }
     }
@@ -686,7 +678,7 @@ private struct NeuroBitsScreen: View {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(NeuroBit.Stage.allCases, id: \.self) { stage in
                     let bits = knowledge.neuroBits.filter { $0.stage == stage }
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 7) {
                             Text(stage.name).type(13.5, 600).foregroundStyle(stage == .viewing ? theme.text : theme.text2)
                             Text("\(bits.count)").foregroundStyle(theme.text3)
@@ -706,22 +698,24 @@ private struct NeuroBitsScreen: View {
         }
     }
 
-    private func rows(_ title: String, _ bits: [NeuroBit]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Heading(title, bits.count).padding(.bottom, 6)
+    private func rows(_ filter: NeuroBit.Filter) -> some View {
+        let bits = knowledge.neuroBits(in: filter)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            Heading(filter.rawValue, bits.count).padding(.bottom, 6)
             ForEach(bits) { bit in
                 ListRow(glyph: bit.kind.glyph, title: bit.title, isSelected: bit.id == selected?.id) {
                     Text(life.topics.first { bit.topics.contains($0.id) }?.title ?? "").type(12.5)
                         .foregroundStyle(theme.text2)
-                } open: { store.selectedBit = bit.id }
+                } open: { store.choose(bit.id) }
                 .padding(.leading, -10)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func cards(_ title: String, _ bits: [NeuroBit]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Heading(title, bits.count).padding(.bottom, 6)
+    private func cards(_ filter: NeuroBit.Filter) -> some View {
+        let bits = knowledge.neuroBits(in: filter)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            Heading(filter.rawValue, bits.count).padding(.bottom, 6)
             ForEach(bits) { card($0, isLong: true) }
         }
     }
@@ -729,7 +723,7 @@ private struct NeuroBitsScreen: View {
     private func card(_ bit: NeuroBit, isLong: Bool) -> some View {
         let isSelected = bit.id == selected?.id
         return Hovering { hovering in
-            PlainButton(bit.title) { store.selectedBit = bit.id } label: {
+            PlainButton(bit.title) { store.choose(bit.id) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(bit.title).type(isLong ? 15 : 13.5, 600).lineLimit(1).truncationMode(.tail)
@@ -778,9 +772,7 @@ private struct NeuroBitsScreen: View {
                 HStack(spacing: 6) {
                     ForEach(Array(bit.changes.enumerated()), id: \.offset) { index, change in
                         TextButton(title: change.verb, size: .page, isPrimary: index == 0, name: "\(change.verb) \(bit.title)") {
-                            var moved = bit
-                            moved.move(to: change.status)
-                            save(moved)
+                            Task { await store.changeNeuroBit(bit.id) { $0.move(to: change.status) } }
                         }
                     }
                 }.disabled(store.isUnreachable || store.saving.contains(bit.id.uuid))
@@ -791,9 +783,7 @@ private struct NeuroBitsScreen: View {
                         ForEach(1...5, id: \.self) { n in
                             let isOn = (bit.rating ?? 0) >= n
                             PlainButton("Rate \(n) of 5") {
-                                var rated = bit
-                                rated.rate(n)
-                                save(rated)
+                                Task { await store.changeNeuroBit(bit.id) { $0.rate(n) } }
                             } label: {
                                 Icon(glyph: .star, size: 18, filled: isOn).foregroundStyle(isOn ? theme.star : theme.text3)
                             }
@@ -840,12 +830,6 @@ private struct NeuroBitsScreen: View {
                     .overlay(alignment: .leading) { theme.hue(life.alignment.hue(of: goal)).frame(width: 4) }
                 }
             }
-        }
-    }
-
-    private func save(_ bit: NeuroBit) {
-        Task {
-            await store.change(bit.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.save(bit) }
         }
     }
 }

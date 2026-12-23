@@ -15,17 +15,7 @@ These are wrong against the design or plainly broken. They are ordered by how of
 
 | # | Where | What is wrong | What the design wants |
 |---|---|---|---|
-| 2 | Day, Action menu | The menu opens to the right of ⋯ and covers the Goal cards | Under the row, with ⋯ near its middle, over the list (`menu.png`) |
 | 4 | While loading, or when loading fails | The header says "0 DuoCycles under way" and "Pick a Monday", as if there were none | The header as it will be, or shapes in `raised` where it will be (`loading.png`, `error.png`) |
-| 5 | New DuoCycle, start date not a Monday | "Try 8 March" for 2 March, the next Monday | "Try 1 March", the Monday before (section 8, Messages) |
-| 6 | Long lists, every screen | Every row is drawn, even off screen. Day takes 0.5 to 0.6 s with 200 Actions | "Fixed-height rows draw only what is visible. Skip any curve whose row is off screen" (section 10) |
-| 7 | Alignment Zone tabs, with seven or more Life Aspirations | The tabs run off the right edge. They scroll sideways, but nothing shows there are more, and the "why" text at the right is pushed out | Not drawn. The design has four aspirations |
-| 8 | Places with nothing to count | "0 of 0 priorities achieved" in an empty year | Not drawn. Hiding a count of nothing reads better |
-| 9 | Year, a past year | "0 days left in 2026" | Not drawn. Something like "2026 is over" fits better |
-| 10 | NeuroBits, filtered to one kind | The side panel keeps the item chosen before, even when it is not in the filter, such as a Media item under Notes | The first item of the filter, chosen when the screen opens (section 9.10) |
-| 11 | NeuroBits, with none | Empty columns with "Nothing planned" and a sentence in the side panel | Possibly the centered empty state of section 8: title, sentence, and **New NeuroBit** |
-| 12 | Hover fades | They play even when macOS asks for reduced motion. The drawer and dialogs already stop | "If the system asks for reduced motion, use none" (section 4) |
-| 13 | Life Aspiration, a late Project | Its next Action's title is cut to "Action f…" beside "Due 18 Jan, 10 days late" | Not drawn |
 
 ## Where the images and the app disagree on order or words
 

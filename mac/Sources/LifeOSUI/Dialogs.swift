@@ -636,7 +636,7 @@ private struct NeuroBitForm: View {
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(bit) } else { try await repository.save(bit) }
                 }
-                if refusal == nil { store.selectedBit = bit.id }
+                if refusal == nil { store.choose(bit.id) }
                 return refusal
             } content: { submit in
                 if editing == nil {
