@@ -456,15 +456,16 @@ extension GRPCRepository {
         }
     }
 
-    public func save(_ bit: NeuroBit) async throws(ServerRefusal) {
+    @discardableResult public func save(_ bit: NeuroBit) async throws(ServerRefusal) -> NeuroBit {
         try await ask(about: "NeuroBit") {
-            _ = try await knowledgeZone.saveNeuroBit(
+            let reply = try await knowledgeZone.saveNeuroBit(
                 .with {
                     ($0.id, $0.title, $0.expectedVersion) = (bit.id.text, bit.title, bit.version)
                     ($0.url, $0.body, $0.topicIds) = (bit.url, bit.body, bit.topics.map(\.text))
                     if let stage = bit.stage { $0.stage = .init(stage) }
                     if let rating = bit.rating { $0.rating = UInt32(rating) }
                 }, options: Self.options)
+            return try NeuroBit(reply.neurobit)
         }
     }
 

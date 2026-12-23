@@ -162,7 +162,7 @@ public struct Person: Identifiable, Equatable, Sendable {
 /// Everything in the Knowledge zone but the Topics, which every screen shares.
 public struct KnowledgeData: Equatable, Sendable {
     /// By title.
-    public let neuroBits: [NeuroBit]
+    public private(set) var neuroBits: [NeuroBit]
     public let people: [Person]
     /// Newest first for each Person.
     private let interactions: [RecordID<Person>: [Interaction]]
@@ -172,6 +172,12 @@ public struct KnowledgeData: Equatable, Sendable {
         self.people = people
         self.interactions = Dictionary(grouping: interactions, by: \.person)
             .mapValues { $0.sorted { $0.on > $1.on } }
+    }
+
+    /// Takes what the server stored in a save, before everything is read again.
+    public mutating func didStore(_ bit: NeuroBit) {
+        guard let index = neuroBits.firstIndex(where: { $0.id == bit.id }), bit.version >= neuroBits[index].version else { return }
+        neuroBits[index] = bit
     }
 
     public func interactions(with person: RecordID<Person>) -> [Interaction] { interactions[person] ?? [] }

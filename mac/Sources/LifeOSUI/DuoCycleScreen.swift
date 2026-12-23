@@ -123,13 +123,7 @@ struct DuoCycleScreen: View {
         case .priority(let row):
             HStack(spacing: 10) {
                 Checkbox(name: "Mark \(row.priority.title) achieved", isOn: row.priority.isAchieved) {
-                    var changed = cycle
-                    changed.toggleAchieved(row.index)
-                    Task {
-                        await store.change { [changed] (repository, today) async throws(ServerRefusal) in
-                            try await repository.save(changed, today: today)
-                        }
-                    }
+                    Task { await store.toggleAchieved(row.index, in: cycle.id) }
                 }.disabled(store.isUnreachable)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(row.priority.title).type(13.5, 650).lineLimit(2).lineSpacing(-1).help(row.priority.title)

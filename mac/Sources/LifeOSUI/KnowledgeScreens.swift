@@ -778,9 +778,7 @@ private struct NeuroBitsScreen: View {
                 HStack(spacing: 6) {
                     ForEach(Array(bit.changes.enumerated()), id: \.offset) { index, change in
                         TextButton(title: change.verb, size: .page, isPrimary: index == 0, name: "\(change.verb) \(bit.title)") {
-                            var moved = bit
-                            moved.move(to: change.status)
-                            save(moved)
+                            Task { await store.changeNeuroBit(bit.id) { $0.move(to: change.status) } }
                         }
                     }
                 }.disabled(store.isUnreachable || store.saving.contains(bit.id.uuid))
@@ -791,9 +789,7 @@ private struct NeuroBitsScreen: View {
                         ForEach(1...5, id: \.self) { n in
                             let isOn = (bit.rating ?? 0) >= n
                             PlainButton("Rate \(n) of 5") {
-                                var rated = bit
-                                rated.rate(n)
-                                save(rated)
+                                Task { await store.changeNeuroBit(bit.id) { $0.rate(n) } }
                             } label: {
                                 Icon(glyph: .star, size: 18, filled: isOn).foregroundStyle(isOn ? theme.star : theme.text3)
                             }
@@ -840,12 +836,6 @@ private struct NeuroBitsScreen: View {
                     .overlay(alignment: .leading) { theme.hue(life.alignment.hue(of: goal)).frame(width: 4) }
                 }
             }
-        }
-    }
-
-    private func save(_ bit: NeuroBit) {
-        Task {
-            await store.change(bit.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.save(bit) }
         }
     }
 }

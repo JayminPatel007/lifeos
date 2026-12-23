@@ -62,6 +62,7 @@ public final class AppStore {
     private let clock: () -> Day
     private let saveTheme: (Theme) -> Void
     private var generation = 0
+    @ObservationIgnored private var newestLoad: Task<Void, Never>?
     private var failedPings = 0
     private var lastPlace: [Zone: Place] = [:]
 
@@ -133,7 +134,7 @@ public final class AppStore {
     private var annualTexts = Drafts<AnnualReview>()
     private var typedNumbers: [NumberKey: TypedNumber] = [:]
     private(set) var kept: [String: KeptText] = [:]
-    /// The last save of a day or a review. The next one waits for it, so that both have the newest version.
+    /// The last save of a record with a version. The next one waits for it, so that both have the newest version.
     private var recordSave: Task<Void, Never>?
     /// A review is being completed, so its text takes no more typing.
     private(set) var isCompleting = false
@@ -329,9 +330,20 @@ public final class AppStore {
     // MARK: Loading
 
     public func load() async { await load(takingTheirs: false) }
+    /// Ends once what it asked for, or something newer, is in `life`.
     private func load(takingTheirs: Bool) async {
         generation += 1
+        var seen = generation
         let mine = generation, place = place
+        let loading = Task { await load(place, as: mine, takingTheirs) }
+        newestLoad = loading
+        await loading.value
+        while seen != generation {
+            seen = generation
+            await newestLoad?.value
+        }
+    }
+    private func load(_ place: Place, as mine: Int, _ takingTheirs: Bool) async {
         let week: Day =
             switch place {
             case .day(let day): day.monday
@@ -594,8 +606,8 @@ public final class AppStore {
         if let step { remember(step) }
     }
 
-    /// Does `work` once every save before it has ended. A change to an Action can
-    /// take its star from a day, so `work` waits for those too.
+    /// Does `work` once every save before it has ended, and every change that has a subject. A change
+    /// to an Action can take its star from a day.
     private func inTurn(_ work: @escaping () async -> Void) -> Task<Void, Never> {
         let last = recordSave
         let next = Task {
@@ -918,6 +930,50 @@ public final class AppStore {
         let stored = try await repository.save(review)
         annualTexts.didSave(review, as: stored)
         didStore(stored)
+    }
+
+    // MARK: DuoCycles, Trackers, and NeuroBits
+
+    // The server refuses a save over a newer version. So each change waits for the ones
+    // before it, and starts from what they left, not from what was on screen at the click.
+
+    func toggleAchieved(_ index: Int, in id: RecordID<DuoCycle>) async {
+        await inTurn { [self] in
+            guard var cycle = life?.duoCycle, cycle.id == id else { return }
+            cycle.toggleAchieved(index)
+            await change { [cycle] (repository, today) async throws(ServerRefusal) in
+                try await repository.save(cycle, today: today)
+            }
+        }.value
+    }
+
+    /// `edit` gets the Tracker, and how many are active. A change to one can shift
+    /// others, so it waits for changes to every Tracker.
+    @discardableResult
+    func changeTracker(_ id: RecordID<Tracker>, _ edit: @escaping (Tracker, _ active: Int) -> Tracker) async -> ServerRefusal? {
+        var refusal: ServerRefusal?
+        await inTurn { [self] in
+            guard let life, let tracker = life.trackers.first(where: { $0.id == id }) else { return }
+            let changed = edit(tracker, life.activeTrackers.count)
+            refusal = await change(id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.save(changed) }
+        }.value
+        return refusal
+    }
+    /// Up or down the list, and no further than its end.
+    func moveTracker(_ id: RecordID<Tracker>, by step: Int) async {
+        await changeTracker(id) { tracker, active in tracker.with(position: min(max(tracker.position + step, 0), active - 1)) }
+    }
+
+    func changeNeuroBit(_ id: RecordID<NeuroBit>, _ edit: @escaping (inout NeuroBit) -> Void) async {
+        await inTurn { [self] in
+            guard var bit = knowledge?.neuroBits.first(where: { $0.id == id }) else { return }
+            edit(&bit)
+            await change(id.uuid) { [self, bit] (repository, _) async throws(ServerRefusal) in
+                // Another screen may be open by now, and that one does not load NeuroBits.
+                let stored = try await repository.save(bit)
+                knowledge?.didStore(stored)
+            }
+        }.value
     }
 
     // MARK: Notables

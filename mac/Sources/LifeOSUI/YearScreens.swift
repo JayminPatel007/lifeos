@@ -463,10 +463,10 @@ struct TrackersScreen: View {
                         HStack(spacing: 4) {
                             if let index {
                                 IconButton(name: "Move \(tracker.name) up", glyph: .up, size: 24) {
-                                    save(tracker.with(position: index - 1))
+                                    Task { await store.moveTracker(tracker.id, by: -1) }
                                 }.disabled(index == 0)
                                 IconButton(name: "Move \(tracker.name) down", glyph: .down, size: 24) {
-                                    save(tracker.with(position: index + 1))
+                                    Task { await store.moveTracker(tracker.id, by: 1) }
                                 }.disabled(index == active - 1)
                             } else {
                                 Icon(glyph: .archive, size: 16)
@@ -476,7 +476,12 @@ struct TrackersScreen: View {
                             let problem = Tracker.problem(withName: name, among: store.life?.trackers ?? [], except: tracker.id)
                             let submit = {
                                 guard problem == nil else { return }
-                                save(tracker.with(name: name.trimmingCharacters(in: .whitespaces)), then: finish)
+                                Task {
+                                    finish(
+                                        await store.changeTracker(tracker.id) { tracker, _ in
+                                            tracker.with(name: name.trimmingCharacters(in: .whitespaces))
+                                        })
+                                }
                             }
                             Field(
                                 name: "Name of \(tracker.name)", text: Binding(get: { rename ?? "" }, set: { rename = $0 }),
@@ -498,11 +503,13 @@ struct TrackersScreen: View {
                                 if index != nil {
                                     TextButton(title: "Rename", name: "Rename \(tracker.name)") { rename = tracker.name }
                                     TextButton(title: "Archive", name: "Archive \(tracker.name)") {
-                                        save(tracker.with(isArchived: true))
+                                        Task { await store.changeTracker(tracker.id) { tracker, _ in tracker.with(isArchived: true) } }
                                     }
                                 } else {
                                     TextButton(title: "Restore", name: "Restore \(tracker.name)") {
-                                        save(tracker.with(isArchived: false, position: active))
+                                        Task {
+                                            await store.changeTracker(tracker.id) { $0.with(isArchived: false, position: $1) }
+                                        }
                                     }.disabled(active >= Tracker.maxActive)
                                 }
                             }
@@ -515,15 +522,6 @@ struct TrackersScreen: View {
                 }
                 .foregroundStyle(theme.text2).disabled(store.isUnreachable)
                 .padding(.top, 1).overlay(alignment: .top) { theme.line.frame(height: 1) }
-            }
-        }
-
-        private func save(_ changed: Tracker, then done: @escaping (ServerRefusal?) -> Void = { _ in }) {
-            Task {
-                let refusal = await store.change(tracker.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                    try await repository.save(changed)
-                }
-                done(refusal)
             }
         }
     }

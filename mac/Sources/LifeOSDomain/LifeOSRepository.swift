@@ -73,7 +73,7 @@ public protocol KnowledgeRepository: Sendable {
     func create(_ topic: Topic) async throws(ServerRefusal)
     func save(_ topic: Topic) async throws(ServerRefusal)
     func create(_ bit: NeuroBit) async throws(ServerRefusal)
-    func save(_ bit: NeuroBit) async throws(ServerRefusal)
+    @discardableResult func save(_ bit: NeuroBit) async throws(ServerRefusal) -> NeuroBit
     func create(_ person: Person) async throws(ServerRefusal)
     func save(_ person: Person) async throws(ServerRefusal)
     func add(_ interaction: Interaction) async throws(ServerRefusal)

@@ -4,6 +4,10 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+### Fixed
+
+- Two quick changes to a DuoCycle priority, a Tracker, or a NeuroBit are both saved. Before, the second could be refused as someone else’s. ([#145])
+
 ## [1.2.0] - 2026-12-24
 
 This release changes the database. Going back to 1.1.0 needs the backup that the install made. See [docs/releasing.md](docs/releasing.md#go-back).
@@ -190,3 +194,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#131]: https://github.com/JayminPatel007/lifeos/issues/131
 [#132]: https://github.com/JayminPatel007/lifeos/issues/132
 [#133]: https://github.com/JayminPatel007/lifeos/issues/133
+[#145]: https://github.com/JayminPatel007/lifeos/issues/145
