@@ -634,6 +634,76 @@ async fn people_and_interactions_come_newest_first() {
 }
 
 #[tokio::test]
+async fn a_search_finds_a_word_in_every_title_and_text() {
+    let life = LifeOs::start().await;
+    let create = |args: &[&str]| id_in(&life.json(args), args[0]);
+    let body = "Long runs by heart-rate, not by pace.";
+    let book = create(&[
+        "neurobit", "create", "80/20", "--kind", "media", "--body", body,
+    ]);
+    neurobit(&life, "Why We Sleep", "media");
+    let topic = create(&[
+        "topic",
+        "create",
+        "Running",
+        "--description",
+        "Heart-rate zones",
+    ]);
+    let ana = create(&[
+        "person",
+        "create",
+        "Ana",
+        "--note",
+        "Has a heart-rate strap",
+    ]);
+    let old = [
+        "interaction",
+        "add",
+        &ana,
+        "--on",
+        "1999-12-31",
+        "--note",
+        "Lent me her HEART-RATE strap",
+    ];
+    let talk = create(&old);
+    let named = neurobit(&life, "Heart-rate log", "note");
+
+    let found = life.json(&["search", "heart-rate"]);
+
+    let hit = |kind: &str, id: &str, title: &str, excerpt: &str| {
+        json!({
+            "kind": kind, "id": id, "title": title, "excerpt": excerpt,
+            "person_id": null, "on": null,
+        })
+    };
+    let mut talked = hit("interaction", &talk, "Ana", "Lent me her HEART-RATE strap");
+    talked["person_id"] = json!(ana);
+    talked["on"] = json!("1999-12-31");
+    assert_eq!(
+        found,
+        json!({
+            "schema_version": 1,
+            "query": "heart-rate",
+            "hits": [
+                hit("neurobit", &named, "Heart-rate log", ""),
+                hit("topic", &topic, "Running", "Heart-rate zones"),
+                hit("neurobit", &book, "80/20", body),
+                hit("person", &ana, "Ana", "Has a heart-rate strap"),
+                talked,
+            ],
+        })
+    );
+    assert_eq!(
+        life.run(&["search", "strap lent"]).stdout,
+        format!("{talk}  interaction  Ana  [on 1999-12-31]\n    Lent me her HEART-RATE strap\n")
+    );
+    assert_eq!(
+        life.run(&["search", "swimming"]).stdout,
+        "Nothing in Knowledge has \"swimming\".\n"
+    );
+}
+
+#[tokio::test]
 async fn a_notable_is_marked_edited_and_removed() {
     let life = LifeOs::start().await;
     let goal = life.create_goal().await;

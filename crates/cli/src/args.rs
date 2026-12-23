@@ -21,6 +21,7 @@ use crate::person::PersonCommand;
 use crate::pillars::PillarsCommand;
 use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
+use crate::search::Query;
 use crate::target::Target;
 use crate::topic::TopicCommand;
 use crate::tracker::TrackerCommand;
@@ -116,6 +117,16 @@ pub enum Command {
     /// List, define, or change Trackers, and record their values
     #[command(subcommand)]
     Tracker(TrackerCommand),
+    /// Find what you half remember in your Knowledge
+    ///
+    /// It looks through the titles and texts of Topics, NeuroBits, and People,
+    /// and through interactions. Every word has to be there, in any order.
+    /// Case and accents do not matter.
+    Search {
+        /// The words, in quotes, such as "heart rate"
+        #[arg(value_name = "WORDS", value_parser = Query::parse)]
+        query: Query,
+    },
     /// List, show, create, or edit Topics
     #[command(subcommand)]
     Topic(TopicCommand),

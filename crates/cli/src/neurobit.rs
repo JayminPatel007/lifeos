@@ -303,7 +303,7 @@ async fn change(
     Ok(NeuroBitView::new("Saved the NeuroBit ", saved, &titles)?.into())
 }
 
-async fn list(
+pub async fn list(
     server: &Server,
     kind: Option<pb::NeuroBitKind>,
     stage: Option<pb::MediaStage>,

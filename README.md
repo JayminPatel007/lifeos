@@ -167,6 +167,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names. `clear` removes it |
 | `lifeos tracker values --from <date> --to <date>` | Lists every value of those days |
 | `lifeos tracker summary --from <date> --to <date>` | Shows each Tracker's average, or its yes days |
+| `lifeos search "heart rate"` | Finds what has those words in your Knowledge: Topics, NeuroBits, People, and interactions |
 | `lifeos topic list` | Lists every Topic, and how much links to it |
 | `lifeos topic show <id>` | Shows a Topic and everything that links to it |
 | `lifeos topic create "Running"` | Creates a Topic. `edit <id>` changes its title or description |
