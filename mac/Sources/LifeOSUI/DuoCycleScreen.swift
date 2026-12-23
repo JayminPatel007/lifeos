@@ -82,7 +82,8 @@ struct DuoCycleScreen: View {
                     }
                     guard let lane = item.lane else { continue }
                     let y = top + 32, color = theme.hue(lane.hue), end = lane.planned.last.map { x($0.doDate) } ?? today
-                    context.line(Chart.gutter, end, y: y, color)
+                    let start = lane.start == cycle.start ? Chart.gutter : min(x(lane.start), end)
+                    context.line(start, end, y: y, color)
                     context.line(end, width, y: y, color, dotted: true)
                     for project in lane.targets where !isLate(project) {
                         context.tick(x(project.target), y - 9, y + 22, color)
@@ -151,8 +152,8 @@ struct DuoCycleScreen: View {
     @ViewBuilder private func labels(
         _ lane: CyclePlan.Lane, _ cycle: DuoCycle, _ x: @escaping (Day) -> CGFloat, today: CGFloat, width: CGFloat
     ) -> some View {
-        ForEach(lane.weeks.indices, id: \.self) { week in
-            let count = lane.weeks[week], isCurrent = week == lane.weeks.count - 1
+        ForEach(lane.weeks, id: \.index) { shown in
+            let week = shown.index, count = shown.done, isCurrent = cycle.weekStarts[week] == store.today.monday
             let size = count == 0 ? 8 : min(20 + CGFloat(count) * 2, 40)
             let center = isCurrent ? min(x(cycle.start.adding(week * 7 + 1)), today) : x(cycle.start.adding(week * 7 + 3))
             Group {

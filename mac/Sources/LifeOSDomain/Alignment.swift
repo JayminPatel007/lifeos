@@ -68,12 +68,13 @@ public struct Goal: Identifiable, Equatable, Sendable {
     public let target: Day
     public let status: Status
     public let topics: [RecordID<Topic>]
+    public let createdOn: Day
     public init(
         id: RecordID<Goal>, aspiration: RecordID<LifeAspiration>, title: String, target: Day, status: Status,
-        topics: [RecordID<Topic>] = []
+        topics: [RecordID<Topic>] = [], createdOn: Day
     ) {
-        (self.id, self.aspiration, self.title, self.target, self.status, self.topics) =
-            (id, aspiration, title, target, status, topics)
+        (self.id, self.aspiration, self.title, self.target, self.status, self.topics, self.createdOn) =
+            (id, aspiration, title, target, status, topics, createdOn)
     }
     public var isActive: Bool { status == .active }
     public var changes: [Change<Status>] {

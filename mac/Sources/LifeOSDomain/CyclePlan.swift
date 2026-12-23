@@ -3,8 +3,16 @@ public struct CyclePlan: Equatable, Sendable {
     public struct Lane: Equatable, Sendable {
         public let goal: Goal
         public let hue: Hue?
-        /// Actions done in each week up to this one.
-        public let weeks: [Int]
+        public struct Week: Equatable, Sendable {
+            /// 0 to 7
+            public let index: Int
+            public let done: Int
+        }
+        /// Up to this week. The ones that began before the Goal was created
+        /// are left out, unless something was done for it.
+        public let weeks: [Week]
+        /// Where the line begins: the day the Goal was created, or its first week above.
+        public let start: Day
         /// Open Actions from today to the end of the DuoCycle, by day.
         public let planned: [Action]
         /// Projects that are due inside the DuoCycle and not completed.
@@ -29,9 +37,15 @@ public struct CyclePlan: Equatable, Sendable {
             let warning = planned.last.map {
                 "Nothing planned after \($0.doDate == today ? "today" : $0.doDate.short)"
             } ?? "Nothing planned"
+            let mondays = cycle.weekStarts.filter { $0 <= today }
+            let weeks = mondays.enumerated().map { index, monday in
+                Lane.Week(index: index, done: life.done(for: goal, in: monday...monday.adding(6)))
+            }
+            let shown = weeks.filter { $0.done > 0 || mondays[$0.index] >= goal.createdOn }
+            let firstDone = weeks.first { $0.done > 0 }.map { mondays[$0.index] }
             return Lane(
-                goal: goal, hue: life.alignment.hue(of: goal),
-                weeks: cycle.weekStarts.filter { $0 <= today }.map { life.done(for: goal, in: $0...$0.adding(6)) },
+                goal: goal, hue: life.alignment.hue(of: goal), weeks: shown,
+                start: max(cycle.start, min(goal.createdOn, firstDone ?? goal.createdOn)),
                 planned: planned,
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && $0.status != .completed && days.contains($0.target)

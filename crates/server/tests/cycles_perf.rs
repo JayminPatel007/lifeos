@@ -311,6 +311,7 @@ async fn seed_year(url: &str) -> Seeded {
                     aspiration_id: aspiration.clone(),
                     title: format!("Seeded Goal {a}.{g}"),
                     target: "2027-12-31".into(),
+                    created_on: "2027-01-04".into(),
                 })
                 .await
                 .expect("seed CreateGoal");

@@ -52,9 +52,16 @@ impl AlignmentService for Alignment {
         let aspiration = parse_uuid("aspiration_id", &req.aspiration_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let target = parse_date("target", &req.target)?;
+        let created_on = parse_date("created_on", &req.created_on)?;
         let goal = self
             .zone
-            .create_goal(GoalId::from(id), aspiration.into(), title, target)
+            .create_goal(
+                GoalId::from(id),
+                aspiration.into(),
+                title,
+                target,
+                created_on,
+            )
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateGoalResponse {
@@ -335,6 +342,7 @@ pub(super) fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
         target: format_date(goal.target()),
         status: goal_status_to_proto(goal.status()).into(),
         topic_ids: topic_ids(goal.topics()),
+        created_on: format_date(goal.created_on()),
     }
 }
 

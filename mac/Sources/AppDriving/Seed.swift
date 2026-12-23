@@ -41,7 +41,7 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
     ) async throws -> RecordID<Goal> {
         let new = Goal(
             id: RecordID(), aspiration: aspiration, title: title, target: date(target), status: .notStarted,
-            topics: ids(names))
+            topics: ids(names), createdOn: Day(iso: "2026-12-14")!)
         try await server.create(new)
         if status != .notStarted { try await server.set(Goal.Status.active, of: new.id) }
         if status == .completed { try await server.set(Goal.Status.completed, of: new.id) }

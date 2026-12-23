@@ -606,6 +606,7 @@ async fn create_goal(alignment: &mut Alignment, aspiration: &str, status: GoalSt
             aspiration_id: aspiration.into(),
             title: "Run a 10K".into(),
             target: "2027-06-30".into(),
+            created_on: "2027-01-04".into(),
         })
         .await
         .expect("CreateGoal");

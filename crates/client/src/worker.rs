@@ -452,6 +452,7 @@ fn run(
                     aspiration_id: Uuid::from(goal.aspiration()).to_string(),
                     title: goal.title().as_str().to_owned(),
                     target: format_date(goal.target()),
+                    created_on: format_date(goal.created_on()),
                 };
                 let result = runtime.block_on(alignment.create_goal(request));
                 Reply::GoalCreated(goal.id(), result.map(drop).map_err(user_message))
@@ -1751,6 +1752,7 @@ fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
         parse_date(&goal.target)?,
         status,
         parse_topics(&goal.topic_ids)?,
+        parse_date(&goal.created_on)?,
     ))
 }
 

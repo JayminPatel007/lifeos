@@ -107,6 +107,7 @@ async fn list_alignment_has_every_aspiration_and_what_is_under_it() {
                 aspiration_id,
                 title: format!("{aspiration} goal"),
                 target: target.into(),
+                created_on: "2027-01-04".into(),
             })
             .await
             .expect("CreateGoal succeeds");

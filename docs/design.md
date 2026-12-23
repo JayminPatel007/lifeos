@@ -535,8 +535,8 @@ When the review is complete, the steps and notes are read-only. "Complete" in `d
 
 In each lane:
 
-- A circle per past week and this week, with the number of done Actions.
-- A solid line to the last planned Action, then dotted.
+- A circle per past week and this week, with the number of done Actions. Weeks that began before the Goal was created are left out, unless something was done for it.
+- A solid line from the day the Goal was created, or from the start of the DuoCycle, to the last planned Action, then dotted.
 - A hollow dot per planned Action. The first is named, then "and 3 more".
 - At the right, "Nothing planned after 5 Feb", or "Nothing planned". A Goal with an Active Routine that has days gets neither, because the Routine keeps coming.
 - Below the line, each Project target inside the DuoCycle, with its status if it is not active.
@@ -824,7 +824,6 @@ The owner chose Signal.
 | Letting people choose between two calendar views | Owner preferred one combined view |
 | A color per Goal | Goals come and go, so colors would keep changing meaning. Aspirations last |
 | A color picker for Life Aspirations | It needs a new field and lets people pick hues that clash with `attention` and `error` |
-| Bars that start when a Goal began | The app stores no start date. A made-up one would mislead |
 | A completion date on completed Goals | The app does not store one |
 | "Overdue" warnings for People | People have no contact schedule, so the chart shows the gap and does not judge it |
 | Reflections on the Week grid | They pushed the Goals off the screen. They are in the review drawer |

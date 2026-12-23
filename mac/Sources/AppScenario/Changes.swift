@@ -163,6 +163,7 @@ extension Scenario {
         try app.press("Create")
         try app.see("Goal, Not started, target 15 Dec")
         try check(try await goal("Host twelve dinners")?.topics.count == 1, "the Goal to have its Topic")
+        try check(try await goal("Host twelve dinners")?.createdOn == today, "the Goal to begin today")
         try app.press("Activate, Host twelve dinners")
         try app.see("Goal, Active, target 15 Dec")
         try app.press("Add project, Host twelve dinners")

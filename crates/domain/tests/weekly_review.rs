@@ -313,6 +313,7 @@ fn goal(of: &LifeAspiration, status: GoalStatus) -> Goal {
         date(31),
         status,
         TopicSet::empty(),
+        NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
     )
 }
 

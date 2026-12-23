@@ -11,12 +11,12 @@ use uuid::Uuid;
 
 use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 
-/// The columns of a `GoalRow` for the Goal `g`, its Topic ids last.
+/// The columns of a `GoalRow` for the Goal `g`, its Topic ids and creation day last.
 macro_rules! goal_columns {
     () => {
         "g.id, g.aspiration_id, g.title, g.target, g.status, \
          ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id \
-         ORDER BY l.topic_id)"
+         ORDER BY l.topic_id), g.created_on"
     };
 }
 
@@ -60,8 +60,8 @@ pub enum DbError {
 type AspirationRow = (Uuid, String, String, String);
 /// A Project's row: id, Goal id, title, target, status.
 type ChildRow = (Uuid, Uuid, String, NaiveDate, String);
-/// A Goal's row: id, aspiration id, title, target, status, topic ids.
-type GoalRow = (Uuid, Uuid, String, NaiveDate, String, Vec<Uuid>);
+/// A Goal's row: id, aspiration id, title, target, status, topic ids, creation day.
+type GoalRow = (Uuid, Uuid, String, NaiveDate, String, Vec<Uuid>, NaiveDate);
 
 impl PgAspirations {
     pub fn new(pool: PgPool) -> Self {
@@ -141,14 +141,15 @@ impl GoalRepository for PgGoals {
     async fn insert(&self, goal: &Goal) -> Result<ChildInsert, DbError> {
         debug_assert!(goal.topics().is_empty(), "a new Goal has no Topics");
         let result = sqlx::query(
-            "INSERT INTO goals (id, aspiration_id, title, target, status) \
-             VALUES ($1, $2, $3, $4, $5) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO goals (id, aspiration_id, title, target, status, created_on) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(goal.id()))
         .bind(Uuid::from(goal.aspiration()))
         .bind(goal.title().as_str())
         .bind(goal.target())
         .bind(goal_status_column(goal.status()))
+        .bind(goal.created_on())
         .execute(&self.pool)
         .await;
         child_insert(result)
@@ -520,7 +521,9 @@ fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
         .collect()
 }
 
-fn parse_goal((id, aspiration, title, target, status, topics): GoalRow) -> Result<Goal, DbError> {
+fn parse_goal(
+    (id, aspiration, title, target, status, topics, created_on): GoalRow,
+) -> Result<Goal, DbError> {
     const KIND: &str = "Goal";
     let title = parse_title(KIND, id, &title)?;
     let status = parse_goal_status(&status).ok_or_else(|| bad_word(KIND, id, "status", &status))?;
@@ -537,6 +540,7 @@ fn parse_goal((id, aspiration, title, target, status, topics): GoalRow) -> Resul
         target,
         status,
         topics,
+        created_on,
     ))
 }
 

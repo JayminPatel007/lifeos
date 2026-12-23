@@ -38,6 +38,7 @@ fn goal(title: &str, target: NaiveDate) -> Goal {
         LifeAspirationId::new(),
         Title::parse(title).unwrap(),
         target,
+        NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
     )
 }
 
