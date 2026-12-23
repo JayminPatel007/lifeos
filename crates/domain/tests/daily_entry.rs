@@ -137,14 +137,45 @@ fn a_moved_action_loses_its_star_and_one_still_on_the_day_keeps_it() {
     let mut entry = DailyEntry::empty(today());
     entry.star(&action).unwrap();
 
-    entry.unstar_if_moved(&action);
+    entry.unstar_if_gone(&action);
     assert_eq!(entry.success(), [action.id()]);
     assert_eq!(entry.version(), 1);
 
     action.reschedule(date(12)).unwrap();
-    entry.unstar_if_moved(&action);
+    entry.unstar_if_gone(&action);
     assert!(entry.success().is_empty());
     assert_eq!(entry.version(), 2);
+}
+
+#[test]
+fn an_action_dropped_that_day_loses_its_star_and_cannot_get_one() {
+    let mut action = action_on(today());
+    let mut entry = DailyEntry::empty(today());
+    entry.star(&action).unwrap();
+
+    action.drop_on(today()).unwrap();
+    entry.unstar_if_gone(&action);
+
+    assert!(entry.success().is_empty());
+    assert_eq!(
+        entry.star(&action),
+        Err(DailyEntryError::Dropped(action.id()))
+    );
+}
+
+#[test]
+fn an_action_dropped_after_the_day_keeps_its_star_and_the_entry_can_still_be_saved() {
+    let mut action = action_on(today());
+    let mut entry = DailyEntry::empty(today());
+    entry.star(&action).unwrap();
+
+    action.drop_on(date(12)).unwrap();
+    entry.unstar_if_gone(&action);
+    entry
+        .replace(&[action.clone()], "Too much planned.")
+        .unwrap();
+
+    assert_eq!(entry.success(), [action.id()]);
 }
 
 #[test]

@@ -134,9 +134,9 @@ impl Edit<DailyEntry> for EntryEdit {
         match self {
             EntryEdit::Star(action) => entry.star(action).map_err(|e| match e {
                 DailyEntryError::TooMany => Refusal::Limit,
-                DailyEntryError::WrongDay { .. } | DailyEntryError::Repeated(_) => {
-                    Refusal::WrongDay
-                }
+                DailyEntryError::WrongDay { .. }
+                | DailyEntryError::Dropped(_)
+                | DailyEntryError::Repeated(_) => Refusal::WrongDay,
             }),
             EntryEdit::Unstar(id) => {
                 entry.unstar(*id);

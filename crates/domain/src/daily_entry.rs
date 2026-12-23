@@ -11,6 +11,8 @@ pub enum DailyEntryError {
         action: ActionId,
         do_date: NaiveDate,
     },
+    #[error("Action {} was dropped", uuid::Uuid::from(*.0))]
+    Dropped(ActionId),
     /// Only a stored entry can repeat a star. `star` keeps one.
     #[error("Action {} is starred twice", uuid::Uuid::from(*.0))]
     Repeated(ActionId),
@@ -98,10 +100,11 @@ impl DailyEntry {
         }
     }
 
-    /// Removes the star of an Action that moved to another day. A star only
-    /// ever names an Action on the entry's day.
-    pub fn unstar_if_moved(&mut self, action: &Action) {
-        if action.do_date() != self.date {
+    /// Removes the star of an Action that moved to another day, or was
+    /// dropped before this one had passed. A star only ever names an Action
+    /// on the entry's day.
+    pub fn unstar_if_gone(&mut self, action: &Action) {
+        if !action.is_on(self.date) {
             self.unstar(action.id());
         }
     }
@@ -139,6 +142,9 @@ impl DailyEntry {
                 action: action.id(),
                 do_date: action.do_date(),
             });
+        }
+        if !action.is_on(self.date) {
+            return Err(DailyEntryError::Dropped(action.id()));
         }
         if self.success.contains(&action.id()) {
             return Ok(false);

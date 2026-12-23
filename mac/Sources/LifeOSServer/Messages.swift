@@ -108,6 +108,7 @@ extension Action {
         self.init(
             id: try RecordID(wire: message.id), title: title, doDate: try Day(wire: message.doDate),
             priority: priority, completedOn: message.hasCompletedOn ? try Day(wire: message.completedOn) : nil,
+            droppedOn: message.hasDroppedOn ? try Day(wire: message.droppedOn) : nil,
             link: link, topics: try message.topicIds.map { try RecordID(wire: $0) }, time: time)
     }
 }

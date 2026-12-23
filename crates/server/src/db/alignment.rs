@@ -297,7 +297,8 @@ impl ProjectRepository for PgProjects {
         let rows: Vec<(Uuid, i64)> = sqlx::query_as(
             "SELECT a.project_id, count(*) FROM actions a \
              JOIN projects p ON p.id = a.project_id JOIN goals g ON g.id = p.goal_id \
-             WHERE g.aspiration_id = $1 AND a.completed_on IS NULL GROUP BY a.project_id",
+             WHERE g.aspiration_id = $1 AND a.completed_on IS NULL AND a.dropped_on IS NULL \
+             GROUP BY a.project_id",
         )
         .bind(Uuid::from(aspiration))
         .fetch_all(&self.pool)
@@ -320,12 +321,23 @@ impl ProjectRepository for PgProjects {
         let rows: Vec<(Uuid, i64)> = sqlx::query_as(
             "SELECT a.project_id, count(*) FROM actions a \
              JOIN projects p ON p.id = a.project_id \
-             WHERE p.status = $1 AND a.completed_on IS NULL GROUP BY a.project_id",
+             WHERE p.status = $1 AND a.completed_on IS NULL AND a.dropped_on IS NULL \
+             GROUP BY a.project_id",
         )
         .bind(project_status_column(ProjectStatus::Active))
         .fetch_all(&self.pool)
         .await?;
         Ok(counts(rows))
+    }
+
+    async fn save_details(&self, project: &Project) -> Result<(), DbError> {
+        sqlx::query("UPDATE projects SET title = $2, target = $3 WHERE id = $1")
+            .bind(Uuid::from(project.id()))
+            .bind(project.title().as_str())
+            .bind(project.target())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
     }
 
     async fn list(&self) -> Result<Vec<Project>, DbError> {

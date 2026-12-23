@@ -165,6 +165,49 @@ impl FocusService for Focus {
         }))
     }
 
+    async fn drop_action(
+        &self,
+        request: Request<pb::DropActionRequest>,
+    ) -> Result<Response<pb::DropActionResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let on = parse_date("on", &req.on)?;
+        let action = self.zone.drop_action(id, on).await.map_err(status)?;
+        Ok(Response::new(pb::DropActionResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn rename_action(
+        &self,
+        request: Request<pb::RenameActionRequest>,
+    ) -> Result<Response<pb::RenameActionResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let action = self.zone.rename_action(id, title).await.map_err(status)?;
+        Ok(Response::new(pb::RenameActionResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_priority(
+        &self,
+        request: Request<pb::SetActionPriorityRequest>,
+    ) -> Result<Response<pb::SetActionPriorityResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let priority = parse_priority(req.priority)?;
+        let action = self
+            .zone
+            .set_action_priority(id, priority)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionPriorityResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
     async fn reopen_action(
         &self,
         request: Request<pb::ReopenActionRequest>,
@@ -278,8 +321,12 @@ pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
         do_date: format_date(action.do_date()),
         priority: priority_to_proto(action.priority()).into(),
         completed_on: match action.state() {
-            ActionState::Open => None,
             ActionState::Done { completed_on } => Some(format_date(completed_on)),
+            ActionState::Open | ActionState::Dropped { .. } => None,
+        },
+        dropped_on: match action.state() {
+            ActionState::Dropped { dropped_on } => Some(format_date(dropped_on)),
+            ActionState::Open | ActionState::Done { .. } => None,
         },
         project_id: match action.link() {
             ActionLink::Project(project) => Some(Uuid::from(project).to_string()),

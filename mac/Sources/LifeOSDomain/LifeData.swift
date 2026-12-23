@@ -38,7 +38,7 @@ public enum Gap: Equatable, Sendable, Identifiable {
 public struct LifeData: Equatable, Sendable {
     public let today: Day
     public let alignment: Alignment
-    /// Every open Action, the ones done lately or in the open week, and the
+    /// Every open Action, the ones done or dropped lately or in the open week, and the
     /// ones that Routines will bring in the next half year.
     public let actions: [Action]
     /// The DuoCycle that holds today.
@@ -71,7 +71,7 @@ public struct LifeData: Equatable, Sendable {
         for action in actions.sorted(by: { ($0.doDate, $0.priority, $0.title.text) < ($1.doDate, $1.priority, $1.title.text) }) {
             let goal = alignment.goal(servedBy: action)?.id
             served[action.id] = goal
-            guard !action.isDone else { continue }
+            guard action.isOpen else { continue }
             if let goal { byGoal[goal, default: []].append(action) }
             if case .project(let project) = action.link { byProject[project, default: []].append(action) }
         }
@@ -84,10 +84,11 @@ public struct LifeData: Equatable, Sendable {
     // MARK: Actions
 
     public func done(on day: Day) -> [Action] { actions.filter { $0.completedOn == day } }
-    /// Open Actions due on `day`.
-    public func open(on day: Day) -> [Action] { actions.filter { !$0.isDone && $0.doDate == day } }
+    public func dropped(on day: Day) -> [Action] { actions.filter { $0.droppedOn == day } }
+    /// Actions of `day` that are not done. A past day has the ones dropped later too.
+    public func open(on day: Day) -> [Action] { actions.filter { !$0.isDone && $0.isOn(day) } }
     /// Open Actions of a past day. One that a Routine with days has brought
-    /// again since is left out, so that missed days do not pile up.
+    /// again since is left out, so that missed days do not pile up, also when the newer one was dropped.
     public var overdue: [Action] {
         var latest: [RecordID<Routine>: Day] = [:]
         for action in actions where action.doDate <= today {
@@ -104,7 +105,7 @@ public struct LifeData: Equatable, Sendable {
         struct Slot: Hashable { let routine: RecordID<Routine>, day: Day }
         let taken = Set(
             stored.compactMap { action -> Slot? in
-                if case .routine(let id) = action.link { Slot(routine: id, day: action.doDate) } else { nil }
+                if case .routine(let id) = action.link, !action.isDropped { Slot(routine: id, day: action.doDate) } else { nil }
             })
         let days = (1...182).map(today.adding)
         return alignment.routines.filter { $0.isActive && !$0.days.isEmpty && alignment.goal($0.goal)?.isActive == true }
@@ -126,11 +127,11 @@ public struct LifeData: Equatable, Sendable {
     }
     /// The Action that `routine` has today, open or done.
     public func todaysAction(of routine: Routine) -> Action? {
-        actions.first { $0.link == .routine(routine.id) && $0.doDate == today }
+        actions.first { $0.link == .routine(routine.id) && $0.isOn(today) }
     }
     /// The Actions of `routine` from today on, stored or expected.
     public func planned(of routine: Routine) -> [Action] {
-        actions.filter { $0.link == .routine(routine.id) && $0.doDate >= today }
+        actions.filter { $0.link == .routine(routine.id) && $0.doDate >= today && !$0.isDropped }
     }
     public func done(for goal: Goal, in days: ClosedRange<Day>) -> Int {
         actions.count { $0.completedOn.map(days.contains) == true && serves($0, goal) }

@@ -4,6 +4,15 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+This release changes the database. Going back to 1.1.0 needs the backup that the install made. See [docs/releasing.md](docs/releasing.md#go-back).
+
+### Added
+
+- You can drop an Action, from its menu or with Delete. It leaves the Backlog and the counts, and nothing is deleted: the day lists it under **Dropped**, with **Restore**. A past day it was due on keeps it as not done. ([#127])
+- ⌘Z takes back adding, moving, dropping, completing, starring, and editing an Action. While you type, it takes back the typing first. ([#128])
+- You can rename an Action and change its priority, in its menu. ([#99], [#100])
+- You can edit a Project's title and target. ([#132])
+
 ### Changed
 
 - The reflection, the weekly notes, and the annual review say "Not saved yet" while you type and "Saved" once they are. Return leaves the reflection field, and **Save reflection** closes the End of day panel. ([#92])
@@ -17,6 +26,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- The Action menu stays open after you set a time, so you can set the date too. ([#93])
 - A reflection or a Tracker number is no longer lost when you go to another screen or quit before pressing Return. If the server is away, it is saved once the server is back. ([#81])
 - Review text is no longer lost when you go to another week or year while writing. ([#109])
 - A half-typed interaction, Topic, Person, Tracker, or Life Aspiration is still there when you come back to its screen. ([#81])
@@ -90,6 +100,9 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#84]: https://github.com/JayminPatel007/lifeos/issues/84
 [#90]: https://github.com/JayminPatel007/lifeos/issues/90
 [#92]: https://github.com/JayminPatel007/lifeos/issues/92
+[#93]: https://github.com/JayminPatel007/lifeos/issues/93
+[#99]: https://github.com/JayminPatel007/lifeos/issues/99
+[#100]: https://github.com/JayminPatel007/lifeos/issues/100
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
 [#109]: https://github.com/JayminPatel007/lifeos/issues/109
 [#111]: https://github.com/JayminPatel007/lifeos/issues/111
@@ -97,3 +110,6 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#113]: https://github.com/JayminPatel007/lifeos/issues/113
 [#114]: https://github.com/JayminPatel007/lifeos/issues/114
 [#126]: https://github.com/JayminPatel007/lifeos/issues/126
+[#127]: https://github.com/JayminPatel007/lifeos/issues/127
+[#128]: https://github.com/JayminPatel007/lifeos/issues/128
+[#132]: https://github.com/JayminPatel007/lifeos/issues/132

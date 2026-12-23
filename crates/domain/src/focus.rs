@@ -46,7 +46,7 @@ impl FocusView {
                 ActionState::Done { completed_on } if completed_on == today => {
                     completed_today.push(action)
                 }
-                ActionState::Done { .. } => {}
+                ActionState::Done { .. } | ActionState::Dropped { .. } => {}
             }
         }
         open.sort_by_key(|(action, _)| focus_order(action));

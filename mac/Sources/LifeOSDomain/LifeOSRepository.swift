@@ -9,7 +9,11 @@ public struct ServerRefusal: Error, Equatable {
 public protocol ActionRepository: Sendable {
     func create(_ action: Action) async throws(ServerRefusal)
     func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal)
+    /// Makes a done or dropped Action open again.
     func reopen(_ id: RecordID<Action>) async throws(ServerRefusal)
+    func drop(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal)
+    func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal)
+    func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal)
     /// Without a time, clears it.
     func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal)
     func reschedule(_ id: RecordID<Action>, to day: Day) async throws(ServerRefusal)
@@ -29,6 +33,8 @@ public protocol AlignmentRepository: Sendable {
     /// Stores the title, target, Life Aspiration, and Topics.
     func save(_ goal: Goal) async throws(ServerRefusal)
     func create(_ project: Project) async throws(ServerRefusal)
+    /// Stores the title and the target.
+    func save(_ project: Project) async throws(ServerRefusal)
     func create(_ routine: Routine) async throws(ServerRefusal)
     /// Stores the title and the days.
     func save(_ routine: Routine) async throws(ServerRefusal)
@@ -76,7 +82,7 @@ public protocol KnowledgeRepository: Sendable {
 public protocol ScreenReader: Sendable {
     /// Succeeds when the server and its database answer.
     func ping() async throws(ServerRefusal)
-    /// `week` is a Monday whose done Actions are needed too.
+    /// `week` is a Monday whose done and dropped Actions are needed too.
     func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData
     func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot

@@ -9,10 +9,10 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Activity, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest,
-    CreateGoalRequest, CreateProjectRequest, EditGoalRequest, GetAspirationDashboardRequest,
-    GetAspirationDashboardResponse, Goal, GoalStatus, LifeAspiration, ListActiveProjectsRequest,
-    ListAlignmentRequest, ListAspirationsRequest, Priority, Project, ProjectStatus,
-    SetGoalStatusRequest, SetProjectStatusRequest,
+    CreateGoalRequest, CreateProjectRequest, EditGoalRequest, EditProjectRequest,
+    GetAspirationDashboardRequest, GetAspirationDashboardResponse, Goal, GoalStatus,
+    LifeAspiration, ListActiveProjectsRequest, ListAlignmentRequest, ListAspirationsRequest,
+    Priority, Project, ProjectStatus, SetGoalStatusRequest, SetProjectStatusRequest,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -870,6 +870,74 @@ async fn an_edited_goal_moves_with_its_projects() {
     ] {
         let status = alignment.edit_goal(request).await.unwrap_err();
         assert_eq!(status.code(), Code::NotFound, "{status:?}");
+        assert!(status.message().starts_with(field), "{status:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_edited_project_keeps_its_goal_status_and_actions() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    let shoes = create_project(&mut alignment, project(&run, "Buy shoes", "2027-02-01")).await;
+    let shoes = set_project_status(&mut alignment, &shoes, ProjectStatus::Active).await;
+    let edit = EditProjectRequest {
+        project_id: shoes.id.clone(),
+        title: " Buy trail shoes ".into(),
+        target: "2027-03-01".into(),
+    };
+
+    let edited = alignment
+        .edit_project(edit.clone())
+        .await
+        .expect("EditProject succeeds")
+        .into_inner()
+        .project
+        .unwrap();
+
+    let expected = Project {
+        title: "Buy trail shoes".into(),
+        target: "2027-03-01".into(),
+        ..shoes
+    };
+    assert_eq!(edited, expected);
+    let all = alignment
+        .list_alignment(ListAlignmentRequest {})
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(all.projects, [expected]);
+
+    for (request, code, field) in [
+        (
+            EditProjectRequest {
+                project_id: Uuid::now_v7().to_string(),
+                ..edit.clone()
+            },
+            Code::NotFound,
+            "project_id: ",
+        ),
+        (
+            EditProjectRequest {
+                title: " ".into(),
+                ..edit.clone()
+            },
+            Code::InvalidArgument,
+            "title: ",
+        ),
+        (
+            EditProjectRequest {
+                target: "soon".into(),
+                ..edit
+            },
+            Code::InvalidArgument,
+            "target: ",
+        ),
+    ] {
+        let status = alignment.edit_project(request).await.unwrap_err();
+        assert_eq!(status.code(), code, "{status:?}");
         assert!(status.message().starts_with(field), "{status:?}");
     }
 }

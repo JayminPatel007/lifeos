@@ -37,7 +37,30 @@ extension AppStore {
             guard let action = plan?.actions.first(where: { $0.id == selection }), !isUnreachable, !action.isExpected else { return false }
             Task { await toggleDone(action) }
             return true
+        case 51 where isOnList && !isScreenCovered, 117 where isOnList && !isScreenCovered:
+            guard let action = plan?.actions.first(where: { $0.id == selection }), hasMenu(action), action.isOpen else { return false }
+            Task { await apply(.drop(on: today), to: action.id) }
+            return true
         default: return false
+        }
+    }
+
+    /// ⌘Z: takes back typing while there is some, then the last change to an Action.
+    public func undo(in window: NSWindow) {
+        if let typing = typing(in: window) { typing.undo() } else { Task { await undo() } }
+    }
+    public func canUndo(in window: NSWindow) -> Bool { typing(in: window) != nil || canUndo }
+    private func typing(in window: NSWindow) -> UndoManager? {
+        guard let typing = (window.firstResponder as? NSText)?.undoManager, typing.canUndo else { return nil }
+        return typing
+    }
+    /// What was typed so far is being saved, or something else changes, so the next ⌘Z is about that.
+    func forgetTyping() {
+        for window in NSApp.windows {
+            guard let text = window.firstResponder as? NSTextView else { continue }
+            // Or the next letters join the ones that are forgotten.
+            text.breakUndoCoalescing()
+            text.undoManager?.removeAllActions()
         }
     }
 

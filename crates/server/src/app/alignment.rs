@@ -187,6 +187,27 @@ where
         }
     }
 
+    /// Changes the title and the target. The last write wins.
+    pub async fn edit_project(
+        &self,
+        id: ProjectId,
+        title: Title,
+        target: NaiveDate,
+    ) -> Result<Project, AlignmentError> {
+        let mut project = self
+            .projects
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::ProjectNotFound(id))?;
+        project.edit(title, target);
+        self.projects
+            .save_details(&project)
+            .await
+            .map_err(storage)?;
+        Ok(project)
+    }
+
     /// Checks the change like `set_goal_status`, against the stored status
     /// at save time.
     pub async fn set_project_status(

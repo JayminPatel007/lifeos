@@ -21,6 +21,10 @@ service AlignmentService {
   rpc EditGoal(EditGoalRequest) returns (EditGoalResponse);
   // Stores a Planned Project. NOT_FOUND when the Goal is not stored.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
+  // Changes a Project's title and target, whatever its status. It stays under
+  // its Goal, and its Actions stay with it. The last write wins. NOT_FOUND
+  // when the Project is not stored.
+  rpc EditProject(EditProjectRequest) returns (EditProjectResponse);
   // Changes a Goal's status. A change the Goal does not allow fails with
   // FAILED_PRECONDITION. Setting the current status succeeds and changes nothing.
   rpc SetGoalStatus(SetGoalStatusRequest) returns (SetGoalStatusResponse);
@@ -150,6 +154,16 @@ message CreateProjectRequest {
 }
 
 message CreateProjectResponse {
+  Project project = 1;
+}
+
+message EditProjectRequest {
+  string project_id = 1;
+  string title = 2;
+  string target = 3;
+}
+
+message EditProjectResponse {
   Project project = 1;
 }
 

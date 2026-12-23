@@ -212,7 +212,7 @@ public struct TopicsPlan: Equatable, Sendable {
                 topic: topic, goals: active.filter { $0.topics.contains(topic.id) },
                 neuroBits: knowledge.neuroBits.count { $0.topics.contains(topic.id) },
                 people: knowledge.people.count { $0.topics.contains(topic.id) },
-                openActions: life.actions.count { !$0.isDone && $0.topics.contains(topic.id) })
+                openActions: life.actions.count { $0.isOpen && $0.topics.contains(topic.id) })
         }
         sections = [
             Section(id: "Feeding a Goal", hint: "", rows: rows.filter { !$0.goals.isEmpty }),

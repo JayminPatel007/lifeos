@@ -162,6 +162,97 @@ fn reopening_an_open_action_changes_nothing() {
 }
 
 #[test]
+fn dropping_lets_an_open_action_go_and_keeps_everything_else() {
+    let mut a = open_action(date(2027, 1, 8));
+    let (id, title, do_date, priority, _, link) = fields(&a);
+    assert_eq!(a.drop_on(date(2027, 1, 11)), Ok(()));
+    let dropped = ActionState::Dropped {
+        dropped_on: date(2027, 1, 11),
+    };
+    assert_eq!(fields(&a), (id, title, do_date, priority, dropped, link));
+}
+
+#[test]
+fn dropping_twice_keeps_the_first_day() {
+    let mut a = open_action(date(2027, 1, 11));
+    a.drop_on(date(2027, 1, 11)).unwrap();
+    assert_eq!(a.drop_on(date(2027, 1, 12)), Ok(()));
+    assert_eq!(
+        a.state(),
+        ActionState::Dropped {
+            dropped_on: date(2027, 1, 11)
+        }
+    );
+}
+
+#[test]
+fn a_done_action_cannot_be_dropped_so_what_was_done_stays() {
+    let mut a = open_action(date(2027, 1, 11));
+    a.complete(date(2027, 1, 11));
+    let before = fields(&a);
+    assert_eq!(a.drop_on(date(2027, 1, 11)), Err(ActionError::AlreadyDone));
+    assert_eq!(fields(&a), before);
+}
+
+#[test]
+fn reopening_a_dropped_action_brings_it_back_as_it_was() {
+    let mut a = open_action(date(2027, 1, 10));
+    let before = fields(&a);
+    a.drop_on(date(2027, 1, 11)).unwrap();
+    a.reopen();
+    assert_eq!(fields(&a), before);
+}
+
+#[test]
+fn a_dropped_action_cannot_be_moved_but_can_be_done_after_all() {
+    let mut a = open_action(date(2027, 1, 11));
+    a.drop_on(date(2027, 1, 11)).unwrap();
+    assert_eq!(a.reschedule(date(2027, 1, 12)), Err(ActionError::Dropped));
+    assert_eq!(a.do_date(), date(2027, 1, 11));
+
+    a.complete(date(2027, 1, 12));
+    assert_eq!(
+        a.state(),
+        ActionState::Done {
+            completed_on: date(2027, 1, 12)
+        }
+    );
+}
+
+#[test]
+fn a_dropped_action_stays_on_a_day_that_had_passed_and_leaves_any_other() {
+    let day = date(2027, 1, 11);
+    let dropped_on = |on| {
+        let mut a = open_action(day);
+        a.drop_on(on).unwrap();
+        a
+    };
+    assert!(open_action(day).is_on(day));
+    assert!(!open_action(day).is_on(date(2027, 1, 12)));
+    assert!(!dropped_on(date(2027, 1, 10)).is_on(day), "before its day");
+    assert!(!dropped_on(day).is_on(day), "on its day");
+    assert!(dropped_on(date(2027, 1, 12)).is_on(day), "after its day");
+}
+
+#[test]
+fn renaming_and_prioritizing_change_only_that_in_every_state() {
+    let end: [fn(&mut Action); 3] = [
+        |_| {},
+        |a| a.complete(date(2027, 1, 11)),
+        |a| a.drop_on(date(2027, 1, 11)).unwrap(),
+    ];
+    for end in end {
+        let mut a = open_action(date(2027, 1, 11));
+        end(&mut a);
+        let (id, _, do_date, _, state, link) = fields(&a);
+        a.rename(Title::parse("Buy tea").unwrap());
+        a.prioritize(Priority::P1);
+        let title = Title::parse("Buy tea").unwrap();
+        assert_eq!(fields(&a), (id, title, do_date, Priority::P1, state, link));
+    }
+}
+
+#[test]
 fn priorities_sort_in_focus_zone_order() {
     let mut priorities = vec![
         Priority::Reminder,

@@ -13,12 +13,13 @@ use uuid::Uuid;
 use crate::db::cycles::store_entry;
 use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 
-/// The columns of an `ActionRow` for the Action `a`, its Topic ids last.
+/// The columns of an `ActionRow` for the Action `a`, its Topic ids and the
+/// day it was dropped last.
 macro_rules! action_columns {
     () => {
         "a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, a.routine_id, \
          a.do_time, ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
-         ORDER BY l.topic_id)"
+         ORDER BY l.topic_id), a.dropped_on"
     };
 }
 
@@ -28,7 +29,7 @@ const ACTION_TOPICS: TopicLinks = TopicLinks {
              SELECT $1, t.id FROM topics t WHERE t.id = ANY($2) RETURNING topic_id",
 };
 
-/// The foreign key from a star to its Action and Do Date.
+/// The foreign key from a star to its Action and the day the Action is on.
 const STAR_ON_DAY: &str = "daily_entry_stars_action_on_day";
 
 pub struct PgActions {
@@ -47,7 +48,8 @@ pub enum DbError {
     },
 }
 
-/// id, title, do_date, priority, completed_on, project_id, routine_id, do_time, topic ids.
+/// id, title, do_date, priority, completed_on, project_id, routine_id, do_time,
+/// topic ids, dropped_on.
 type ActionRow = (
     Uuid,
     String,
@@ -58,6 +60,7 @@ type ActionRow = (
     Option<Uuid>,
     Option<NaiveTime>,
     Vec<Uuid>,
+    Option<NaiveDate>,
 );
 /// An `ActionRow` and the title of the Project or Routine it links to.
 type FocusRow = (
@@ -70,6 +73,7 @@ type FocusRow = (
     Option<Uuid>,
     Option<NaiveTime>,
     Vec<Uuid>,
+    Option<NaiveDate>,
     Option<String>,
 );
 
@@ -99,17 +103,17 @@ impl ActionRepository for PgActions {
     async fn insert(&self, action: &Action) -> Result<ActionInsert, DbError> {
         debug_assert!(action.topics().is_empty(), "a new Action has no Topics");
         debug_assert!(action.time().is_none(), "a new Action has no time");
+        debug_assert!(action.state() == ActionState::Open, "a new Action is open");
         let (project, routine) = link_columns(action.link());
         let result = sqlx::query(
             "INSERT INTO actions \
-             (id, title, do_date, priority, completed_on, project_id, routine_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
+             (id, title, do_date, priority, project_id, routine_id) \
+             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
         .bind(action.do_date())
         .bind(priority_column(action.priority()))
-        .bind(completed_on(action.state()))
         .bind(project)
         .bind(routine)
         .execute(&self.pool)
@@ -150,8 +154,8 @@ impl ActionRepository for PgActions {
     }
 
     /// The left day's entry is written first, so its star is gone before
-    /// the Action's Do Date changes under the star foreign key.
-    async fn update_moved(
+    /// the Action's day changes under the star foreign key.
+    async fn update_leaving(
         &self,
         action: &Action,
         loaded: &Action,
@@ -185,7 +189,8 @@ impl ActionRepository for PgActions {
              FROM actions a \
              LEFT JOIN projects p ON p.id = a.project_id \
              LEFT JOIN routines r ON r.id = a.routine_id \
-             WHERE (a.completed_on IS NULL AND a.do_date <= $1) OR a.completed_on = $1"
+             WHERE (a.completed_on IS NULL AND a.dropped_on IS NULL AND a.do_date <= $1) \
+             OR a.completed_on = $1"
         ))
         .bind(today)
         .fetch_all(&self.pool)
@@ -202,6 +207,7 @@ impl ActionRepository for PgActions {
             routine,
             time,
             topics,
+            dropped_on,
             link_title,
         ) in rows
         {
@@ -215,6 +221,7 @@ impl ActionRepository for PgActions {
                 routine,
                 time,
                 topics,
+                dropped_on,
             ))?;
             if let Some(link_title) = link_title {
                 let link_title = Title::parse(&link_title).map_err(|e| DbError::BadRow {
@@ -237,7 +244,8 @@ impl ActionRepository for PgActions {
         let row: Option<ActionRow> = sqlx::query_as(concat!(
             "SELECT ",
             action_columns!(),
-            " FROM actions a WHERE a.routine_id = $1 AND a.do_date = $2"
+            " FROM actions a WHERE a.routine_id = $1 AND a.do_date = $2 \
+             AND a.dropped_on IS NULL"
         ))
         .bind(Uuid::from(routine))
         .bind(day)
@@ -280,18 +288,21 @@ impl ActionRepository for PgActions {
         rows.into_iter().map(parse_row).collect()
     }
 
-    async fn open_or_completed_in(
+    async fn open_or_ended_in(
         &self,
-        done_in: RangeInclusive<NaiveDate>,
+        days: RangeInclusive<NaiveDate>,
     ) -> Result<Vec<Action>, DbError> {
         let rows: Vec<ActionRow> = sqlx::query_as(concat!(
             "SELECT ",
             action_columns!(),
-            " FROM actions a WHERE a.completed_on IS NULL OR a.completed_on BETWEEN $1 AND $2 \
+            " FROM actions a WHERE (a.completed_on IS NULL AND a.dropped_on IS NULL) \
+             OR a.completed_on BETWEEN $1 AND $2 \
+             OR a.dropped_on BETWEEN $1 AND $2 \
+             OR (a.dropped_on IS NOT NULL AND a.do_date BETWEEN $1 AND $2) \
              ORDER BY a.do_date, a.id"
         ))
-        .bind(done_in.start())
-        .bind(done_in.end())
+        .bind(days.start())
+        .bind(days.end())
         .fetch_all(&self.pool)
         .await?;
         rows.into_iter().map(parse_row).collect()
@@ -308,7 +319,8 @@ impl ActionRepository for PgActions {
             action_columns!(),
             " FROM action_topics t JOIN actions a ON a.id = t.action_id \
              WHERE t.topic_id = $1 \
-             AND (a.completed_on IS NULL OR a.completed_on BETWEEN $2 AND $3)"
+             AND ((a.completed_on IS NULL AND a.dropped_on IS NULL) \
+             OR a.completed_on BETWEEN $2 AND $3)"
         ))
         .bind(Uuid::from(topic))
         .bind(done_in.start())
@@ -344,10 +356,11 @@ async fn update_row(
     let (loaded_project, loaded_routine) = link_columns(loaded.link());
     let result = sqlx::query(
         "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
-         project_id = $6, routine_id = $7, do_time = $8 \
+         project_id = $6, routine_id = $7, do_time = $8, dropped_on = $9 \
          WHERE id = $1 \
-         AND (title, do_date, priority, completed_on, project_id, routine_id, do_time) \
-         IS NOT DISTINCT FROM ($9, $10, $11, $12, $13, $14, $15)",
+         AND (title, do_date, priority, completed_on, project_id, routine_id, do_time, \
+         dropped_on) \
+         IS NOT DISTINCT FROM ($10, $11, $12, $13, $14, $15, $16, $17)",
     )
     .bind(Uuid::from(action.id()))
     .bind(action.title().as_str())
@@ -357,6 +370,7 @@ async fn update_row(
     .bind(project)
     .bind(routine)
     .bind(action.time().map(TimeOfDay::time))
+    .bind(dropped_on(action.state()))
     .bind(loaded.title().as_str())
     .bind(loaded.do_date())
     .bind(priority_column(loaded.priority()))
@@ -364,6 +378,7 @@ async fn update_row(
     .bind(loaded_project)
     .bind(loaded_routine)
     .bind(loaded.time().map(TimeOfDay::time))
+    .bind(dropped_on(loaded.state()))
     .execute(executor)
     .await;
     Ok(match written(result)? {
@@ -387,7 +402,7 @@ enum Written {
 fn written(result: Result<PgQueryResult, sqlx::Error>) -> Result<Written, DbError> {
     match result {
         Ok(done) => Ok(Written::Rows(done.rows_affected())),
-        // A star still names the Action on the Do Date it is leaving, so the
+        // A star still names the Action on the day it is leaving, so the
         // daily entry changed since it was loaded: the write is stale.
         Err(sqlx::Error::Database(e)) if e.constraint() == Some(STAR_ON_DAY) => {
             Ok(Written::Rows(0))
@@ -401,15 +416,17 @@ fn written(result: Result<PgQueryResult, sqlx::Error>) -> Result<Written, DbErro
 /// The one place a stored row becomes an `Action`. A row the domain rejects
 /// is an error for the request, not a panic.
 fn parse_row(
-    (id, title, do_date, priority, completed_on, project, routine, time, topics): ActionRow,
+    (id, title, do_date, priority, completed_on, project, routine, time, topics, dropped_on): ActionRow,
 ) -> Result<Action, DbError> {
     let bad = |field, reason: String| DbError::BadRow { id, field, reason };
     let title = Title::parse(&title).map_err(|e| bad("title", e.to_string()))?;
     let priority =
         parse_priority(&priority).ok_or_else(|| bad("priority", format!("{priority:?}")))?;
-    let state = match completed_on {
-        None => ActionState::Open,
-        Some(completed_on) => ActionState::Done { completed_on },
+    let state = match (completed_on, dropped_on) {
+        (None, None) => ActionState::Open,
+        (Some(completed_on), None) => ActionState::Done { completed_on },
+        (None, Some(dropped_on)) => ActionState::Dropped { dropped_on },
+        (Some(_), Some(_)) => return Err(bad("state", "both done and dropped".into())),
     };
     let link = match (project, routine) {
         (None, None) => ActionLink::None,
@@ -445,8 +462,15 @@ fn link_columns(link: ActionLink) -> (Option<Uuid>, Option<Uuid>) {
 
 fn completed_on(state: ActionState) -> Option<NaiveDate> {
     match state {
-        ActionState::Open => None,
         ActionState::Done { completed_on } => Some(completed_on),
+        ActionState::Open | ActionState::Dropped { .. } => None,
+    }
+}
+
+fn dropped_on(state: ActionState) -> Option<NaiveDate> {
+    match state {
+        ActionState::Dropped { dropped_on } => Some(dropped_on),
+        ActionState::Open | ActionState::Done { .. } => None,
     }
 }
 

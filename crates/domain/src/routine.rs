@@ -93,7 +93,7 @@ impl Routine {
     }
 
     /// The Action to put on the list of `today`, once per day: moving that
-    /// Action to another day does not bring it back. A day that passed
+    /// Action to another day, or dropping it, does not bring it back. A day that passed
     /// without a call is skipped, so missed days never pile up.
     pub fn plan(&mut self, id: ActionId, today: NaiveDate) -> Option<Action> {
         let is_planned = self.planned_through.is_some_and(|day| day >= today);

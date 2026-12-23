@@ -18,7 +18,13 @@ pub enum Priority {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ActionState {
     Open,
-    Done { completed_on: NaiveDate },
+    Done {
+        completed_on: NaiveDate,
+    },
+    /// Let go. It is not done and not to do.
+    Dropped {
+        dropped_on: NaiveDate,
+    },
 }
 
 /// What an Action belongs to. It belongs to at most one thing.
@@ -31,8 +37,10 @@ pub enum ActionLink {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ActionError {
-    #[error("a done Action cannot be rescheduled")]
+    #[error("a done Action cannot be moved or dropped")]
     AlreadyDone,
+    #[error("a dropped Action cannot be moved")]
+    Dropped,
 }
 
 #[derive(Debug, Clone)]
@@ -125,6 +133,15 @@ impl Action {
         self.time
     }
 
+    /// True when the Action belongs to `day`: its Do Date is `day`, and it was
+    /// not dropped before `day` had passed. A day that has passed keeps the
+    /// Actions it had, so dropping one later changes nothing there.
+    pub fn is_on(&self, day: NaiveDate) -> bool {
+        let is_gone =
+            matches!(self.state, ActionState::Dropped { dropped_on } if dropped_on <= day);
+        self.do_date == day && !is_gone
+    }
+
     /// True when `other` carries the id, title, Do Date, priority and link
     /// that created `self`, so a create of `other` is a retry of that create.
     /// The state, the Topics and the time are not compared: a retry after
@@ -144,17 +161,43 @@ impl Action {
                 Ok(())
             }
             ActionState::Done { .. } => Err(ActionError::AlreadyDone),
+            ActionState::Dropped { .. } => Err(ActionError::Dropped),
         }
     }
 
+    /// A done Action keeps its first completion date. A dropped one that was
+    /// done after all becomes done.
     pub fn complete(&mut self, on: NaiveDate) {
-        if self.state == ActionState::Open {
+        if !matches!(self.state, ActionState::Done { .. }) {
             self.state = ActionState::Done { completed_on: on };
         }
     }
 
+    /// Lets the Action go. A dropped one keeps the day it was first dropped.
+    pub fn drop_on(&mut self, on: NaiveDate) -> Result<(), ActionError> {
+        match self.state {
+            ActionState::Open => {
+                self.state = ActionState::Dropped { dropped_on: on };
+                Ok(())
+            }
+            ActionState::Dropped { .. } => Ok(()),
+            ActionState::Done { .. } => Err(ActionError::AlreadyDone),
+        }
+    }
+
+    /// Makes a done or dropped Action open again with the Do Date it had.
     pub fn reopen(&mut self) {
         self.state = ActionState::Open;
+    }
+
+    /// Corrects the title, whatever the state.
+    pub fn rename(&mut self, title: Title) {
+        self.title = title;
+    }
+
+    /// Changes the priority, whatever the state.
+    pub fn prioritize(&mut self, priority: Priority) {
+        self.priority = priority;
     }
 
     /// Sets or clears the time of day, open or done. A move to another day

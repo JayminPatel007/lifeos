@@ -137,4 +137,11 @@ impl Project {
         self.status = to;
         Ok(())
     }
+
+    /// Corrects what the Project says, whatever the status. It stays under
+    /// its Goal.
+    pub fn edit(&mut self, title: Title, target: NaiveDate) {
+        self.title = title;
+        self.target = target;
+    }
 }

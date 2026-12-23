@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The forms. Each is a dialog over the open screen.
 enum Dialog {
-    case goal(LifeAspiration, editing: Goal?), newProject(Goal), routine(Goal, editing: Routine?)
+    case goal(LifeAspiration, editing: Goal?), project(Goal, editing: Project?), routine(Goal, editing: Routine?)
     case duoCycle(editing: DuoCycle?)
     case purpose(PillarsAndPurpose)
     case topic(editing: Topic?, title: String)
@@ -31,7 +31,7 @@ struct DialogLayer: View {
             Group {
                 switch dialog {
                 case .goal(let aspiration, let goal): GoalForm(store: store, aspiration: aspiration, editing: goal)
-                case .newProject(let goal): NewProject(store: store, goal: goal)
+                case .project(let goal, let project): ProjectForm(store: store, goal: goal, editing: project)
                 case .routine(let goal, let routine): RoutineForm(store: store, goal: goal, editing: routine)
                 case .duoCycle(let cycle): DuoCycleForm(store: store, editing: cycle)
                 case .purpose(let stored): PurposeForm(store: store, stored: stored)
@@ -273,26 +273,32 @@ private struct TopicsRow: View {
     @Binding var topics: [RecordID<Topic>]
     var body: some View {
         FormRow(label: "Topics", hint: topics.isEmpty ? "Optional, up to 5" : "\(topics.count) of 5") {
-            TopicPicker(topics: store.life?.topics ?? [], chosen: topics) { topics = $0 }.padding(.top, 4)
+            TopicPicker(topics: store.life?.topics ?? [], chosen: topics) { topics = topics.toggling($0) }.padding(.top, 4)
         }
     }
 }
 
-private struct NewProject: View {
+private struct ProjectForm: View {
     let store: AppStore
     let goal: Goal
-    private struct Draft: Equatable { var title = "", target = "", id = RecordID<Project>() }
+    let editing: Project?
+    private struct Draft: Equatable { var title, target: String, id: RecordID<Project> }
+    private var draft: Draft {
+        Draft(title: editing?.title ?? "", target: editing?.target.iso ?? "", id: editing?.id ?? RecordID())
+    }
     var body: some View {
-        FormDraft(store, Draft()) { $draft in
+        FormDraft(store, draft) { $draft in
             let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
             DialogBox(
-                store: store, title: "New Project", verb: "Create", canSave: title != nil && target != nil,
+                store: store, title: editing == nil ? "New Project" : "Edit Project",
+                verb: editing == nil ? "Create" : "Save", canSave: title != nil && target != nil,
                 missing: stillNeeds(title: title, target: target)
             ) {
                 guard let title, let target else { return nil }
-                let project = Project(id: draft.id, goal: goal.id, title: title.text, target: target, status: .planned)
+                let project = Project(
+                    id: draft.id, goal: goal.id, title: title.text, target: target, status: editing?.status ?? .planned)
                 return await store.change { (repository, _) async throws(ServerRefusal) in
-                    try await repository.create(project)
+                    if editing == nil { try await repository.create(project) } else { try await repository.save(project) }
                 }
             } content: { submit in
                 Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
@@ -301,7 +307,7 @@ private struct NewProject: View {
                         name: "Title", text: $draft.title, prompt: "What will be finished?",
                         isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
-                DateRow(store: store, label: "Target", hint: "", text: $draft.target, submit: submit)
+                DateRow(store: store, label: "Target", hint: "", stored: editing?.target, text: $draft.target, submit: submit)
             }
         }
     }

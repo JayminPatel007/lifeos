@@ -370,6 +370,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 | Selected | `raised` fill. The row menu button stays |
 | Overdue | Its Do Date in `attention` |
 | Done | Title struck through, `text_3`, weight 400 |
+| Dropped | A × in the checkbox's place, title in `text_3` at weight 400, and **Restore**. On a day before the one it was dropped on, "Dropped 28 Jan" too |
 | Saving | "Saving…" replaces the priority |
 | Failed | The old state comes back, and the reason shows in the row after the title, in `error`, until the next change |
 
@@ -431,6 +432,7 @@ A menu opens under its button and moves up when it would leave the window.
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
+| An Action left the list | For five seconds, 38 high above the footer at the right, over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow" or "Dropped", with **Undo ⌘Z** |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -463,6 +465,7 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 2. **Backlog**. Overdue Actions.
 3. **Today**. Open Actions without a star.
 4. **Completed**. Done today without a star.
+5. **Dropped**. Dropped today. They have no curve, and "6 of 13 serve a Goal" and the Goal cards leave them out.
 
 Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. A section with nothing in it is not shown.
 
@@ -480,19 +483,26 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | A Goal card | Opens its Life Aspiration with the Goal selected |
 | The row menu | Opens the Action menu |
 
-**Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed** and **Not done**. Its stars can be read and not pressed. The reflection takes the place of the New Action field, the menu is hidden, and the footer shows the values as text. Reopening a past Action is still possible with its checkbox. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
+**Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. Its stars can be read and not pressed. The reflection takes the place of the New Action field, the menu is hidden, and the footer shows the values as text. Reopening a past Action is still possible with its checkbox. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
-**Action menu.** Opens from the row's ⋯ button, or with Enter on the selected Action. The cursor starts in the date field of **Move to**.
+**Action menu.** Opens from the row's ⋯ button, or with Enter on the selected Action. The cursor starts in the date field of **Move to**. What you change shows in the row, and the menu stays open for the next change. Only moving, dropping, and the Notable dialog close it.
 
 ![Action menu](design/menu.png)
 
+The picture is from before **Title**, **Priority**, and **Drop**.
+
+- **Title:** Return saves it. Until then, "Press Return to save." is under the field, and the text is still there after the menu closes.
 - **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads "today" and "tomorrow". On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
-- **Time:** a time of day, such as "15:30" or "3:30 pm". Return saves it, and an empty field clears it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
+- **Time:** a time of day, such as "15:30" or "3:30 pm". Return saves it, with "Saved" at the right in the field, and an empty field clears it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
+- **Priority:** a select of all eight.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
 - **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
+- **Drop** lets the Action go. A done Action does not have it.
+
+**Undo.** ⌘Z takes back the last change to an Action: adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. Undo ends with a change to anything else and on leaving Day. There is no redo.
 
 **End of day panel.** 660 wide, above the footer at the right. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
@@ -630,9 +640,9 @@ The first tab. It has no time strip.
 | Goal | Not started | Edit, Activate, Drop |
 | Goal | Active | Edit, Complete, Drop, Add project, Add routine |
 | Goal | Completed or Dropped | Edit, Activate |
-| Project | Planned | Activate, Hold |
-| Project | Active | Hold, Complete |
-| Project | On hold or Completed | Activate |
+| Project | Planned | Edit, Activate, Hold |
+| Project | Active | Edit, Hold, Complete |
+| Project | On hold or Completed | Edit, Activate |
 | Routine | Active | Edit, Pause |
 | Routine | Paused | Edit, Resume |
 
@@ -649,7 +659,7 @@ The first tab. It has no time strip.
 | Form | Fields |
 |---|---|
 | New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." A target that has passed is allowed, and the line under it says so: "Saturday, 1 March 2025. That is in the past." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
-| New Project | Title, Target, with the same words about a past one. The Goal is named under the title |
+| New Project | Title, Target, with the same words about a past one. The Goal is named under the title. **Edit** opens the same form filled in. The Project stays under its Goal |
 | New Routine | Title, and the days of the week it comes on, as seven toggles of 46 × 28. No day is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is named under the title. **Edit** opens the same form filled in |
 
 ### 9.7 Trackers
@@ -766,8 +776,10 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 |---|---|
 | Tab, Shift+Tab | Move in reading order: navigation, header, content, footer. In Day, the Action list is one stop. Under a menu, dialog, or panel, Tab stays inside it. It also leaves a text area, where Option+Tab types a tab |
 | Up, Down | Move the selection in a list. In Day, the list takes the keyboard |
-| Space | Complete the selected Action, or press the focused button |
+| Space | Complete, reopen, or restore the selected Action, or press the focused button |
 | Enter | Submit a form, or open the menu of the selected Action |
+| Delete | Drop the selected Action |
+| ⌘Z | Take back typing, then the last change to an Action |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
@@ -851,7 +863,7 @@ These were decided to complete this document. The owner has not reviewed them on
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Notes** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
 - **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
-- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, three-second "Saved", the question before a form is discarded, when a Tracker number looks like a slip, and "show N, then more" limits.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, three-second "Saved", the question before a form is discarded, when a Tracker number looks like a slip, and "show N, then more" limits.
 
 One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
 

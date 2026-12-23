@@ -84,6 +84,18 @@ fn open_lists_backlog_and_today_with_their_timing_and_leaves_out_future() {
 }
 
 #[test]
+fn a_dropped_action_is_in_neither_list() {
+    let dropped = |do_date| {
+        let mut a = action("Dropped", do_date, Priority::P2);
+        a.drop_on(today()).unwrap();
+        a
+    };
+    let view = FocusView::build([dropped(yesterday()), dropped(today())], today());
+    assert!(view.open.is_empty());
+    assert!(view.completed_today.is_empty());
+}
+
+#[test]
 fn urgent_sorts_before_p1_even_when_p1_is_older() {
     let view = FocusView::build(
         [

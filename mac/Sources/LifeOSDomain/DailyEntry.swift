@@ -24,9 +24,17 @@ public struct DailyEntry: Equatable, Sendable {
             success.remove(at: index)
             return
         }
-        guard action.doDate == date else { throw .notOnThisDay }
+        guard action.isOn(date) else { throw .notOnThisDay }
         guard success.count < Self.maxSuccess else { throw .threeAlready }
         success.append(action.id)
+    }
+
+    /// Makes `action` starred or not, as it was in `earlier`, and in the place it had there.
+    /// Without room for a fourth star, it changes nothing.
+    public mutating func restoreStar(of action: RecordID<Action>, from earlier: DailyEntry) {
+        guard let place = earlier.success.firstIndex(of: action) else { return success.removeAll { $0 == action } }
+        guard !isStarred(action), success.count < Self.maxSuccess else { return }
+        success.insert(action, at: min(place, success.count))
     }
 
     public mutating func reflect(_ text: String) { reflection = text }

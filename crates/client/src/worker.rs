@@ -1251,11 +1251,14 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
     let title = parse_title(&action.title)?;
     let do_date = parse_date(&action.do_date)?;
     let priority = parse_priority(action.priority)?;
-    let state = match action.completed_on {
-        None => ActionState::Open,
-        Some(on) => ActionState::Done {
+    let state = match (action.completed_on, action.dropped_on) {
+        (Some(on), _) => ActionState::Done {
             completed_on: parse_date(&on)?,
         },
+        (None, Some(on)) => ActionState::Dropped {
+            dropped_on: parse_date(&on)?,
+        },
+        (None, None) => ActionState::Open,
     };
     let link = match (action.project_id, action.routine_id) {
         (Some(project), _) => ActionLink::Project(ProjectId::from(parse_uuid(&project)?)),

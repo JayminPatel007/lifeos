@@ -20,8 +20,8 @@ pub enum ActionInsert {
     IdTaken,
     /// The Project or Routine the Action links to is not stored. Nothing changed.
     LinkMissing,
-    /// The Routine the Action links to already has an Action on its Do Date.
-    /// Nothing changed.
+    /// The Routine the Action links to already has an Action on its Do Date
+    /// that is not dropped. Nothing changed.
     RoutineDayTaken,
 }
 
@@ -34,7 +34,7 @@ pub enum ActionUpdate {
     /// The Project or Routine the Action links to is not stored. Nothing changed.
     LinkMissing,
     /// The Routine the Action links to already has another Action on its
-    /// Do Date. Nothing changed.
+    /// Do Date that is not dropped. Nothing changed.
     RoutineDayTaken,
     /// The Action links to this Topic, which is not stored. Nothing changed.
     TopicMissing(TopicId),
@@ -75,12 +75,12 @@ pub trait ActionRepository {
         ids: &[ActionId],
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 
-    /// Stores an Action that moved to another day, like `update`, and in the
-    /// same transaction stores `left_day`, the daily entry of the day it
-    /// left, if that entry's stored version is still `left_day_loaded`.
+    /// Stores an Action that left its day, by a move or by a drop, like
+    /// `update`, and in the same transaction stores `left_day`, the daily
+    /// entry of the day it left, if that entry's stored version is still `left_day_loaded`.
     /// Returns `Stale` and changes nothing when either changed since it was
     /// loaded, including when a star on the left day still names the Action.
-    fn update_moved(
+    fn update_leaving(
         &self,
         action: &Action,
         loaded: &Action,
@@ -96,7 +96,7 @@ pub trait ActionRepository {
         today: NaiveDate,
     ) -> impl Future<Output = Result<(Vec<Action>, LinkTitles), Self::Error>> + Send;
 
-    /// The Action that `routine` has on `day`, if any.
+    /// The Action that `routine` has on `day`, if any. A dropped one does not count.
     fn routine_action_on(
         &self,
         routine: RoutineId,
@@ -124,11 +124,11 @@ pub trait ActionRepository {
         done_in: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 
-    /// Every open Action, and every Action completed on one of `done_in`, by
-    /// Do Date, then id.
-    fn open_or_completed_in(
+    /// Every open Action, every Action completed or dropped on one of `days`,
+    /// and every dropped one due on one of them, by Do Date, then id.
+    fn open_or_ended_in(
         &self,
-        done_in: RangeInclusive<NaiveDate>,
+        days: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 }
 
@@ -258,6 +258,12 @@ pub trait ProjectRepository {
     fn open_action_counts_of_active(
         &self,
     ) -> impl Future<Output = Result<OpenActionCounts, Self::Error>> + Send;
+
+    /// Stores `project`'s title and target. The last save wins.
+    fn save_details(
+        &self,
+        project: &Project,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
     /// Every Project, by target date, then creation order.
     fn list(&self) -> impl Future<Output = Result<Vec<Project>, Self::Error>> + Send;

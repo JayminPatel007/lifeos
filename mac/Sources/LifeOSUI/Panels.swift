@@ -75,10 +75,12 @@ private struct PanelContent: View {
             if let life = store.life, let goal = life.alignment.goal(id) {
                 VStack(alignment: .leading, spacing: 9) {
                     PanelHeading(title: "Topics", count: "\(goal.topics.count) of \(Topic.maxPerItem)")
-                    TopicPicker(topics: life.topics, chosen: goal.topics) { topics in
+                    TopicPicker(topics: life.topics, chosen: goal.topics) { topic in
                         Task {
                             await store.change(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                                try await repository.setTopics(topics, of: goal.id)
+                                // As they are now, in case the last pick was still being saved.
+                                let topics = store.life?.alignment.goal(goal.id)?.topics ?? goal.topics
+                                try await repository.setTopics(topics.toggling(topic), of: goal.id)
                             }
                         }
                     }
@@ -144,12 +146,14 @@ private struct ActionMenu: View {
     let life: LifeData
     let action: Action
     private struct DateDraft { var text = "", isSubmitted = false }
-    private struct TimeDraft { var text: String, isSubmitted = false }
+    private struct TimeDraft { var text: String, isSubmitted = false, saved: String? = nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
+            PanelHeading(title: "Title")
+            title
             if !action.isDone {
-                PanelHeading(title: "Move to")
+                PanelHeading(title: "Move to").padding(.top, 5)
                 HStack(spacing: 6) {
                     let monday = store.today.monday.adding(7)
                     if action.doDate != store.today { dateButton("Today", store.today) }
@@ -168,27 +172,29 @@ private struct ActionMenu: View {
                         Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
                     }
                 }
+                time.padding(.top, 5)
             }
-            if !action.isDone {
-                PanelHeading(title: "Time").padding(.top, 5)
-                time
-            }
-            PanelHeading(title: "Project").padding(.top, action.isDone ? 0 : 5)
+            PanelHeading(title: "Priority").padding(.top, 5)
+            SelectField(
+                store: store, name: "Priority of \(action.title.text)", chosen: action.priority.name,
+                choices: Priority.allCases.map { priority in
+                    Choice(title: priority.name, isOn: priority == action.priority) { change(.prioritize(priority)) }
+                })
+            PanelHeading(title: "Project").padding(.top, 5)
             project
             PanelHeading(title: "Topics", count: "\(action.topics.count) of \(Topic.maxPerItem)").padding(.top, 5)
-            TopicPicker(topics: life.topics, chosen: action.topics) { topics in
-                Task {
-                    await store.change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                        try await repository.setTopics(topics, of: action.id)
-                    }
-                }
-            }
+            TopicPicker(topics: life.topics, chosen: action.topics) { change(.toggle($0)) }
             if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
             theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
-            NotableMenuItems(store: store, item: .action(action.id), title: action.title.text)
+            VStack(spacing: 0) {
+                NotableMenuItems(store: store, item: .action(action.id), title: action.title.text)
+                if action.isOpen { MenuRow(store: store, glyph: .close, title: "Drop") { change(.drop(on: store.today)) } }
+            }
         }
         .padding(14).frame(width: 300, alignment: .leading)
     }
+
+    private func change(_ change: ActionChange) { Task { await store.apply(change, to: action.id) } }
 
     private func dateButton(_ title: String, _ day: Day) -> some View {
         PlainButton(title) { move(to: day) } label: {
@@ -198,27 +204,48 @@ private struct ActionMenu: View {
     }
     private func move(to day: Day) { Task { await store.move(action, to: day) } }
 
-    /// Return saves it, and an empty field clears it.
+    /// Return saves it, and the menu stays open.
+    private var title: some View {
+        Kept(
+            store: store, name: "Title of \(action.title.text)", id: action.id.text, initial: action.title.text,
+            isTyped: { $0 != action.title.text }
+        ) { text, finish in
+            let problem = Title.problem(with: text.wrappedValue), written = try? Title(text.wrappedValue)
+            Field(
+                name: "Title of \(action.title.text)", text: text, prompt: action.title.text, isInvalid: problem != nil,
+                height: 30, startsFocused: action.isDone
+            ) {
+                guard let written else { return }
+                Task { finish(await store.apply(.rename(written), to: action.id)) }
+            }
+            if let problem { ErrorLine(problem) } else if let written, written != action.title {
+                Text("Press Return to save.").type(12.5).foregroundStyle(theme.text2)
+            }
+        }
+    }
+
+    /// Return saves it, an empty field clears it, and the menu stays open for the date.
     private var time: some View {
         Local(TimeDraft(text: action.time?.text ?? "")) { $draft in
             let written = TimeOfDay(written: draft.text)
             let isEmpty = draft.text.allSatisfy(\.isWhitespace)
             let isWrong = draft.isSubmitted && !isEmpty && written == nil
-            Field(
-                name: "Time of \(action.title.text)", text: $draft.text, prompt: "None. Such as 15:30 or 3:30 pm",
-                isInvalid: isWrong, height: 30
-            ) {
-                guard isEmpty || written != nil else { return draft.isSubmitted = true }
-                store.closePanels()
-                Task {
-                    await store.change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                        try await repository.setTime(written, of: action.id)
-                    }
+            VStack(alignment: .leading, spacing: 9) {
+                PanelHeading(title: "Time")
+                Field(
+                    name: "Time of \(action.title.text)", text: $draft.text, prompt: "None. Such as 15:30 or 3:30 pm",
+                    isInvalid: isWrong, height: 30, status: draft.saved == draft.text ? "Saved" : nil
+                ) {
+                    guard isEmpty || written != nil else { return draft.isSubmitted = true }
+                    let text = draft.text
+                    Task { if await store.apply(.setTime(written), to: action.id) == nil { draft.saved = text } }
+                }
+                if isWrong { ErrorLine("Such as 15:30 or 3:30 pm.") } else if let written, written != action.time {
+                    Text("\(written.halfDayText). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
                 }
             }
-            if isWrong { ErrorLine("Such as 15:30 or 3:30 pm.") } else if let written, written != action.time {
-                Text("\(written.halfDayText). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
-            }
+            // ⌘Z can change it under the field.
+            .onChange(of: action.time) { if written != action.time { draft = TimeDraft(text: action.time?.text ?? "") } }
         }
     }
 
@@ -228,19 +255,12 @@ private struct ActionMenu: View {
                 .foregroundStyle(theme.text2)
         } else {
             let current: RecordID<Project>? = if case .project(let id) = action.link { id } else { nil }
-            let link = { (project: RecordID<Project>?) in
-                _ = Task {
-                    await store.change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                        try await repository.link(action.id, to: project)
-                    }
-                }
-            }
             SelectField(
                 store: store, name: "Project of \(action.title.text)",
                 chosen: life.alignment.projects.first { $0.id == current }?.title ?? "No project",
-                choices: [Choice(title: "No project", isOn: current == nil) { link(nil) }]
+                choices: [Choice(title: "No project", isOn: current == nil) { change(.link(nil)) }]
                     + life.alignment.projects.filter { $0.isActive || $0.id == current }.map { project in
-                        Choice(title: project.title, isOn: project.id == current) { link(project.id) }
+                        Choice(title: project.title, isOn: project.id == current) { change(.link(project.id)) }
                     })
         }
     }
@@ -253,13 +273,25 @@ struct NotableMenuItems: View {
     let title: String
     var body: some View {
         if let notable = store.life?.notable(item) {
-            row(.note, "Edit note…") { store.dialog = .notable(item, title: title, existing: notable) }
-            row(.spark, "Unmark notable") { Task { await store.unmark(notable) } }
+            MenuRow(store: store, glyph: .note, title: "Edit note…") {
+                store.dialog = .notable(item, title: title, existing: notable)
+            }
+            MenuRow(store: store, glyph: .spark, title: "Unmark notable") { Task { await store.unmark(notable) } }
         } else {
-            row(.spark, "Mark notable…") { store.dialog = .notable(item, title: title, existing: nil) }
+            MenuRow(store: store, glyph: .spark, title: "Mark notable…") {
+                store.dialog = .notable(item, title: title, existing: nil)
+            }
         }
     }
-    private func row(_ glyph: Icon.Glyph, _ title: String, _ run: @escaping () -> Void) -> some View {
+}
+
+/// Closes the menu, then does something.
+private struct MenuRow: View {
+    let store: AppStore
+    let glyph: Icon.Glyph
+    let title: String
+    let run: () -> Void
+    var body: some View {
         PlainButton(title) {
             store.closePanels()
             run()
