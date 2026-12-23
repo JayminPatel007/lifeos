@@ -194,6 +194,7 @@ extension Scenario {
 
         print("Year")
         try app.press("Year")
+        try app.see("2 of 3, priorities achieved, in 1 DuoCycle")
         try app.press("Edit the DuoCycle from 1 Mar")
         try app.enter("Host Mum in May", into: "Priority 2")
         try await stored("the change made from Year") {

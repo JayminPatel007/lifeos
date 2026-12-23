@@ -228,6 +228,15 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(past.slots.map(\.kind) == [.past(achieved: 1, of: 1)] && past.rows[0].marks.isEmpty)
 }
 
+@Test func aYearCountsPrioritiesOnlyOnceTheirDuoCycleBegins() {
+    let current = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "a", isAchieved: true), .init(title: "b")])
+    let next = DuoCycle(start: Day(iso: "2027-03-01")!, priorities: [.init(title: "c")])
+    let year = YearSnapshot(
+        life: World().life(), review: AnnualReview(year: 2027), actionsCompleted: 0, goalsCompleted: [],
+        cycles: [current, next], reviewsCompleted: 0, weeks: 52, trackers: [])
+    #expect(year.begunCycles == [current] && year.priorities.map(\.title) == ["a", "b"])
+}
+
 // MARK: Knowledge
 
 @Test func topicsAreGroupedByWhatUsesThem() {

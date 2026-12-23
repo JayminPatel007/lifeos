@@ -176,7 +176,7 @@ struct YearScreen: View {
             fact("\(done.count)", done.count == 1 ? "Goal completed" : "Goals completed", done.first?.title ?? "none yet")
             fact(
                 "\(year.priorities.count(where: \.isAchieved)) of \(year.priorities.count)", "priorities achieved",
-                "in \(year.cycles.count) DuoCycle\(year.cycles.count == 1 ? "" : "s")")
+                "in \(year.begunCycles.count) DuoCycle\(year.begunCycles.count == 1 ? "" : "s")")
             fact("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews", "complete")
             PlainButton("\(year.notables.count) Notables, see Remembrance") { store.go(.remembrance(self.year)) } label: {
                 fact("\(year.notables.count)", year.notables.count == 1 ? "Notable" : "Notables", "see Remembrance")
@@ -294,8 +294,8 @@ struct AnnualReviewScreen: View {
             ForEach(goals) { goal in
                 fact(goal.title, year.life.alignment.aspiration(of: goal)?.title ?? "", isBold: false)
             }
-            Heading("DuoCycles", year.cycles.count).padding(.top, 9)
-            ForEach(year.cycles) { cycle in
+            Heading("DuoCycles", year.begunCycles.count).padding(.top, 9)
+            ForEach(year.begunCycles) { cycle in
                 fact(cycle.range, "\(cycle.priorities.count(where: \.isAchieved)) of \(cycle.priorities.count) achieved", isBold: true)
             }
             Heading("Notables", year.notables.count).padding(.top, 9)
