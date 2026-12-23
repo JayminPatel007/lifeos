@@ -22,7 +22,8 @@ extension Scenario {
         try app.see("Buy coffee, P2")
         try await stored("the new Action") { try await action("Buy coffee")?.doDate == today }
         try app.press("Star Buy coffee")
-        try app.see("Three is the most for one day.")
+        try app.seeUncovered("Three is the most for one day.")
+        try shoot(app, "fourth-star")
         try check(try await day().entry.success.count == 3, "three stars to be the most")
 
         print("the Action menu")

@@ -218,38 +218,33 @@ private struct ActionRow: View {
     private var goal: Goal? { snapshot.alignment.goal(servedBy: action) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            Hovering { hovering in
-                HStack(spacing: 11) {
-                    Checkbox(
-                        name: "Complete \(action.title.text)", isOn: action.isDone,
-                        isSaving: store.saving.contains(action.id.uuid)
-                    ) { Task { await store.toggleDone(action) } }
-                    .disabled(store.isUnreachable)
-                    star
-                    title
-                    if action.isOverdue(on: store.today) {
-                        Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
-                    }
-                    if snapshot.day >= store.today, !store.isUnreachable, isSelected || hovering { menu }
-                    trailing
-                    Circle().fill(theme.hue(goal.flatMap { snapshot.alignment.hue(of: $0.aspiration) }))
-                        .frame(width: 10, height: 10)
+        Hovering { hovering in
+            HStack(spacing: 11) {
+                Checkbox(
+                    name: "Complete \(action.title.text)", isOn: action.isDone,
+                    isSaving: store.saving.contains(action.id.uuid)
+                ) { Task { await store.toggleDone(action) } }
+                .disabled(store.isUnreachable)
+                star
+                title
+                if let failure = store.failure, failure.subject == action.id.uuid {
+                    // In the row, because the next one starts right under it.
+                    Text(failure.message).type(12.5).foregroundStyle(theme.error)
+                        .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(failure.message)
                 }
-                .padding(.leading, 8)
-                .frame(height: DayLayout.rowHeight)
-                .background(
-                    isSelected ? theme.raised : hovering ? theme.panel : .clear, in: .rect(cornerRadius: 6))
+                if action.isOverdue(on: store.today) {
+                    Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
+                }
+                if snapshot.day >= store.today, !store.isUnreachable, isSelected || hovering { menu }
+                trailing
+                Circle().fill(theme.hue(goal.flatMap { snapshot.alignment.hue(of: $0.aspiration) }))
+                    .frame(width: 10, height: 10)
             }
+            .padding(.leading, 8)
+            .frame(height: DayLayout.rowHeight)
+            .background(
+                isSelected ? theme.raised : hovering ? theme.panel : .clear, in: .rect(cornerRadius: 6))
         }
-        .overlay(alignment: .bottomLeading) {
-            if let failure = store.failure, failure.subject == action.id.uuid {
-                Text(failure.message).type(12.5).foregroundStyle(theme.error)
-                    .padding(.horizontal, 6).background(theme.bg, in: .rect(cornerRadius: 4))
-                    .padding(.leading, 56).offset(y: 14)
-            }
-        }
-        .zIndex(store.failure?.subject == action.id.uuid ? 1 : 0)
     }
 
     private var title: some View {
