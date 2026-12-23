@@ -34,6 +34,7 @@ The scenarios run at the same time, each with its own database, server, and app.
 | `dark`, `light` | Every screen, with the sample life of the design |
 | `changes` | Saving on every screen, a change made in another window, and losing the server |
 | `editing` | Correcting and dropping an Action, and taking back each change with ⌘Z |
+| `past-days` | Coming back after a day and after three weeks: moving the Backlog, starring what was left open, and correcting a past day |
 | `typing` | Leaving typed text in every way, from another screen to quitting, and that none is lost. Also what the app says about a wrong or unlikely value, and when it stops |
 | `keyboard` | The cursor in the field where typing is expected, Tab in reading order, and moving an Action without the mouse |
 | `first-use` | Empty screens, and building a life from nothing |
