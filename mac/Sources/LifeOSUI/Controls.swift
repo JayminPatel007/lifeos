@@ -19,6 +19,29 @@ struct Local<Value, Content: View>: View {
     var body: some View { content($box.value) }
 }
 
+/// Like `Local`, for text that only its own button or Return saves. It stays when its screen closes.
+struct Kept<Value, Content: View>: View {
+    let store: AppStore
+    /// What the text is, in words to show.
+    let name: String
+    /// Tells apart two with the same name.
+    var id = ""
+    let initial: Value
+    /// Whether losing the value would lose something typed.
+    let isTyped: (Value) -> Bool
+    /// The value, and a way to forget it.
+    @ViewBuilder let content: (Binding<Value>, @escaping () -> Void) -> Content
+
+    var body: some View {
+        let key = name + id, value = store.kept[key]?.value as? Value ?? initial
+        content(
+            Binding(
+                get: { store.kept[key]?.value as? Value ?? value },
+                set: { store.keep(.init(name: name, value: $0, isTyped: isTyped($0)), as: key) }),
+            { store.keep(nil, as: key) })
+    }
+}
+
 /// Tells its content whether the pointer is over it.
 struct Hovering<Content: View>: View {
     @ViewBuilder let content: (Bool) -> Content
@@ -237,15 +260,36 @@ struct Field: View {
     var height: CGFloat = 36
     /// Takes the keyboard when it appears.
     var startsFocused = false
+    /// Whether the text is saved, at the right in the field.
+    var status: String?
+    /// For text that saves when the keyboard leaves the field. Return leaves it.
+    var leave: (() -> Void)?
     var submit: () -> Void = {}
 
     var body: some View {
-        TextField(name, text: $text, prompt: Text(prompt).foregroundStyle(theme.text3))
-            .textFieldStyle(.plain).type(13.5).foregroundStyle(theme.text)
-            .focused($isFocused).onSubmit(submit).accessibilityLabel(name)
-            .padding(.horizontal, height < 36 ? 7 : 12).frame(height: height)
-            .modifier(FieldBox(isFocused: isFocused, isInvalid: isInvalid))
-            .onAppear { if startsFocused { isFocused = true } }
+        HStack(spacing: 8) {
+            TextField(name, text: $text, prompt: Text(prompt).foregroundStyle(theme.text3))
+                .textFieldStyle(.plain).type(13.5).foregroundStyle(theme.text)
+                .focused($isFocused).accessibilityLabel(name)
+                .onSubmit {
+                    submit()
+                    if leave != nil { isFocused = false }
+                }
+            SaveStatus(text: status)
+        }
+        .padding(.horizontal, height < 36 ? 7 : 12).frame(height: height)
+        .modifier(FieldBox(isFocused: isFocused, isInvalid: isInvalid))
+        .onAppear { if startsFocused { isFocused = true } }
+        .onChange(of: isFocused) { if !isFocused { leave?() } }
+    }
+}
+
+/// "Not saved yet", then "Saved" for a moment.
+struct SaveStatus: View {
+    @Environment(\.theme) private var theme
+    let text: String?
+    var body: some View {
+        if let text { Text(text).type(12.5).foregroundStyle(theme.text2).fixedSize() }
     }
 }
 
@@ -341,17 +385,18 @@ struct InlineSelect: View {
 /// "New Topic" and "New person": a field whose Enter starts something.
 struct AddField: View {
     @Environment(\.theme) private var theme
+    let store: AppStore
     let name: String
     let submit: (String) -> Void
     var body: some View {
-        Local("") { text in
+        Kept(store: store, name: name, initial: "", isTyped: { !$0.isEmpty }) { text, clear in
             HStack(spacing: 11) {
                 Icon(glyph: .plus).foregroundStyle(theme.text3)
                 TextField(name, text: text, prompt: Text(name).foregroundStyle(theme.text3))
                     .textFieldStyle(.plain).type(13.5).accessibilityLabel(name)
                     .onSubmit {
                         submit(text.wrappedValue)
-                        text.wrappedValue = ""
+                        clear()
                     }
             }
             .padding(.horizontal, 12).frame(width: 330, height: 36)

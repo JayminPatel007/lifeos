@@ -144,7 +144,8 @@ struct OverviewScreen: View {
         let store: AppStore
         private struct Draft { var title = "", why = "" }
         var body: some View {
-            Local(Draft()) { $draft in
+            Kept(store: store, name: "New Life Aspiration", initial: Draft(), isTyped: { !$0.title.isEmpty || !$0.why.isEmpty }) {
+                $draft, clear in
                 let title = try? Title(draft.title)
                 let create = {
                     guard let title else { return }
@@ -155,7 +156,7 @@ struct OverviewScreen: View {
                         let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                             try await repository.create(new)
                         }
-                        if refusal == nil { draft = Draft() }
+                        if refusal == nil { clear() }
                     }
                 }
                 VStack(alignment: .leading, spacing: 5) {

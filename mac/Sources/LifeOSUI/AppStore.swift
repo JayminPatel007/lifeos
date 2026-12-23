@@ -11,7 +11,7 @@ public final class AppStore {
     enum Zone: String, CaseIterable {
         case focus = "Focus Zone", alignment = "Alignment Zone", cycles = "Cycles", knowledge = "Knowledge"
     }
-    enum Place: Equatable {
+    enum Place: Hashable {
         case day(Day), week(Day), duoCycle, year(Int), annualReview(Int), trackers
         case overview, aspiration(RecordID<LifeAspiration>)
         case topics, topic(RecordID<Topic>), neuroBits, people, remembrance(Int)
@@ -29,6 +29,11 @@ public final class AppStore {
     enum Node: Equatable {
         case goal(RecordID<Goal>), project(RecordID<Project>), routine(RecordID<Routine>)
     }
+    /// What is typed into a Number Tracker on one day, until it is stored.
+    private struct NumberKey: Hashable { let day: Day, tracker: RecordID<Tracker> }
+    private struct TypedNumber { var text: String, error: String? }
+    /// Typed text that only its own button or Return saves.
+    struct KeptText { let name: String, value: Any, isTyped: Bool }
     struct Failure { let subject: UUID?, message: String }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
 
@@ -58,7 +63,6 @@ public final class AppStore {
     /// Someone else changed what was being saved.
     private(set) var conflict: String?
     private(set) var saving: Set<UUID> = []
-    private(set) var trackerErrors: [RecordID<Tracker>: String] = [:]
 
     private(set) var theme: Theme
     var selection: RecordID<Action>?
@@ -79,7 +83,7 @@ public final class AppStore {
     /// The open form asks whether to throw that away.
     private(set) var isAskingToDiscard = false
     private(set) var panels: [Panel] = []
-    var isEndOfDayOpen = false
+    var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveText(on: [place]) } } }
     private(set) var isReviewOpen = false
     /// Goes up when the New Action field should take the keyboard.
     private(set) var newActionFocus = 0
@@ -87,11 +91,18 @@ public final class AppStore {
     var draftTitle = ""
     var draftPriority = Priority.p2
     var draftProject: RecordID<Project>?
-    var draftReflection = ""
-    /// Only what is typed and not saved. `numberText` adds the stored values.
-    private var draftNumbers: [RecordID<Tracker>: String] = [:]
-    var draftNotes = ""
-    var draftAnnual = AnnualReview(year: 0)
+    private var reflections = Drafts<DailyEntry>()
+    private var weeklyNotes = Drafts<WeeklyReview>()
+    private var annualTexts = Drafts<AnnualReview>()
+    private var typedNumbers: [NumberKey: TypedNumber] = [:]
+    private(set) var kept: [String: KeptText] = [:]
+    /// The last save of typed text. The next one waits for it, so that both have the newest version.
+    private var textSave: Task<Void, Never>?
+    /// The server was away when text should have been saved.
+    private var textWaitsForServer = false
+    /// Where text was saved a moment ago.
+    private var savedPlace: Place?
+    private var savedSign: Task<Void, Never>?
     private(set) var unmarked: Notable?
 
     public init(
@@ -121,11 +132,10 @@ public final class AppStore {
     func go(_ place: Place) {
         closeEverything()
         guard place != self.place else { return }
-        saveText()
+        saveText(on: [self.place])
         lastPlace[self.place.zone] = self.place
         self.place = place
         (selection, node, failure, conflict, loadFailure, unmarked) = (nil, nil, nil, nil, nil, nil)
-        (trackerErrors, draftNumbers) = ([:], [:])
         Task { await load() }
     }
     func open(_ day: Day) { go(.day(day)) }
@@ -161,7 +171,7 @@ public final class AppStore {
     func openReview() { isReviewOpen = true }
     func closeReview() {
         isReviewOpen = false
-        saveText()
+        saveText(on: [place])
     }
     private func closeEverything() {
         if isReviewOpen { closeReview() }
@@ -194,7 +204,8 @@ public final class AppStore {
 
     // MARK: Loading
 
-    public func load() async {
+    public func load() async { await load(takingTheirs: false) }
+    private func load(takingTheirs: Bool) async {
         generation += 1
         let mine = generation, place = place
         let week: Day =
@@ -220,9 +231,9 @@ public final class AppStore {
             // A newer load, or another screen, has taken over.
             guard mine == generation else { return }
             self.life = life
-            if let day { show(day) }
-            if let weekly { show(weekly) }
-            if let yearly { show(yearly) }
+            if let day { show(day, takingTheirs) }
+            if let weekly { show(weekly, takingTheirs) }
+            if let yearly { show(yearly, takingTheirs) }
             if let known { knowledge = known }
             if let purpose { pillars = purpose }
             if let reviews { completedReviews = reviews }
@@ -235,31 +246,17 @@ public final class AppStore {
 
     // Each keeps text that is typed but not saved.
 
-    private func show(_ fresh: DaySnapshot) {
-        if daySnapshot?.day != fresh.day || draftReflection == daySnapshot?.entry.reflection {
-            draftReflection = fresh.entry.reflection
-        }
-        if daySnapshot?.day != fresh.day { (trackerErrors, draftNumbers) = ([:], [:]) }
+    private func show(_ fresh: DaySnapshot, _ takingTheirs: Bool) {
+        if takingTheirs { reflections.accept(fresh.entry) } else { reflections.refresh(fresh.entry) }
         daySnapshot = fresh
     }
-    private func show(_ fresh: WeekSnapshot) {
-        if weekSnapshot?.monday != fresh.monday || draftNotes == weekSnapshot?.review.notes {
-            draftNotes = fresh.review.notes
-        }
+    private func show(_ fresh: WeekSnapshot, _ takingTheirs: Bool) {
+        if takingTheirs { weeklyNotes.accept(fresh.review) } else { weeklyNotes.refresh(fresh.review) }
         weekSnapshot = fresh
     }
-    private func show(_ fresh: YearSnapshot) {
-        if let old = yearSnapshot?.review, old.year == fresh.review.year, isAnnualDirty(against: old) {
-            draftAnnual = AnnualReview(
-                year: old.year, highlights: draftAnnual.highlights, lessons: draftAnnual.lessons,
-                nextFocus: draftAnnual.nextFocus, isComplete: fresh.review.isComplete, version: fresh.review.version)
-        } else {
-            draftAnnual = fresh.review
-        }
+    private func show(_ fresh: YearSnapshot, _ takingTheirs: Bool) {
+        if takingTheirs { annualTexts.accept(fresh.review) } else { annualTexts.refresh(fresh.review) }
         yearSnapshot = fresh
-    }
-    private func isAnnualDirty(against old: AnnualReview) -> Bool {
-        (draftAnnual.highlights, draftAnnual.lessons, draftAnnual.nextFocus) != (old.highlights, old.lessons, old.nextFocus)
     }
 
     /// Asks the server whether it is there, and follows the date. The app
@@ -268,6 +265,7 @@ public final class AppStore {
         let now = clock()
         if now != today {
             let wasToday = place == .day(today)
+            saveText(on: [place])
             today = now
             if wasToday { place = .day(now) }
             await load()
@@ -277,6 +275,10 @@ public final class AppStore {
             try await repository.ping()
             let wasGone = isUnreachable || (life == nil && failedPings > 0)
             (isUnreachable, failedPings) = (false, 0)
+            if textWaitsForServer {
+                textWaitsForServer = false
+                saveText(on: placesWithText)
+            }
             if wasGone { await load() }
         } catch {
             // One lost ping is a blip, not an outage.
@@ -287,8 +289,8 @@ public final class AppStore {
 
     /// Takes the server's version of what someone else changed.
     func reload() async {
-        (conflict, daySnapshot, weekSnapshot, yearSnapshot) = (nil, nil, nil, nil)
-        await load()
+        conflict = nil
+        await load(takingTheirs: true)
     }
 
     // MARK: Changing
@@ -344,6 +346,7 @@ public final class AppStore {
     }
 
     func toggleStar(_ action: Action) async {
+        await textSave?.value
         failure = nil
         guard var entry = snapshot?.entry else { return }
         do throws(DailyEntry.Refused) { try entry.toggleStar(action) } catch {
@@ -351,81 +354,199 @@ public final class AppStore {
                 error == .threeAlready ? "Three is the most for one day." : "Only this day’s Actions can be starred.",
                 about: action.id.uuid)
         }
-        await save(entry, about: action.id.uuid)
-    }
-
-    func saveReflection() async {
-        guard var entry = snapshot?.entry, entry.reflection != draftReflection else { return }
-        entry.reflect(draftReflection)
-        await save(entry, about: nil)
-    }
-
-    private func save(_ entry: DailyEntry, about subject: UUID?) async {
-        await change(subject) { (repository, _) async throws(ServerRefusal) in try await repository.save(entry) }
-    }
-
-    func numberText(for tracker: Tracker) -> String {
-        if let draft = draftNumbers[tracker.id] { return draft }
-        return if case .number(let text) = snapshot?.values[tracker.id] { text } else { "" }
-    }
-
-    /// An error follows the text, but a new one waits for the save, so that half a number is not an error.
-    func typeNumber(_ text: String, for tracker: Tracker, decimals: Int) {
-        guard text != numberText(for: tracker) else { return }
-        draftNumbers[tracker.id] = text
-        guard trackerErrors[tracker.id] != nil else { return }
-        do throws(Tracker.Invalid) {
-            _ = try Tracker.number(from: text, decimals: decimals)
-            trackerErrors[tracker.id] = nil
-        } catch { trackerErrors[tracker.id] = error.reason }
-    }
-
-    func saveNumber(_ tracker: Tracker, decimals: Int) async {
-        guard let draft = draftNumbers[tracker.id] else { return }
-        do throws(Tracker.Invalid) {
-            let value = try Tracker.number(from: draft, decimals: decimals)
-            trackerErrors[tracker.id] = nil
-            if value == snapshot?.values[tracker.id] { draftNumbers[tracker.id] = nil } else { await record(value, for: tracker) }
-        } catch { trackerErrors[tracker.id] = error.reason }
+        await change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.save(entry) }
     }
 
     func record(_ value: TrackedValue?, for tracker: Tracker) async {
-        let day = day
-        if value == nil { (trackerErrors[tracker.id], draftNumbers[tracker.id]) = (nil, "") }
-        let draft = draftNumbers[tracker.id]
-        await change { (repository, today) async throws(ServerRefusal) in
+        if value == nil, case .number = tracker.kind {
+            typedNumbers[NumberKey(day: day, tracker: tracker.id)] = TypedNumber(text: "", error: nil)
+        }
+        await record(value, for: tracker, on: day)
+    }
+
+    private func record(_ value: TrackedValue?, for tracker: Tracker, on day: Day) async {
+        let key = NumberKey(day: day, tracker: tracker.id), typed = typedNumbers[key]?.text
+        let refusal = await change { (repository, today) async throws(ServerRefusal) in
             try await repository.record(value, for: tracker.id, on: day, today: today)
         }
+        if refusal?.reason == .unreachable { textWaitsForServer = true }
         // What was typed during the save is not saved yet.
-        if draftNumbers[tracker.id] == draft { draftNumbers[tracker.id] = nil }
+        if refusal == nil, typedNumbers[key]?.text == typed { typedNumbers[key] = nil }
+    }
+
+    // MARK: Typed text
+
+    /// The open day's reflection, as typed.
+    var reflection: String {
+        get { snapshot.map { reflections.current($0.entry).reflection } ?? "" }
+        set {
+            guard let stored = snapshot?.entry else { return }
+            var entry = reflections.current(stored)
+            entry.reflect(newValue)
+            reflections.type(entry, over: stored)
+        }
+    }
+    /// The open week's notes, as typed.
+    var notes: String {
+        get { week.map { weeklyNotes.current($0.review).notes } ?? "" }
+        set {
+            guard let stored = week?.review else { return }
+            var review = weeklyNotes.current(stored)
+            review.write(newValue)
+            weeklyNotes.type(review, over: stored)
+        }
+    }
+    /// The open year's review, as typed.
+    var annual: AnnualReview {
+        get { year.map { annualTexts.current($0.review) } ?? AnnualReview(year: 0) }
+        set { if let stored = year?.review { annualTexts.type(newValue, over: stored) } }
+    }
+
+    /// Whether the open screen's reflection, notes, or review is saved. `nil` once that is old news.
+    var textStatus: String? {
+        let isUnsaved =
+            switch place {
+            case .day(let day): reflections.unsaved(day) != nil
+            case .week(let monday): weeklyNotes.unsaved(monday) != nil
+            case .annualReview(let year): annualTexts.unsaved(year) != nil
+            default: false
+            }
+        return isUnsaved ? "Not saved yet" : savedPlace == place ? "Saved" : nil
+    }
+
+    private var placesWithText: [Place] {
+        reflections.unsavedKeys.map(Place.day) + weeklyNotes.unsavedKeys.map(Place.week)
+            + annualTexts.unsavedKeys.map(Place.annualReview) + Set(typedNumbers.keys.map(\.day)).map(Place.day)
+    }
+
+    /// Saves what is typed on `places`, in order. It works from the drafts, so the screen may close meanwhile.
+    @discardableResult
+    func saveText(on places: [Place]) -> Task<Void, Never> {
+        let last = textSave
+        let next = Task {
+            await last?.value
+            for place in places { await saveTextNow(on: place) }
+        }
+        textSave = next
+        return next
+    }
+    func saveOpenText() { saveText(on: [place]) }
+
+    private func saveTextNow(on place: Place) async {
+        switch place {
+        case .day(let day):
+            for key in typedNumbers.keys where key.day == day {
+                if let tracker = life?.trackers.first(where: { $0.id == key.tracker }) { await saveNumber(tracker, on: day) }
+            }
+            if let entry = reflections.unsaved(day) {
+                await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
+                    try await repository.save(entry)
+                    reflections.didSave(entry)
+                }
+            }
+        case .week(let monday):
+            if let review = weeklyNotes.unsaved(monday) {
+                await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
+                    try await repository.save(review)
+                    weeklyNotes.didSave(review)
+                }
+            }
+        case .annualReview(let year):
+            if let review = annualTexts.unsaved(year) {
+                await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
+                    try await repository.save(review)
+                    annualTexts.didSave(review)
+                }
+            }
+        default: break
+        }
+    }
+
+    private func saveText(on place: Place, _ work: Work) async {
+        let refusal = await change(nil, work)
+        if refusal?.reason == .unreachable { textWaitsForServer = true }
+        guard refusal == nil else { return }
+        savedPlace = place
+        savedSign?.cancel()
+        savedSign = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { savedPlace = nil }
+        }
+    }
+
+    func numberText(for tracker: Tracker) -> String {
+        if let typed = typedNumbers[NumberKey(day: day, tracker: tracker.id)] { return typed.text }
+        return if case .number(let text) = snapshot?.values[tracker.id] { text } else { "" }
+    }
+    func numberError(for tracker: Tracker) -> String? { typedNumbers[NumberKey(day: day, tracker: tracker.id)]?.error }
+
+    /// An error follows the text, but a new one waits for the save, so that half a number is not an error.
+    func typeNumber(_ text: String, for tracker: Tracker) {
+        guard text != numberText(for: tracker) else { return }
+        let hadError = numberError(for: tracker) != nil
+        typedNumbers[NumberKey(day: day, tracker: tracker.id)] = TypedNumber(
+            text: text, error: hadError ? tracker.problem(withNumber: text) : nil)
+    }
+
+    private func saveNumber(_ tracker: Tracker, on day: Day) async {
+        let key = NumberKey(day: day, tracker: tracker.id)
+        guard let typed = typedNumbers[key], case .number(_, let decimals) = tracker.kind else { return }
+        do throws(Tracker.Invalid) {
+            let value = try Tracker.number(from: typed.text, decimals: decimals)
+            typedNumbers[key]?.error = nil
+            if let shown = snapshot, shown.day == day, shown.values[tracker.id] == value {
+                typedNumbers[key] = nil
+            } else {
+                await record(value, for: tracker, on: day)
+            }
+        } catch { typedNumbers[key]?.error = error.reason }
+    }
+
+    func keep(_ text: KeptText?, as key: String) { kept[key] = text }
+
+    /// Whether closing the app now would lose something.
+    public var hasUnsavedText: Bool { !placesWithText.isEmpty || !unsavable.isEmpty }
+
+    /// Saves what it can. Returns the names of what is still only typed.
+    public func saveAllText() async -> [String] {
+        await saveText(on: placesWithText).value
+        let numbers = typedNumbers.map { key, typed in
+            "\(life?.trackers.first { $0.id == key.tracker }?.name ?? "Tracker"): \(typed.text)"
+        }
+        return reflections.unsavedKeys.map { "Reflection, \($0.long(today: today))" } + numbers
+            + weeklyNotes.unsavedKeys.map { "Weekly notes, \(Day.week($0))" }
+            + annualTexts.unsavedKeys.map { "Annual review, \($0)" } + unsavable
+    }
+    /// What only a person can finish.
+    private var unsavable: [String] {
+        (dialog != nil && isFormTyped ? ["The open form"] : [])
+            + (draftTitle.allSatisfy(\.isWhitespace) ? [] : ["New Action: \(draftTitle)"])
+            + kept.values.filter(\.isTyped).map(\.name).sorted()
     }
 
     // MARK: Reviews
 
     /// Changes the open week's review, with the typed notes.
     func changeReview(_ edit: (inout WeeklyReview) -> Void) async {
-        guard var review = week?.review else { return }
-        review.write(draftNotes)
+        await textSave?.value
+        guard let stored = week?.review else { return }
+        var review = weeklyNotes.unsaved(stored.week) ?? stored
         edit(&review)
-        guard review != week?.review else { return }
-        await change { (repository, _) async throws(ServerRefusal) in try await repository.save(review) }
-    }
-
-    func changeAnnual(_ edit: (inout AnnualReview) -> Void = { _ in }) async {
-        guard let stored = year?.review else { return }
-        var review = draftAnnual
-        edit(&review)
-        guard review != stored else { return }
-        await change { (repository, _) async throws(ServerRefusal) in try await repository.save(review) }
-    }
-
-    /// Saves review text when its screen or drawer closes.
-    private func saveText() {
-        if let review = week?.review, !review.isComplete, review.notes != draftNotes, conflict == nil {
-            Task { await changeReview { _ in } }
+        await change { (repository, _) async throws(ServerRefusal) in
+            try await repository.save(review)
+            weeklyNotes.didSave(review)
         }
-        if let review = year?.review, !review.isComplete, isAnnualDirty(against: review), conflict == nil {
-            Task { await changeAnnual() }
+    }
+
+    /// Changes the open year's review, with the typed text.
+    func changeAnnual(_ edit: (inout AnnualReview) -> Void) async {
+        await textSave?.value
+        guard let stored = year?.review else { return }
+        var review = annualTexts.unsaved(stored.year) ?? stored
+        edit(&review)
+        await change { (repository, _) async throws(ServerRefusal) in
+            try await repository.save(review)
+            annualTexts.didSave(review)
         }
     }
 

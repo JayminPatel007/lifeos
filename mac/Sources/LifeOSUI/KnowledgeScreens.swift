@@ -53,14 +53,14 @@ struct KnowledgeScreen: View {
             switch store.place {
             case .topic(let id):
                 let title = life.topics.first { $0.id == id }?.title ?? ""
-                AddField(name: "New NeuroBit in \(title)") {
+                AddField(store: store, name: "New NeuroBit in \(title)") {
                     store.dialog = .neuroBit(editing: nil, topics: [id], title: $0)
                 }
             case .neuroBits:
                 TextButton(title: "New NeuroBit", size: .page, isPrimary: true) {
                     store.dialog = .neuroBit(editing: nil, topics: [], title: "")
                 }
-            case .people: AddField(name: "New person") { store.dialog = .person(editing: nil, name: $0) }
+            case .people: AddField(store: store, name: "New person") { store.dialog = .person(editing: nil, name: $0) }
             case .remembrance(let year):
                 HStack(spacing: 8) {
                     IconButton(name: "Show \(year - 1)", glyph: .left) { store.go(.remembrance(year - 1)) }
@@ -68,7 +68,7 @@ struct KnowledgeScreen: View {
                     IconButton(name: "Show \(year + 1)", glyph: .right) { store.go(.remembrance(year + 1)) }
                         .disabled(year >= store.today.year)
                 }
-            default: AddField(name: "New Topic") { store.dialog = .topic(editing: nil, title: $0) }
+            default: AddField(store: store, name: "New Topic") { store.dialog = .topic(editing: nil, title: $0) }
             }
         }
         .disabled(store.isUnreachable && !isRemembrance)
@@ -916,7 +916,10 @@ private struct NewInteraction: View {
     let person: Person
     private struct Draft { var date: String?, note = "" }
     var body: some View {
-        Local(Draft()) { $draft in
+        Kept(
+            store: store, name: "Interaction with \(person.name)", id: person.id.text, initial: Draft(),
+            isTyped: { !$0.note.isEmpty }
+        ) { $draft, clear in
             let day = draft.date.map { Day(iso: $0) } ?? store.today
             let isBad = day == nil && (draft.date?.count ?? 0) >= 10 || (day ?? store.today) > store.today
             let add = {
@@ -927,7 +930,7 @@ private struct NewInteraction: View {
                     let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                         try await repository.add(interaction)
                     }
-                    if refusal == nil { draft = Draft() }
+                    if refusal == nil { clear() }
                 }
             }
             HStack(spacing: 11) {
@@ -961,9 +964,13 @@ private struct InteractionRow: View {
     let store: AppStore
     let interaction: Interaction
     let isFirst: Bool
-    private struct Draft { var date: String, note: String }
+    private struct Draft: Equatable { var date: String, note: String }
     var body: some View {
-        Local(Draft?.none) { $draft in
+        let stored = Draft(date: interaction.on.iso, note: interaction.note)
+        Kept(
+            store: store, name: "Interaction \(interaction.on.short(today: store.today))", id: interaction.id.text,
+            initial: Draft?.none, isTyped: { $0 != nil && $0 != stored }
+        ) { $draft, clear in
             Group {
                 if draft != nil {
                     VStack(alignment: .leading, spacing: 8) {
@@ -977,7 +984,7 @@ private struct InteractionRow: View {
                                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                                     try await repository.edit(edited)
                                 }
-                                if refusal == nil { $draft.wrappedValue = nil }
+                                if refusal == nil { clear() }
                             }
                         }
                         Field(
@@ -989,13 +996,13 @@ private struct InteractionRow: View {
                             startsFocused: true, submit: save)
                         HStack(spacing: 6) {
                             Spacer()
-                            TextButton(title: "Cancel") { draft = nil }
+                            TextButton(title: "Cancel", action: clear)
                             TextButton(title: "Save", name: "Save interaction", action: save).disabled(day == nil)
                         }
                     }
                 } else {
                     PlainButton("Interaction \(interaction.on.short(today: store.today))") {
-                        draft = Draft(date: interaction.on.iso, note: interaction.note)
+                        draft = stored
                     } label: {
                         HStack(alignment: .top, spacing: 0) {
                             Text(interaction.on.short(today: store.today)).type(13.5, 600).foregroundStyle(theme.text2)
@@ -1118,7 +1125,10 @@ private struct RemembranceScreen: View {
         let notable: Notable
         var body: some View {
             // The note while it is being edited.
-            Local(String?.none) { $edit in
+            Kept(
+                store: store, name: "Note on \(notable.title)", id: notable.id.text, initial: String?.none,
+                isTyped: { $0 != nil && $0 != notable.note }
+            ) { $edit, clear in
                 HStack(spacing: 18) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(notable.markedOn.dayOfMonth)").type(30, 700).kerning(-0.5).frame(height: 32)
@@ -1134,7 +1144,7 @@ private struct RemembranceScreen: View {
                                         (repository, _) async throws(ServerRefusal) in
                                         try await repository.setNote(note, of: notable.id)
                                     }
-                                    if refusal == nil { edit = nil }
+                                    if refusal == nil { clear() }
                                 }
                             }
                             HStack(spacing: 6) {
@@ -1143,7 +1153,7 @@ private struct RemembranceScreen: View {
                                     prompt: "Why it mattered", isInvalid: (edit ?? "").count > Notable.maxNote,
                                     startsFocused: true, submit: save)
                                 TextButton(title: "Save", name: "Save note", action: save)
-                                TextButton(title: "Cancel") { edit = nil }
+                                TextButton(title: "Cancel", action: clear)
                             }
                         } else {
                             Text(notable.note.isEmpty ? notable.title : notable.note).type(18, 550).lineSpacing(3)

@@ -80,6 +80,9 @@ extension Scenario {
         try await stored("what Space completed") {
             try await action("Finish the pricing page draft")?.completedOn == today
         }
+        // Space does nothing while the last change saves.
+        let box = "Complete Finish the pricing page draft"
+        try app.wait("the box to be checked") { try app.value(of: box) == "done" && app.isEnabled(box) }
         app.key(49)
         try await stored("it as open again") { try await action("Finish the pricing page draft")?.isDone == false }
 
@@ -115,7 +118,7 @@ extension Scenario {
             return values["Energy"] == .some(nil) && values["Ran"] == .yesNo(false) && values["Deep work"] == .number("2.5")
                 && day.entry.reflection == "Slow start,\ngood finish."
         }
-        try app.press("Close")
+        try app.gone("Long reflection")
 
         print("other days")
         try app.press("Day before")
