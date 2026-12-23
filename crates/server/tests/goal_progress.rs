@@ -277,16 +277,23 @@ async fn what_was_last_done_is_found_however_long_ago() {
     );
 }
 
-/// Rows from migration 20 keep their meaning: the same Goals, with no Tracker,
-/// and the same Trackers with their values. A Goal can name one from then on.
+/// Rows from before the migration keep their meaning: the same Goals, with no
+/// Tracker, and the same Trackers with their values. A Goal can name one from
+/// then on. An install comes from release 1.1.0, which ended at migration 18.
 #[tokio::test]
 async fn the_goal_tracker_migration_keeps_what_was_stored_before_it() {
+    for last in [18, 20] {
+        keeps_what_was_stored_at(last).await;
+    }
+}
+
+async fn keeps_what_was_stored_at(last: i64) {
     static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
     let db = TestDatabase::create().await;
     let mut sql = PgConnection::connect(&db.url()).await.unwrap();
     let table = &MIGRATOR.table_name;
     sql.ensure_migrations_table(table).await.unwrap();
-    for migration in MIGRATOR.iter().filter(|m| m.version < 21) {
+    for migration in MIGRATOR.iter().filter(|m| m.version <= last) {
         sql.apply(table, migration).await.unwrap();
     }
     let date = |day: &str| day.parse::<chrono::NaiveDate>().unwrap();

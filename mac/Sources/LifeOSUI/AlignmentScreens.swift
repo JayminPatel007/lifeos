@@ -582,7 +582,8 @@ struct AspirationScreen: View {
                     ]
                     details(
                         goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
-                        [life.measure(of: goal, in: life.recentTrackers), lastDone(life.lastDone(for: goal), life)], [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
+                        [life.measure(of: goal, in: life.recentTrackers), lastDone(life.lastDone(for: goal), life)],
+                        [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
                     ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
                 }
             case .project(let id):
