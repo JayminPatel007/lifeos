@@ -5,6 +5,8 @@ LifeOS is a Mac app modeled on August Bradley's PPV Pro. It has two processes:
 - `server` owns a Postgres database that runs in Docker and serves a gRPC API with tonic.
 - `LifeOS`, in `mac/`, is a native Swift app that talks to the server over gRPC.
 
+`lifeos`, in `crates/cli`, is a command line for the same server. See [Use the command line](#use-the-command-line).
+
 The first client, an egui window in `crates/client`, still works. It goes away in the last step of [docs/swift-plan.md](docs/swift-plan.md).
 
 The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in [GLOSSARY.md](GLOSSARY.md). The design of every screen is in [docs/design.md](docs/design.md). The build plan is in [docs/plan.md](docs/plan.md).
@@ -102,6 +104,45 @@ To start the egui client instead, run `cargo run -p client`.
 
    Your data stays in the `pgdata` volume. To delete it as well, run `docker compose down -v`. This cannot be undone.
 
+## Use the command line
+
+`lifeos` reads and changes LifeOS from a terminal or from another program. With the development server running, list the day:
+
+```sh
+cargo run -p cli -- today --dev
+```
+
+`cargo build -p cli` builds it as `target/debug/lifeos`.
+
+| Command | Does |
+| --- | --- |
+| `lifeos status` | Says whether LifeOS answers, and its version |
+| `lifeos today` | Lists the Backlog, today's Actions, and what is done today, each with its id |
+| `lifeos projects` | Lists the Active Projects, each with its id |
+| `lifeos action add "Buy milk"` | Adds an Action. `--do` sets the Do Date, `--priority` the priority, and `--project` the Project |
+| `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names |
+| `lifeos action reopen <id>` | Opens a done or dropped Action again |
+| `lifeos action move <id> --to tomorrow` | Moves an open Action to another day |
+| `lifeos action drop <id>` | Drops an open Action |
+
+Every command needs exactly one of these, so that nothing changes your own data by accident:
+
+- `--prod` for the installed app, with your own data
+- `--dev` for the development server
+- `--server <ip:port>` for any other server, such as one for a test. `--today <date>` then sets the day it takes as today.
+
+A date is `today`, `tomorrow`, or `YYYY-MM-DD`. `lifeos action add --help` lists the priorities.
+
+With `--json`, a command prints one JSON document, and an error is JSON on stderr. The exit code says what happened:
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | It worked |
+| 1 | Something else failed |
+| 2 | The arguments are wrong, and nothing was sent |
+| 3 | LifeOS did not answer. An `action add` may have landed all the same. The error gives its id: run the same command again with `--id` and that id, and the Action is added once |
+| 4 | LifeOS refused, such as for an id it does not know |
+
 ## Run the tests
 
 The domain tests, in Rust and in Swift, need nothing else running:
@@ -115,6 +156,13 @@ Server tests and end-to-end scenarios need Postgres from step 1. They create the
 
 ```sh
 cargo test -p server
+```
+
+The tests of the command line run the real `lifeos` against the real server, so build the server first:
+
+```sh
+cargo build -p server
+cargo test -p cli
 ```
 
 The Mac scenarios drive the real app against the real server and save screenshots to `artifacts/e2e/mac/`. Your terminal needs Accessibility permission, in System Settings > Privacy & Security, and the screen must be unlocked. [mac/README.md](mac/README.md) lists the scenarios.
@@ -149,6 +197,7 @@ proto/lifeos/v1/    the gRPC contract
 crates/domain/      the pure domain model, with no I/O
 crates/proto/       code generated from the .proto files
 crates/server/      the server binary: application services, Postgres repositories, gRPC services, migrations
+crates/cli/         the lifeos command line
 mac/                the Swift app, its rules, and its end-to-end scenarios
 crates/client/      the egui client, to be removed
 crates/e2e/         end-to-end scenarios for the egui client
