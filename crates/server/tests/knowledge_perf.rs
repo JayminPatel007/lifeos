@@ -112,6 +112,7 @@ async fn topic_page_and_topic_list_p95_over_a_seeded_zone_are_within_budget() {
                 aspiration_id: aspiration.clone(),
                 title: format!("Seeded Goal {g}"),
                 target: "2027-12-31".into(),
+                created_on: "2027-01-04".into(),
             })
             .await
             .expect("seed CreateGoal");

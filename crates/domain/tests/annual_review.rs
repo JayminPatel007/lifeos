@@ -208,6 +208,7 @@ fn goal(name: &str, target: NaiveDate, status: GoalStatus) -> Goal {
         target,
         status,
         TopicSet::empty(),
+        NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
     )
 }
 

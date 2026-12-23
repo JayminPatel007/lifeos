@@ -88,8 +88,9 @@ where
         aspiration: LifeAspirationId,
         title: Title,
         target: NaiveDate,
+        created_on: NaiveDate,
     ) -> Result<Goal, AlignmentError> {
-        let goal = Goal::create(id, aspiration, title, target);
+        let goal = Goal::create(id, aspiration, title, target, created_on);
         match self.goals.insert(&goal).await.map_err(storage)? {
             ChildInsert::Stored => Ok(goal),
             ChildInsert::ParentMissing => Err(AlignmentError::AspirationNotFound(aspiration)),

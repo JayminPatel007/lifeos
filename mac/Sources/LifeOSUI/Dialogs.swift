@@ -172,7 +172,7 @@ private struct NewGoal: View {
                 guard let title, let target else { return nil }
                 let goal = Goal(
                     id: draft.id, aspiration: aspiration.id, title: title.text, target: target, status: .notStarted,
-                    topics: draft.topics)
+                    topics: draft.topics, createdOn: store.today)
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     try await repository.create(goal)
                 }

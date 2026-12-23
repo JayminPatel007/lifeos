@@ -26,6 +26,7 @@ fn goal_in(status: GoalStatus) -> Goal {
         date(2027, 6, 30),
         status,
         TopicSet::empty(),
+        NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
     )
 }
 
@@ -38,6 +39,7 @@ fn a_created_goal_is_not_started_with_the_given_fields() {
         aspiration,
         Title::parse("Run a 10K").unwrap(),
         date(2027, 6, 30),
+        NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
     );
     assert_eq!(g.id(), id);
     assert_eq!(g.aspiration(), aspiration);
@@ -136,6 +138,7 @@ fn a_create_that_differs_in_any_creation_field_does_not_match() {
             aspiration,
             Title::parse(title).unwrap(),
             target,
+            NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
         )
     };
     let aspiration = stored.aspiration();

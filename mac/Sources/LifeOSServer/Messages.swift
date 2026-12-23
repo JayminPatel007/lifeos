@@ -31,7 +31,7 @@ extension Alignment {
                 Goal(
                     id: try RecordID(wire: $0.id), aspiration: try RecordID(wire: $0.aspirationID), title: $0.title,
                     target: try Day(wire: $0.target), status: try Goal.Status($0.status),
-                    topics: try $0.topicIds.map { try RecordID(wire: $0) })
+                    topics: try $0.topicIds.map { try RecordID(wire: $0) }, createdOn: try Day(wire: $0.createdOn))
             },
             projects: try m.projects.map {
                 Project(

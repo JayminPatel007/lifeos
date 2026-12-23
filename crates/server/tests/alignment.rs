@@ -649,6 +649,7 @@ fn goal(of: &LifeAspiration, title: &str, target: &str) -> CreateGoalRequest {
         aspiration_id: of.id.clone(),
         title: title.into(),
         target: target.into(),
+        created_on: "2027-01-04".into(),
     }
 }
 

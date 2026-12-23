@@ -90,6 +90,8 @@ message Goal {
   GoalStatus status = 5;
   // The Topics the Goal links to, 0 to 5, in creation order.
   repeated string topic_ids = 6;
+  // The day it was created, as the client's calendar had it.
+  string created_on = 7;
 }
 
 message Project {
@@ -116,6 +118,9 @@ message CreateGoalRequest {
   string aspiration_id = 2;
   string title = 3;
   string target = 4;
+  // Today, in the client's calendar. A retry may send another day: the
+  // stored one stays.
+  string created_on = 5;
 }
 
 message CreateGoalResponse {

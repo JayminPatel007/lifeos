@@ -50,6 +50,7 @@ pub struct Goal {
     target: NaiveDate,
     status: GoalStatus,
     topics: TopicSet,
+    created_on: NaiveDate,
 }
 
 impl Goal {
@@ -59,6 +60,7 @@ impl Goal {
         aspiration: LifeAspirationId,
         title: Title,
         target: NaiveDate,
+        created_on: NaiveDate,
     ) -> Self {
         Self::restore(
             id,
@@ -67,6 +69,7 @@ impl Goal {
             target,
             GoalStatus::NotStarted,
             TopicSet::empty(),
+            created_on,
         )
     }
 
@@ -77,6 +80,7 @@ impl Goal {
         target: NaiveDate,
         status: GoalStatus,
         topics: TopicSet,
+        created_on: NaiveDate,
     ) -> Self {
         Self {
             id,
@@ -85,6 +89,7 @@ impl Goal {
             target,
             status,
             topics,
+            created_on,
         }
     }
 
@@ -112,10 +117,14 @@ impl Goal {
         &self.topics
     }
 
+    pub fn created_on(&self) -> NaiveDate {
+        self.created_on
+    }
+
     /// True when `other` carries the id, aspiration, title and target that
     /// created `self`, so a create of `other` is a retry of that create. The
     /// status and the Topics are not compared: a retry after either changed
-    /// still matches.
+    /// still matches. Neither is the day, so a retry after midnight does too.
     pub fn matches_creation(&self, other: &Goal) -> bool {
         self.id == other.id
             && self.aspiration == other.aspiration

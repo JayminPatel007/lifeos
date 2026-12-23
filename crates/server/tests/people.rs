@@ -503,6 +503,7 @@ async fn list_topics_counts_linked_goals_actions_neurobits_and_people() {
             aspiration_id,
             title: "Run a 10K".into(),
             target: "2027-06-30".into(),
+            created_on: "2027-01-04".into(),
         })
         .await
         .expect("CreateGoal succeeds");

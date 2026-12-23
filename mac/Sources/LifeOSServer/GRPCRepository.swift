@@ -158,7 +158,7 @@ extension GRPCRepository {
             _ = try await alignment.createGoal(
                 .with {
                     ($0.id, $0.aspirationID) = (goal.id.text, goal.aspiration.text)
-                    ($0.title, $0.target) = (goal.title, goal.target.iso)
+                    ($0.title, $0.target, $0.createdOn) = (goal.title, goal.target.iso, goal.createdOn.iso)
                 }, options: Self.options)
         }
         if !goal.topics.isEmpty { try await setTopics(goal.topics, of: goal.id) }

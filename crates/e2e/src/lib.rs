@@ -476,6 +476,7 @@ impl AlignmentApi {
             aspiration_id: aspiration_id.to_owned(),
             title: title.to_owned(),
             target: target.to_owned(),
+            created_on: "2027-01-04".into(),
         };
         self.runtime
             .block_on(self.client.create_goal(request))

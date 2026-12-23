@@ -59,6 +59,7 @@ async fn seed_goal(c: &mut Clients) -> (String, String) {
             aspiration_id: aspiration_id.clone(),
             title: "Run a 10K".into(),
             target: "2027-06-30".into(),
+            created_on: "2027-01-04".into(),
         })
         .await
         .expect("CreateGoal succeeds");

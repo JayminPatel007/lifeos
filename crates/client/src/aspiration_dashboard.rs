@@ -578,7 +578,7 @@ impl Dashboard {
                 let Some((title, target)) = self.goal_draft.parse() else {
                     return;
                 };
-                let goal = Goal::create(GoalId::new(), self.id(), title, target);
+                let goal = Goal::create(GoalId::new(), self.id(), title, target, today);
                 self.saving_goals.push(goal.clone());
                 worker.send(Command::CreateGoal(goal));
                 self.goal_draft.clear();
