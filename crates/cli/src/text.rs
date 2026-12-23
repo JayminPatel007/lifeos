@@ -3,12 +3,16 @@
 use std::fmt;
 
 use crate::error::Error;
-use crate::view::{FocusItem, StatusView, Timing, TodayView, View};
+use crate::view::{
+    Change, ChangedView, FocusItem, ProjectsView, StatusView, Timing, TodayView, View,
+};
 
 pub fn view(view: &View) -> String {
     match view {
         View::Status(status) => status_text(status),
         View::Today(today) => today_text(today),
+        View::Projects(projects) => projects_text(projects),
+        View::Changed(changed) => changed_text(changed),
     }
 }
 
@@ -57,6 +61,36 @@ fn today_text(today: &TodayView) -> String {
     text
 }
 
+fn projects_text(ProjectsView { projects }: &ProjectsView) -> String {
+    if projects.is_empty() {
+        return "No Active Projects.".to_owned();
+    }
+    projects
+        .iter()
+        .map(|project| format!("{}  {}\n", project.id, OneLine(&project.title)))
+        .collect()
+}
+
+fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
+    let action = &action.action;
+    let title = OneLine(&action.title);
+    let do_date = &action.do_date;
+    let what = match change {
+        Change::Added => format!("Added \"{title}\" for {do_date}, {}.", action.priority),
+        Change::Completed => format!("Completed \"{title}\"{}.", on(&action.completed_on)),
+        Change::Reopened => format!("Reopened \"{title}\", for {do_date}."),
+        Change::Moved => format!("Moved \"{title}\" to {do_date}."),
+        Change::Dropped => format!("Dropped \"{title}\"{}.", on(&action.dropped_on)),
+    };
+    format!("{what}\nId: {}", action.id)
+}
+
+fn on(day: &Option<String>) -> String {
+    day.as_ref()
+        .map(|day| format!(" on {day}"))
+        .unwrap_or_default()
+}
+
 /// The id comes first, because the columns up to the title have a fixed width.
 struct FocusLine<'a>(&'a FocusItem);
 
@@ -84,8 +118,11 @@ impl fmt::Display for FocusLine<'_> {
         if let Some(project) = project {
             write!(f, "  [Project: {}]", OneLine(&project.title))?;
         }
-        if let Some(routine) = routine {
-            write!(f, "  [Routine: {}]", OneLine(&routine.title))?;
+        match routine {
+            // An Action that a Routine brings has the Routine's title.
+            Some(routine) if routine.title == action.title => write!(f, "  [Routine]")?,
+            Some(routine) => write!(f, "  [Routine: {}]", OneLine(&routine.title))?,
+            None => {}
         }
         Ok(())
     }

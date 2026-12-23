@@ -2,10 +2,22 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use uuid::Uuid;
+
 use crate::rig::{LifeOs, TODAY, lifeos};
 
 /// Each command, with arguments that are right.
-const COMMANDS: &[&[&str]] = &[&["status"], &["today"]];
+const COMMANDS: &[&[&str]] = &[
+    &["status"],
+    &["today"],
+    &["projects"],
+    &["action", "add", "Buy milk"],
+    &["action", "complete", ID],
+    &["action", "reopen", ID],
+    &["action", "move", ID, "--to", "tomorrow"],
+    &["action", "drop", ID],
+];
+const ID: &str = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 
 #[test]
 fn a_wrong_choice_of_server_exits_2_and_calls_none() {
@@ -31,6 +43,51 @@ fn a_wrong_choice_of_server_exits_2_and_calls_none() {
 }
 
 #[test]
+fn a_wrong_argument_says_what_to_type() {
+    for (args, says) in [
+        (&["action", "add", "Buy", "milk"] as &[&str], "quotes"),
+        (&["action", "add", " "], "Title is required"),
+        (
+            &["action", "add", "Buy milk", "--do", "friday"],
+            "2027-01-31",
+        ),
+        (
+            &["action", "add", "Buy milk", "--priority", "p5"],
+            "reminder",
+        ),
+        (&["action", "drop", "0198b1c2"], "full id"),
+        (&["action", "move", ID], "--to"),
+    ] {
+        let run = lifeos(&[args, &["--server", "127.0.0.1:1"]].concat());
+
+        assert_eq!((run.exit, run.stdout.as_str()), (2, ""));
+        assert!(run.stderr.contains(says), "{run:?}");
+    }
+}
+
+/// An add that got no answer may have landed, so its id is what a retry needs.
+#[test]
+fn an_add_without_an_answer_tells_its_id() {
+    let silent = TcpListener::bind("127.0.0.1:0").expect("listen");
+    let addr = silent.local_addr().unwrap().to_string();
+    let add = ["action", "add", "Buy milk", "--server", &addr];
+
+    let own = lifeos(&[&add as &[&str], &["--id", ID, "--json"]].concat());
+    assert_eq!(own.exit, 3);
+    assert_eq!(own.error()["action_id"], ID);
+
+    let made = lifeos(&[&add as &[&str], &["--json"]].concat()).error();
+    let id = made["action_id"].as_str().unwrap();
+    assert!(Uuid::parse_str(id).is_ok(), "{made}");
+    let retry = format!("--id {id}");
+    assert!(made["message"].as_str().unwrap().contains(&retry), "{made}");
+
+    let text = lifeos(&add);
+    assert_eq!(text.exit, 3);
+    assert!(text.stderr.contains("--id "), "{text:?}");
+}
+
+#[test]
 fn wrong_arguments_are_a_json_error_with_json() {
     let run = lifeos(&["--json", "today", "--server", "localhost:5"]);
 
@@ -48,12 +105,19 @@ fn wrong_arguments_are_a_json_error_with_json() {
 
 #[test]
 fn no_command_prints_the_help_and_exits_2() {
-    for args in [&[] as &[&str], &["--server", "127.0.0.1:1"]] {
+    let addr = ["--server", "127.0.0.1:1"];
+    for (args, listed) in [
+        (&[] as &[&str], "today"),
+        (&addr, "today"),
+        (&["action"], "complete"),
+        (&["action", addr[0], addr[1]], "complete"),
+    ] {
         let run = lifeos(args);
 
         assert_eq!(run.exit, 2);
         assert_eq!(run.stdout, "");
         assert!(run.stderr.contains("Commands:"), "{run:?}");
+        assert!(run.stderr.contains(listed), "{run:?}");
     }
 }
 

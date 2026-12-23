@@ -69,6 +69,8 @@ async fn today_brings_a_planned_routine_once() {
         json!({ "id": routine_id, "title": "Morning run" })
     );
     assert_eq!(life.json(&["today"]), first);
+    let text = life.run(&["today"]).stdout;
+    assert!(text.contains("Morning run  [Routine]\n"), "{text}");
 }
 
 #[tokio::test]

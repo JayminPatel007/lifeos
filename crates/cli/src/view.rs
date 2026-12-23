@@ -24,6 +24,8 @@ pub const VERSION: &str = match option_env!("LIFEOS_VERSION") {
 pub enum View {
     Status(StatusView),
     Today(TodayView),
+    Projects(ProjectsView),
+    Changed(ChangedView),
 }
 
 impl View {
@@ -77,8 +79,39 @@ pub struct FocusItem {
     pub timing: Option<Timing>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starred: Option<bool>,
-    pub project: Option<Linked>,
-    pub routine: Option<Linked>,
+    pub project: Option<Titled>,
+    pub routine: Option<Titled>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProjectsView {
+    pub projects: Vec<Titled>,
+}
+
+/// The answer of a command that changes an Action.
+#[derive(Debug, Serialize)]
+pub struct ChangedView {
+    #[serde(skip)]
+    pub change: Change,
+    pub action: ChangedAction,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    Added,
+    Completed,
+    Reopened,
+    Moved,
+    Dropped,
+}
+
+/// An Action as a change returns it, with ids and no titles.
+#[derive(Debug, Serialize)]
+pub struct ChangedAction {
+    #[serde(flatten)]
+    pub action: ActionView,
+    pub project_id: Option<String>,
+    pub routine_id: Option<String>,
 }
 
 /// What every answer says about an Action.
@@ -109,9 +142,9 @@ pub enum Timing {
     Today,
 }
 
-/// The Project or Routine that an Action belongs to.
+/// A Project or a Routine.
 #[derive(Debug, Serialize)]
-pub struct Linked {
+pub struct Titled {
     pub id: String,
     pub title: String,
 }
@@ -137,10 +170,14 @@ impl TodayView {
                         pb::Timing::Backlog => Timing::Backlog,
                         pb::Timing::Today => Timing::Today,
                         pb::Timing::Future | pb::Timing::Unspecified => {
-                            return Err(unreadable("an open Action with no timing for today"));
+                            return Err(Error::unreadable(
+                                "an open Action with no timing for today",
+                            ));
                         }
                     };
-                    let action = sent(item.action)?;
+                    let action = item
+                        .action
+                        .ok_or_else(|| Error::unreadable("an item without its Action"))?;
                     let starred = starred.contains(&action.id);
                     FocusItem::new(action, Some(timing), Some(starred), &titles)
                 })
@@ -150,6 +187,33 @@ impl TodayView {
                 .into_iter()
                 .map(|action| FocusItem::new(action, None, None, &titles))
                 .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+impl ProjectsView {
+    pub fn new(projects: Vec<pb::Project>) -> Self {
+        ProjectsView {
+            projects: projects
+                .into_iter()
+                .map(|project| Titled {
+                    id: project.id,
+                    title: project.title,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl ChangedView {
+    pub fn new(change: Change, action: pb::Action) -> Result<Self, Error> {
+        Ok(ChangedView {
+            change,
+            action: ChangedAction {
+                project_id: action.project_id.clone(),
+                routine_id: action.routine_id.clone(),
+                action: ActionView::new(action)?,
+            },
         })
     }
 }
@@ -186,7 +250,7 @@ impl ActionView {
             },
             priority: priority::from_proto(action.priority)
                 .map(priority::name)
-                .ok_or_else(|| unreadable("an Action with an unknown priority"))?,
+                .ok_or_else(|| Error::unreadable("an Action with an unknown priority"))?,
             id: action.id,
             title: action.title,
             do_date: action.do_date,
@@ -197,27 +261,17 @@ impl ActionView {
     }
 }
 
-fn linked(id: Option<&String>, titles: &HashMap<String, String>) -> Result<Option<Linked>, Error> {
+fn linked(id: Option<&String>, titles: &HashMap<String, String>) -> Result<Option<Titled>, Error> {
     id.map(|id| {
         let title = titles
             .get(id)
-            .ok_or_else(|| unreadable("an Action whose Project or Routine has no title"))?;
-        Ok(Linked {
+            .ok_or_else(|| Error::unreadable("an Action whose Project or Routine has no title"))?;
+        Ok(Titled {
             id: id.clone(),
             title: title.clone(),
         })
     })
     .transpose()
-}
-
-fn sent(action: Option<pb::Action>) -> Result<pb::Action, Error> {
-    action.ok_or_else(|| unreadable("an answer without its Action"))
-}
-
-fn unreadable(what: &str) -> Error {
-    Error::Internal(format!(
-        "the server sent {what}. Its version may differ from this one"
-    ))
 }
 
 fn iso_date<S: Serializer>(date: &NaiveDate, serializer: S) -> Result<S::Ok, S::Error> {

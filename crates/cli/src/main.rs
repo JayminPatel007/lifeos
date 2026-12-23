@@ -14,11 +14,13 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use args::{Command, Invocation, Request};
+use args::{ActionCommand, Command, Invocation, Request};
+use chrono::NaiveDate;
 use date::{Clock, SystemClock};
+use domain::ActionId;
 use error::Error;
 use server::Server;
-use view::{StatusView, TodayView, View};
+use view::{Change, ChangedView, ProjectsView, StatusView, TodayView, View};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
@@ -60,7 +62,45 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<View, Error> 
                 tokio::try_join!(server.list_focus(today), server.list_actions(today))?;
             View::Today(TodayView::new(today, focus, &actions.open_success_ids)?)
         }
+        Command::Projects => {
+            View::Projects(ProjectsView::new(server.list_active_projects().await?))
+        }
+        Command::Action(command) => View::Changed(change_action(&server, command, today).await?),
     })
+}
+
+async fn change_action(
+    server: &Server,
+    command: ActionCommand,
+    today: NaiveDate,
+) -> Result<ChangedView, Error> {
+    let (change, action) = match command {
+        ActionCommand::Add {
+            title,
+            do_date,
+            priority,
+            project,
+            id,
+        } => {
+            let id = id.unwrap_or_else(ActionId::new);
+            let action = server
+                .create_action(id, &title, do_date.date(today), priority, project)
+                .await
+                .map_err(|e| e.of_add(id))?;
+            (Change::Added, action)
+        }
+        ActionCommand::Complete { id, on } => {
+            let action = server.complete_action(id, on.date(today)).await?;
+            (Change::Completed, action)
+        }
+        ActionCommand::Reopen { id } => (Change::Reopened, server.reopen_action(id).await?),
+        ActionCommand::Move { id, to } => {
+            let action = server.reschedule_action(id, to.date(today), today).await?;
+            (Change::Moved, action)
+        }
+        ActionCommand::Drop { id } => (Change::Dropped, server.drop_action(id, today).await?),
+    };
+    ChangedView::new(change, action)
 }
 
 /// A reader such as `head` may close the pipe early. That is not a failure.

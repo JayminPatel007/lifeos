@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::{
-    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, GoalStatus,
-    SetGoalStatusRequest,
+    CreateAspirationRequest, CreateGoalRequest, CreateProjectRequest, GoalStatus, ProjectStatus,
+    SetGoalStatusRequest, SetProjectStatusRequest,
 };
 use serde_json::Value;
 use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
@@ -111,8 +111,9 @@ impl LifeOs {
 
     /// Stores an Active Project, and returns its id.
     pub async fn create_project(&self, goal_id: &str, title: &str) -> String {
+        let mut alignment = AlignmentServiceClient::new(self.channel().await);
         let id = Uuid::new_v4().to_string();
-        AlignmentServiceClient::new(self.channel().await)
+        alignment
             .create_project(CreateProjectRequest {
                 id: id.clone(),
                 goal_id: goal_id.into(),
@@ -121,6 +122,13 @@ impl LifeOs {
             })
             .await
             .expect("CreateProject succeeds");
+        alignment
+            .set_project_status(SetProjectStatusRequest {
+                project_id: id.clone(),
+                status: ProjectStatus::Active.into(),
+            })
+            .await
+            .expect("SetProjectStatus succeeds");
         id
     }
 }

@@ -1,7 +1,9 @@
 use std::error::Error as _;
 
+use domain::ActionId;
 use serde_json::json;
 use tonic::{Code, Status};
+use uuid::Uuid;
 
 use crate::target::Target;
 
@@ -24,6 +26,13 @@ pub enum Error {
     Refused { refusal: Refusal, message: String },
     #[error("{0}")]
     Internal(String),
+    /// An add that may have landed all the same.
+    #[error(
+        "{cause} The Action may or may not have been added. Run the same command again with \
+         --id {} and the same fields, and it is added once",
+        Uuid::from(*.id)
+    )]
+    AddUnknown { id: ActionId, cause: Box<Error> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,7 +64,7 @@ impl Error {
             Code::FailedPrecondition => Refusal::NotAllowed,
             code => {
                 return Error::Internal(format!(
-                    "the server failed: {}",
+                    "the server failed: {}.",
                     match status.message() {
                         "" => code.description(),
                         message => message,
@@ -77,6 +86,24 @@ impl Error {
         ))
     }
 
+    /// The server sent something that this version of the CLI cannot read.
+    pub fn unreadable(what: &str) -> Self {
+        Error::Internal(format!(
+            "the server sent {what}. Its version may differ from this one."
+        ))
+    }
+
+    /// The failure of an add of `id`. Only a refusal says that nothing landed.
+    pub fn of_add(self, id: ActionId) -> Self {
+        match self {
+            Error::Unreachable(_) | Error::Internal(_) => Error::AddUnknown {
+                id,
+                cause: Box::new(self),
+            },
+            Error::Usage { .. } | Error::Refused { .. } | Error::AddUnknown { .. } => self,
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Error::Usage { .. } => "usage",
@@ -88,6 +115,7 @@ impl Error {
                 Refusal::NotAllowed => "refused",
             },
             Error::Internal(_) => "internal",
+            Error::AddUnknown { cause, .. } => cause.code(),
         }
     }
 
@@ -97,6 +125,7 @@ impl Error {
             Error::Usage { .. } => 2,
             Error::Unreachable(_) => 3,
             Error::Refused { .. } => 4,
+            Error::AddUnknown { cause, .. } => cause.exit_code(),
         }
     }
 
@@ -108,7 +137,11 @@ impl Error {
             }
             _ => self.to_string(),
         };
-        json!({ "error": { "code": self.code(), "message": message } }).to_string()
+        let mut error = json!({ "code": self.code(), "message": message });
+        if let Error::AddUnknown { id, .. } = self {
+            error["action_id"] = json!(Uuid::from(*id).to_string());
+        }
+        json!({ "error": error }).to_string()
     }
 }
 
@@ -132,6 +165,27 @@ mod tests {
 
             assert_eq!((error.code(), error.exit_code()), (code, exit), "{status}");
         }
+    }
+
+    #[test]
+    fn an_add_carries_its_id_unless_the_server_refused_it() {
+        let id: ActionId = Uuid::from_u128(0x0198b1c2_7d3e_7a10_9c44_5a1f0e6b2d71).into();
+        let of_add = |status| Error::from_status(&status, Target::Dev).of_add(id);
+
+        for (status, code, exit) in [
+            (Status::unavailable("no"), "unreachable", 3),
+            (Status::internal("no"), "internal", 1),
+        ] {
+            let error = of_add(status);
+            assert_eq!((error.code(), error.exit_code()), (code, exit));
+            let json: serde_json::Value = serde_json::from_str(&error.to_json()).unwrap();
+            assert_eq!(
+                json["error"]["action_id"],
+                "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71"
+            );
+        }
+        let refused = of_add(Status::already_exists("no"));
+        assert!(!refused.to_json().contains("action_id"));
     }
 
     #[test]
