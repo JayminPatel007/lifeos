@@ -35,7 +35,11 @@ export default function Goals() {
       navigationTitle={screenTitle("Goals and Projects")}
       searchBarPlaceholder="Search Goals and Life Aspirations"
       searchBarAccessory={
-        <List.Dropdown tooltip="Status" onChange={(value) => setFilter(value as Filter)}>
+        <List.Dropdown
+          tooltip="Status"
+          value={filter}
+          onChange={(value) => setFilter(value as Filter)}
+        >
           {Object.entries(FILTERS).map(([value, { title }]) => (
             <List.Dropdown.Item key={value} value={value} title={title} />
           ))}
