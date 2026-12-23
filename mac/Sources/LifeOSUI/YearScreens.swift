@@ -291,7 +291,9 @@ struct AnnualReviewScreen: View {
     private func text(_ title: String, _ prompt: String, _ text: Binding<String>, _ year: YearSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).type(14, 650)
-            TextArea(name: title, text: text, prompt: prompt, lines: 6, isReadOnly: year.review.isComplete, leave: store.saveOpenText)
+            TextArea(
+                name: title, text: text, prompt: prompt, lines: 6, isReadOnly: year.review.isComplete || store.isCompleting,
+                leave: store.saveOpenText)
             if text.wrappedValue.count > AnnualReview.maxCharacters {
                 ErrorLine("\(text.wrappedValue.count) of \(AnnualReview.maxCharacters) characters")
             }

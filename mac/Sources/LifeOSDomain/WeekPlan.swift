@@ -67,13 +67,17 @@ public struct WeekSnapshot: Equatable, Sendable {
     }
     public let life: LifeData
     public let monday: Day
-    public let review: WeeklyReview
+    public private(set) var review: WeeklyReview
     /// Monday to Sunday.
     public let days: [DayRecord]
     public let trackers: [TrackerSummary]
     public init(life: LifeData, monday: Day, review: WeeklyReview, days: [DayRecord], trackers: [TrackerSummary]) {
         precondition(days.count == 7, "a week has seven days")
         (self.life, self.monday, self.review, self.days, self.trackers) = (life, monday, review, days, trackers)
+    }
+    /// Takes what the server stored in a save, before everything is read again.
+    public mutating func didStore(_ review: WeeklyReview) {
+        if review.week == monday, review.version >= self.review.version { self.review = review }
     }
     /// The days with something written.
     public var reflections: [(day: Day, text: String)] {

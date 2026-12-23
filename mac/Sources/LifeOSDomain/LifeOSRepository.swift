@@ -51,11 +51,12 @@ public protocol AlignmentRepository: Sendable {
 }
 
 /// Saves of a versioned record fail with `changedElsewhere` when the stored
-/// version is newer.
+/// version is newer. A save of a day or a review returns it as stored, with the
+/// version that the next save needs.
 public protocol CycleRepository: Sendable {
-    func save(_ entry: DailyEntry) async throws(ServerRefusal)
-    func save(_ review: WeeklyReview) async throws(ServerRefusal)
-    func save(_ review: AnnualReview) async throws(ServerRefusal)
+    @discardableResult func save(_ entry: DailyEntry) async throws(ServerRefusal) -> DailyEntry
+    @discardableResult func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview
+    @discardableResult func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview
     func create(_ cycle: DuoCycle) async throws(ServerRefusal)
     func save(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal)
 }

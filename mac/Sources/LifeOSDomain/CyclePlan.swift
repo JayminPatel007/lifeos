@@ -177,7 +177,7 @@ public struct YearSnapshot: Equatable, Sendable {
         public init(summary: TrackerSummary, months: [Double?]) { (self.summary, self.months) = (summary, months) }
     }
     public let life: LifeData
-    public let review: AnnualReview
+    public private(set) var review: AnnualReview
     /// What the review of the year before set as the focus of this one. It may be empty.
     public let focus: String
     public let actionsCompleted: Int
@@ -194,6 +194,10 @@ public struct YearSnapshot: Equatable, Sendable {
             (life, review, actionsCompleted, goalsCompleted)
         self.focus = focus
         (self.cycles, self.reviewsCompleted, self.weeks, self.trackers) = (cycles, reviewsCompleted, weeks, trackers)
+    }
+    /// Takes what the server stored in a save, before everything is read again.
+    public mutating func didStore(_ review: AnnualReview) {
+        if review.year == self.review.year, review.version >= self.review.version { self.review = review }
     }
     public var notables: [Notable] { life.notables.filter { $0.markedOn.year == review.year } }
     /// The ones there has been a chance to do something about.

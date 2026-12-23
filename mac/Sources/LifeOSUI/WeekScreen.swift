@@ -483,7 +483,7 @@ struct ReviewDrawer: View {
             }.padding(.top, 8)
             TextArea(
                 name: "Weekly notes", text: $store.notes, prompt: "What did this week teach you?", fills: true,
-                isReadOnly: week.review.isComplete, startsFocused: true, leave: store.saveOpenText
+                isReadOnly: week.review.isComplete || store.isCompleting, startsFocused: true, leave: store.saveOpenText
             )
             .frame(minHeight: 70)
             HStack(spacing: 8) {

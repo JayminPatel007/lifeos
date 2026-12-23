@@ -2,7 +2,7 @@
 public struct DaySnapshot: Equatable, Sendable {
     public let life: LifeData
     public let day: Day
-    public let entry: DailyEntry
+    public private(set) var entry: DailyEntry
     public let values: [RecordID<Tracker>: TrackedValue]
     /// The values of the four weeks before.
     public let earlier: [RecordID<Tracker>: [TrackedValue]]
@@ -18,6 +18,10 @@ public struct DaySnapshot: Equatable, Sendable {
     }
     public var today: Day { life.today }
     public var alignment: Alignment { life.alignment }
+    /// Takes what the server stored in a save, before everything is read again.
+    public mutating func didStore(_ entry: DailyEntry) {
+        if entry.date == day, entry.version >= self.entry.version { self.entry = entry }
+    }
 }
 
 /// The Day screen: what to do, in order, and what each Goal gets from it.

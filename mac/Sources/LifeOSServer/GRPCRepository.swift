@@ -315,37 +315,40 @@ extension GRPCRepository {
 // MARK: Days, reviews, and DuoCycles
 
 extension GRPCRepository {
-    public func save(_ entry: DailyEntry) async throws(ServerRefusal) {
+    public func save(_ entry: DailyEntry) async throws(ServerRefusal) -> DailyEntry {
         try await ask(about: "day") {
-            _ = try await cycles.saveDailyEntry(
+            let reply = try await cycles.saveDailyEntry(
                 .with {
                     $0.date = entry.date.iso
                     $0.successIds = entry.success.map(\.text)
                     $0.reflection = entry.reflection
                     $0.expectedVersion = entry.version
                 }, options: Self.options)
+            return try DailyEntry(reply.dailyEntry)
         }
     }
 
-    public func save(_ review: WeeklyReview) async throws(ServerRefusal) {
+    public func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview {
         try await ask(about: "review") {
-            _ = try await cycles.saveWeeklyReview(
+            let reply = try await cycles.saveWeeklyReview(
                 .with {
                     $0.week = review.week.iso
                     $0.doneSteps = ReviewStep.allCases.filter(review.done.contains).map(Lifeos_V1_ReviewStep.init)
                     ($0.notes, $0.completed, $0.expectedVersion) = (review.notes, review.isComplete, review.version)
                 }, options: Self.options)
+            return try WeeklyReview(reply.weeklyReview)
         }
     }
 
-    public func save(_ review: AnnualReview) async throws(ServerRefusal) {
+    public func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview {
         try await ask(about: "review") {
-            _ = try await cycles.saveAnnualReview(
+            let reply = try await cycles.saveAnnualReview(
                 .with {
                     $0.year = Int32(review.year)
                     ($0.highlights, $0.lessons, $0.nextFocus) = (review.highlights, review.lessons, review.nextFocus)
                     ($0.completed, $0.expectedVersion) = (review.isComplete, review.version)
                 }, options: Self.options)
+            return AnnualReview(reply.annualReview)
         }
     }
 

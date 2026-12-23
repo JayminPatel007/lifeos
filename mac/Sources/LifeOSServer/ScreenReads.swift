@@ -97,12 +97,10 @@ extension GRPCRepository {
         try await ask {
             async let before = readFocus(for: year)
             let reply = try await cycles.getAnnualReview(.with { $0.year = Int32(year) }, options: Self.options)
-            let review = reply.annualReview, rollup = reply.rollup
+            let rollup = reply.rollup
             return try await YearSnapshot(
                 life: life,
-                review: AnnualReview(
-                    year: year, highlights: review.highlights, lessons: review.lessons, nextFocus: review.nextFocus,
-                    isComplete: review.completed, version: review.version),
+                review: AnnualReview(reply.annualReview),
                 focus: before,
                 actionsCompleted: Int(rollup.actionsCompleted),
                 goalsCompleted: try rollup.goalsCompleted.map { try RecordID(wire: $0.id) },
