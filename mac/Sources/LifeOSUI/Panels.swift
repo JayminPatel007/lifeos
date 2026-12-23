@@ -142,6 +142,7 @@ private struct ActionMenu: View {
     let store: AppStore
     let life: LifeData
     let action: Action
+    private struct DateDraft { var text = "", isSubmitted = false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -153,12 +154,14 @@ private struct ActionMenu: View {
                     dateButton("Tomorrow", store.today.adding(1))
                     if monday != store.today.adding(1) { dateButton("\(monday.weekdayShort) \(monday.short)", monday) }
                 }
-                Local("") { text in
-                    let day = Day(iso: text.wrappedValue)
+                Local(DateDraft()) { $draft in
+                    let day = Day(iso: draft.text)
+                    // Half a date is not a mistake until Return.
+                    let error = draft.isSubmitted ? dateProblem(draft.text) : dateError(draft.text)
                     Field(
-                        name: "Move to date", text: text, prompt: "YYYY-MM-DD",
-                        isInvalid: text.wrappedValue.count >= 10 && day == nil, height: 30
-                    ) { if let day { move(to: day) } }
+                        name: "Move to date", text: $draft.text, prompt: "YYYY-MM-DD", isInvalid: error != nil, height: 30
+                    ) { if let day { move(to: day) } else { draft.isSubmitted = true } }
+                    if let error { ErrorLine(error) }
                 }
             }
             PanelHeading(title: "Project").padding(.top, action.isDone ? 0 : 5)
