@@ -52,6 +52,22 @@ extension Scenario {
         app.key(49)
         try await stored("it as open again") { try await action("Finish the pricing page draft")?.isDone == false }
 
+        print("a number in the footer")
+        func number(_ name: String) async throws -> TrackedValue? {
+            let day = try await day()
+            return day.life.trackers.first { $0.name == name }.flatMap { day.values[$0.id] }
+        }
+        try app.enter("7:15", into: "Sleep")
+        try app.see("Not a number")
+        try app.type("7.2", into: "Sleep")
+        try app.gone("Not a number")
+        try app.press("Energy 3")
+        try await stored("the Energy value") { try await number("Energy") == .scale(3) }
+        try app.press("Energy 4")
+        try await stored("the next Energy value") { try await number("Energy") == .scale(4) }
+        app.key(48)
+        try await stored("the corrected number") { try await number("Sleep") == .number("7.2") }
+
         print("End of day")
         try app.press("End of day")
         try app.press("Clear Energy")
