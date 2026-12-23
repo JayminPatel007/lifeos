@@ -144,7 +144,7 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
    - `aspirations-without-goal`: name each of the `unserved_aspirations`, and ask what to aim for.
    - `stalled-projects`: ask for a next Action for each of the `projects_without_action`, and add it with `lifeos action add '<title>' --project <id>`.
    - `duo-cycle-priorities`: run `lifeos duo-cycle show`, and ask how each priority goes. Mark one achieved only when the user says so.
-   - `plan-next-week`: run `lifeos action list --to <next Sunday>`, and add or move Actions as the user decides.
+   - `plan-next-week`: run `lifeos action list --from <next Monday> --to <next Sunday> --days-only`, and add or move Actions as the user decides.
 4. Ask what to note, and save it with `weekly-review edit --append`.
 5. Show the notes and the steps, and ask whether to complete the review. If they say yes, run `weekly-review complete --if-version <version>` with the `version` of what you showed. Steps can stay open.
 

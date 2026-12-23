@@ -14,7 +14,7 @@ use crate::server::Server;
 use crate::text::OneLine;
 use crate::view::{Answer, Titled, View, titled};
 
-const NAMES: (&str, &str) = ("Project", "project");
+pub const NAMES: (&str, &str) = ("Project", "project");
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 pub enum ProjectCommand {
@@ -28,6 +28,8 @@ pub enum ProjectCommand {
         status: Option<ProjectStatus>,
     },
     /// Show a Project and its Goal
+    ///
+    /// `lifeos action list --project <ID>` lists its Actions.
     Show {
         /// An id from `lifeos project list`
         #[arg(value_parser = parse_id::<ProjectId>)]

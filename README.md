@@ -128,7 +128,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
 | `lifeos action move <id> --to tomorrow` | Moves an open Action to another day |
 | `lifeos action drop <id>` | Drops an open Action |
-| `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to` |
+| `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to`. `--days-only` leaves out the open ones of other days, and `--project <id>` lists one Project's |
 | `lifeos action rename <id> "Buy oat milk"` | Changes an Action's title |
 | `lifeos action priority <id> p1` | Changes its priority |
 | `lifeos action time <id> 15:30` | Sets its time of day, or clears it with `--no-time` |

@@ -4,7 +4,7 @@ Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for a
 
 | Command | Does |
 | --- | --- |
-| `lifeos action list` | Lists every open Action, whatever its Do Date, and those done, dropped, or due today. `--from <date>` and `--to <date>` choose other days |
+| `lifeos action list` | Lists every open Action, whatever its Do Date, and those done, dropped, or due today. `--from <date>` and `--to <date>` choose other days, `--days-only` leaves out the open Actions due on any other day, and `--project <id>` lists those of one Project |
 | `lifeos action add '<title>'` | Adds an Action. Options are below |
 | `lifeos action complete <id>` | Marks it done. `--on <date>` if it was done on an earlier day |
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
@@ -51,7 +51,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 }
 ```
 
-- `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, and `topics` with their titles, and no `timing`. To answer about some days, keep the ones whose `do_date` is in them.
+- `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, and `topics` with their titles, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
 - Every change prints the changed `action`, with `project_id`, `routine_id`, `neurobit_id`, and `topic_ids`.
 - `projects` prints `projects`, each with `id` and `title`.
 
