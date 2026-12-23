@@ -122,4 +122,5 @@ start_server
 healthy "$version"
 trap - EXIT
 [[ ! -d $previous ]] || rm -r "$previous"
+"$(dirname "$0")/links.sh" make || echo "warning: some links are missing. $name itself is installed" >&2
 echo "$name $version is running. Open it from $installed"
