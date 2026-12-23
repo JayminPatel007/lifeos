@@ -16,13 +16,14 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
 
     public enum Invalid: Error, Equatable {
         case notADate
-        case notAMonday(next: Day)
+        /// `before` is the Monday of that week.
+        case notAMonday(before: Day)
         case overlaps(DuoCycle)
         case noPriority
         public var reason: String {
             switch self {
             case .notADate: "Such as 1 March or 2027-03-01."
-            case .notAMonday(let next): "A DuoCycle starts on a Monday. Try \(next.dayOfMonth) \(next.monthName)."
+            case .notAMonday(let monday): "A DuoCycle starts on a Monday. Try \(monday.dayOfMonth) \(monday.monthName)."
             case .overlaps(let other): "This overlaps the DuoCycle of \(other.range)."
             case .noPriority: "Name at least one priority."
             }
@@ -49,7 +50,7 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
 
     public static func checkedStart(_ raw: String, today: Day, existing: [DuoCycle]) throws(Invalid) -> Day {
         guard let start = Day(written: raw, today: today) else { throw .notADate }
-        guard start.weekday == 0 else { throw .notAMonday(next: start.monday.adding(7)) }
+        guard start.weekday == 0 else { throw .notAMonday(before: start.monday) }
         let last = start.adding(weeks * 7 - 1)
         if let other = existing.first(where: { $0.start <= last && start <= $0.lastDay }) { throw .overlaps(other) }
         return start

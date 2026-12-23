@@ -38,7 +38,7 @@ extension Scenario {
         try app.press("Plan the next DuoCycle")
         try app.type("2027-03-02", into: "Starts")
         try app.type("Finish a 10K without stopping", into: "Priority 1")
-        try app.see("A DuoCycle starts on a Monday. Try 8 March.")
+        try app.see("A DuoCycle starts on a Monday. Try 1 March.")
         try shoot("duonew")
         try app.press("Cancel")
 

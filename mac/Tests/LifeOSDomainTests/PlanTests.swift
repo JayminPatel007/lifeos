@@ -465,7 +465,7 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     let current = DuoCycle(start: Day(iso: "2027-01-04")!)
     let run = [DuoCycle.Priority(title: " Run ")]
     #expect(throws: DuoCycle.Invalid.notADate) { try DuoCycle.new(start: "soon", today: thursday, priorities: run, existing: []) }
-    #expect(throws: DuoCycle.Invalid.notAMonday(next: Day(iso: "2027-03-08")!)) {
+    #expect(throws: DuoCycle.Invalid.notAMonday(before: Day(iso: "2027-03-01")!)) {
         try DuoCycle.new(start: "2027-03-02", today: thursday, priorities: run, existing: [current])
     }
     #expect(throws: DuoCycle.Invalid.overlaps(current)) {
