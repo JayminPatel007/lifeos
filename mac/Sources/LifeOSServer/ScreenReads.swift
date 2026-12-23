@@ -24,7 +24,7 @@ extension GRPCRepository {
         }
     }
 
-    /// Every open Action, and what was done in the last nine weeks, which
+    /// Every open Action, and what was done or dropped in the last nine weeks, which
     /// holds a whole DuoCycle, and in `week`.
     private func readActions(today: Day, week: Day) async throws -> [Action] {
         async let recent = readActions(from: today.adding(-63), to: max(today, today.monday.adding(6)))

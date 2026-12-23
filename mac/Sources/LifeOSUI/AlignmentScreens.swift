@@ -444,7 +444,7 @@ struct AspirationScreen: View {
         MenuButton(name: "Add a Project or Routine to \(placed.branch.goal.title)") {
             store.show(
                 .choices([
-                    Choice(title: "New Project") { store.dialog = .newProject(placed.branch.goal) },
+                    Choice(title: "New Project") { store.dialog = .project(placed.branch.goal, editing: nil) },
                     Choice(title: "New Routine") { store.dialog = .routine(placed.branch.goal, editing: nil) },
                 ]), under: $0)
         } label: {
@@ -567,7 +567,7 @@ struct AspirationScreen: View {
                     }
                     let edit = Verb(title: "Edit") { store.dialog = .goal(aspiration, editing: goal) }
                     let adds = [
-                        Verb(title: "Add project") { store.dialog = .newProject(goal) },
+                        Verb(title: "Add project") { store.dialog = .project(goal, editing: nil) },
                         Verb(title: "Add routine") { store.dialog = .routine(goal, editing: nil) },
                     ]
                     details(
@@ -580,7 +580,12 @@ struct AspirationScreen: View {
                     details(
                         project.title,
                         "Project, \(project.status.name), target \(project.target.short(today: life.today))",
-                        project.changes.map { change in
+                        [
+                            Verb(title: "Edit") {
+                                guard let goal = life.alignment.goal(project.goal) else { return }
+                                store.dialog = .project(goal, editing: project)
+                            }
+                        ] + project.changes.map { change in
                             Verb(title: change.verb) {
                                 save(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
                                     try await repository.set(change.status, of: project.id)

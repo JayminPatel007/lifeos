@@ -10,11 +10,14 @@ struct DayScreen: View {
         VStack(spacing: 0) {
             DayHeader(store: store)
             if let snapshot = store.snapshot, let plan = store.plan {
-                if snapshot.life.actions.isEmpty && plan.sections.isEmpty || plan.sections.isEmpty && plan.cards.isEmpty {
-                    empty
-                } else {
-                    content(snapshot, plan)
+                Group {
+                    if snapshot.life.actions.isEmpty && plan.sections.isEmpty || plan.sections.isEmpty && plan.cards.isEmpty {
+                        empty
+                    } else {
+                        content(snapshot, plan)
+                    }
                 }
+                .overlay(alignment: .bottomTrailing) { if let notice = store.notice { NoticeBar(store: store, notice: notice) } }
                 DayFooter(store: store, snapshot: snapshot)
             } else {
                 Unloaded(store: store, what: store.day == store.today ? "today’s Actions" : "this day’s Actions") { skeleton }
@@ -132,6 +135,26 @@ struct DayScreen: View {
     }
 }
 
+/// Where the last Action went, with a way back.
+private struct NoticeBar: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let notice: AppStore.Notice
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(notice.text)
+            if notice.canUndo {
+                TextButton(title: "Undo ⌘Z", name: "Undo") { Task { await store.undo() } }.disabled(store.isUnreachable)
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, notice.canUndo ? 8 : 14).frame(height: 38)
+        .background(theme.panel, in: .rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.text3, lineWidth: 1) }
+        // Over the cards, so that it covers no Action.
+        .padding(.trailing, 24).padding(.bottom, 14)
+    }
+}
+
 // MARK: Header
 
 private struct DayHeader: View {
@@ -158,8 +181,8 @@ private struct DayHeader: View {
             }
             HStack {
                 if let plan = store.plan, let alignment = store.snapshot?.alignment {
-                    let serving = plan.actions.count { alignment.goal(servedBy: $0) != nil }
-                    Text("\(serving) of \(plan.actions.count) serve a Goal").type(13.5)
+                    let serving = plan.counted.count { alignment.goal(servedBy: $0) != nil }
+                    Text("\(serving) of \(plan.counted.count) serve a Goal").type(13.5)
                         .foregroundStyle(theme.text2).fixedSize()
                 }
             }
@@ -217,11 +240,15 @@ private struct ActionRow: View {
     var body: some View {
         Hovering { hovering in
             HStack(spacing: 11) {
-                Checkbox(
-                    name: "Complete \(action.title.text)", isOn: action.isDone,
-                    isSaving: store.saving.contains(action.id.uuid)
-                ) { Task { await store.toggleDone(action) } }
-                .disabled(store.isUnreachable || action.isExpected).opacity(action.isExpected ? 0.45 : 1)
+                if action.isDropped {
+                    Icon(glyph: .close, size: 12).foregroundStyle(theme.text3).frame(width: 16, height: 16)
+                } else {
+                    Checkbox(
+                        name: "Complete \(action.title.text)", isOn: action.isDone,
+                        isSaving: store.saving.contains(action.id.uuid)
+                    ) { Task { await store.toggleDone(action) } }
+                    .disabled(store.isUnreachable || action.isExpected).opacity(action.isExpected ? 0.45 : 1)
+                }
                 star
                 title
                 if let failure = store.failure, failure.subject == action.id.uuid {
@@ -234,6 +261,15 @@ private struct ActionRow: View {
                 }
                 if action.isOverdue(on: store.today) {
                     Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
+                }
+                if let dropped = action.droppedOn {
+                    if dropped != snapshot.day {
+                        Text("Dropped \(dropped.short(today: store.today))").type(12.5).foregroundStyle(theme.text3).fixedSize()
+                    }
+                    TextButton(title: "Restore", name: "Restore \(action.title.text)") {
+                        Task { await store.toggleDone(action) }
+                    }
+                    .disabled(store.isUnreachable || store.saving.contains(action.id.uuid))
                 }
                 if store.hasMenu(action), isSelected || hovering { menu }
                 trailing
@@ -249,9 +285,9 @@ private struct ActionRow: View {
 
     private var title: some View {
         Button { store.select(action.id) } label: {
-            Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
+            Text(action.title.text).type(13.5, action.isOpen ? 500 : 400)
                 .strikethrough(action.isDone)
-                .foregroundStyle(action.isDone ? theme.text3 : theme.text)
+                .foregroundStyle(action.isOpen ? theme.text : theme.text3)
                 .lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(.rect)
@@ -259,14 +295,15 @@ private struct ActionRow: View {
         .buttonStyle(.plain)
         .help(action.title.text)
         .accessibilityLabel(
-            [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" }]
+            [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" },
+             action.isDropped ? "dropped" : nil]
                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder private var star: some View {
         let isOn = snapshot.entry.isStarred(action.id)
-        if action.doDate == snapshot.day, snapshot.day == store.today {
+        if action.isOn(snapshot.day), snapshot.day == store.today {
             Button { Task { await store.toggleStar(action) } } label: {
                 Icon(glyph: .star, size: 15, filled: isOn).foregroundStyle(isOn ? theme.star : theme.text3)
                     .frame(width: 16).contentShape(.rect)

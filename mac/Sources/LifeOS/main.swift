@@ -100,10 +100,12 @@ let menu = NSMenu()
 let appMenu = NSMenu(), editMenu = NSMenu(title: "Edit")
 appMenu.addItem(withTitle: "Quit \(Installed.name)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 for (title, action, key) in [
-    ("Undo", Selector(("undo:")), "z"), ("Redo", Selector(("redo:")), "Z"), ("Cut", #selector(NSText.cut(_:)), "x"),
+    ("Redo", Selector(("redo:")), "Z"), ("Cut", #selector(NSText.cut(_:)), "x"),
     ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"),
     ("Select All", #selector(NSText.selectAll(_:)), "a"),
 ] { editMenu.addItem(withTitle: title, action: action, keyEquivalent: key) }
+let undoItem = NSMenuItem(title: "Undo", action: #selector(CommandTarget.undo(_:)), keyEquivalent: "z")
+editMenu.insertItem(undoItem, at: 0)
 for submenu in [appMenu, editMenu] {
     let item = NSMenuItem()
     item.submenu = submenu
@@ -128,12 +130,17 @@ let store = AppStore(
     }
 ) { fixedToday ?? localToday() }
 
-@MainActor final class CommandTarget: NSObject {
+@MainActor final class CommandTarget: NSObject, NSMenuItemValidation {
+    @objc func undo(_ item: NSMenuItem) { store.undo(in: window) }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action != #selector(undo(_:)) || store.canUndo(in: window)
+    }
     @objc func run(_ item: NSMenuItem) {
         if let command = AppStore.Command(rawValue: item.tag) { store.perform(command) }
     }
 }
 let commands = CommandTarget()
+undoItem.target = commands
 let goMenu = NSMenu(title: "Go")
 for (title, command, key) in [
     ("Focus Zone", AppStore.Command.focus, "1"), ("Alignment Zone", .alignment, "2"), ("Cycles", .cycles, "3"),

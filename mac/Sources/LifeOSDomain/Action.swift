@@ -32,6 +32,8 @@ public struct Action: Identifiable, Equatable, Sendable {
     public let doDate: Day
     public let priority: Priority
     public let completedOn: Day?
+    /// The day it was let go. An Action is done, dropped, or open.
+    public let droppedOn: Day?
     public let link: Link
     public let topics: [RecordID<Topic>]
     public let time: TimeOfDay?
@@ -40,11 +42,12 @@ public struct Action: Identifiable, Equatable, Sendable {
 
     public init(
         id: RecordID<Action> = RecordID(), title: Title, doDate: Day, priority: Priority,
-        completedOn: Day? = nil, link: Link = .none, topics: [RecordID<Topic>] = [], time: TimeOfDay? = nil
+        completedOn: Day? = nil, droppedOn: Day? = nil, link: Link = .none, topics: [RecordID<Topic>] = [],
+        time: TimeOfDay? = nil
     ) {
         (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link, self.topics) =
             (id, title, doDate, priority, completedOn, link, topics)
-        self.time = time
+        (self.droppedOn, self.time) = (droppedOn, time)
         isExpected = false
     }
 
@@ -52,12 +55,17 @@ public struct Action: Identifiable, Equatable, Sendable {
     init?(expectedOf routine: Routine, on day: Day) {
         guard let title = try? Title(routine.title) else { return nil }
         id = routine.id.expectedAction(on: day)
-        (self.title, doDate, priority, completedOn) = (title, day, .p2, nil)
+        (self.title, doDate, priority, completedOn, droppedOn) = (title, day, .p2, nil, nil)
         (link, topics, time, isExpected) = (.routine(routine.id), [], nil, true)
     }
 
     public var isDone: Bool { completedOn != nil }
-    public func isOverdue(on today: Day) -> Bool { !isDone && doDate < today }
+    public var isDropped: Bool { droppedOn != nil }
+    public var isOpen: Bool { !isDone && !isDropped }
+    public func isOverdue(on today: Day) -> Bool { isOpen && doDate < today }
+    /// Whether it belongs to `day`: it is due then, and was not dropped before
+    /// that day had passed. So a day that has passed keeps the Actions it had.
+    public func isOn(_ day: Day) -> Bool { doDate == day && droppedOn.map { $0 > day } ?? true }
 }
 
 extension RecordID<Routine> {

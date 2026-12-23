@@ -104,6 +104,25 @@ extension GRPCRepository {
         try await ask { _ = try await focus.reopenAction(.with { $0.id = id.text }, options: Self.options) }
     }
 
+    public func drop(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.dropAction(.with { ($0.id, $0.on) = (id.text, day.iso) }, options: Self.options)
+        }
+    }
+
+    public func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.renameAction(.with { ($0.id, $0.title) = (id.text, title.text) }, options: Self.options)
+        }
+    }
+
+    public func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionPriority(
+                .with { ($0.id, $0.priority) = (id.text, Lifeos_V1_Priority(priority)) }, options: Self.options)
+        }
+    }
+
     public func reschedule(_ id: RecordID<Action>, to day: Day) async throws(ServerRefusal) {
         try await ask {
             _ = try await focus.rescheduleAction(.with { ($0.id, $0.to) = (id.text, day.iso) }, options: Self.options)
@@ -192,6 +211,14 @@ extension GRPCRepository {
                     ($0.id, $0.goalID) = (project.id.text, project.goal.text)
                     ($0.title, $0.target) = (project.title, project.target.iso)
                 }, options: Self.options)
+        }
+    }
+
+    public func save(_ project: Project) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.editProject(
+                .with { ($0.projectID, $0.title, $0.target) = (project.id.text, project.title, project.target.iso) },
+                options: Self.options)
         }
     }
 

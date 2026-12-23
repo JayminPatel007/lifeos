@@ -331,7 +331,7 @@ private struct TopicPage: View {
         let goals = life.alignment.goals.filter { $0.topics.contains(topic.id) && ($0.isActive || $0.status == .notStarted) }
         let recent = actions.filter { ($0.completedOn ?? .init(iso: "0001-01-01")!) >= life.today.adding(-30) }
             .sorted { $0.completedOn! > $1.completedOn! }
-        let open = LifeData.inOrder(actions.filter { !$0.isDone })
+        let open = LifeData.inOrder(actions.filter(\.isOpen))
         let served = place([
             section(goals.count == 1 ? "Goal" : "Goals", goals.map(Line.goal), gap: 0),
             section("Open Actions", open.map(Line.open), gap: 10),

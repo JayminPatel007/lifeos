@@ -452,14 +452,15 @@ struct TopicPicker: View {
     @Environment(\.theme) private var theme
     let topics: [Topic]
     let chosen: [RecordID<Topic>]
-    let choose: ([RecordID<Topic>]) -> Void
+    /// Adds the Topic, or takes it off.
+    let toggle: (RecordID<Topic>) -> Void
     var body: some View {
         if topics.isEmpty { Text("No Topics yet.").foregroundStyle(theme.text3).frame(height: 28) }
         Flow(spacing: 6) {
             ForEach(topics) { topic in
                 let isOn = chosen.contains(topic.id)
                 PlainButton(topic.title) {
-                    choose(isOn ? chosen.filter { $0 != topic.id } : chosen + [topic.id])
+                    toggle(topic.id)
                 } label: {
                     HStack(spacing: 6) {
                         if isOn { Icon(glyph: .check, size: 13) }

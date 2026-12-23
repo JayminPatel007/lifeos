@@ -28,6 +28,9 @@ public struct RootView: View {
             .covered(store.isScreenCovered)
             overlays
         }
+        // A change can put other text in the field with the keyboard, which AppKit takes for typing.
+        // It gets there after this update.
+        .onChange(of: store.stepNumber) { Task { store.forgetTyping() } }
         .type(13.5).foregroundStyle(theme.text)
         .frame(minWidth: Self.windowSize.width, maxWidth: .infinity, minHeight: Self.windowSize.height, maxHeight: .infinity)
         .background(theme.bg)

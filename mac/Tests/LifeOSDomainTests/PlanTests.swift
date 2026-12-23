@@ -501,3 +501,111 @@ func otherWordsAreNotATime(written: String) { #expect(TimeOfDay(written: written
     let ordered = LifeData.inOrder([at("Any time", nil), at("Dentist", "15:30"), at("Standup", "9:30")])
     #expect(ordered.map(\.title.text) == ["Standup", "Dentist", "Any time"])
 }
+
+private func dropped(_ title: String, due: Day = thursday, on day: Day = thursday, _ link: Action.Link = .none) -> Action {
+    Action(title: try! Title(title), doDate: due, priority: .p2, droppedOn: day, link: link)
+}
+
+@Test func aDroppedActionIsNothingToDoAndServesNothing() {
+    let w = World()
+    let late = dropped("late", due: thursday.adding(-2), .project(w.project.id))
+    let ahead = dropped("ahead", due: thursday.adding(1), .project(w.project.id))
+    let life = w.life([late, ahead, dropped("today")])
+    #expect(life.overdue.isEmpty)
+    #expect(life.open(on: thursday).isEmpty)
+    #expect(life.open(on: thursday.adding(1)).isEmpty)
+    #expect(life.open(in: w.project).isEmpty)
+    #expect(life.planned(for: w.run).isEmpty)
+    #expect(life.gaps.contains(.stalledProject(w.project)))
+    #expect(life.done(on: thursday).isEmpty)
+}
+
+@Test func todayListsWhatWasDroppedLastAndCountsItNowhere() {
+    let w = World()
+    let gone = dropped("gone", due: thursday.adding(-2), .project(w.project.id))
+    let plan = w.plan([gone, action("a")])
+    #expect(plan.sections.map(\.kind) == [.today, .dropped])
+    #expect(plan.sections[1].actions == [gone])
+    #expect(plan.counted.map(\.title.text) == ["a"])
+    #expect(plan.cards.first { $0.goal == w.run }?.isDry == true)
+}
+
+@Test func aDayThatPassedKeepsWhatWasDroppedAfterIt() {
+    let w = World()
+    let day = thursday.adding(-2)
+    let starred = dropped("starred", due: day), plain = dropped("plain", due: day), sameDay = dropped("same day", due: day, on: day)
+    let plan = w.plan(day: day, [starred, plain, sameDay], starred: [starred])
+    #expect(plan.sections.map(\.kind) == [.success(isToday: false), .notDone, .dropped])
+    #expect(plan.sections[0].count == "0 of 1 done")
+    #expect(plan.sections.map(\.actions) == [[starred], [plain], [sameDay]])
+    let missed = week(w.life([starred, plain, sameDay])).rows.last?.cells[1].missed
+    #expect(Set(missed?.map(\.title.text) ?? []) == ["starred", "plain"])
+}
+
+@Test func theNextActionIsSelectedWhenOneIsDropped() {
+    let w = World()
+    let a = action("a", .p1), b = action("b", .p2), c = action("c", .p3)
+    func gone(_ action: Action) -> Action {
+        Action(id: action.id, title: action.title, doDate: thursday, priority: action.priority, droppedOn: thursday)
+    }
+    let before = w.plan([a, b, c])
+    #expect(w.plan([a, gone(b), c]).selection(b.id, before: before) == c.id)
+    #expect(w.plan([a, b, gone(c)]).selection(c.id, before: before) == b.id)
+    #expect(w.plan([gone(a)]).selection(a.id, before: w.plan([a])) == nil)
+    let after = w.plan([a, gone(b), c])
+    #expect(after.selection(b.id, before: after) == b.id, "a dropped one can be selected")
+    #expect(before.selection(b.id, before: after) == b.id, "and stays selected when it is restored")
+}
+
+@Test func aDroppedActionCannotBeStarred() {
+    var entry = DailyEntry(date: thursday)
+    #expect(throws: DailyEntry.Refused.notOnThisDay) { try entry.toggleStar(dropped("gone")) }
+}
+
+@Test func aRoutineDroppedTodayCanBeAddedAgainAndHidesOlderMissedDays() {
+    let w = World()
+    let routine = spanish(w, [1, 2, 3, 4, 5, 6, 7])
+    let missed = action("missed", on: thursday.adding(-1), Action.Link.routine(routine.id))
+    let life = routineLife(w, routine, [missed, dropped("today", .routine(routine.id))])
+    #expect(life.todaysAction(of: routine) == nil)
+    #expect(life.overdue.isEmpty)
+    let ahead = thursday.adding(2)
+    let planned = routineLife(w, routine, [dropped("ahead", due: ahead, .routine(routine.id))]).planned(of: routine)
+    #expect(planned.filter { $0.doDate == ahead }.map(\.isExpected) == [true])
+}
+
+@Test func everyChangeToAnActionCanBeTakenBack() throws {
+    let project = RecordID<Project>(), topic = RecordID<Topic>(), noon = TimeOfDay(written: "12:00")
+    let open = Action(title: try Title("a"), doDate: thursday, priority: .p2, link: .project(project), time: noon)
+    let done = action("b", done: thursday), gone = dropped("c")
+    let friday = thursday.adding(1)
+    let cases: [(ActionChange, Action, ActionChange?)] = [
+        (.complete(on: thursday), open, .reopen), (.complete(on: friday), gone, .drop(on: thursday)),
+        (.complete(on: friday), done, nil),
+        (.drop(on: thursday), open, .reopen), (.drop(on: friday), gone, nil),
+        (.reopen, done, .complete(on: thursday)), (.reopen, gone, .drop(on: thursday)), (.reopen, open, nil),
+        (.move(to: friday), open, .move(to: thursday)), (.move(to: thursday), open, nil),
+        (.rename(try Title("z")), open, .rename(open.title)), (.rename(open.title), open, nil),
+        (.prioritize(.p1), open, .prioritize(.p2)), (.prioritize(.p2), open, nil),
+        (.setTime(nil), open, .setTime(noon)), (.setTime(nil), done, nil),
+        (.link(nil), open, .link(project)), (.link(project), done, .link(nil)), (.link(nil), done, nil),
+        (.toggle(topic), open, .toggle(topic)),
+    ]
+    for (change, action, back) in cases { #expect(change.undone(for: action) == back, "\(change)") }
+    #expect([topic].toggling(topic).isEmpty)
+    #expect([].toggling(topic) == [topic])
+}
+
+@Test func aStarComesBackToItsPlace() {
+    let a = action("a"), b = action("b"), c = action("c"), d = action("d")
+    func entry(_ actions: Action...) -> DailyEntry { DailyEntry(date: thursday, success: actions.map(\.id)) }
+    func restored(_ entry: DailyEntry, _ action: Action, from earlier: DailyEntry) -> [RecordID<Action>] {
+        var entry = entry
+        entry.restoreStar(of: action.id, from: earlier)
+        return entry.success
+    }
+    #expect(restored(entry(b, c), a, from: entry(a, b, c)) == [a.id, b.id, c.id])
+    #expect(restored(entry(), c, from: entry(a, b, c)) == [c.id])
+    #expect(restored(entry(b, c, d), a, from: entry(a, b, c)) == [b.id, c.id, d.id], "no room for a fourth")
+    #expect(restored(entry(a, b), b, from: entry(a)) == [a.id], "it had none")
+}

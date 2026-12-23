@@ -43,6 +43,16 @@ public final class AppStore {
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
     enum KeyRequest: Equatable { case newAction, actionList, actionMenu(RecordID<Action>) }
+    /// What ⌘Z takes back: one saved change to an Action.
+    private struct Step {
+        /// As it was before the change.
+        let action: Action
+        let back: ActionChange?
+        /// The day whose star the change could take or give, as it was before.
+        var entry: DailyEntry?
+    }
+    /// Says where an Action went that left the list.
+    struct Notice { let text: String, canUndo: Bool }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
 
     private let repository: any LifeOSRepository
@@ -71,6 +81,13 @@ public final class AppStore {
     /// Someone else changed what was being saved.
     private(set) var conflict: String?
     private(set) var saving: Set<UUID> = []
+    /// Changes to a record whose last change is still being saved.
+    @ObservationIgnored private var waiting: [UUID: [CheckedContinuation<Void, Never>]] = [:]
+    private var steps: [Step] = []
+    /// Goes up with each change to an Action, and each one taken back.
+    private(set) var stepNumber = 0
+    private(set) var notice: Notice?
+    private var noticeTime: Task<Void, Never>?
 
     private(set) var theme: Theme
     var selection: RecordID<Action>?
@@ -145,6 +162,8 @@ public final class AppStore {
         closeEverything()
         guard place != self.place else { return }
         saveText(on: [self.place])
+        // Undo works where its effect can be seen.
+        if case .day = place { notice = nil } else { forgetSteps() }
         lastPlace[self.place.zone] = self.place
         self.place = place
         (selection, node, failure, conflict, loadFailure, unmarked, keyRequest) = (nil, nil, nil, nil, nil, nil, nil)
@@ -190,8 +209,8 @@ public final class AppStore {
         keyRequest = .actionMenu(action.id)
         return true
     }
-    /// An Action of a past day, and a Routine that is still to come, can only be read.
-    func hasMenu(_ action: Action) -> Bool { day >= today && !isUnreachable && !action.isExpected }
+    /// An Action of a past day, a dropped one, and a Routine that is still to come can only be read.
+    func hasMenu(_ action: Action) -> Bool { day >= today && !isUnreachable && !action.isExpected && !action.isDropped }
     func didAnswer(_ request: KeyRequest) { if keyRequest == request { keyRequest = nil } }
     /// Something is open over the screen.
     var isScreenCovered: Bool { dialog != nil || !panels.isEmpty || isEndOfDayOpen }
@@ -333,8 +352,21 @@ public final class AppStore {
     /// Saves, then loads the screen again. Returns what the server refused.
     @discardableResult
     func change(_ subject: UUID? = nil, _ work: Work) async -> ServerRefusal? {
-        if let subject, !saving.insert(subject).inserted { return nil }
-        defer { if let subject { saving.remove(subject) } }
+        let refusal = await save(subject, work)
+        // Undo would now take back something before the last change.
+        if refusal == nil { forgetSteps() }
+        return refusal
+    }
+
+    /// `work` waits for the change to the same record before it, and then finds that one's result in `life`.
+    private func save(_ subject: UUID?, _ work: Work) async -> ServerRefusal? {
+        if let subject { while !saving.insert(subject).inserted { await end(of: subject) } }
+        defer {
+            if let subject {
+                saving.remove(subject)
+                waiting.removeValue(forKey: subject)?.forEach { $0.resume() }
+            }
+        }
         failure = nil
         do throws(ServerRefusal) { try await work(repository, today) } catch {
             if error.reason == .changedElsewhere {
@@ -347,6 +379,10 @@ public final class AppStore {
         }
         await load()
         return nil
+    }
+
+    private func end(of subject: UUID) async {
+        await withCheckedContinuation { waiting[subject, default: []].append($0) }
     }
 
     func refuse(_ message: String, about subject: UUID? = nil, typedIn text: TypedText? = nil) {
@@ -364,39 +400,136 @@ public final class AppStore {
         failure = nil
         let title: Title
         do { title = try Title(draftTitle) } catch { return refuse(error.reason, typedIn: .newAction) }
+        forgetTyping()
         let action = Action(
             title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none)
-        let refusal = await change { (repository, _) async throws(ServerRefusal) in try await repository.create(action) }
-        if refusal == nil { (draftTitle, draftPriority, draftProject) = ("", .p2, nil) } else { failure?.text = .newAction }
+        let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.create(action)
+        }
+        if let refusal {
+            // Its Action has no row yet, so the header says it.
+            refuse(refusal.message, typedIn: .newAction)
+        } else {
+            (draftTitle, draftPriority, draftProject) = ("", .p2, nil)
+            // Nothing is deleted. The Action goes where every dropped one goes.
+            remember(Step(action: action, back: .drop(on: today)))
+        }
     }
 
-    func toggleDone(_ action: Action) async {
-        await change(action.id.uuid) { (repository, today) async throws(ServerRefusal) in
-            if action.isDone {
-                try await repository.reopen(action.id)
-            } else {
-                try await repository.complete(action.id, on: today)
-            }
+    /// Changes an Action, so that ⌘Z can take it back.
+    @discardableResult
+    func apply(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
+        forgetTyping()
+        var step: Step?
+        let refusal = await save(id.uuid) { (repository, _) async throws(ServerRefusal) in
+            guard let life, let action = life.actions.first(where: { $0.id == id }) else { return }
+            let entry = change.canLeaveDay ? try await repository.day(action.doDate, in: life).entry : nil
+            try await repository.apply(change, to: action)
+            step = change.undone(for: action).map { Step(action: action, back: $0, entry: entry) }
         }
+        guard refusal == nil, let step else { return refusal }
+        remember(step)
+        switch change {
+        case .move(let day): say("Moved to \(name(of: day))", canUndo: true)
+        case .drop: say("Dropped", canUndo: true)
+        default: notice = nil
+        }
+        return nil
+    }
+
+    /// Completes, reopens, or restores. Does nothing while the last change saves.
+    func toggleDone(_ action: Action) async {
+        guard !saving.contains(action.id.uuid) else { return }
+        await apply(action.isOpen ? .complete(on: today) : .reopen, to: action.id)
     }
 
     func move(_ action: Action, to day: Day) async {
         closePanels()
-        await change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
-            try await repository.reschedule(action.id, to: day)
-        }
+        await apply(.move(to: day), to: action.id)
     }
 
     func toggleStar(_ action: Action) async {
+        guard !saving.contains(action.id.uuid) else { return }
         await textSave?.value
         failure = nil
-        guard var entry = snapshot?.entry else { return }
+        guard let before = snapshot?.entry else { return }
+        var entry = before
         do throws(DailyEntry.Refused) { try entry.toggleStar(action) } catch {
             return refuse(
                 error == .threeAlready ? "Three is the most for one day." : "Only this day’s Actions can be starred.",
                 about: action.id.uuid)
         }
-        await change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.save(entry) }
+        forgetTyping()
+        let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.save(entry)
+        }
+        if refusal == nil { remember(Step(action: action, back: nil, entry: before)) }
+    }
+
+    // MARK: Undo
+
+    /// Whether ⌘Z has something to take back, or will once it is saved.
+    var canUndo: Bool {
+        guard case .day = place, dialog == nil, !isEndOfDayOpen, !isUnreachable else { return false }
+        return !steps.isEmpty || !saving.isEmpty
+    }
+
+    /// Takes back the last change to an Action, and selects that Action.
+    func undo() async {
+        guard canUndo else { return }
+        while let subject = saving.first { await end(of: subject) }
+        await textSave?.value
+        guard let step = steps.popLast() else { return }
+        let id = step.action.id
+        // The open menu may be about another Action.
+        if selection != id { closePanels() }
+        notice = nil
+        let refusal = await save(id.uuid) { (repository, _) async throws(ServerRefusal) in
+            guard let life else { return }
+            if let back = step.back {
+                try await repository.apply(back, to: life.actions.first { $0.id == id } ?? step.action)
+            }
+            guard let earlier = step.entry else { return }
+            let stored = try await repository.day(earlier.date, in: life).entry
+            var entry = stored
+            entry.restoreStar(of: id, from: earlier)
+            if entry != stored { try await repository.save(entry) }
+        }
+        stepNumber += 1
+        let isShown = plan?.actions.contains { $0.id == id } == true
+        if let refusal {
+            if refusal.reason == .unreachable { steps.append(step) }
+            if !isShown, refusal.reason != .changedElsewhere { refuse(refusal.message) }
+        } else if isShown {
+            selection = id
+        } else if case .move(let day) = step.back {
+            say("Moved back to \(name(of: day))", canUndo: false)
+        } else {
+            say("Undone", canUndo: false)
+        }
+    }
+
+    private func remember(_ step: Step) {
+        steps.append(step)
+        stepNumber += 1
+    }
+    private func forgetSteps() { (steps, notice) = ([], nil) }
+
+    /// Shows `text` for five seconds. ⌘Z goes on working after that.
+    private func say(_ text: String, canUndo: Bool) {
+        notice = Notice(text: text, canUndo: canUndo)
+        noticeTime?.cancel()
+        noticeTime = Task {
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { notice = nil }
+        }
+    }
+    private func name(of day: Day) -> String {
+        switch today.days(until: day) {
+        case 0: "today"
+        case 1: "tomorrow"
+        default: "\(day.weekdayShort) \(day.short(today: today))"
+        }
     }
 
     func record(_ value: TrackedValue?, for tracker: Tracker) async {
@@ -404,11 +537,12 @@ public final class AppStore {
             typedNumbers[NumberKey(day: day, tracker: tracker.id)] = TypedNumber(text: "", error: nil)
         }
         await record(value, for: tracker, on: day)
+        forgetSteps()
     }
 
     private func record(_ value: TrackedValue?, for tracker: Tracker, on day: Day) async {
         let key = NumberKey(day: day, tracker: tracker.id), typed = typedNumbers[key]?.text
-        let refusal = await change { (repository, today) async throws(ServerRefusal) in
+        let refusal = await save(nil) { (repository, today) async throws(ServerRefusal) in
             try await repository.record(value, for: tracker.id, on: day, today: today)
         }
         if refusal?.reason == .unreachable { textWaitsForServer = true }
@@ -512,7 +646,7 @@ public final class AppStore {
     }
 
     private func saveText(on place: Place, _ work: Work) async {
-        let refusal = await change(nil, work)
+        let refusal = await save(nil, work)
         if refusal?.reason == .unreachable { textWaitsForServer = true }
         guard refusal == nil else {
             failure?.text = .record(place)

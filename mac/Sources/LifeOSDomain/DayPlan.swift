@@ -21,7 +21,7 @@ public struct DaySnapshot: Equatable, Sendable {
 public struct DayPlan: Equatable, Sendable {
     public struct Section: Equatable, Sendable {
         public enum Kind: Hashable, Sendable {
-            case success(isToday: Bool), backlog, today, completed, planned, notDone
+            case success(isToday: Bool), backlog, today, completed, planned, notDone, dropped
         }
         public let kind: Kind
         public let actions: [Action]
@@ -34,6 +34,7 @@ public struct DayPlan: Equatable, Sendable {
             case .completed: "Completed"
             case .planned: "Planned"
             case .notDone: "Not done"
+            case .dropped: "Dropped"
             }
         }
         public var count: String {
@@ -62,19 +63,29 @@ public struct DayPlan: Equatable, Sendable {
     /// Active Life Aspirations with no active Goal.
     public let withoutGoal: [LifeAspiration]
 
+    /// Every row, dropped ones included.
     public var actions: [Action] { sections.flatMap(\.actions) }
+    /// The day's Actions, without the ones dropped on it. What the screen counts.
+    public var counted: [Action] { Self.counted(sections) }
+    private static func counted(_ sections: [Section]) -> [Action] {
+        sections.filter { $0.kind != .dropped }.flatMap(\.actions)
+    }
 
     /// What is selected after a change. When the selected Action has left the list,
-    /// it is the one that took its place, so that going down the list goes on.
+    /// or was dropped, it is the one that took its place, so that going down the list goes on.
     public func selection(_ id: RecordID<Action>?, before: DayPlan) -> RecordID<Action>? {
-        guard let id, !actions.contains(where: { $0.id == id }) else { return id }
-        guard let index = before.actions.firstIndex(where: { $0.id == id }), !actions.isEmpty else { return nil }
-        return actions[min(index, actions.count - 1)].id
+        guard let id else { return nil }
+        let wasCounted = before.counted.contains { $0.id == id }
+        let rows = wasCounted ? counted : actions
+        if rows.contains(where: { $0.id == id }) { return id }
+        guard let index = (wasCounted ? before.counted : before.actions).firstIndex(where: { $0.id == id }), !rows.isEmpty
+        else { return nil }
+        return rows[min(index, rows.count - 1)].id
     }
 
     public init(_ s: DaySnapshot) {
         let sections = Self.sections(s)
-        let shown = sections.flatMap(\.actions)
+        let shown = Self.counted(sections)
         self.sections = sections
 
         let active = s.alignment.goals.filter(\.isActive)
@@ -115,6 +126,7 @@ public struct DayPlan: Equatable, Sendable {
             actions: ordered(starred.filter { !$0.isDone }) + ordered(starred.filter(\.isDone)))
         let otherOpen = ordered(open.filter { !s.entry.isStarred($0.id) })
         let otherDone = ordered(done.filter { !s.entry.isStarred($0.id) })
+        let dropped = Section(kind: .dropped, actions: ordered(s.life.dropped(on: s.day)))
         let all: [Section]
         if s.day == s.today {
             all = [
@@ -122,6 +134,7 @@ public struct DayPlan: Equatable, Sendable {
                 Section(kind: .backlog, actions: ordered(s.life.overdue)),
                 Section(kind: .today, actions: otherOpen),
                 Section(kind: .completed, actions: otherDone),
+                dropped,
             ]
         } else if s.day > s.today {
             all = [Section(kind: .planned, actions: ordered(open))]
@@ -130,6 +143,7 @@ public struct DayPlan: Equatable, Sendable {
                 success,
                 Section(kind: .completed, actions: otherDone),
                 Section(kind: .notDone, actions: otherOpen),
+                dropped,
             ]
         }
         return all.filter { !$0.actions.isEmpty }
