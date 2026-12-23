@@ -121,10 +121,15 @@ struct YearScreen: View {
         let place: (x: CGFloat, isInside: Bool) =
             switch mark.shape {
             case .ribbon(let from, let to), .outline(let from, let to):
-                // Beside a short ribbon, and before it near the end of the year.
+                // Beside a short ribbon, and before it near the end of the year. In it when there is no room beside it.
                 x(to) - x(from) > max(400, length + 24)
                     ? (x(from) + 12, true)
-                    : x(to) + 10 + length <= width ? (x(to) + 10, false) : (max(Chart.gutter, x(from) - 10 - length), false)
+                    : x(to) + 10 + length <= width
+                        ? (x(to) + 10, false)
+                        : x(from) - 10 - length >= Chart.gutter
+                            ? (x(from) - 10 - length, false)
+                            : x(to) - x(from) > length + 24
+                                ? (x(from) + 12, true) : (x(to) + 10, false)
             case .check(let day): (min(max(x(day) + 16, x(store.today) + 12), width - length), false)
             case .late(let day): (min(x(day) + 10, width - length), false)
             }
@@ -136,13 +141,16 @@ struct YearScreen: View {
         }
         PlainButton("\(mark.goal.title), \(mark.label)") { store.open(mark.goal) } label: {
             HStack(spacing: 10) {
-                Text(mark.goal.title).type(13.5, 650)
+                Text(mark.goal.title).type(13.5, 650).layoutPriority(1)
                 if isNotable { Icon(glyph: .spark, size: 14, filled: true).foregroundStyle(theme.notable) }
                 Text(mark.label).type(12.5)
                     .foregroundStyle(isOnHue ? theme.onHue : isLate ? theme.attention : theme.text2)
             }
-            .foregroundStyle(isOnHue ? theme.onHue : theme.text).lineLimit(1).fixedSize().frame(height: Self.goalRow)
+            .foregroundStyle(isOnHue ? theme.onHue : theme.text).lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: width - place.x, alignment: .leading).fixedSize(horizontal: length <= width - place.x, vertical: false)
+            .frame(height: Self.goalRow)
         }
+        .help("\(mark.goal.title), \(mark.label)")
         .offset(x: place.x)
     }
 
@@ -180,8 +188,17 @@ struct YearScreen: View {
     }
 
     private func footer(_ year: YearSnapshot) -> some View {
+        // In a narrow window, the words that say what a review is made of go first.
+        ViewThatFits(in: .horizontal) {
+            footer(year, isNarrow: false)
+            footer(year, isNarrow: true)
+        }
+        .modifier(FooterBar(height: 86))
+    }
+
+    private func footer(_ year: YearSnapshot, isNarrow: Bool) -> some View {
         let done = year.goalsCompleted.compactMap(year.life.alignment.goal)
-        return HStack(spacing: 36) {
+        return HStack(spacing: isNarrow ? 16 : 36) {
             fact("\(done.count)", done.count == 1 ? "Goal completed" : "Goals completed", done.first?.title ?? "none yet")
             fact(
                 "\(year.priorities.count(where: \.isAchieved)) of \(year.priorities.count)", "priorities achieved",
@@ -194,12 +211,11 @@ struct YearScreen: View {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Annual review").type(13.5, 650)
-                    Text("Highlights, Lessons, Next year’s focus").type(12.5).foregroundStyle(theme.text2)
+                    if !isNarrow { Text("Highlights, Lessons, Next year’s focus").type(12.5).foregroundStyle(theme.text2) }
                 }.fixedSize()
                 TextButton(title: "Open", name: "Open annual review") { store.go(.annualReview(self.year)) }
             }
         }
-        .modifier(FooterBar(height: 86))
     }
 
     private func fact(_ figure: String, _ what: String, _ more: String) -> some View {
@@ -475,8 +491,8 @@ struct TrackersScreen: View {
                         } else {
                             Text(tracker.name).type(14.5, 650).foregroundStyle(index == nil ? theme.text2 : theme.text)
                                 .lineLimit(1).frame(width: 162, alignment: .leading).padding(.trailing, 8)
-                            Text(tracker.kindName).frame(width: 90, alignment: .leading)
-                            Text(tracker.detail).lineLimit(1)
+                            Text(tracker.kindName).frame(width: 70, alignment: .leading)
+                            Text(tracker.detail).lineLimit(2)
                             Spacer()
                             HStack(spacing: 6) {
                                 if index != nil {
@@ -563,10 +579,9 @@ struct TrackersScreen: View {
                     }
                     Text("The kind cannot change later. Archive keeps a Tracker’s history.").foregroundStyle(theme.text2)
                     if let failure = store.failure, failure.subject == draft.id.uuid { ErrorLine(failure.message) }
-                    PlainButton("Create Tracker", action: create) {
-                        Text("Create").type(12.5, 600).foregroundStyle(theme.onAccent).frame(maxWidth: .infinity)
-                            .frame(height: 32).background(theme.accent, in: .rect(cornerRadius: 6))
-                    }.disabled(!canCreate).opacity(canCreate ? 1 : 0.45)
+                    TextButton(
+                        title: "Create", size: .page, isPrimary: true, name: "Create Tracker", fills: true, action: create
+                    ).disabled(!canCreate)
                 }
             }
         }

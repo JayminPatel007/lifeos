@@ -197,7 +197,6 @@ struct OverviewScreen: View {
 /// The two time scales beside the tree: weeks, then ten months.
 struct AspirationCalendar {
     static let left: CGFloat = 452
-    static let week: CGFloat = 78
     let weeks: [Day]
     let months: [Day]
     let today: Day
@@ -212,13 +211,17 @@ struct AspirationCalendar {
         months = (0..<10).map { _ in defer { month = month.firstOfNextMonth }; return month }
         (self.today, hasDuoCycle, self.width) = (today, duoCycle != nil, width)
     }
-    var monthsLeft: CGFloat { Self.left + CGFloat(weeks.count) * Self.week }
+    /// The months keep some room of their own.
+    var week: CGFloat { min(78, (width - Self.left - 120) / CGFloat(weeks.count)) }
+    var monthsLeft: CGFloat { Self.left + CGFloat(weeks.count) * week }
     var monthWidth: CGFloat { (width - monthsLeft) / 10 }
+    /// Every so many months has its name, so that no name is over the next one.
+    var monthStep: Int { Int((28 / monthWidth).rounded(.up)) }
     /// The first day after the weeks.
     var end: Day { weeks.last!.adding(7) }
 
     func x(_ day: Day) -> CGFloat {
-        if day < end { return Self.left + (CGFloat(weeks[0].days(until: day)) + 0.5) / 7 * Self.week }
+        if day < end { return Self.left + (CGFloat(weeks[0].days(until: day)) + 0.5) / 7 * week }
         let first = months[0]
         let index = (day.year - first.year) * 12 + day.month - first.month
         guard index < months.count else { return width }
@@ -273,10 +276,12 @@ struct AspirationScreen: View {
                 .at(AspirationCalendar.left, 2)
             Text("After it").type(12, 650).foregroundStyle(theme.text2).at(calendar.monthsLeft, 2)
             ForEach(Array(calendar.weeks.enumerated()), id: \.offset) {
-                Text($1.short).at(AspirationCalendar.left + CGFloat($0) * AspirationCalendar.week, 21)
+                Text($1.short).at(AspirationCalendar.left + CGFloat($0) * calendar.week, 21)
             }
             ForEach(Array(calendar.months.enumerated()), id: \.offset) {
-                Text($1.monthName.prefix(3)).at(calendar.monthsLeft + CGFloat($0) * calendar.monthWidth, 21)
+                if $0 % calendar.monthStep == 0, CGFloat(10 - $0) * calendar.monthWidth >= 24 {
+                    Text($1.monthName.prefix(3)).at(calendar.monthsLeft + CGFloat($0) * calendar.monthWidth, 21)
+                }
             }
         }
         .type(12).foregroundStyle(theme.text3).lineLimit(1)
@@ -308,7 +313,7 @@ struct AspirationScreen: View {
                             height: height)), with: .color(theme.panel))
                 for index in calendar.weeks.indices {
                     context.grid(
-                        x: AspirationCalendar.left + CGFloat(index) * AspirationCalendar.week, height: height, theme.line)
+                        x: AspirationCalendar.left + CGFloat(index) * calendar.week, height: height, theme.line)
                 }
                 for index in calendar.months.indices {
                     context.grid(x: calendar.monthsLeft + CGFloat(index) * calendar.monthWidth, height: height, theme.line)
@@ -502,7 +507,9 @@ struct AspirationScreen: View {
                 if case .project(let project)? = placed.branch.children.last, project.status != .completed {
                     calendar.x(max(project.target, store.today))
                 } else { nil }
-            let isLeft = last.map { $0 > x - 8 && $0 < x + width + 6 } ?? false
+            // And where the edge is too close to have it on the right.
+            let isAtEdge = x + width > calendar.width && !calendar.isBeyond(goal.target)
+            let isLeft = isAtEdge || last.map { $0 > x - 8 && $0 < x + width + 6 } ?? false
             Text(text).type(12.5).foregroundStyle(isLate ? theme.attention : theme.text).fixedSize()
                 .background(isLeft ? theme.bg : .clear)
                 .at(isLeft ? x - 14 - width : min(x, calendar.width - width), placed.y + placed.height - 24, nil, 18)

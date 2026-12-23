@@ -11,7 +11,7 @@ enum Installed {
     static let serverPort = Bundle.main.object(forInfoDictionaryKey: "LifeOSServerPort") as? Int ?? 50051
 }
 
-/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--background] [--snapshot file.png]
+/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--background] [--snapshot file.png]
 ///
 /// `--today` fixes the date, `--background` never takes focus, and
 /// `--snapshot` writes the window's content on SIGUSR1, and scrolls on SIGUSR2.
@@ -20,6 +20,7 @@ struct Options {
     var host = "127.0.0.1", port = Installed.serverPort
     var today: Day?
     var theme: Theme?
+    var zoom: Zoom?
     var background = false
     var snapshot: URL?
 
@@ -39,6 +40,9 @@ struct Options {
             case "--theme":
                 guard ["dark", "light"].contains(value) else { return nil }
                 theme = value == "light" ? .light : .dark
+            case "--zoom":
+                guard let percent = Int(value) else { return nil }
+                zoom = Zoom(percent: percent)
             case "--snapshot": snapshot = URL(fileURLWithPath: value)
             default: return nil
             }
@@ -56,7 +60,7 @@ func localToday() -> Day {
 
 guard let options = Options(Array(CommandLine.arguments.dropFirst())) else {
     FileHandle.standardError.write(
-        Data("usage: LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light]\n".utf8))
+        Data("usage: LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent]\n".utf8))
     exit(1)
 }
 
@@ -132,8 +136,16 @@ let store = AppStore(
 
 @MainActor final class CommandTarget: NSObject, NSMenuItemValidation {
     @objc func undo(_ item: NSMenuItem) { store.undo(in: window) }
+    @objc func zoomIn(_ item: NSMenuItem) { window.zoomIn() }
+    @objc func zoomOut(_ item: NSMenuItem) { window.zoomOut() }
+    @objc func showActualSize(_ item: NSMenuItem) { window.showActualSize() }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
-        item.action != #selector(undo(_:)) || store.canUndo(in: window)
+        switch item.action {
+        case #selector(undo(_:)): store.canUndo(in: window)
+        case #selector(zoomIn(_:)): window.canZoomIn
+        case #selector(zoomOut(_:)), #selector(showActualSize(_:)): window.canZoomOut
+        default: true
+        }
     }
     @objc func run(_ item: NSMenuItem) {
         if let command = AppStore.Command(rawValue: item.tag) { store.perform(command) }
@@ -145,26 +157,39 @@ let goMenu = NSMenu(title: "Go")
 for (title, command, key) in [
     ("Focus Zone", AppStore.Command.focus, "1"), ("Alignment Zone", .alignment, "2"), ("Cycles", .cycles, "3"),
     ("Knowledge", .knowledge, "4"), ("Search Knowledge", .search, "f"), ("New Action", .newAction, "n"),
-    ("Switch Light and Dark", .theme, "L"),
 ] {
     let item = goMenu.addItem(withTitle: title, action: #selector(CommandTarget.run(_:)), keyEquivalent: key)
     (item.target, item.tag) = (commands, command.rawValue)
 }
-let goItem = NSMenuItem()
-goItem.submenu = goMenu
-menu.addItem(goItem)
+let viewMenu = NSMenu(title: "View")
+for (title, action, key) in [
+    ("Zoom In", #selector(CommandTarget.zoomIn(_:)), "+"), ("Zoom Out", #selector(CommandTarget.zoomOut(_:)), "-"),
+    ("Actual Size", #selector(CommandTarget.showActualSize(_:)), "0"),
+    // ⌘+ without Shift, where + is over =.
+    ("Zoom In", #selector(CommandTarget.zoomIn(_:)), "="),
+] {
+    let item = viewMenu.addItem(withTitle: title, action: action, keyEquivalent: key)
+    item.target = commands
+    (item.isHidden, item.allowsKeyEquivalentWhenHidden) = (key == "=", true)
+}
+viewMenu.addItem(.separator())
+let themeItem = viewMenu.addItem(withTitle: "Switch Light and Dark", action: #selector(CommandTarget.run(_:)), keyEquivalent: "L")
+(themeItem.target, themeItem.tag) = (commands, AppStore.Command.theme.rawValue)
+for submenu in [viewMenu, goMenu] {
+    let item = NSMenuItem()
+    item.submenu = submenu
+    menu.addItem(item)
+}
 
-let window = NSWindow(
-    contentRect: NSRect(origin: .zero, size: RootView.windowSize),
-    styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+/// As with the theme, what a scenario names is not kept.
+let savedZoom = Zoom(percent: UserDefaults.standard.integer(forKey: "zoom"))
+let window = ZoomWindow(RootView(store: store), zoom: options.zoom ?? savedZoom) { zoom in
+    if options.zoom == nil { UserDefaults.standard.set(zoom.percent, forKey: "zoom") }
+}
 window.title = Installed.name
-window.contentView = NSHostingView(rootView: RootView(store: store))
-window.setContentSize(RootView.windowSize)
-window.contentMinSize = RootView.windowSize
 window.appearance = NSAppearance(named: (options.theme ?? savedTheme) == .light ? .aqua : .darkAqua)
 window.delegate = delegate
 themedWindow = window
-window.center()
 
 if options.background { window.orderBack(nil) } else {
     window.makeKeyAndOrderFront(nil)
@@ -221,8 +246,10 @@ if let url = options.snapshot {
             }
             guard let area = inner(view) else { return }
             var bounds = area.contentView.bounds
-            bounds.origin.x += numbers[2]
-            bounds.origin.y += area.contentView.isFlipped ? numbers[3] : -numbers[3]
+            // The content can be magnified.
+            let far = CGSize(width: numbers[2] / window.zoom.factor, height: numbers[3] / window.zoom.factor)
+            bounds.origin.x += far.width
+            bounds.origin.y += area.contentView.isFlipped ? far.height : -far.height
             area.contentView.scroll(to: area.contentView.constrainBoundsRect(bounds).origin)
             area.reflectScrolledClipView(area.contentView)
         }

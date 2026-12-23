@@ -81,8 +81,11 @@ package final class AppDriver {
     /// macOS lists only the windows of the current Space. The main window is still
     /// there when the person at this Mac has gone to another, such as a full-screen app.
     func openWindows() -> [AXUIElement] {
-        let listed = (attribute(element, kAXWindowsAttribute) as? [AXUIElement]) ?? []
-        return listed.isEmpty ? attribute(element, kAXMainWindowAttribute).map { [$0 as! AXUIElement] } ?? [] : listed
+        // Behind a locked screen macOS gives the app itself for a window, and looking through it never ends.
+        func isWindow(_ element: AXUIElement) -> Bool { attribute(element, kAXRoleAttribute) as? String == kAXWindowRole }
+        let listed = (attribute(element, kAXWindowsAttribute) as? [AXUIElement] ?? []).filter(isWindow)
+        return listed.isEmpty
+            ? attribute(element, kAXMainWindowAttribute).map { [$0 as! AXUIElement] }?.filter(isWindow) ?? [] : listed
     }
 
     private func search(_ matches: (AXUIElement) -> Bool) -> AXUIElement? {
@@ -134,6 +137,8 @@ package final class AppDriver {
     package func text(in name: String, role: String = kAXTextFieldRole) throws -> String {
         attribute(try find(name, role: role), kAXValueAttribute) as? String ?? ""
     }
+
+    package func height(of name: String) throws -> CGFloat { frame(try find(name))?.height ?? 0 }
 
     /// The room for text in a field, in points.
     package func width(of name: String) throws -> CGFloat {
@@ -202,6 +207,13 @@ package final class AppDriver {
             throw Failure("the window has no close button")
         }
         AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+    }
+
+    /// Makes the window this large, or as near to it as it goes.
+    package func resize(to size: CGSize) throws {
+        guard let window = openWindows().first else { throw Failure("there is no window") }
+        var size = size
+        AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
     }
 
     /// Types into a field or a text area.

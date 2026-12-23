@@ -3,7 +3,7 @@ import Foundation
 import LifeOSDomain
 import LifeOSServer
 
-// AppScenario <dark|light|changes|editing|past-days|goals|planning|typing|keyboard|knowledge|first-use> <server binary> <app binary> <database URL> <screenshot directory>
+// AppScenario <dark|light|changes|editing|past-days|goals|planning|typing|keyboard|knowledge|zoom|first-use> <server binary> <app binary> <database URL> <screenshot directory>
 // Run it with scripts/mac-e2e.sh, which also makes the databases.
 let arguments = CommandLine.arguments
 guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server> <app> <database> <screenshots>") }
@@ -22,10 +22,12 @@ guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server>
         repository = try GRPCRepository(host: "127.0.0.1", port: server.port)
     }
 
-    func open(_ theme: String = "dark", on day: Day? = nil) throws -> AppDriver {
+    func open(_ theme: String = "dark", on day: Day? = nil, zoom: Int = 100) throws -> AppDriver {
         let app = try AppDriver(
             binary: arguments[3],
-            arguments: ["--server", "127.0.0.1:\(server.port)", "--today", (day ?? today).iso, "--theme", theme])
+            arguments: [
+                "--server", "127.0.0.1:\(server.port)", "--today", (day ?? today).iso, "--theme", theme, "--zoom", "\(zoom)",
+            ])
         apps.append(app)
         return app
     }
@@ -66,6 +68,7 @@ do {
     case "typing": try await scenario.typing()
     case "keyboard": try await scenario.keyboard()
     case "knowledge": try await scenario.knowledge()
+    case "zoom": try await scenario.zoom()
     case "first-use": try await scenario.firstUse()
     default: throw Failure("there is no scenario “\(arguments[1])”")
     }

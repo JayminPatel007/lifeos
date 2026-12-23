@@ -147,6 +147,30 @@ extension AppDriver {
         }
     }
 
+    /// The named controls and texts that are cut off by the edge of the window, or by the
+    /// side of a part that scrolls the other way. What is only scrolled away is not among them.
+    package func cutOff() throws -> [String] {
+        var found: [String] = []
+        func visit(_ next: AXUIElement, _ within: CGRect) {
+            let kind = attribute(next, kAXRoleAttribute) as? String ?? ""
+            guard var area = frame(next) else { return children(next).forEach { visit($0, within) } }
+            if kind == kAXScrollAreaRole {
+                let inside = children(next).filter { attribute($0, kAXRoleAttribute) as? String != kAXScrollBarRole }
+                    .compactMap(frame).reduce(CGRect.null) { $0.union($1) }
+                if !within.insetBy(dx: -1, dy: -1).contains(area) { found.append("a part that scrolls") }
+                // It can show all of its content in the directions that it scrolls.
+                area = inside.isNull ? area : inside
+                return children(next).forEach { visit($0, area) }
+            }
+            let name = [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute].lazy
+                .compactMap { self.attribute(next, $0) as? String }.first { !$0.isEmpty }
+            if let name, kind != kAXWindowRole, area.width > 0, !within.insetBy(dx: -1, dy: -1).contains(area) { found.append(name) }
+            children(next).forEach { visit($0, within) }
+        }
+        for window in try windows() { if let area = frame(window) { children(window).forEach { visit($0, area) } } }
+        return found
+    }
+
     // MARK: Scrolling
 
     package enum Direction: String, CaseIterable {

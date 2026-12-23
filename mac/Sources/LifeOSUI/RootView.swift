@@ -2,7 +2,7 @@ import LifeOSDomain
 import SwiftUI
 
 public struct RootView: View {
-    /// The size the window opens at, and its minimum.
+    /// The size the window opens at. Its minimum is `Zoom.leastRoom`.
     public static let windowSize = CGSize(width: 1200, height: 780)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var store: AppStore
@@ -32,7 +32,7 @@ public struct RootView: View {
         // It gets there after this update.
         .onChange(of: store.stepNumber) { Task { store.forgetTyping() } }
         .type(13.5).foregroundStyle(theme.text)
-        .frame(minWidth: Self.windowSize.width, maxWidth: .infinity, minHeight: Self.windowSize.height, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.bg)
         .coordinateSpace(.named(windowSpace))
         .environment(\.theme, theme)
@@ -67,7 +67,7 @@ public struct RootView: View {
             Color.clear.contentShape(.rect).onTapGesture { store.isEndOfDayOpen = false }.accessibilityHidden(true)
             EndOfDayPanel(store: store, snapshot: snapshot)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.trailing, 24).padding(.bottom, 70)
+                .padding(.trailing, 24).padding(.bottom, 70).padding(.top, 8)
                 .covered(store.dialog != nil || !store.panels.isEmpty)
         }
         ZStack(alignment: .trailing) {

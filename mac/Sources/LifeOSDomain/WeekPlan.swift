@@ -11,6 +11,17 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
         }
     }
 
+    /// For where there is no room for the title.
+    public var shortTitle: String {
+        switch self {
+        case .pillars: "Pillars"
+        case .aspirationsWithoutGoal: "Aspirations"
+        case .stalledProjects: "Projects"
+        case .priorities: "Priorities"
+        case .planNextWeek: "Next week"
+        }
+    }
+
     /// What two of the steps look for, and what they found. `nil` when there is none.
     public func finding(in life: LifeData) -> (scope: Gap.Scope, count: Int, text: String)? {
         let scope: Gap.Scope, one: String, many: String
