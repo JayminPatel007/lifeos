@@ -212,12 +212,13 @@ fn usage_error(mut e: clap::Error) -> Error {
         }
         ErrorKind::MissingSubcommand => return no_command(help_of(&e)),
         ErrorKind::UnknownArgument if !names_a_flag(&e) => {
-            e.insert(
-                ContextKind::Suggested,
-                ContextValue::StyledStrs(vec![
-                    "put a value of several words in quotes, such as \"Buy milk\"".into(),
-                ]),
-            );
+            let quotes = "put a value of several words in quotes, such as \"Buy milk\"";
+            tip(&mut e, &[quotes, NAMES_FLAGS]);
+        }
+        // Where a flag is close to it, clap names that one.
+        ErrorKind::UnknownArgument if e.get(ContextKind::SuggestedArg).is_none() => {
+            let dash = "put -- before a value that starts with -";
+            tip(&mut e, &[NAMES_FLAGS, dash]);
         }
         _ => {}
     }
@@ -255,14 +256,22 @@ fn help_of(e: &clap::Error) -> String {
     command.render_help().to_string()
 }
 
+const NAMES_FLAGS: &str = "a value may need a flag. --help after the command lists its flags";
+
+fn tip(e: &mut clap::Error, tips: &[&'static str]) {
+    let tips = tips.iter().map(|tip| (*tip).into()).collect();
+    e.insert(ContextKind::Suggested, ContextValue::StyledStrs(tips));
+}
+
 fn names_a_flag(e: &clap::Error) -> bool {
     matches!(e.get(ContextKind::InvalidArg), Some(ContextValue::String(arg)) if arg.starts_with('-'))
 }
 
 pub fn parse_id<T: From<Uuid>>(raw: &str) -> Result<T, String> {
-    Uuid::parse_str(raw)
-        .map(T::from)
-        .map_err(|_| "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71".to_owned())
+    Uuid::parse_str(raw).map(T::from).map_err(|_| {
+        "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71. The list commands print them"
+            .to_owned()
+    })
 }
 
 /// The word that an argument takes for `value`.

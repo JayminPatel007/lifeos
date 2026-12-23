@@ -156,6 +156,15 @@ const LONG_TITLE: &str = "A Topic title of more than sixty characters, which is 
 fn a_wrong_argument_says_what_to_type() {
     for (args, says) in [
         (&["action", "add", "Buy", "milk"] as &[&str], "quotes"),
+        (&["action", "move", ID, "2027-02-01"], "may need a flag"),
+        (
+            &["action", "add", "Buy milk", "--date", "today"],
+            "lists its flags",
+        ),
+        (
+            &["action", "add", "Buy milk", "--priorty", "p1"],
+            "'--priority'",
+        ),
         (&["action", "add", " "], "Title is required"),
         (
             &["action", "add", "Buy milk", "--do", "friday"],
@@ -165,7 +174,10 @@ fn a_wrong_argument_says_what_to_type() {
             &["action", "add", "Buy milk", "--priority", "p5"],
             "reminder",
         ),
-        (&["action", "drop", "0198b1c2"], "full id"),
+        (
+            &["action", "drop", "0198b1c2"],
+            "The list commands print them",
+        ),
         (&["action", "move", ID], "--to"),
         (&["action", "time", ID], "HH:MM"),
         (&["action", "time", ID, "9:30"], "15:30"),
@@ -464,4 +476,27 @@ fn every_command_is_unreachable(addr: &str) {
             });
         }
     });
+}
+
+#[test]
+fn add_and_create_name_the_same_command() {
+    for thing in [
+        "action",
+        "routine",
+        "aspiration",
+        "goal",
+        "project",
+        "duo-cycle",
+        "tracker",
+        "topic",
+        "neurobit",
+        "person",
+        "interaction",
+    ] {
+        assert_eq!(
+            lifeos(&[thing, "add", "--help"]).stdout,
+            lifeos(&[thing, "create", "--help"]).stdout,
+            "{thing}"
+        );
+    }
 }

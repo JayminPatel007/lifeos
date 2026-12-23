@@ -33,6 +33,7 @@ pub enum InteractionCommand {
         from: Option<Day>,
     },
     /// Add an interaction with a Person. It can be edited, but not deleted
+    #[command(alias = "create")]
     Add {
         /// The Person's id, from `lifeos person list`
         #[arg(value_name = "PERSON_ID", value_parser = parse_id::<PersonId>)]

@@ -39,6 +39,7 @@ pub enum GoalCommand {
         id: GoalId,
     },
     /// Add a Goal. It is not started yet
+    #[command(alias = "add")]
     Create(NewGoal),
     /// Change a Goal's title, target, or Life Aspiration
     Edit {

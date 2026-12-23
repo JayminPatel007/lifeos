@@ -35,6 +35,7 @@ pub enum TopicCommand {
         id: TopicId,
     },
     /// Create a Topic
+    #[command(alias = "add")]
     Create {
         /// The title, in quotes, such as "Running". No other Topic can have it
         #[arg(value_parser = TopicTitle::parse)]

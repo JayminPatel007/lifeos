@@ -49,6 +49,10 @@ pub enum NeurobitCommand {
         id: NeuroBitId,
     },
     /// Create a NeuroBit. New Media is in the stage plan
+    ///
+    /// To rate Media that you finished, run `lifeos neurobit stage <ID> completed`
+    /// and then `lifeos neurobit rate`.
+    #[command(alias = "add")]
     Create(NewNeuroBit),
     /// Change a NeuroBit's title, URL, text, or Topics. Its kind never changes
     Edit {
@@ -77,6 +81,8 @@ pub enum NeurobitCommand {
         if_version: Option<i64>,
     },
     /// Rate completed Media, or clear its rating
+    ///
+    /// `lifeos neurobit stage <ID> completed` completes it first.
     Rate {
         /// The id of completed Media
         #[arg(value_parser = parse_id::<NeuroBitId>)]

@@ -39,6 +39,7 @@ pub enum ActionCommand {
         to: Option<Day>,
     },
     /// Add an Action
+    #[command(alias = "create")]
     Add(NewAction),
     /// Mark an Action done
     Complete {

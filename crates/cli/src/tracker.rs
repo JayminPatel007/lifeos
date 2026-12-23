@@ -23,6 +23,7 @@ pub enum TrackerCommand {
     /// List every Tracker with today's value, the archived ones last
     List,
     /// Add a Tracker after the active ones, of which there are up to 8
+    #[command(alias = "add")]
     Create(NewTracker),
     /// Change a Tracker's name
     Rename {

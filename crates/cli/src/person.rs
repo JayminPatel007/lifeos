@@ -30,6 +30,7 @@ pub enum PersonCommand {
         id: PersonId,
     },
     /// Create a Person
+    #[command(alias = "add")]
     Create {
         /// The name, in quotes, such as "Ana Silva". Two People may share one
         #[arg(value_parser = PersonName::parse)]

@@ -68,6 +68,7 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 - Ask before you replace a text that the user wrote. To add to it, use `--append`.
 - To rewrite a NeuroBit's or a Person's text, read it with `show`, and save it with `--if-version` and that `version`. Topics and interactions have no version, so read them right before you edit.
 - Look in `topic list` before you create a Topic. Two cannot have the same title. Two People can share a name, so ask which one the user means.
+- An article, a book, or a video is `media`, also one to read or watch later. New Media is in the stage `plan`.
 - Media goes to `viewing` or `completed`, and from `completed` back to `viewing`, which clears its rating. Tell the user so first. Nothing goes back to `plan`.
 - When an `--append` exits 3, it may have landed. Read the thing before you run it again, or the paragraph is there twice.
 - `lifeos` cannot delete a Topic, a NeuroBit, a Person, or an interaction. Say so.
