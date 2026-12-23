@@ -110,6 +110,16 @@ extension GRPCRepository {
         }
     }
 
+    public func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionTime(
+                .with {
+                    $0.id = action.text
+                    if let time { $0.time = time.text }
+                }, options: Self.options)
+        }
+    }
+
     public func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) {
         try await ask {
             _ = try await focus.linkAction(

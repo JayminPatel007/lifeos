@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use domain::{Action, ActionId, ActionLink, FocusView, Priority, Timing, Title, timing};
+use domain::{Action, ActionId, ActionLink, FocusView, Priority, TimeOfDay, Timing, Title, timing};
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
     NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -222,4 +222,31 @@ fn an_empty_list_gives_an_empty_view() {
     let view = FocusView::build([], today());
     assert_eq!(open_rows(&view), []);
     assert_eq!(completed_titles(&view), Vec::<&str>::new());
+}
+
+#[test]
+fn a_time_orders_actions_of_one_priority_and_day_and_survives_a_move() {
+    let at = |title, raw| {
+        let mut a = action(title, today(), Priority::P2);
+        a.set_time(Some(TimeOfDay::parse(raw).unwrap()));
+        a
+    };
+    let view = FocusView::build(
+        [
+            action("Any time", today(), Priority::P2),
+            at("Dentist", "15:30"),
+            at("Standup", "09:30"),
+            action("Fire", today(), Priority::Urgent),
+        ],
+        today(),
+    );
+    let titles: Vec<_> = open_rows(&view)
+        .into_iter()
+        .map(|(title, _)| title)
+        .collect();
+    assert_eq!(titles, ["Fire", "Standup", "Dentist", "Any time"]);
+
+    let mut moved = at("Dentist", "15:30");
+    moved.reschedule(tomorrow()).unwrap();
+    assert_eq!(moved.time(), Some(TimeOfDay::parse("15:30").unwrap()));
 }

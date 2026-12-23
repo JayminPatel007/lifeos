@@ -26,6 +26,10 @@ service FocusService {
   // done Action, or a Routine's Action moved to a day when the Routine has
   // another Action, fails with FAILED_PRECONDITION.
   rpc RescheduleAction(RescheduleActionRequest) returns (RescheduleActionResponse);
+  // Sets the time of day an open or done Action is for, or clears it when
+  // `time` is unset. A move to another day keeps the time. An unknown id
+  // fails with NOT_FOUND.
+  rpc SetActionTime(SetActionTimeRequest) returns (SetActionTimeResponse);
   // Marks an Action done on `on`, the client's local date. Completing a done
   // Action succeeds and keeps its first completion date. An unknown id fails
   // with NOT_FOUND.
@@ -83,6 +87,8 @@ message Action {
   optional string routine_id = 7;
   // The Topics the Action links to, 0 to 5, in creation order.
   repeated string topic_ids = 8;
+  // HH:MM on the client's clock, such as "15:30". Set when it has a time.
+  optional string time = 9;
 }
 
 message CreateActionRequest {
@@ -135,6 +141,15 @@ message RescheduleActionRequest {
 }
 
 message RescheduleActionResponse {
+  Action action = 1;
+}
+
+message SetActionTimeRequest {
+  string id = 1;
+  optional string time = 2;
+}
+
+message SetActionTimeResponse {
   Action action = 1;
 }
 

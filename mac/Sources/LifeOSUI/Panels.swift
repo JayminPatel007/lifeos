@@ -143,6 +143,7 @@ private struct ActionMenu: View {
     let life: LifeData
     let action: Action
     private struct DateDraft { var text = "", isSubmitted = false }
+    private struct TimeDraft { var text: String, isSubmitted = false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -166,6 +167,10 @@ private struct ActionMenu: View {
                         Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
                     }
                 }
+            }
+            if !action.isDone {
+                PanelHeading(title: "Time").padding(.top, 5)
+                time
             }
             PanelHeading(title: "Project").padding(.top, action.isDone ? 0 : 5)
             project
@@ -191,6 +196,30 @@ private struct ActionMenu: View {
         }
     }
     private func move(to day: Day) { Task { await store.move(action, to: day) } }
+
+    /// Return saves it, and an empty field clears it.
+    private var time: some View {
+        Local(TimeDraft(text: action.time?.text ?? "")) { $draft in
+            let written = TimeOfDay(written: draft.text)
+            let isEmpty = draft.text.allSatisfy(\.isWhitespace)
+            let isWrong = draft.isSubmitted && !isEmpty && written == nil
+            Field(
+                name: "Time of \(action.title.text)", text: $draft.text, prompt: "None. Such as 15:30 or 3:30 pm",
+                isInvalid: isWrong, height: 30
+            ) {
+                guard isEmpty || written != nil else { return draft.isSubmitted = true }
+                store.closePanels()
+                Task {
+                    await store.change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                        try await repository.setTime(written, of: action.id)
+                    }
+                }
+            }
+            if isWrong { ErrorLine("Such as 15:30 or 3:30 pm.") } else if let written, written != action.time {
+                Text("\(written.halfDayText). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
+            }
+        }
+    }
 
     @ViewBuilder private var project: some View {
         if case .routine(let id) = action.link {

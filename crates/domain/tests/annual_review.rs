@@ -197,6 +197,7 @@ fn action(completed_on: Option<NaiveDate>) -> Action {
         state,
         ActionLink::None,
         TopicSet::empty(),
+        None,
     )
 }
 

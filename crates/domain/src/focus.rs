@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 
-use crate::{Action, ActionId, ActionLink, ActionState, Priority, Title};
+use crate::{Action, ActionId, ActionLink, ActionState, Priority, TimeOfDay, Title};
 
 /// The title of each Project and Routine that listed Actions link to. The
 /// server reads them beside the Actions, so an `Action` keeps only the id.
@@ -58,7 +58,15 @@ impl FocusView {
     }
 }
 
-/// Priority, then the older Do Date, then creation order as the v7 id gives it.
-fn focus_order(action: &Action) -> (Priority, NaiveDate, ActionId) {
-    (action.priority(), action.do_date(), action.id())
+/// Priority, the older Do Date, the earlier time with untimed Actions last,
+/// then creation order as the v7 id gives it.
+fn focus_order(action: &Action) -> (Priority, NaiveDate, bool, Option<TimeOfDay>, ActionId) {
+    let time = action.time();
+    (
+        action.priority(),
+        action.do_date(),
+        time.is_none(),
+        time,
+        action.id(),
+    )
 }

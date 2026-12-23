@@ -10,6 +10,8 @@ public protocol ActionRepository: Sendable {
     func create(_ action: Action) async throws(ServerRefusal)
     func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal)
     func reopen(_ id: RecordID<Action>) async throws(ServerRefusal)
+    /// Without a time, clears it.
+    func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal)
     func reschedule(_ id: RecordID<Action>, to day: Day) async throws(ServerRefusal)
     /// `nil` unlinks the Action.
     func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal)

@@ -15,9 +15,10 @@ use domain::{
     NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
     PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Rating,
     ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
-    Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle, TrackedValue,
-    Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerSummary,
-    TrackerTally, TrackerYear, Unit, Url, WeekRollup, WeekStart, Weekdays, WeeklyReview, Year,
+    TimeOfDay, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
+    TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName,
+    TrackerSummary, TrackerTally, TrackerYear, Unit, Url, WeekRollup, WeekStart, Weekdays,
+    WeeklyReview, Year,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -1269,6 +1270,12 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         state,
         link,
         parse_topics(&action.topic_ids)?,
+        action
+            .time
+            .as_deref()
+            .map(TimeOfDay::parse)
+            .transpose()
+            .map_err(|e| e.to_string())?,
     ))
 }
 

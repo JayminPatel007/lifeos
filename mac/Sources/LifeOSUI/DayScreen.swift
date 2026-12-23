@@ -229,6 +229,9 @@ private struct ActionRow: View {
                     Text(failure.message).type(12.5).foregroundStyle(theme.error)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(failure.message)
                 }
+                if let time = action.time {
+                    Text(time.text).type(13.5).monospacedDigit().foregroundStyle(theme.text2).fixedSize()
+                }
                 if action.isOverdue(on: store.today) {
                     Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
                 }
@@ -256,7 +259,7 @@ private struct ActionRow: View {
         .buttonStyle(.plain)
         .help(action.title.text)
         .accessibilityLabel(
-            [action.title.text, action.priority.name, goal.map { "serves \($0.title)" }]
+            [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" }]
                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

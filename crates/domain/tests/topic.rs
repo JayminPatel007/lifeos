@@ -25,6 +25,7 @@ fn action(title: &str, do_date: NaiveDate, priority: Priority, state: ActionStat
         state,
         ActionLink::None,
         TopicSet::empty(),
+        None,
     )
 }
 

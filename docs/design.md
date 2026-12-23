@@ -462,7 +462,7 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 3. **Today**. Open Actions without a star.
 4. **Completed**. Done today without a star.
 
-Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date. A section with nothing in it is not shown.
+Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. A section with nothing in it is not shown.
 
 **Goal cards, x 790 to 1152.** One per active Goal. Goals with Actions on this day come first, most open Actions first. Dry Goals follow. Then one short card per Life Aspiration with no active Goal. The list and the cards scroll together.
 
@@ -485,6 +485,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 ![Action menu](design/menu.png)
 
 - **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line. On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
+- **Time:** a time of day, such as "15:30" or "3:30 pm". Return saves it, and an empty field clears it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
 - **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.

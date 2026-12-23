@@ -16,6 +16,7 @@ mod pillars;
 mod project;
 mod repository;
 mod routine;
+mod time_of_day;
 mod title;
 mod topic;
 mod tracker;
@@ -59,6 +60,7 @@ pub use repository::{
     TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
+pub use time_of_day::{TimeOfDay, TimeOfDayError};
 pub use title::{Title, TitleError};
 pub use topic::{
     Topic, TopicLinkCounts, TopicPage, TopicSet, TopicSetError, TopicTitle, TopicTitleError,

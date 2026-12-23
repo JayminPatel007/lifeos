@@ -103,10 +103,12 @@ extension Action {
             } else {
                 .none
             }
+        let time = message.hasTime ? TimeOfDay(written: message.time) : nil
+        guard message.hasTime == (time != nil) else { throw unreadable("an unknown time") }
         self.init(
             id: try RecordID(wire: message.id), title: title, doDate: try Day(wire: message.doDate),
             priority: priority, completedOn: message.hasCompletedOn ? try Day(wire: message.completedOn) : nil,
-            link: link, topics: try message.topicIds.map { try RecordID(wire: $0) })
+            link: link, topics: try message.topicIds.map { try RecordID(wire: $0) }, time: time)
     }
 }
 
