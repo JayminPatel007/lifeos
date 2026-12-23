@@ -710,7 +710,7 @@ Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroB
 
 **Curves.** One per Topic and Goal. The Topic's dot takes the hue of its Goal's aspiration. If its Goals belong to different aspirations, the dot is `none` and each curve keeps its own hue.
 
-**Footer.** "Viewing now", with up to three Media, then "3 more planned", which opens NeuroBits. "Nothing in progress." when empty.
+**Footer.** "Viewing now", with up to three Media, then "3 more planned", which opens NeuroBits and is left out at zero. "Nothing in progress." when empty.
 
 **New Topic** is a field. Enter opens the Topic dialog with the title filled in, a description field, and **Create**. A taken name says "Another Topic is named Running."
 

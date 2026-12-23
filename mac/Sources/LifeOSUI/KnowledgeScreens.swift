@@ -235,8 +235,10 @@ private struct TopicsScreen: View {
                 }
             }
             Spacer(minLength: 0)
-            PlainButton { store.go(.neuroBits) } label: {
-                Text("\(planned) more planned").foregroundStyle(theme.text3).fixedSize()
+            if planned > 0 {
+                PlainButton { store.go(.neuroBits) } label: {
+                    Text("\(planned) more planned").foregroundStyle(theme.text3).fixedSize()
+                }
             }
         }
         .modifier(FooterBar(height: 58))
