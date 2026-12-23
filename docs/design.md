@@ -762,7 +762,7 @@ A section shows eight rows, then "4 more", which expands it in place. When nothi
 
 A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan, Viewing, and Completed, with a 3 point rule under each heading in `line`, `text`, and `done`. Notes and Documents are 32 high rows in two columns below. Filtered to one kind, they become cards that also show the text and the link. Lists sort by title.
 
-**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, **Used in**, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. **Edit** at the top right opens the form with the kind fixed.
+**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, **Used in**, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. A filter that leaves it out selects its own first item. A new item, or one opened from elsewhere, that the filter leaves out sets the filter back to All. **Edit** at the top right opens the form with the kind fixed.
 
 | Stage | Buttons |
 |---|---|

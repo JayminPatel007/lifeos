@@ -16,7 +16,6 @@ These are wrong against the design or plainly broken. They are ordered by how of
 | # | Where | What is wrong | What the design wants |
 |---|---|---|---|
 | 4 | While loading, or when loading fails | The header says "0 DuoCycles under way" and "Pick a Monday", as if there were none | The header as it will be, or shapes in `raised` where it will be (`loading.png`, `error.png`) |
-| 10 | NeuroBits, filtered to one kind | The side panel keeps the item chosen before, even when it is not in the filter, such as a Media item under Notes | The first item of the filter, chosen when the screen opens (section 9.10) |
 | 11 | NeuroBits, with none | Empty columns with "Nothing planned" and a sentence in the side panel | Possibly the centered empty state of section 8: title, sentence, and **New NeuroBit** |
 | 12 | Hover fades | They play even when macOS asks for reduced motion. The drawer and dialogs already stop | "If the system asks for reduced motion, use none" (section 4) |
 | 13 | Life Aspiration, a late Project | Its next Action's title is cut to "Action f…" beside "Due 18 Jan, 10 days late" | Not drawn |

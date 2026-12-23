@@ -16,6 +16,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - A DuoCycle start date that is not a Monday suggests the Monday before it, such as 1 March for 2 March. ([#149])
 - A day with hundreds of Actions, and a long list of NeuroBits, open about as fast as short ones. The arrow keys keep the selected Action in sight. ([#150])
 - A past year says "2026 is over" instead of "0 days left", and a year with no DuoCycle has no count of priorities. ([#151])
+- The side panel of NeuroBits shows an item of the chosen filter, and the arrow keys stay in it. ([#152])
 
 ## [1.2.0] - 2026-12-24
 
@@ -210,3 +211,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#149]: https://github.com/JayminPatel007/lifeos/issues/149
 [#150]: https://github.com/JayminPatel007/lifeos/issues/150
 [#151]: https://github.com/JayminPatel007/lifeos/issues/151
+[#152]: https://github.com/JayminPatel007/lifeos/issues/152

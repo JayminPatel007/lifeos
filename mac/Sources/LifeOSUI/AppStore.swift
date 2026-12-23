@@ -98,9 +98,9 @@ public final class AppStore {
     private(set) var theme: Theme
     var selection: RecordID<Action>?
     var node: Node?
-    var selectedBit: RecordID<NeuroBit>?
+    private(set) var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
-    var bitFilter: NeuroBit.Kind?
+    private(set) var bitFilter = NeuroBit.Filter.all
     /// What is looked for in the Knowledge zone. While there is something, what was found takes the place of the screen.
     var search = ""
     var dialog: Dialog? {
@@ -191,7 +191,16 @@ public final class AppStore {
     }
     func open(_ bit: RecordID<NeuroBit>) {
         go(.neuroBits)
+        choose(bit)
+    }
+    /// Shows `bit` in the side panel. A filter that hides it goes back to All.
+    func choose(_ bit: RecordID<NeuroBit>) {
+        if knowledge?.neuroBits(in: bitFilter).contains(where: { $0.id == bit }) != true { bitFilter = .all }
         selectedBit = bit
+    }
+    func filterNeuroBits(_ filter: NeuroBit.Filter) {
+        bitFilter = filter
+        selectedBit = knowledge?.shown(selectedBit, in: filter)
     }
     func open(_ person: RecordID<Person>) {
         go(.people)
@@ -398,7 +407,7 @@ public final class AppStore {
     }
     /// A panel shows what was chosen, not the first in its list: a change to that item can put another first.
     private func show(_ fresh: KnowledgeData) {
-        (selectedPerson, selectedBit) = (fresh.shown(selectedPerson), fresh.shown(selectedBit))
+        (selectedPerson, selectedBit) = (fresh.shown(selectedPerson), fresh.shown(selectedBit, in: bitFilter))
         knowledge = fresh
     }
     private func show(_ fresh: YearSnapshot, _ takingTheirs: Bool) {

@@ -696,11 +696,21 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
 
     var film = NeuroBit(title: "Film", kind: .media(.plan, rating: nil))
     let book = NeuroBit(title: "Book", kind: .media(.viewing, rating: nil)), note = NeuroBit(title: "A note", kind: .note)
-    let bit = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: []).shown(RecordID<NeuroBit>?.none)
+    let bit = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: []).shown(nil, in: .all)
     #expect(bit == film.id, "Plan comes first")
     film.move(to: .completed)
     let moved = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: [])
-    #expect(moved.shown(bit) == film.id && moved.shown(RecordID<NeuroBit>?.none) == book.id)
+    #expect(moved.shown(bit, in: .all) == film.id && moved.shown(nil, in: .all) == book.id)
+}
+
+@Test func aFilterShowsOnlyWhatItLists() {
+    let film = NeuroBit(title: "Film", kind: .media(.completed, rating: 4)), first = NeuroBit(title: "A note", kind: .note)
+    let second = NeuroBit(title: "Second note", kind: .note)
+    let data = KnowledgeData(neuroBits: [first, film, second], people: [], interactions: [])
+    #expect(data.neuroBits(in: .notes) == [first, second] && data.neuroBits(in: .media) == [film])
+    #expect(data.shown(film.id, in: .notes) == first.id, "the first one, in place of one that is not listed")
+    #expect(data.shown(second.id, in: .notes) == second.id, "one that is listed stays")
+    #expect(data.shown(film.id, in: .documents) == nil && data.shown(film.id, in: .all) == film.id)
 }
 
 @Test func anInteractionIsAboutItsOwnTopicsAndNotItsPersons() {

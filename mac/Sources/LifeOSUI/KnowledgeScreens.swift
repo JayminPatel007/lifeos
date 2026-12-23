@@ -633,17 +633,7 @@ private struct NeuroBitsScreen: View {
     let life: LifeData
     let knowledge: KnowledgeData
 
-    private enum Filter: String, CaseIterable { case all = "All", media = "Media", notes = "Notes", documents = "Documents" }
-    private var filter: Filter {
-        switch store.bitFilter {
-        case nil: .all
-        case .media: .media
-        case .note: .notes
-        case .document: .documents
-        }
-    }
-    private var notes: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .note } }
-    private var documents: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .document } }
+    private var filter: NeuroBit.Filter { store.bitFilter }
     private var selected: NeuroBit? { knowledge.neuroBits.first { $0.id == store.selectedBit } }
 
     var body: some View {
@@ -651,30 +641,23 @@ private struct NeuroBitsScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     SegmentedControl(
-                        segments: Filter.allCases.map { ($0, $0.rawValue) }, chosen: filter, size: .filter, name: "Show"
-                    ) {
-                        store.bitFilter =
-                            switch $0 {
-                            case .all: nil
-                            case .media: .media(.plan, rating: nil)
-                            case .notes: .note
-                            case .documents: .document
-                            }
-                    }.padding(.bottom, 14)
+                        segments: NeuroBit.Filter.allCases.map { ($0, $0.rawValue) }, chosen: filter, size: .filter, name: "Show"
+                    ) { store.filterNeuroBits($0) }.padding(.bottom, 14)
                     if filter == .all || filter == .media { pipeline.padding(.bottom, 18) }
-                    if filter == .all {
-                        HStack(alignment: .top, spacing: 24) {
-                            rows("Notes", notes)
-                            rows("Documents", documents)
-                        }
-                    } else if filter == .notes { cards("Notes", notes) } else if filter == .documents {
-                        cards("Documents", documents)
+                    switch filter {
+                    case .all:
+                        HStack(alignment: .top, spacing: 24) { rows(.notes); rows(.documents) }
+                    case .media: EmptyView()
+                    case .notes, .documents: cards(filter)
                     }
                 }.padding(EdgeInsets(top: 14, leading: 24, bottom: 20, trailing: 24))
             }.scrollIndicators(.never)
         } side: {
             if let selected { side(selected) } else {
-                Text("No NeuroBits yet. A NeuroBit is something you watch, read, or write down.")
+                Text(
+                    filter == .all
+                        ? "No NeuroBits yet. A NeuroBit is something you watch, read, or write down." : "No \(filter.rawValue) yet."
+                )
                     .foregroundStyle(theme.text3)
             }
         }
@@ -706,22 +689,24 @@ private struct NeuroBitsScreen: View {
         }
     }
 
-    private func rows(_ title: String, _ bits: [NeuroBit]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            Heading(title, bits.count).padding(.bottom, 6)
+    private func rows(_ filter: NeuroBit.Filter) -> some View {
+        let bits = knowledge.neuroBits(in: filter)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            Heading(filter.rawValue, bits.count).padding(.bottom, 6)
             ForEach(bits) { bit in
                 ListRow(glyph: bit.kind.glyph, title: bit.title, isSelected: bit.id == selected?.id) {
                     Text(life.topics.first { bit.topics.contains($0.id) }?.title ?? "").type(12.5)
                         .foregroundStyle(theme.text2)
-                } open: { store.selectedBit = bit.id }
+                } open: { store.choose(bit.id) }
                 .padding(.leading, -10)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func cards(_ title: String, _ bits: [NeuroBit]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            Heading(title, bits.count).padding(.bottom, 6)
+    private func cards(_ filter: NeuroBit.Filter) -> some View {
+        let bits = knowledge.neuroBits(in: filter)
+        return LazyVStack(alignment: .leading, spacing: 0) {
+            Heading(filter.rawValue, bits.count).padding(.bottom, 6)
             ForEach(bits) { card($0, isLong: true) }
         }
     }
@@ -729,7 +714,7 @@ private struct NeuroBitsScreen: View {
     private func card(_ bit: NeuroBit, isLong: Bool) -> some View {
         let isSelected = bit.id == selected?.id
         return Hovering { hovering in
-            PlainButton(bit.title) { store.selectedBit = bit.id } label: {
+            PlainButton(bit.title) { store.choose(bit.id) } label: {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
                         Text(bit.title).type(isLong ? 15 : 13.5, 600).lineLimit(1).truncationMode(.tail)
