@@ -112,7 +112,11 @@ To start the egui client instead, run `cargo run -p client`.
 cargo run -p cli -- today --dev
 ```
 
-`cargo build -p cli` builds it as `target/debug/lifeos`.
+`cargo build -p cli` builds it as `target/debug/lifeos`. Installing LifeOS with `scripts/release.sh` links it as `~/.local/bin/lifeos`. If your shell does not find it, add that folder to your `PATH`:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
 
 | Command | Does |
 | --- | --- |
@@ -142,6 +146,20 @@ With `--json`, a command prints one JSON document, and an error is JSON on stder
 | 2 | The arguments are wrong, and nothing was sent |
 | 3 | LifeOS did not answer. An `action add` may have landed all the same. The error gives its id: run the same command again with `--id` and that id, and the Action is added once |
 | 4 | LifeOS refused, such as for an id it does not know |
+
+### Ask an AI agent
+
+Installing LifeOS also gives Claude Code, Codex, Cursor, and Gemini CLI [a skill](skills/lifeos/SKILL.md) for `lifeos`. Ask one of them "What should I do today?" or "Add a call with the bank tomorrow". [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the links are.
+
+To let Claude Code read LifeOS without asking you each time, add this to `~/.claude/settings.json`. It still asks before it changes anything:
+
+```json
+{
+  "permissions": {
+    "allow": ["Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)"]
+  }
+}
+```
 
 ## Run the tests
 
@@ -202,6 +220,7 @@ mac/                the Swift app, its rules, and its end-to-end scenarios
 raycast/            the Raycast extension, which runs lifeos
 crates/client/      the egui client, to be removed
 crates/e2e/         end-to-end scenarios for the egui client
+skills/lifeos/      the skill that tells AI agents how to use lifeos
 scripts/dev.sh      runs the development app
 scripts/release.sh  releases main as the installed app
 scripts/mac-e2e.sh  runs the Mac scenarios
