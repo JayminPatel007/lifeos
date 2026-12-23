@@ -21,6 +21,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - You can star the success Actions of a coming day. Moving or dropping one before its day takes its star. ([#101])
 - A Goal with nothing planned has a button for its next step, in Week, on its card in Day, on its Life Aspiration's screen, and under **Needs attention**. It adds an Action for a Project of the Goal, or first activates or adds what that needs. In a coming week, the Action is for its Monday. ([#98])
 - Year and the annual review show the focus that the review of the year before set. ([#131])
+- A video, book, podcast, or course can have a text too, for who recommended it and why. Its form has the field, and the panel shows what you wrote. ([#105])
 
 ### Changed
 
@@ -64,6 +65,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - Day shows your Goals as soon as one is active, also before the first Action. ([#87])
 - The weekly review stays on this week when you open next week to plan it, and says which week it is of. ([#94])
 - Adding an interaction, or changing what the panel shows in NeuroBits, no longer jumps to another Person or NeuroBit. The next interaction is saved on the Person you see. ([#82])
+- The form for a new Note or Document no longer suggests "A book, a course, a podcast…" as its title. Each kind has a hint of its own. ([#97])
 
 ## [1.1.0] - 2026-12-23
 
@@ -141,12 +143,14 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#94]: https://github.com/JayminPatel007/lifeos/issues/94
 [#95]: https://github.com/JayminPatel007/lifeos/issues/95
 [#96]: https://github.com/JayminPatel007/lifeos/issues/96
+[#97]: https://github.com/JayminPatel007/lifeos/issues/97
 [#98]: https://github.com/JayminPatel007/lifeos/issues/98
 [#99]: https://github.com/JayminPatel007/lifeos/issues/99
 [#100]: https://github.com/JayminPatel007/lifeos/issues/100
 [#101]: https://github.com/JayminPatel007/lifeos/issues/101
 [#102]: https://github.com/JayminPatel007/lifeos/issues/102
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
+[#105]: https://github.com/JayminPatel007/lifeos/issues/105
 [#108]: https://github.com/JayminPatel007/lifeos/issues/108
 [#109]: https://github.com/JayminPatel007/lifeos/issues/109
 [#111]: https://github.com/JayminPatel007/lifeos/issues/111

@@ -738,7 +738,7 @@ A section shows eight rows, then "4 more", which expands it in place. When nothi
 
 A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan, Viewing, and Completed, with a 3 point rule under each heading in `line`, `text`, and `done`. Notes and Documents are 32 high rows in two columns below. Filtered to one kind, they become cards that also show the text and the link. Lists sort by title.
 
-**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, and the Goals its Topics feed. The first item is selected when the screen opens. **Edit** at the top right opens the form with the kind fixed.
+**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. **Edit** at the top right opens the form with the kind fixed.
 
 | Stage | Buttons |
 |---|---|
@@ -748,9 +748,17 @@ A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan,
 
 Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet".
 
-**New NeuroBit.** 560 wide. Kind, Title, Link, Topics, and Text. Text shows for a Note or a Document. Link shows for Media or a Document.
+**New NeuroBit.** 560 wide. Kind, Title, Link, Topics, and Text. Link shows for Media or a Document. The hints in Title and Text are for the kind:
+
+| Kind | Title | Text |
+|---|---|---|
+| Media | "A book, a course, a podcast…" | "Why it is on your list, and who told you about it" |
+| Note | "What you worked out, in a few words" | "In your own words" |
+| Document | "A guide, a contract, a plan…" | "What it is for" |
 
 ![New NeuroBit](design/bitnew.png)
+
+The picture is from before Media had a text.
 
 ### 9.11 Knowledge: People
 
@@ -760,7 +768,7 @@ One row of 66 per person, with the one you have not spoken to for the longest at
 
 If the last conversation is older than the chart, the whole line is dotted with "5 months ago". If older ones exist, the solid line starts at the left edge.
 
-**Side panel.** Name, note, Topics, Notable, and interactions, newest first. Adding one takes the date, today by default, and a note that may be empty. Click the date to change it. Click an interaction to edit its date and note in place, with **Save** and **Cancel**. An interaction cannot be deleted.
+**Side panel.** Name, note, Topics, Notable, and interactions, newest first. The first person is selected when the screen opens, and stays selected when a new interaction moves them down the list. Adding an interaction takes the date, today by default, and a note that may be empty. The field grows with the note, also while editing one. Return saves, and Option-Return starts a new line. Click the date to change it. Click an interaction to edit its date and note in place, with **Save** and **Cancel**. An interaction cannot be deleted.
 
 **Edit** and **New person** open a dialog with Name, Note, and Topics.
 

@@ -40,5 +40,26 @@ extension Scenario {
         try app.press("NeuroBits")
         try app.press("Start Index funds, explained")
         try app.see("Complete Index funds, explained")
+
+        print("a book, and who recommended it")
+        func bit(_ title: String) async throws -> NeuroBit? { try await known().neuroBits.first { $0.title == title } }
+        try app.press("New NeuroBit")
+        try shoot(app, "knowledge-new-media")
+        try app.press("Kind Note")
+        try shoot(app, "knowledge-new-note")
+        try app.press("Kind Document")
+        try app.press("Kind Media")
+        try app.type("Working in Public", into: "Title")
+        try app.type("Priya, for the community page.", into: "Text", role: "AXTextArea")
+        try app.press("Create")
+        try app.see("Priya, for the community page.")
+        try shoot(app, "knowledge-media-text")
+        try await stored("why it is on the list") {
+            try await bit("Working in Public")?.body == "Priya, for the community page."
+        }
+        try app.press("Edit NeuroBit")
+        try app.type("Priya and Omar.", into: "Text", role: "AXTextArea")
+        try app.press("Save")
+        try await stored("the changed text") { try await bit("Working in Public")?.body == "Priya and Omar." }
     }
 }
