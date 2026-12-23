@@ -484,7 +484,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 ![Action menu](design/menu.png)
 
-- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
+- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line. A date it cannot read says "Write the date as YYYY-MM-DD." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
 - **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.

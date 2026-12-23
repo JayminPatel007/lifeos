@@ -39,6 +39,9 @@ extension Scenario {
         try await stored("the Notable") { try await life().notables.first?.note == "The good beans." }
         try app.gone("Mark notable")
         try app.press("More for Buy coffee")
+        try app.enter("soon", into: "Move to date")
+        try app.see("Write the date as YYYY-MM-DD.")
+        try shoot(app, "menu-date")
         try app.press("Tomorrow")
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }
         try app.gone("Buy coffee, P2, serves Six months of savings")

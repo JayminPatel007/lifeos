@@ -127,9 +127,9 @@ private func titleError(_ text: String) -> String? {
     do { _ = try Title(text) } catch { return error.reason }
     return nil
 }
-private func dateError(_ text: String) -> String? {
-    text.count < 10 || Day(iso: text) != nil ? nil : "Write the date as YYYY-MM-DD."
-}
+/// `nil` while the date may still be half typed.
+func dateError(_ text: String) -> String? { text.count < 10 ? nil : dateProblem(text) }
+func dateProblem(_ text: String) -> String? { Day(iso: text) == nil ? "Write the date as YYYY-MM-DD." : nil }
 private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
 // MARK: Alignment
