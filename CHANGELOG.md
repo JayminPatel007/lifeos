@@ -4,6 +4,8 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-24
+
 ### Added
 
 - `lifeos`, a command line for LifeOS. It lists your day and your Active Projects, and adds, completes, reopens, moves, and drops Actions. With `--json`, other programs can read its answers. See [README.md](README.md#use-the-command-line). ([#157])
@@ -157,7 +159,8 @@ The first release: a native Mac app and its server, which starts at login and ha
 - **Cycles:** the Week, DuoCycle, and Year, with weekly and annual reviews.
 - **Knowledge:** Topics, NeuroBits, People, and Notables to remember.
 
-[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.3.0...main
+[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.4.0...main
+[1.4.0]: https://github.com/JayminPatel007/lifeos/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/JayminPatel007/lifeos/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/JayminPatel007/lifeos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/JayminPatel007/lifeos/compare/v1.0.0...v1.1.0
