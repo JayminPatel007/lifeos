@@ -277,7 +277,8 @@ extension Person {
 extension Interaction {
     init(_ m: Lifeos_V1_Interaction) throws {
         self.init(
-            id: try RecordID(wire: m.id), person: try RecordID(wire: m.personID), on: try Day(wire: m.on), note: m.note)
+            id: try RecordID(wire: m.id), person: try RecordID(wire: m.personID), on: try Day(wire: m.on), note: m.note,
+            topics: try m.topicIds.map { try RecordID(wire: $0) })
     }
 }
 

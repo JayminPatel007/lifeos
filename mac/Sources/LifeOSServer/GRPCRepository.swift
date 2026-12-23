@@ -479,7 +479,7 @@ extension GRPCRepository {
             _ = try await knowledgeZone.addInteraction(
                 .with {
                     ($0.id, $0.personID) = (interaction.id.text, interaction.person.text)
-                    ($0.on, $0.note) = (interaction.on.iso, interaction.note)
+                    ($0.on, $0.note, $0.topicIds) = (interaction.on.iso, interaction.note, interaction.topics.map(\.text))
                 }, options: Self.options)
         }
     }
@@ -487,8 +487,10 @@ extension GRPCRepository {
     public func edit(_ interaction: Interaction) async throws(ServerRefusal) {
         try await ask {
             _ = try await knowledgeZone.editInteraction(
-                .with { ($0.id, $0.on, $0.note) = (interaction.id.text, interaction.on.iso, interaction.note) },
-                options: Self.options)
+                .with {
+                    ($0.id, $0.on, $0.note) = (interaction.id.text, interaction.on.iso, interaction.note)
+                    $0.topicIds = interaction.topics.map(\.text)
+                }, options: Self.options)
         }
     }
 

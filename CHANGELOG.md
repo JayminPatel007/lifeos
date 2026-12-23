@@ -22,6 +22,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - A Goal with nothing planned has a button for its next step, in Week, on its card in Day, on its Life Aspiration's screen, and under **Needs attention**. It adds an Action for a Project of the Goal, or first activates or adds what that needs. In a coming week, the Action is for its Monday. ([#98])
 - Year and the annual review show the focus that the review of the year before set. ([#131])
 - A video, book, podcast, or course can have a text too, for who recommended it and why. Its form has the field, and the panel shows what you wrote. ([#105])
+- An interaction can have Topics of its own, up to 5, for what you talked about. The Topic's page lists it with its first line, and Topics counts it. Interactions you already have get none until you edit them. ([#106])
 
 ### Changed
 
@@ -151,6 +152,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#102]: https://github.com/JayminPatel007/lifeos/issues/102
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
 [#105]: https://github.com/JayminPatel007/lifeos/issues/105
+[#106]: https://github.com/JayminPatel007/lifeos/issues/106
 [#108]: https://github.com/JayminPatel007/lifeos/issues/108
 [#109]: https://github.com/JayminPatel007/lifeos/issues/109
 [#111]: https://github.com/JayminPatel007/lifeos/issues/111

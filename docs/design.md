@@ -700,13 +700,13 @@ The side panel makes a new one. Unit and Decimals show only for Number. With eig
 
 Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroBits, People, and Remembrance, each with a count, and a way to add at the right.
 
-**List, x 0 to 680.** Rows are 48 high with the title, description, and counts of NeuroBits, People, and open Actions. A zero is blank. Three groups, each sorted by title:
+**List, x 0 to 680.** Rows are 48 high with the title, description, and counts of NeuroBits, People, interactions, and open Actions. A zero is blank. Three groups, each sorted by title:
 
 1. **Feeding a Goal**: linked to an active Goal.
 2. **Open Actions only**.
 3. **Resting**: no Goal or open Action uses these.
 
-**Goals, x 790 to 1152.** In the order of Week. Every active Goal with a Topic, as an 84 high card with "6 NeuroBits, 2 people to draw on". Count each item once, even when two Topics share it. Below, each Goal that is active or not started and has no Topic gets a dry card with **Choose Topics**.
+**Goals, x 790 to 1152.** In the order of Week. Every active Goal with a Topic, as an 84 high card with "6 NeuroBits, 2 people, 1 interaction to draw on". Count each item once, even when two Topics share it. Below, each Goal that is active or not started and has no Topic gets a dry card with **Choose Topics**.
 
 **Curves.** One per Topic and Goal. The Topic's dot takes the hue of its Goal's aspiration. If its Goals belong to different aspirations, the dot is `none` and each curve keeps its own hue.
 
@@ -722,7 +722,7 @@ Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroB
 
 **Header.** Back, the title, the description, and **Edit**, which opens the Topic dialog with **Save**.
 
-**Left, x 0 to 470, "What you know".** Media, Notes, Documents, and People, in 32 high rows. At the right of a row is the rating, or the stage, or the link's site. A person shows "Last spoke 19 Jan".
+**Left, x 0 to 470, "What you know".** Media, Notes, Documents, People, and interactions, in 32 high rows. At the right of a row is the rating, or the stage, or the link's site. A person shows "Last spoke 19 Jan". An interaction shows its first line, with "Priya Nair, 28 Jan" at the right, newest first, and opens its Person.
 
 **Middle.** The Topic, 148 × 68, with a 2 point outline.
 
@@ -768,7 +768,7 @@ One row of 66 per person, with the one you have not spoken to for the longest at
 
 If the last conversation is older than the chart, the whole line is dotted with "5 months ago". If older ones exist, the solid line starts at the left edge.
 
-**Side panel.** Name, note, Topics, Notable, and interactions, newest first. The first person is selected when the screen opens, and stays selected when a new interaction moves them down the list. Adding an interaction takes the date, today by default, and a note that may be empty. The field grows with the note, also while editing one. Return saves, and Option-Return starts a new line. Click the date to change it. Click an interaction to edit its date and note in place, with **Save** and **Cancel**. An interaction cannot be deleted.
+**Side panel.** Name, note, Topics, Notable, and interactions, newest first. The first person is selected when the screen opens, and stays selected when a new interaction moves them down the list. Adding an interaction takes the date, today by default, and a note that may be empty. The field grows with the note, also while editing one. Return saves, and Option-Return starts a new line. Once something is typed, the Topic picker and **Add** show under the field. The Topics are what you talked about, and the row shows them under the note. Click the date to change it. Click an interaction to edit its date, note, and Topics in place, with **Save** and **Cancel**. An interaction cannot be deleted.
 
 **Edit** and **New person** open a dialog with Name, Note, and Topics.
 

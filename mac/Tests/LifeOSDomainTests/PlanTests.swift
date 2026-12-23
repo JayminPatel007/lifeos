@@ -636,13 +636,20 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
         topics: [running.id, house.id], createdOn: thursday)
     let task = Action(title: try! Title("t"), doDate: thursday, priority: .p1, topics: [idle.id])
     let both = NeuroBit(title: "Book", kind: .note, topics: [running.id, house.id])
+    let anika = Person(name: "Anika", topics: [running.id])
     let plan = TopicsPlan(
         w.life([task], goals: [goal, w.sleep], topics: [running, idle, house, Topic(title: "Resting")]),
         KnowledgeData(
-            neuroBits: [both], people: [Person(name: "Anika", topics: [running.id])], interactions: []))
+            neuroBits: [both], people: [anika],
+            interactions: [
+                Interaction(person: anika.id, on: thursday.adding(-3), note: "Shoes\nand a race", topics: [house.id, running.id]),
+                Interaction(person: anika.id, on: thursday, note: "", topics: [idle.id]),
+                Interaction(person: anika.id, on: thursday, note: "Mum"),
+            ]))
     #expect(plan.sections.map(\.id) == ["Feeding a Goal", "Open Actions only", "Resting"])
     #expect(plan.sections[0].rows.map(\.topic.title) == ["House", "running"])
-    #expect(plan.cards.map(\.status) == ["1 NeuroBit, 1 person to draw on"], "an item counts once")
+    #expect(plan.cards.map(\.status) == ["1 NeuroBit, 1 person, 1 interaction to draw on"], "an item counts once")
+    #expect(plan.sections.flatMap(\.rows).map(\.interactions) == [1, 1, 1, 0], "not those of its People")
     #expect(plan.withoutTopic == [w.sleep])
 }
 
@@ -693,6 +700,19 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     film.move(to: .completed)
     let moved = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: [])
     #expect(moved.shown(bit) == film.id && moved.shown(RecordID<NeuroBit>?.none) == book.id)
+}
+
+@Test func anInteractionIsAboutItsOwnTopicsAndNotItsPersons() {
+    let pricing = RecordID<Topic>(), product = RecordID<Topic>()
+    let people = ["Omar", "Priya"].map { Person(name: $0, topics: [product]) }
+    func talk(_ who: Int, _ days: Int, _ note: String, _ topics: [RecordID<Topic>]) -> Interaction {
+        Interaction(person: people[who].id, on: thursday.adding(-days), note: note, topics: topics)
+    }
+    let data = KnowledgeData(
+        neuroBits: [], people: people,
+        interactions: [talk(0, 9, "One price\nin large type", [pricing]), talk(1, 2, "Per project", [pricing]), talk(1, 1, "", [])])
+    #expect(data.interactions(about: pricing).map(\.firstLine) == ["Per project", "One price"], "newest first")
+    #expect(data.interactions(about: product).isEmpty)
 }
 
 // MARK: Small rules

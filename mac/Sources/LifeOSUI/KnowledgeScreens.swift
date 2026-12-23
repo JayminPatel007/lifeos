@@ -192,6 +192,7 @@ private struct TopicsScreen: View {
                     HStack(spacing: 0) {
                         count(.books, row.neuroBits, "NeuroBits")
                         count(.person, row.people, "People")
+                        count(.interaction, row.interactions, "Interactions")
                         count(.action, row.openActions, "Open Actions")
                     }
                     Circle().fill(theme.hue(hues.count == 1 ? hues.first! : nil)).frame(width: 10, height: 10)
@@ -276,7 +277,7 @@ private struct TopicPage: View {
     private static let limit = 8
 
     private enum Line {
-        case bit(NeuroBit), person(Person), goal(Goal), open(Action), done(Action), more(String, Int)
+        case bit(NeuroBit), person(Person), talk(Interaction, with: Person), goal(Goal), open(Action), done(Action), more(String, Int)
         var height: CGFloat { if case .goal = self { 86 } else { TopicPage.row } }
     }
     private struct Section { let title: String, count: Int, lines: [Line], gap: CGFloat }
@@ -326,6 +327,11 @@ private struct TopicPage: View {
             section("Notes", bits.filter { $0.kind == .note }.map(Line.bit)),
             section("Documents", bits.filter { $0.kind == .document }.map(Line.bit)),
             section("People", knowledge.people.filter { $0.topics.contains(topic.id) }.map(Line.person)),
+            section(
+                "Interactions",
+                knowledge.interactions(about: topic.id).compactMap { talk in
+                    knowledge.people.first { $0.id == talk.person }.map { .talk(talk, with: $0) }
+                }),
         ])
         let actions = life.actions.filter { $0.topics.contains(topic.id) }
         let goals = life.alignment.goals.filter { $0.topics.contains(topic.id) && $0.isAhead }
@@ -438,6 +444,13 @@ private struct TopicPage: View {
             ListRow(glyph: .person, title: person.name) {
                 Text(last.map { "Last spoke \($0.on.short(today: life.today))" } ?? "No interactions yet").type(12.5)
                     .foregroundStyle(theme.text2)
+            } open: {
+                store.go(.people)
+                store.selectedPerson = person.id
+            }
+        case .talk(let talk, let person):
+            ListRow(glyph: .interaction, title: talk.firstLine.isEmpty ? "No note" : talk.firstLine) {
+                Text("\(person.name), \(talk.on.short(today: life.today))").type(12.5).foregroundStyle(theme.text2)
             } open: {
                 store.go(.people)
                 store.selectedPerson = person.id
@@ -908,7 +921,7 @@ private struct NewInteraction: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let person: Person
-    private struct Draft: Equatable { var date: String?, note = "" }
+    private struct Draft: Equatable { var date: String?, note = "", topics: [RecordID<Topic>] = [] }
     var body: some View {
         Kept(
             store: store, name: "Interaction with \(person.name)", id: person.id.text, initial: Draft(),
@@ -919,7 +932,8 @@ private struct NewInteraction: View {
             let add = {
                 guard let day, !isBad else { return }
                 let interaction = Interaction(
-                    person: person.id, on: day, note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines))
+                    person: person.id, on: day, note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines),
+                    topics: draft.topics)
                 Task {
                     let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                         try await repository.add(interaction)
@@ -949,6 +963,14 @@ private struct NewInteraction: View {
             .type(13.5).padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: 36)
             .background(theme.raised, in: .rect(cornerRadius: 8)).disabled(store.isUnreachable)
             if isBad { ErrorLine("Write a date up to today as YYYY-MM-DD.") }
+            // Out of the way until there is something to give a Topic.
+            if !draft.note.isEmpty || !draft.topics.isEmpty {
+                TopicPicker(topics: store.life?.topics ?? [], chosen: draft.topics) { draft.topics = draft.topics.toggling($0) }
+                HStack {
+                    Spacer()
+                    TextButton(title: "Add", name: "Add interaction", action: add).disabled(isBad || store.isUnreachable)
+                }
+            }
         }
     }
 }
@@ -958,9 +980,9 @@ private struct InteractionRow: View {
     let store: AppStore
     let interaction: Interaction
     let isFirst: Bool
-    private struct Draft: Equatable { var date: String, note: String }
+    private struct Draft: Equatable { var date: String, note: String, topics: [RecordID<Topic>] }
     var body: some View {
-        let stored = Draft(date: interaction.on.iso, note: interaction.note)
+        let stored = Draft(date: interaction.on.iso, note: interaction.note, topics: interaction.topics)
         Kept(
             store: store, name: "Interaction \(interaction.on.short(today: store.today))", id: interaction.id.text,
             initial: Draft?.none, isTyped: { $0 != nil && $0 != stored }
@@ -973,7 +995,7 @@ private struct InteractionRow: View {
                             guard let day, let draft else { return }
                             let edited = Interaction(
                                 id: interaction.id, person: interaction.person, on: day,
-                                note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines))
+                                note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines), topics: draft.topics)
                             Task {
                                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                                     try await repository.edit(edited)
@@ -988,6 +1010,9 @@ private struct InteractionRow: View {
                         Field(
                             name: "Edited note", text: Binding(get: { draft?.note ?? "" }, set: { draft?.note = $0 }),
                             startsFocused: true, grows: true, submit: save)
+                        TopicPicker(topics: store.life?.topics ?? [], chosen: draft?.topics ?? []) { topic in
+                            draft?.topics = (draft?.topics ?? []).toggling(topic)
+                        }
                         HStack(spacing: 6) {
                             Spacer()
                             TextButton(title: "Cancel", action: { finish(nil) })
@@ -1001,10 +1026,15 @@ private struct InteractionRow: View {
                         HStack(alignment: .top, spacing: 0) {
                             Text(interaction.on.short(today: store.today)).type(13.5, 600).foregroundStyle(theme.text2)
                                 .frame(width: 62, alignment: .leading)
-                            Text(interaction.note.isEmpty ? "No note" : interaction.note)
-                                .foregroundStyle(interaction.note.isEmpty ? theme.text3 : theme.text)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(interaction.note.isEmpty ? "No note" : interaction.note)
+                                    .foregroundStyle(interaction.note.isEmpty ? theme.text3 : theme.text)
+                                if let life = store.life, !interaction.topics.isEmpty {
+                                    Text(titles(of: interaction.topics, in: life)).type(12.5).foregroundStyle(theme.text2)
+                                }
+                            }
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }.disabled(store.isUnreachable)
                 }

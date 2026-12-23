@@ -13,6 +13,10 @@ extension Scenario {
             return data.people.first { $0.name == name }.map { data.interactions(with: $0.id) } ?? []
         }
 
+        func topics(of ids: [RecordID<Topic>]?) async throws -> [String] {
+            try await life().topics.filter { ids?.contains($0.id) == true }.map(\.title).sorted()
+        }
+
         print("two interactions in a row, with nobody pressed")
         try app.press("Knowledge")
         try app.press("People")
@@ -35,6 +39,30 @@ extension Scenario {
         try app.see("Edited note")
         try shoot(app, "knowledge-edit-interaction")
         try app.press("Cancel")
+
+        print("an interaction about a Topic that its Person does not have")
+        let priced = "People ask what it costs before they ask what it does."
+        try app.press("Person Priya Nair")
+        try app.type(priced, into: talked)
+        try app.press("Writing")
+        try app.press("Money")
+        try shoot(app, "knowledge-interaction-topics")
+        try app.press("Add interaction")
+        try app.gone("Add interaction")
+        func talk() async throws -> Interaction? { try await interactions("Priya Nair").first { $0.note == priced } }
+        try await stored("both Topics with it") { try await topics(of: talk()?.topics) == ["Money", "Writing"] }
+        try app.press("Interaction 28 Jan")
+        try app.press("Money")
+        try app.press("Product")
+        try app.press("Save interaction")
+        try await stored("the changed Topics") { try await topics(of: talk()?.topics) == ["Product", "Writing"] }
+        try app.press("Topics")
+        try shoot(app, "knowledge-topics-counts")
+        try app.press("Topic Writing, feeds Open Fieldnote to customers")
+        try app.see(priced)
+        try shoot(app, "knowledge-topic-interactions")
+        try app.press(priced)
+        try check(try app.isSelected("Person Priya Nair"), "the interaction to open its Person")
 
         print("media that moves on, with none pressed")
         try app.press("NeuroBits")
