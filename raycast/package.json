@@ -24,6 +24,14 @@
       "mode": "view"
     }
   ],
+  "widgets": [
+    {
+      "name": "today",
+      "title": "Today",
+      "description": "The open Actions of today and the Backlog",
+      "interval": "15m"
+    }
+  ],
   "preferences": [
     {
       "name": "instance",

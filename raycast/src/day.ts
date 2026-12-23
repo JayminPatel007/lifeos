@@ -1,5 +1,13 @@
 import type { Answer, OpenAction } from "./lifeos.ts";
 
+/** Raycast shows no more than these. */
+const CARD_ITEMS = 12;
+
+/** What the widget lists: starred Actions first, and otherwise the server's order. */
+export function cardItems(open: OpenAction[]): OpenAction[] {
+  return [...open.filter((a) => a.starred), ...open.filter((a) => !a.starred)].slice(0, CARD_ITEMS);
+}
+
 /** What to say when there is no Action to show. */
 export function emptyState(
   today: Answer<OpenAction[]>,
