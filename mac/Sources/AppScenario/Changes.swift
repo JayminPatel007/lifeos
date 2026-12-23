@@ -40,7 +40,7 @@ extension Scenario {
         try app.gone("Mark notable")
         try app.press("More for Buy coffee")
         try app.enter("soon", into: "Move to date")
-        try app.see("Write the date as YYYY-MM-DD.")
+        try app.see("Such as 1 May 2027 or 2027-05-01.")
         try shoot(app, "menu-date")
         try app.press("Tomorrow")
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }

@@ -155,13 +155,16 @@ private struct ActionMenu: View {
                     if monday != store.today.adding(1) { dateButton("\(monday.weekdayShort) \(monday.short)", monday) }
                 }
                 Local(DateDraft()) { $draft in
-                    let day = Day(iso: draft.text)
+                    let day = Day(written: draft.text, today: store.today)
                     // Half a date is not a mistake until Return.
-                    let error = draft.isSubmitted ? dateProblem(draft.text) : dateError(draft.text)
+                    let isWrong = draft.isSubmitted && day == nil
                     Field(
-                        name: "Move to date", text: $draft.text, prompt: "YYYY-MM-DD", isInvalid: error != nil, height: 30
+                        name: "Move to date", text: $draft.text, prompt: "Another date, such as 1 May", isInvalid: isWrong,
+                        height: 30
                     ) { if let day { move(to: day) } else { draft.isSubmitted = true } }
-                    if let error { ErrorLine(error) }
+                    if isWrong { ErrorLine(dateExample) } else if let day {
+                        Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
+                    }
                 }
             }
             PanelHeading(title: "Project").padding(.top, action.isDone ? 0 : 5)

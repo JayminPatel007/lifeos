@@ -21,7 +21,7 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
         case noPriority
         public var reason: String {
             switch self {
-            case .notADate: "Write the start as YYYY-MM-DD."
+            case .notADate: "Such as 1 March or 2027-03-01."
             case .notAMonday(let next): "A DuoCycle starts on a Monday. Try \(next.dayOfMonth) \(next.monthName)."
             case .overlaps(let other): "This overlaps the DuoCycle of \(other.range)."
             case .noPriority: "Name at least one priority."
@@ -40,15 +40,15 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
     }
 
     /// A new one from what was typed. Priorities without a title are left out.
-    public static func new(start raw: String, priorities: [Priority], existing: [DuoCycle]) throws(Invalid) -> DuoCycle {
-        let start = try checkedStart(raw, existing: existing)
+    public static func new(start raw: String, today: Day, priorities: [Priority], existing: [DuoCycle]) throws(Invalid) -> DuoCycle {
+        let start = try checkedStart(raw, today: today, existing: existing)
         let named = Self.named(priorities)
         guard !named.isEmpty else { throw .noPriority }
         return DuoCycle(start: start, priorities: named)
     }
 
-    public static func checkedStart(_ raw: String, existing: [DuoCycle]) throws(Invalid) -> Day {
-        guard let start = Day(iso: raw.trimmingCharacters(in: .whitespaces)) else { throw .notADate }
+    public static func checkedStart(_ raw: String, today: Day, existing: [DuoCycle]) throws(Invalid) -> Day {
+        guard let start = Day(written: raw, today: today) else { throw .notADate }
         guard start.weekday == 0 else { throw .notAMonday(next: start.monday.adding(7)) }
         let last = start.adding(weeks * 7 - 1)
         if let other = existing.first(where: { $0.start <= last && start <= $0.lastDay }) { throw .overlaps(other) }
