@@ -11,6 +11,9 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - Quitting saves what you typed. If something cannot be saved, such as an open form, it asks first. ([#81])
 - Return opens the menu of the selected Action, with the cursor in **Move to**, so you can move an Action without the mouse. When it leaves the list, the next one is selected. ([#103])
 - Tab leaves a text area instead of typing a tab. Option-Tab types one. ([#84])
+- New Action is as wide as the header has room for, so you see more of what you type. ([#90])
+- A Tracker number that is at least five times your usual one is saved, and the app says beside it what is usual, as in "Usually about 6.8 h". ([#113])
+- A form says when the target you type for a Goal or a Project is in the past. You can still use it. ([#114])
 
 ### Fixed
 
@@ -20,6 +23,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - ⌘N and **Add one** put the cursor in New Action from every screen. ([#83])
 - Forms open with the cursor in their first field. ([#111])
 - Tab goes from New Action to the Action list and on to the footer, and stays inside an open menu or form. ([#84])
+- An error goes away once you correct the text it is about, in New Action, in forms, and in every other field. It also goes when you cancel the form. ([#112])
 
 ## [1.1.0] - 2026-12-23
 
@@ -84,8 +88,12 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#81]: https://github.com/JayminPatel007/lifeos/issues/81
 [#83]: https://github.com/JayminPatel007/lifeos/issues/83
 [#84]: https://github.com/JayminPatel007/lifeos/issues/84
+[#90]: https://github.com/JayminPatel007/lifeos/issues/90
 [#92]: https://github.com/JayminPatel007/lifeos/issues/92
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
 [#109]: https://github.com/JayminPatel007/lifeos/issues/109
 [#111]: https://github.com/JayminPatel007/lifeos/issues/111
+[#112]: https://github.com/JayminPatel007/lifeos/issues/112
+[#113]: https://github.com/JayminPatel007/lifeos/issues/113
+[#114]: https://github.com/JayminPatel007/lifeos/issues/114
 [#126]: https://github.com/JayminPatel007/lifeos/issues/126

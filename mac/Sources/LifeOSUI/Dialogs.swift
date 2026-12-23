@@ -68,6 +68,8 @@ private struct FormDraft<Value: Equatable, Content: View>: View {
                 Binding(
                     get: { typed.value },
                     set: {
+                        // A field also sets its text when the keyboard leaves it.
+                        guard $0 != typed.value else { return }
                         typed = Typed(opened: typed.opened, form: typed.form, value: $0)
                         store.formChanged(typed.form, isTyped: $0 != typed.opened)
                     }))
@@ -89,23 +91,25 @@ private struct DialogBox<Content: View>: View {
     let save: () async -> ServerRefusal?
     @ViewBuilder let content: (_ submit: @escaping () -> Void) -> Content
 
-    private struct Status { var isSaving = false, error: String? }
-
     var body: some View {
-        Local(Status()) { status in
+        Local(false) { $isSaving in
             let submit = {
-                guard canSave, !status.wrappedValue.isSaving, !store.isUnreachable else { return }
-                status.wrappedValue = Status(isSaving: true)
+                guard canSave, !isSaving, !store.isUnreachable else { return }
+                isSaving = true
                 Task {
                     let refusal = await save()
-                    status.wrappedValue = Status(error: refusal?.message)
-                    if refusal == nil { store.dialog = nil }
+                    isSaving = false
+                    if let refusal {
+                        if store.dialog != nil { store.refuse(refusal.message, typedIn: .form) }
+                    } else {
+                        store.dialog = nil
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).type(20, 650).frame(height: 26).accessibilityAddTraits(.isHeader)
                 content(submit)
-                if store.isAskingToDiscard { question } else { buttons(status.wrappedValue, submit) }
+                if store.isAskingToDiscard { question } else { buttons(isSaving, submit) }
             }
             .type(13.5).padding(24).frame(width: width)
             .background(theme.panel, in: .rect(cornerRadius: 14))
@@ -113,16 +117,16 @@ private struct DialogBox<Content: View>: View {
         }
     }
 
-    private func buttons(_ status: Status, _ submit: @escaping () -> Void) -> some View {
+    private func buttons(_ isSaving: Bool, _ submit: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            if let error = status.error {
-                ErrorLine(error)
+            if store.isRefused(.form), let failure = store.failure {
+                ErrorLine(failure.message)
             } else if !canSave, !missing.isEmpty {
                 Text(missing).type(12.5).foregroundStyle(theme.text2)
             }
             Spacer(minLength: 0)
             TextButton(title: "Cancel", size: .page) { store.dialog = nil }
-            if status.isSaving {
+            if isSaving {
                 Text("Saving…").type(12.5).foregroundStyle(theme.text2).frame(height: 32)
             } else {
                 TextButton(title: verb, size: .page, isPrimary: true, action: submit)
@@ -149,6 +153,8 @@ private struct FormRow<Content: View>: View {
     @Environment(\.theme) private var theme
     let label: String
     var hint = ""
+    /// The hint is about something that may be a mistake.
+    var isDoubtful = false
     var error: String?
     @ViewBuilder let content: Content
     var body: some View {
@@ -157,7 +163,7 @@ private struct FormRow<Content: View>: View {
             VStack(alignment: .leading, spacing: 5) {
                 content
                 if let error { ErrorLine(error) } else if !hint.isEmpty {
-                    Text(hint).type(12.5).foregroundStyle(theme.text2)
+                    Text(hint).type(12.5).foregroundStyle(isDoubtful ? theme.attention : theme.text2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,23 +183,21 @@ private struct Under: View {
     }
 }
 
-/// `nil` while the field is still empty, so a form does not open with errors.
-private func titleError(_ text: String) -> String? {
-    if text.isEmpty { return nil }
-    do { _ = try Title(text) } catch { return error.reason }
-    return nil
-}
 let dateExample = "Such as 1 May 2027 or 2027-05-01."
 
 /// A date in words, so that it shows how it was read.
 private struct DateRow: View {
     let store: AppStore
     let label, hint: String
+    /// The date before this edit, which may be past.
+    var stored: Day?
     @Binding var text: String
     let submit: () -> Void
     var body: some View {
         let day = Day(written: text, today: store.today)
-        FormRow(label: label, hint: text.isEmpty ? hint : day?.long(today: store.today) ?? dateExample) {
+        let isPast = day.map { $0 < store.today && $0 != stored } ?? false
+        let words = day.map { $0.long(today: store.today) + (isPast ? ". That is in the past." : "") }
+        FormRow(label: label, hint: text.isEmpty ? hint : words ?? dateExample, isDoubtful: isPast) {
             Field(name: label, text: $text, prompt: "1 May 2027", submit: submit).frame(width: 180)
         }
     }
@@ -250,13 +254,14 @@ private struct GoalForm: View {
                             })
                     }
                 }
-                FormRow(label: "Title", error: titleError(draft.title)) {
+                FormRow(label: "Title", error: Title.problem(with: draft.title)) {
                     Field(
                         name: "Title", text: $draft.title, prompt: "What will be true when it is done?",
-                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                        isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
                 DateRow(
-                    store: store, label: "Target", hint: "3 to 12 months away works best.", text: $draft.target, submit: submit)
+                    store: store, label: "Target", hint: "3 to 12 months away works best.", stored: editing?.target,
+                    text: $draft.target, submit: submit)
                 TopicsRow(store: store, topics: $draft.topics)
             }
         }
@@ -291,10 +296,10 @@ private struct NewProject: View {
                 }
             } content: { submit in
                 Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
-                FormRow(label: "Title", error: titleError(draft.title)) {
+                FormRow(label: "Title", error: Title.problem(with: draft.title)) {
                     Field(
                         name: "Title", text: $draft.title, prompt: "What will be finished?",
-                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                        isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
                 DateRow(store: store, label: "Target", hint: "", text: $draft.target, submit: submit)
             }
@@ -326,10 +331,10 @@ private struct RoutineForm: View {
                 }
             } content: { submit in
                 Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
-                FormRow(label: "Title", error: titleError(draft.title)) {
+                FormRow(label: "Title", error: Title.problem(with: draft.title)) {
                     Field(
                         name: "Title", text: $draft.title, prompt: "What do you do again and again?",
-                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                        isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
                 FormRow(
                     label: "Days",
@@ -525,7 +530,7 @@ private struct TopicForm: View {
             let taken = store.life?.topics.first {
                 $0.id != editing?.id && $0.title.lowercased() == trimmed(draft.title).lowercased()
             }
-            let error = taken.map { "Another Topic is named \($0.title)." } ?? titleError(draft.title)
+            let error = taken.map { "Another Topic is named \($0.title)." } ?? Title.problem(with: draft.title)
             DialogBox(
                 store: store, title: editing == nil ? "New Topic" : "Edit Topic", verb: editing == nil ? "Create" : "Save",
                 canSave: !trimmed(draft.title).isEmpty && error == nil
@@ -603,10 +608,10 @@ private struct NeuroBitForm: View {
                         ) { draft.kind = $0 }
                     }
                 }
-                FormRow(label: "Title", error: titleError(draft.title)) {
+                FormRow(label: "Title", error: Title.problem(with: draft.title)) {
                     Field(
                         name: "Title", text: $draft.title, prompt: "A book, a course, a podcast…",
-                        isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                        isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
                 if draft.kind != .note {
                     FormRow(label: "Link", error: linkError) {

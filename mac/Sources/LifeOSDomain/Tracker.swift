@@ -88,6 +88,29 @@ public struct Tracker: Identifiable, Equatable, Sendable {
         return text + (places == 0 ? "." : "") + String(repeating: "0", count: decimals - places)
     }
 
+    /// "7.0 h"
+    func text(ofNumber text: String) -> String {
+        if case .number(let unit, _) = kind, !unit.isEmpty { "\(padded(text)) \(unit)" } else { padded(text) }
+    }
+
+    /// What is usual for this Number Tracker, such as "6.8 h", when `value` is so far
+    /// above it that it looks like a slip. `nil` for a value to believe, and while there
+    /// are too few `earlier` ones to tell.
+    ///
+    /// A number without its decimal point is ten times too large. That is still five
+    /// times the usual one on a day with half of it.
+    public func usual(ratherThan value: TrackedValue?, after earlier: [TrackedValue]) -> String? {
+        func number(_ value: TrackedValue?) -> Decimal? {
+            if case .number(let text) = value { Decimal(string: text) } else { nil }
+        }
+        // A day with none of it does not say how much is usual.
+        let sizes = earlier.compactMap(number).filter { $0 != 0 }.sorted { abs($0) < abs($1) }
+        guard case .number = kind, let new = number(value), sizes.count >= 3 else { return nil }
+        // The middle one, so that an earlier slip does not count.
+        let usual = sizes[(sizes.count - 1) / 2]
+        return abs(new) >= 5 * abs(usual) ? text(ofNumber: "\(usual)") : nil
+    }
+
     /// Why `text` is not a value of this Number Tracker, or `nil`.
     public func problem(withNumber text: String) -> String? {
         guard case .number(_, let decimals) = kind else { return nil }
@@ -119,8 +142,6 @@ public struct TrackerSummary: Equatable, Sendable {
     /// "7.0 h", "3.3", or "3 of 4".
     public func text(for tracker: Tracker) -> String {
         if let yesDays { return "\(yesDays) of \(daysRecorded)" }
-        guard let average else { return "" }
-        if case .number(let unit, _) = tracker.kind, !unit.isEmpty { return "\(tracker.padded(average)) \(unit)" }
-        return tracker.padded(average)
+        return average.map(tracker.text(ofNumber:)) ?? ""
     }
 }

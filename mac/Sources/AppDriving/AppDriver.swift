@@ -135,6 +135,11 @@ package final class AppDriver {
         attribute(try find(name, role: role), kAXValueAttribute) as? String ?? ""
     }
 
+    /// The room for text in a field, in points.
+    package func width(of name: String) throws -> CGFloat {
+        frame(try find(name, role: kAXTextFieldRole))?.width ?? 0
+    }
+
     // MARK: Acting
 
     package func press(_ name: String) throws {

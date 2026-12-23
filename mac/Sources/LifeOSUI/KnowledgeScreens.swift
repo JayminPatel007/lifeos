@@ -914,12 +914,12 @@ private struct NewInteraction: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let person: Person
-    private struct Draft { var date: String?, note = "" }
+    private struct Draft: Equatable { var date: String?, note = "" }
     var body: some View {
         Kept(
             store: store, name: "Interaction with \(person.name)", id: person.id.text, initial: Draft(),
             isTyped: { !$0.note.isEmpty }
-        ) { $draft, clear in
+        ) { $draft, finish in
             let day = draft.date.map { Day(iso: $0) } ?? store.today
             let isBad = day == nil && (draft.date?.count ?? 0) >= 10 || (day ?? store.today) > store.today
             let add = {
@@ -930,7 +930,7 @@ private struct NewInteraction: View {
                     let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                         try await repository.add(interaction)
                     }
-                    if refusal == nil { clear() }
+                    finish(refusal)
                 }
             }
             HStack(spacing: 11) {
@@ -970,7 +970,7 @@ private struct InteractionRow: View {
         Kept(
             store: store, name: "Interaction \(interaction.on.short(today: store.today))", id: interaction.id.text,
             initial: Draft?.none, isTyped: { $0 != nil && $0 != stored }
-        ) { $draft, clear in
+        ) { $draft, finish in
             Group {
                 if draft != nil {
                     VStack(alignment: .leading, spacing: 8) {
@@ -984,7 +984,7 @@ private struct InteractionRow: View {
                                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                                     try await repository.edit(edited)
                                 }
-                                if refusal == nil { clear() }
+                                finish(refusal)
                             }
                         }
                         Field(
@@ -996,7 +996,7 @@ private struct InteractionRow: View {
                             startsFocused: true, submit: save)
                         HStack(spacing: 6) {
                             Spacer()
-                            TextButton(title: "Cancel", action: clear)
+                            TextButton(title: "Cancel", action: { finish(nil) })
                             TextButton(title: "Save", name: "Save interaction", action: save).disabled(day == nil)
                         }
                     }
@@ -1128,7 +1128,7 @@ private struct RemembranceScreen: View {
             Kept(
                 store: store, name: "Note on \(notable.title)", id: notable.id.text, initial: String?.none,
                 isTyped: { $0 != nil && $0 != notable.note }
-            ) { $edit, clear in
+            ) { $edit, finish in
                 HStack(spacing: 18) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("\(notable.markedOn.dayOfMonth)").type(30, 700).kerning(-0.5).frame(height: 32)
@@ -1144,7 +1144,7 @@ private struct RemembranceScreen: View {
                                         (repository, _) async throws(ServerRefusal) in
                                         try await repository.setNote(note, of: notable.id)
                                     }
-                                    if refusal == nil { clear() }
+                                    finish(refusal)
                                 }
                             }
                             HStack(spacing: 6) {
@@ -1153,7 +1153,7 @@ private struct RemembranceScreen: View {
                                     prompt: "Why it mattered", isInvalid: (edit ?? "").count > Notable.maxNote,
                                     startsFocused: true, submit: save)
                                 TextButton(title: "Save", name: "Save note", action: save)
-                                TextButton(title: "Cancel", action: clear)
+                                TextButton(title: "Cancel", action: { finish(nil) })
                             }
                         } else {
                             Text(notable.note.isEmpty ? notable.title : notable.note).type(18, 550).lineSpacing(3)

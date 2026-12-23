@@ -149,19 +149,22 @@ private struct DayHeader: View {
             }
             if store.day < store.today {
                 Text(store.reflection).type(15).foregroundStyle(theme.text2)
-                    .lineLimit(1).padding(.leading, 14)
+                    .lineLimit(1).padding(.leading, 14).frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 newAction.padding(.leading, 14)
             }
             if let failure = store.failure, failure.subject == nil, store.dialog == nil {
-                Text(failure.message).type(13.5).foregroundStyle(theme.error).lineLimit(1)
+                Text(failure.message).type(13.5).foregroundStyle(theme.error).lineLimit(1).layoutPriority(1)
             }
-            Spacer(minLength: 0)
-            if let plan = store.plan, let alignment = store.snapshot?.alignment {
-                let serving = plan.actions.count { alignment.goal(servedBy: $0) != nil }
-                Text("\(serving) of \(plan.actions.count) serve a Goal").type(13.5)
-                    .foregroundStyle(theme.text2).fixedSize()
+            HStack {
+                if let plan = store.plan, let alignment = store.snapshot?.alignment {
+                    let serving = plan.actions.count { alignment.goal(servedBy: $0) != nil }
+                    Text("\(serving) of \(plan.actions.count) serve a Goal").type(13.5)
+                        .foregroundStyle(theme.text2).fixedSize()
+                }
             }
+            // Holds its place while a day loads, so that New Action keeps its width.
+            .frame(minWidth: 146, alignment: .trailing)
         }
         .padding(.horizontal, 24)
         .frame(height: 53)
@@ -193,11 +196,8 @@ private struct DayHeader: View {
                         }
                     })
         }
-        .padding(.horizontal, 12).frame(width: 400, height: 36)
-        .background(theme.raised, in: .rect(cornerRadius: 8))
-        .overlay {
-            if isTyping { RoundedRectangle(cornerRadius: 11).strokeBorder(theme.accent, lineWidth: 2).padding(-3) }
-        }
+        .padding(.horizontal, 12).frame(minWidth: 300, maxWidth: .infinity).frame(height: 36)
+        .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
         .answers(.newAction, of: store) { isTyping = true }
         .disabled(store.isUnreachable)
     }
@@ -435,7 +435,7 @@ struct TrackerInput: View {
     var body: some View {
         switch tracker.kind {
         case .number(let unit, let decimals):
-            let error = store.numberError(for: tracker)
+            let error = store.numberError(for: tracker), usual = store.usualNumber(for: tracker)
             HStack(spacing: isLarge ? 6 : 5) {
                 NumberField(
                     name: tracker.name,
@@ -445,8 +445,8 @@ struct TrackerInput: View {
                     prompt: decimals == 0 ? "0" : "0." + String(repeating: "0", count: decimals),
                     isInvalid: error != nil, isLarge: isLarge
                 , save: store.saveOpenText)
-                Text(error ?? unit).type(error == nil ? 13.5 : 12.5)
-                    .foregroundStyle(error == nil ? theme.text2 : theme.error).fixedSize()
+                Text(error ?? usual.map { "Usually about \($0)" } ?? unit).type(error == nil && usual == nil ? 13.5 : 12.5)
+                    .foregroundStyle(error != nil ? theme.error : usual != nil ? theme.attention : theme.text2).fixedSize()
                     .frame(minWidth: isLarge ? 46 : nil, alignment: .leading)
             }
         case .scale:
@@ -517,7 +517,8 @@ struct EndOfDayPanel: View {
                     HStack(spacing: 8) {
                         Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        TrackerInput(store: store, snapshot: snapshot, tracker: tracker, isLarge: true)
+                        // At its full width, so that words after a number stay clear of the ×.
+                        TrackerInput(store: store, snapshot: snapshot, tracker: tracker, isLarge: true).fixedSize()
                         let hasValue = snapshot.values[tracker.id] != nil || store.numberError(for: tracker) != nil
                         PlainButton("Clear \(tracker.name)") { Task { await store.record(nil, for: tracker) } } label: {
                             Icon(glyph: .close).foregroundStyle(theme.text3).frame(width: 18, height: 28)

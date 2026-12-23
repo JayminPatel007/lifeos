@@ -57,8 +57,66 @@ extension Scenario {
         try app.press("Day")
         try app.see("Not a number")
         try check(try app.text(in: "Sleep") == "7:15", "a number that cannot be saved to stay")
-        try app.enter("7.2", into: "Sleep")
+        let usual = "Usually about 6.8 h"
+        try check(!app.isShowing(usual), "nothing to be said about an ordinary number")
+        try app.enter("75", into: "Sleep")
+        try app.see(usual)
+        try shoot(app, "number-unusual")
+        try await stored("the unusual number too") { try await sleep() == .number("75") }
+        try app.press("End of day")
+        try app.see("Edit Trackers")
+        try shoot(app, "number-unusual-panel")
+        try app.press("Close")
+        try app.type("7.2", into: "Sleep")
+        try app.gone(usual)
+        app.key(36)
         try await stored("the corrected number") { try await sleep() == .number("7.2") }
+        try check(!app.isShowing(usual), "nothing to be said about the corrected number")
+
+        print("New Action")
+        let sentence = "Ask Sam which campsite they went to, and whether it has hot water"
+        try app.type(sentence, into: "New Action")
+        try shoot(app, "new-action-long")
+        // It is about 420 points long.
+        try check(try app.width(of: "New Action") > 430, "room for the whole sentence")
+        let tooLong = "Title is longer than 200 characters"
+        try app.enter(String(repeating: "Post the parcel. ", count: 20), into: "New Action")
+        try app.see(tooLong)
+        try shoot(app, "new-action-error")
+        try app.type(String(repeating: "Post the parcel. ", count: 19), into: "New Action")
+        try check(app.isShowing(tooLong), "the error to stay while the title is too long")
+        try app.type("Post the parcel to Omar", into: "New Action")
+        try app.gone(tooLong)
+        app.key(36)
+        try await stored("the Action") { try await life().actions.contains { $0.title.text == "Post the parcel to Omar" } }
+
+        print("an error from the server goes with its text")
+        try app.press("End of day")
+        try app.press("Edit Trackers")
+        try app.type("Water", into: "Tracker name")
+        try app.enter("glasses of water", into: "Unit")
+        let longUnit = "A unit is at most 12 characters"
+        try app.see(longUnit)
+        try app.focus("Tracker name")
+        try check(app.isShowing(longUnit), "the error to stay while the text is the same")
+        try app.type("glasses", into: "Unit")
+        try app.gone(longUnit)
+        try app.type("", into: "Unit")
+        try app.type("", into: "Tracker name")
+        try app.press("Knowledge")
+        try app.press("People")
+        try app.enter("Anika Rao", into: "New person")
+        let longName = "A name is longer than 80 characters"
+        try app.enter(String(repeating: "Anika ", count: 20), into: "Name")
+        try app.see(longName)
+        try app.type("Anika", into: "Name")
+        try app.gone(longName)
+        try app.enter(String(repeating: "Anika ", count: 20), into: "Name")
+        try app.see(longName)
+        try app.press("Cancel")
+        try app.gone("Cancel")
+        try check(!app.isShowing(longName), "the error of a closed form to be gone")
+        try app.press("Topics")
 
         print("reviews")
         func notes() async throws -> String { try await repository.week(today.monday, in: life()).review.notes }
@@ -74,7 +132,16 @@ extension Scenario {
         func annual() async throws -> AnnualReview { try await repository.year(2027, in: life()).review }
         try app.press("Year")
         try app.press("Open annual review")
+        try app.type(String(repeating: "The kitchen. ", count: 1_000), into: "Highlights", role: "AXTextArea")
+        try app.focus("Lessons", role: "AXTextArea")
+        let longText = "The text is longer than 10000 characters"
+        try app.see(longText)
+        // Leaving Lessons tries to save again. That has to end first, or it clears the error too.
+        try app.focus("Highlights", role: "AXTextArea")
+        try await Task.sleep(for: .milliseconds(500))
+        try app.see(longText)
         try app.type("The kitchen is done.", into: "Highlights", role: "AXTextArea")
+        try app.gone(longText)
         try app.type("Rest is work too.", into: "Lessons", role: "AXTextArea")
         try app.focus("Highlights", role: "AXTextArea")
         try app.see("Saved")
@@ -102,6 +169,12 @@ extension Scenario {
         try app.gone("New Goal")
         try app.press("Add a Goal")
         try app.type("Host Mum in May", into: "Title")
+        try app.type("1 March 2025", into: "Target")
+        try app.see("Saturday, 1 March 2025. That is in the past.")
+        try check(try app.isEnabled("Create"), "a past target to be allowed")
+        try shoot(app, "goal-past-target")
+        try app.type("1 May", into: "Target")
+        try app.see("Saturday, 1 May")
         app.key(53)
         try app.see(question)
         try shoot(app, "form-discard")

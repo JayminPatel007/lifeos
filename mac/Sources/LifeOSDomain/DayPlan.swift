@@ -4,8 +4,14 @@ public struct DaySnapshot: Equatable, Sendable {
     public let day: Day
     public let entry: DailyEntry
     public let values: [RecordID<Tracker>: TrackedValue]
-    public init(life: LifeData, day: Day, entry: DailyEntry, values: [RecordID<Tracker>: TrackedValue] = [:]) {
-        (self.life, self.day, self.entry, self.values) = (life, day, entry, values)
+    /// The values of the four weeks before.
+    public let earlier: [RecordID<Tracker>: [TrackedValue]]
+    public static let earlierDays = 28
+    public init(
+        life: LifeData, day: Day, entry: DailyEntry, values: [RecordID<Tracker>: TrackedValue] = [:],
+        earlier: [RecordID<Tracker>: [TrackedValue]] = [:]
+    ) {
+        (self.life, self.day, self.entry, self.values, self.earlier) = (life, day, entry, values, earlier)
     }
     public var today: Day { life.today }
     public var alignment: Alignment { life.alignment }
