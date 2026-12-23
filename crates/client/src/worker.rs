@@ -70,6 +70,7 @@ pub enum Command {
     RescheduleAction {
         id: ActionId,
         to: NaiveDate,
+        today: NaiveDate,
     },
     CompleteAction {
         id: ActionId,
@@ -380,10 +381,11 @@ fn run(
                 let result = runtime.block_on(focus.create_action(create_request(&action)));
                 Reply::ActionCreated(action.id(), result.map(drop).map_err(user_message))
             }
-            Command::RescheduleAction { id, to } => {
+            Command::RescheduleAction { id, to, today } => {
                 let request = pb::RescheduleActionRequest {
                     id: Uuid::from(id).to_string(),
                     to: format_date(to),
+                    today: format_date(today),
                 };
                 let result = runtime.block_on(focus.reschedule_action(request));
                 Reply::ActionChanged(id, result.map(drop).map_err(user_message))
@@ -1279,6 +1281,11 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
             .map(TimeOfDay::parse)
             .transpose()
             .map_err(|e| e.to_string())?,
+        action
+            .passed_days
+            .iter()
+            .map(|day| parse_date(day))
+            .collect::<Result<_, _>>()?,
     ))
 }
 

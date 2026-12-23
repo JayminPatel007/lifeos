@@ -25,6 +25,8 @@ public struct DayPlan: Equatable, Sendable {
         }
         public let kind: Kind
         public let actions: [Action]
+        /// How many of them were done by the end of the day.
+        public let done: Int
 
         public var title: String {
             switch kind {
@@ -38,7 +40,7 @@ public struct DayPlan: Equatable, Sendable {
             }
         }
         public var count: String {
-            if case .success = kind { "\(actions.count(where: \.isDone)) of \(actions.count) done" } else { "\(actions.count)" }
+            if case .success = kind { "\(done) of \(actions.count) done" } else { "\(actions.count)" }
         }
     }
 
@@ -95,7 +97,7 @@ public struct DayPlan: Equatable, Sendable {
             else { return nil }
             let serves = { (a: Action) in s.life.serves(a, goal) }
             let mine = shown.filter(serves)
-            let open = mine.count { !$0.isDone }
+            let open = mine.count { !$0.isDone(by: s.day) }
             let squares = s.day.week.map { day -> Square in
                 let done = s.life.done(on: day).count(where: serves)
                 if done > 0 { return .done(done) }
@@ -103,7 +105,7 @@ public struct DayPlan: Equatable, Sendable {
             }
             let card = GoalCard(
                 goal: goal, aspiration: aspiration, hue: hue, isDry: mine.isEmpty,
-                status: Self.status(s, open: open, done: mine.count - open, squares: squares),
+                status: Self.status(s, mine, squares),
                 daysToTarget: s.today.days(until: goal.target), squares: squares)
             return (card, open, mine.count)
         }
@@ -118,47 +120,58 @@ public struct DayPlan: Equatable, Sendable {
     private static func sections(_ s: DaySnapshot) -> [Section] {
         let ordered = LifeData.inOrder
         let open = s.life.open(on: s.day), done = s.life.done(on: s.day)
-        // A star stays with its day, also when the Action was done on a later one.
+        let isDone = { (a: Action) in a.isDone(by: s.day) }
+        func section(_ kind: Section.Kind, _ actions: [Action]) -> Section {
+            Section(kind: kind, actions: actions, done: actions.count(where: isDone))
+        }
         let starred = s.life.actions.filter { s.entry.isStarred($0.id) }
-        let success = Section(
-            // What is left to do comes before what is done.
-            kind: .success(isToday: s.day == s.today),
-            actions: ordered(starred.filter { !$0.isDone }) + ordered(starred.filter(\.isDone)))
+        // What is left to do comes before what is done.
+        let success = section(
+            .success(isToday: s.day == s.today),
+            ordered(starred.filter { !isDone($0) }) + ordered(starred.filter(isDone)))
         let otherOpen = ordered(open.filter { !s.entry.isStarred($0.id) })
         let otherDone = ordered(done.filter { !s.entry.isStarred($0.id) })
-        let dropped = Section(kind: .dropped, actions: ordered(s.life.dropped(on: s.day)))
+        let dropped = section(.dropped, ordered(s.life.dropped(on: s.day)))
         let all: [Section]
         if s.day == s.today {
+            let wasStarred = { (a: Action) in s.life.openSuccess.contains(a.id) }
+            let overdue = ordered(s.life.overdue)
             all = [
                 success,
-                Section(kind: .backlog, actions: ordered(s.life.overdue)),
-                Section(kind: .today, actions: otherOpen),
-                Section(kind: .completed, actions: otherDone),
+                section(.today, otherOpen),
+                // What mattered most on its day comes first.
+                section(.backlog, overdue.filter(wasStarred) + overdue.filter { !wasStarred($0) }),
+                section(.completed, otherDone),
                 dropped,
             ]
         } else if s.day > s.today {
-            all = [Section(kind: .planned, actions: ordered(open))]
+            all = [section(.planned, ordered(open))]
         } else {
             all = [
                 success,
-                Section(kind: .completed, actions: otherDone),
-                Section(kind: .notDone, actions: otherOpen),
+                section(.completed, otherDone),
+                section(.notDone, otherOpen),
                 dropped,
             ]
         }
         return all.filter { !$0.actions.isEmpty }
     }
 
-    private static func status(_ s: DaySnapshot, open: Int, done: Int, squares: [Square]) -> String {
-        if open + done == 0 {
+    /// `mine` are the Actions of the day that serve the Goal.
+    private static func status(_ s: DaySnapshot, _ mine: [Action], _ squares: [Square]) -> String {
+        if mine.isEmpty {
             guard s.day == s.today else { return "Nothing this day" }
             let last = squares.prefix(s.today.weekday).lastIndex {
                 if case .done = $0 { true } else { false }
             }
             return last.map { "Nothing today, last moved \(s.today.week[$0].weekdayShort)" } ?? "Nothing today"
         }
-        if s.day > s.today { return "\(open) planned" }
-        if s.day < s.today { return "\(done) done" }
-        return "\(open) open\(done > 0 ? ", \(done) done" : "") today"
+        if s.day > s.today { return "\(mine.count) planned" }
+        let done = mine.count { $0.isDone(by: s.day) }
+        if s.day < s.today { return done == 0 ? "Nothing done" : "\(done) done" }
+        if done == mine.count { return "\(done) done today" }
+        let overdue = mine.count { $0.isOverdue(on: s.today) }
+        return [(mine.count - done - overdue, "today"), (overdue, "overdue"), (done, "done")]
+            .filter { $0.0 > 0 }.map { "\($0) \($1)" }.joined(separator: ", ")
     }
 }

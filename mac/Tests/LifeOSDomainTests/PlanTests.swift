@@ -6,9 +6,10 @@ private let thursday = Day(iso: "2027-01-28")!
 
 private func action(
     _ title: String, _ priority: Priority = .p2, on day: Day = thursday, done: Day? = nil,
-    _ link: Action.Link = .none
+    _ link: Action.Link = .none, passed: Set<Day> = []
 ) -> Action {
-    Action(title: try! Title(title), doDate: day, priority: priority, completedOn: done, link: link)
+    Action(
+        title: try! Title(title), doDate: day, priority: priority, completedOn: done, link: link, passedDays: passed)
 }
 
 @Test func daysKnowTheCalendar() {
@@ -58,14 +59,15 @@ private struct World {
         project = Project(
             id: RecordID(), goal: run.id, title: "Plan", target: Day(iso: "2027-02-20")!, status: .active)
     }
-    func life(_ actions: [Action] = [], goals: [Goal]? = nil, duoCycle: DuoCycle? = nil, topics: [Topic] = [])
-        -> LifeData
-    {
+    func life(
+        _ actions: [Action] = [], openSuccess: [Action] = [], goals: [Goal]? = nil, duoCycle: DuoCycle? = nil,
+        topics: [Topic] = []
+    ) -> LifeData {
         LifeData(
             today: thursday,
             alignment: Alignment(
                 aspirations: [health, home], goals: goals ?? [sleep, run], projects: [project], routines: []),
-            actions: actions, duoCycle: duoCycle, topics: topics)
+            actions: actions, openSuccess: Set(openSuccess.map(\.id)), duoCycle: duoCycle, topics: topics)
     }
     func plan(day: Day = thursday, _ actions: [Action], starred: [Action] = []) -> DayPlan {
         DayPlan(
@@ -78,10 +80,20 @@ private struct World {
     let star = action("star", .p4), done = action("done star", .p1, done: thursday)
     let late = action("late", .urgent, on: thursday.adding(-2))
     let plan = w.plan([late, done, action("quick", .quick), action("urgent", .urgent), star], starred: [star, done])
-    #expect(plan.sections.map(\.kind) == [.success(isToday: true), .backlog, .today])
+    #expect(plan.sections.map(\.kind) == [.success(isToday: true), .today, .backlog], "what is for today comes first")
     #expect(plan.sections[0].actions.map(\.title.text) == ["star", "done star"])
     #expect(plan.sections[0].count == "1 of 2 done")
-    #expect(plan.sections[2].actions.map(\.title.text) == ["urgent", "quick"])
+    #expect(plan.sections[1].actions.map(\.title.text) == ["urgent", "quick"])
+}
+
+@Test func theBacklogStartsWithWhatMatteredMost() {
+    let w = World(), wednesday = thursday.adding(-1)
+    let urgent = action("urgent", .urgent, on: wednesday), star = action("star", .p3, on: wednesday)
+    let starToo = action("star too", .p1, on: thursday.adding(-9))
+    let life = w.life([urgent, star, starToo], openSuccess: [star, starToo])
+    let plan = DayPlan(DaySnapshot(life: life, day: thursday, entry: DailyEntry(date: thursday)))
+    #expect(plan.sections.map(\.kind) == [.backlog])
+    #expect(plan.actions.map(\.title.text) == ["star too", "star", "urgent"])
 }
 
 @Test func theSelectionStaysInPlaceWhenItsActionLeavesTheList() {
@@ -101,11 +113,22 @@ private struct World {
     let two = ["a", "b"].map { action($0, on: tuesday, done: tuesday, link) }
     let plan = w.plan(two + [action("run", .p1, link)])
     #expect(plan.cards.map(\.goal.title) == ["Run", "Sleep"], "dry Goals come last")
-    #expect(plan.cards[0].status == "1 open today")
+    #expect(plan.cards[0].status == "1 today")
     #expect(plan.cards[0].squares == [.empty, .done(2), .empty, .planned, .empty, .empty, .empty])
     #expect(plan.cards[1].isDry && plan.cards[1].status == "Nothing today")
     #expect(plan.withoutGoal == [w.home])
     #expect(w.plan(two).cards.first { $0.goal == w.run }?.status == "Nothing today, last moved Tue")
+}
+
+@Test func aGoalCardTellsTodayFromWhatIsOverdue() {
+    let w = World(), link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2)
+    let late = action("late", on: tuesday, link), later = action("later", on: tuesday.adding(1), link)
+    let now = action("now", on: thursday, link), done = action("done", done: thursday, link)
+    func status(_ actions: Action...) -> String? { w.plan(actions).cards.first { $0.goal == w.run }?.status }
+    #expect(status(late, later, now, done) == "1 today, 2 overdue, 1 done")
+    #expect(status(late) == "1 overdue")
+    #expect(status(now, done) == "1 today, 1 done")
+    #expect(status(done) == "1 done today")
 }
 
 @Test func otherDaysHaveTheirOwnSections() {
@@ -115,8 +138,46 @@ private struct World {
     let star = action("star", on: wednesday, done: wednesday), later = action("done later", on: wednesday, done: thursday)
     let past = w.plan(day: wednesday, [done, open, star, later], starred: [star, later])
     #expect(past.sections.map(\.kind) == [.success(isToday: false), .completed, .notDone])
-    #expect(past.sections.map { $0.actions.count } == [2, 1, 1] && past.sections[0].count == "2 of 2 done")
+    #expect(past.sections.map { $0.actions.count } == [2, 1, 1])
+    #expect(past.sections[0].count == "1 of 2 done", "what was done later was not done that day")
+    #expect(past.sections[0].actions == [later, star])
     #expect(w.plan(day: thursday.adding(1), [action("next", on: thursday.adding(1))]).sections.map(\.kind) == [.planned])
+}
+
+@Test func aPastDayKeepsWhatWasMovedAwayAndSaysWhereItWent() {
+    let w = World(), wednesday = thursday.adding(-1), link = Action.Link.project(w.project.id)
+    let done = action("done", on: wednesday, done: wednesday, link)
+    let moved = action("moved", on: thursday, link, passed: [wednesday])
+    let movedAndDone = action("moved and done", on: thursday, done: thursday, passed: [wednesday])
+    let plan = w.plan(day: wednesday, [done, moved, movedAndDone], starred: [done, moved])
+    #expect(plan.sections.map(\.kind) == [.success(isToday: false), .notDone])
+    #expect(plan.sections.map(\.actions) == [[moved, done], [movedAndDone]])
+    #expect(plan.sections[0].count == "1 of 2 done")
+    #expect(plan.cards[0].status == "1 done")
+    #expect([done, moved, movedAndDone].map { $0.sequel(after: wednesday) } == [nil, .moved(to: thursday), .done(thursday)])
+    #expect(moved.sequel(after: thursday) == nil, "still open there")
+    #expect(dropped("gone", due: wednesday).sequel(after: wednesday) == .dropped(thursday))
+    #expect(w.plan([done, moved, movedAndDone]).sections.map(\.kind) == [.today, .completed])
+}
+
+@Test func onlyADayThatHasPassedKeepsAMovedAction() {
+    let friday = thursday.adding(1), wednesday = thursday.adding(-1)
+    let late = action("late", on: wednesday)
+    let moved = late.moved(to: friday, today: thursday)
+    #expect(moved.doDate == friday && moved.isOn(wednesday) && moved.isOn(friday) && !moved.isOn(thursday))
+    #expect(moved.moved(to: wednesday, today: thursday) == late, "moving back takes the move back")
+    let planned = action("planned").moved(to: friday, today: thursday)
+    #expect(planned.passedDays.isEmpty && !planned.isOn(thursday))
+}
+
+@Test func anOverdueActionMayHaveBeenDoneOnItsDay() {
+    let wednesday = thursday.adding(-1)
+    #expect(action("open", on: wednesday).missedDay(before: thursday) == wednesday)
+    #expect(action("completed late", on: wednesday, done: thursday).missedDay(before: thursday) == wednesday)
+    #expect(action("done", on: wednesday, done: wednesday).missedDay(before: thursday) == nil)
+    #expect(action("done early", on: wednesday, done: wednesday.adding(-1)).missedDay(before: thursday) == nil)
+    #expect(action("today").missedDay(before: thursday) == nil)
+    #expect(dropped("gone", due: wednesday).missedDay(before: thursday) == nil)
 }
 
 // MARK: Gaps
@@ -151,13 +212,36 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(plan.rows.count == 4, "two Goals, one aspiration without a Goal, and upkeep")
     let run = plan.rows[1]
     #expect(run.cells[1].done.map(\.title.text) == ["did"] && run.cells[1].missed.map(\.title.text) == ["late"])
-    #expect(run.cells[3].chips.map(\.title.text) == ["late", "star", "first"])
+    #expect(run.cells[3].overdue == [late] && run.cells[3].chips.map(\.title.text) == ["star", "first"])
     #expect(run.status == "1 done" && !run.needsAttention && run.lastDay == 3)
-    #expect(plan.rows[0].status == "0 done, nothing planned" && plan.rows[0].needsAttention)
+    #expect(plan.rows[0].status == "Nothing planned" && plan.rows[0].needsAttention)
     #expect(plan.rows[2].kind == .noGoal(w.home, .indigo))
     #expect(plan.rows[3].kind == .upkeep && plan.rows[3].lastDay == 5)
     #expect(week(w.life([]), thursday.monday.adding(-7)).rows[0].needsAttention == false, "a past week has no plan to miss")
     #expect(week(w.life([]), thursday.monday.adding(7)).rows[0].status == "Nothing planned")
+}
+
+@Test func aWeekDoesNotCountNothing() {
+    let w = World(), link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2)
+    func run(_ monday: Day = thursday.monday, _ actions: Action...) -> WeekPlan.Row { week(w.life(actions), monday).rows[1] }
+    let late = action("late", on: tuesday, link)
+    #expect(run(thursday.monday, late, action("late too", on: tuesday, link)).status == "")
+    #expect(run(thursday.monday, late, action("next", on: thursday.adding(1), link)).status == "1 planned")
+    #expect(run(thursday.monday, action("did", on: tuesday, done: tuesday, link)).status == "1 done, nothing planned")
+    #expect(run(thursday.monday.adding(-7)).status == "")
+    #expect(week(w.life([])).rows[3].status == "", "Upkeep needs no plan")
+    let ran = Tracker(name: "Ran", kind: .yesNo)
+    #expect(TrackerSummary(tracker: ran.id, daysRecorded: 0, average: nil, yesDays: 0).text(for: ran) == "")
+    #expect(TrackerSummary(tracker: ran.id, daysRecorded: 2, average: nil, yesDays: 0).text(for: ran) == "0 of 2")
+}
+
+@Test func aWeekShowsWhatAPastDayLeftOpen() {
+    let w = World(), tuesday = thursday.adding(-2)
+    let moved = action("moved", on: thursday.adding(4), passed: [tuesday])
+    let doneLate = action("done late", on: tuesday, done: thursday)
+    let upkeep = week(w.life([moved, doneLate])).rows[3]
+    #expect(Set(upkeep.cells[1].missed.map(\.title.text)) == ["moved", "done late"])
+    #expect(upkeep.cells[3].done == [doneLate])
 }
 
 @Test func aCompleteReviewIsReadOnlyUntilReopened() {
@@ -577,21 +661,24 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
 @Test func everyChangeToAnActionCanBeTakenBack() throws {
     let project = RecordID<Project>(), topic = RecordID<Topic>(), noon = TimeOfDay(written: "12:00")
     let open = Action(title: try Title("a"), doDate: thursday, priority: .p2, link: .project(project), time: noon)
-    let done = action("b", done: thursday), gone = dropped("c")
+    let done = action("b", done: thursday), gone = dropped("c"), wednesday = thursday.adding(-1)
     let friday = thursday.adding(1)
-    let cases: [(ActionChange, Action, ActionChange?)] = [
-        (.complete(on: thursday), open, .reopen), (.complete(on: friday), gone, .drop(on: thursday)),
-        (.complete(on: friday), done, nil),
-        (.drop(on: thursday), open, .reopen), (.drop(on: friday), gone, nil),
-        (.reopen, done, .complete(on: thursday)), (.reopen, gone, .drop(on: thursday)), (.reopen, open, nil),
-        (.move(to: friday), open, .move(to: thursday)), (.move(to: thursday), open, nil),
-        (.rename(try Title("z")), open, .rename(open.title)), (.rename(open.title), open, nil),
-        (.prioritize(.p1), open, .prioritize(.p2)), (.prioritize(.p2), open, nil),
-        (.setTime(nil), open, .setTime(noon)), (.setTime(nil), done, nil),
-        (.link(nil), open, .link(project)), (.link(project), done, .link(nil)), (.link(nil), done, nil),
-        (.toggle(topic), open, .toggle(topic)),
+    let cases: [(ActionChange, Action, [ActionChange])] = [
+        (.complete(on: thursday), open, [.reopen]), (.complete(on: friday), gone, [.reopen, .drop(on: thursday)]),
+        (.complete(on: friday), done, []), (.complete(on: wednesday), done, [.reopen, .complete(on: thursday)]),
+        (.drop(on: thursday), open, [.reopen]), (.drop(on: friday), gone, []),
+        (.reopen, done, [.complete(on: thursday)]), (.reopen, gone, [.drop(on: thursday)]), (.reopen, open, []),
+        (.move(to: friday), open, [.move(to: thursday)]), (.move(to: thursday), open, []),
+        (.rename(try Title("z")), open, [.rename(open.title)]), (.rename(open.title), open, []),
+        (.prioritize(.p1), open, [.prioritize(.p2)]), (.prioritize(.p2), open, []),
+        (.setTime(nil), open, [.setTime(noon)]), (.setTime(nil), done, []),
+        (.link(nil), open, [.link(project)]), (.link(project), done, [.link(nil)]), (.link(nil), done, []),
+        (.toggle(topic), open, [.toggle(topic)]),
     ]
     for (change, action, back) in cases { #expect(change.undone(for: action) == back, "\(change)") }
+    let move = ActionChange.move(to: friday)
+    #expect(move.canTakeStar(of: open, today: thursday) && !move.canTakeStar(of: open, today: friday))
+    #expect(!ActionChange.complete(on: thursday).canTakeStar(of: open, today: thursday))
     #expect([topic].toggling(topic).isEmpty)
     #expect([].toggling(topic) == [topic])
 }

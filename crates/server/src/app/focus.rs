@@ -32,7 +32,7 @@ pub enum FocusError {
     Action(#[from] ActionError),
     #[error(transparent)]
     Routine(#[from] RoutineError),
-    #[error("the Routine already has an Action on {0}")]
+    #[error("the Routine already has an Action that day")]
     RoutineDayTaken(NaiveDate),
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
@@ -137,17 +137,18 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok(planned)
     }
 
-    /// Moves the Action's Do Date. A reschedule that races a completion fails
-    /// as `AlreadyDone`.
+    /// Moves the Action's Do Date. A day before `today` keeps the Action, and
+    /// its star. A reschedule that races a completion fails as `AlreadyDone`.
     pub async fn reschedule_action(
         &self,
         id: ActionId,
         to: NaiveDate,
+        today: NaiveDate,
     ) -> Result<Action, FocusError> {
-        self.change(id, |action| action.reschedule(to)).await
+        self.change(id, |action| action.reschedule(to, today)).await
     }
 
-    /// Completing a done Action keeps its first completion date, also when
+    /// Completing a done Action keeps the earlier completion date, also when
     /// two completions race.
     pub async fn complete_action(&self, id: ActionId, on: NaiveDate) -> Result<Action, FocusError> {
         self.change(id, |action| {
@@ -271,12 +272,15 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok((FocusView::build(candidates, today), link_titles))
     }
 
-    /// Every open Action, and every Action that ended on one of `days`.
+    /// Every open Action, and every Action that `days` show. Beside them, the
+    /// open ones that are success Actions of their Do Date.
     pub async fn list_actions(
         &self,
         days: RangeInclusive<NaiveDate>,
-    ) -> Result<Vec<Action>, FocusError> {
-        self.actions.open_or_ended_in(days).await.map_err(storage)
+    ) -> Result<(Vec<Action>, Vec<ActionId>), FocusError> {
+        let actions = self.actions.open_or_on(days).await.map_err(storage)?;
+        let open_success = self.entries.open_success().await.map_err(storage)?;
+        Ok((actions, open_success))
     }
 }
 
@@ -433,7 +437,7 @@ mod tests {
             unreachable!("a change never reads a year")
         }
 
-        async fn open_or_ended_in(
+        async fn open_or_on(
             &self,
             _: std::ops::RangeInclusive<NaiveDate>,
         ) -> Result<Vec<Action>, Infallible> {
@@ -497,6 +501,10 @@ mod tests {
             unreachable!("a change never rolls up a week")
         }
 
+        async fn open_success(&self) -> Result<Vec<ActionId>, Infallible> {
+            unreachable!("a change never lists Actions")
+        }
+
         async fn save(&self, _: &DailyEntry, _: i64) -> Result<DailyEntrySave, Infallible> {
             unreachable!("a change stores a daily entry only with its Action")
         }
@@ -521,7 +529,9 @@ mod tests {
             EmptyDays,
         );
 
-        let result = zone.reschedule_action(action.id(), date(12)).await;
+        let result = zone
+            .reschedule_action(action.id(), date(12), date(11))
+            .await;
 
         assert!(matches!(
             result,
@@ -543,7 +553,9 @@ mod tests {
         action.complete(date(11));
         let zone = FocusZone::new(OneAction::new(action.clone()), NoRoutines, EmptyDays);
 
-        let result = zone.reschedule_action(action.id(), date(12)).await;
+        let result = zone
+            .reschedule_action(action.id(), date(12), date(11))
+            .await;
 
         assert!(matches!(
             result,
@@ -573,7 +585,9 @@ mod tests {
     async fn a_link_that_races_a_reschedule_keeps_both() {
         let action = coffee();
         let zone = FocusZone::new(
-            OneAction::racing(action.clone(), |a| a.reschedule(date(12)).unwrap()),
+            OneAction::racing(action.clone(), |a| {
+                a.reschedule(date(12), date(11)).unwrap()
+            }),
             NoRoutines,
             EmptyDays,
         );

@@ -38,9 +38,11 @@ public enum Gap: Equatable, Sendable, Identifiable {
 public struct LifeData: Equatable, Sendable {
     public let today: Day
     public let alignment: Alignment
-    /// Every open Action, the ones done or dropped lately or in the open week, and the
+    /// Every open Action, the ones that were on a day lately or in the open week, and the
     /// ones that Routines will bring in the next half year.
     public let actions: [Action]
+    /// The open ones that are success Actions of their Do Date.
+    public let openSuccess: Set<RecordID<Action>>
     /// The DuoCycle that holds today.
     public let duoCycle: DuoCycle?
     /// The first one that has not begun.
@@ -59,13 +61,13 @@ public struct LifeData: Equatable, Sendable {
     private let openByProject: [RecordID<Project>: [Action]]
 
     public init(
-        today: Day, alignment: Alignment, actions: [Action], duoCycle: DuoCycle? = nil,
+        today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycle: DuoCycle? = nil,
         nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [], notables: [Notable] = []
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
             (today, alignment, actions, duoCycle, nextDuoCycle)
-        (self.trackers, self.topics, self.notables) = (trackers, topics, notables)
+        (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
         var byGoal: [RecordID<Goal>: [Action]] = [:], byProject: [RecordID<Project>: [Action]] = [:]
         for action in actions.sorted(by: { ($0.doDate, $0.priority, $0.title.text) < ($1.doDate, $1.priority, $1.title.text) }) {
@@ -85,8 +87,8 @@ public struct LifeData: Equatable, Sendable {
 
     public func done(on day: Day) -> [Action] { actions.filter { $0.completedOn == day } }
     public func dropped(on day: Day) -> [Action] { actions.filter { $0.droppedOn == day } }
-    /// Actions of `day` that are not done. A past day has the ones dropped later too.
-    public func open(on day: Day) -> [Action] { actions.filter { !$0.isDone && $0.isOn(day) } }
+    /// Actions of `day` that are not done. A past day has the ones that were open when it ended.
+    public func open(on day: Day) -> [Action] { actions.filter { !$0.isDone(by: day) && $0.isOn(day) } }
     /// Open Actions of a past day. One that a Routine with days has brought
     /// again since is left out, so that missed days do not pile up, also when the newer one was dropped.
     public var overdue: [Action] {

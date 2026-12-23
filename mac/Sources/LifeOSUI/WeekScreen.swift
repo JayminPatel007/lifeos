@@ -1,6 +1,11 @@
 import LifeOSDomain
 import SwiftUI
 
+extension WeekPlan.Cell {
+    /// The overdue Actions share the first chip.
+    fileprivate var lines: Int { chips.count + (overdue.isEmpty ? 0 : 1) }
+}
+
 /// Where things go in Week. Plain geometry, with no views.
 struct WeekLayout {
     static let chip: CGFloat = 25
@@ -37,9 +42,9 @@ struct WeekLayout {
         var y: CGFloat = 0, placed: [Row] = []
         for row in plan.rows {
             let limit = row.kind == .upkeep ? Self.upkeepLimit : .max
-            let chips = row.cells.map { min($0.chips.count, limit) }.max() ?? 0
+            let lines = row.cells.map(\.lines), chips = lines.map { min($0, limit) }.max() ?? 0
             // Finished squares and "2 more" go under the chips.
-            let hasExtraLine = row.cells.contains { $0.chips.count > limit || !$0.chips.isEmpty && !$0.done.isEmpty }
+            let hasExtraLine = zip(row.cells, lines).contains { $1 > limit || $1 > 0 && !$0.done.isEmpty }
             let height = max(CGFloat(max(1, chips) + (hasExtraLine ? 1 : 0)) * Self.chip + 12, 60)
             placed.append(Row(row: row, y: y, height: height, limit: limit))
             y += height
@@ -137,7 +142,7 @@ struct WeekScreen: View {
                     Text("\(day.dayOfMonth)").type(18, 650)
                         .foregroundStyle(isToday ? theme.onAccent : isAhead ? theme.text2 : theme.text)
                 }.frame(height: 18)
-                if !isAhead {
+                if !isAhead, !record.success.isEmpty {
                     HStack(spacing: 4) {
                         Icon(glyph: .star, size: 12.5, filled: true).foregroundStyle(isToday ? theme.onAccent : theme.star)
                         Text("\(record.successDone) of \(record.success.count)").type(12.5)
@@ -186,7 +191,7 @@ struct WeekScreen: View {
         Group {
             switch row.kind {
             case .goal(let goal, let aspiration, _):
-                PlainButton("\(goal.title), \(row.status)") { store.open(goal) } label: {
+                PlainButton([goal.title, row.status].filter { !$0.isEmpty }.joined(separator: ", ")) { store.open(goal) } label: {
                     GutterLabel(
                         hue: hue, small: aspiration.title, title: goal.title, status: row.status,
                         needsAttention: row.needsAttention, height: placed.height - 8)
@@ -213,10 +218,15 @@ struct WeekScreen: View {
         starred: [RecordID<Action>]
     ) -> some View {
         let date = monday.adding(day), top = placed.y + 7
-        let shown = cell.chips.prefix(placed.limit), rest = cell.chips.count - shown.count
+        let first = cell.overdue.isEmpty ? 0 : 1
+        let shown = cell.chips.prefix(placed.limit - first), rest = cell.chips.count - shown.count
+        if let action = cell.overdue.first {
+            overdue(cell.overdue.count == 1 ? action.title.text : "\(cell.overdue.count) overdue", cell.overdue)
+                .at(layout.starts[day] + 4, top, layout.widths[day] - 8, 22)
+        }
         ForEach(Array(shown.enumerated()), id: \.element.id) { index, action in
             chip(action, date, hue, isStarred: starred.contains(action.id))
-                .at(layout.starts[day] + 4, top + CGFloat(index) * WeekLayout.chip, layout.widths[day] - 8, 22)
+                .at(layout.starts[day] + 4, top + CGFloat(first + index) * WeekLayout.chip, layout.widths[day] - 8, 22)
         }
         HStack(spacing: 4) {
             if rest > 0 {
@@ -226,27 +236,30 @@ struct WeekScreen: View {
             }
             squares(cell, hue, width: layout.widths[day] - (rest > 0 ? 106 : 12))
         }
-        .at(layout.starts[day] + 6, top + CGFloat(shown.count) * WeekLayout.chip, nil, 22)
+        .at(layout.starts[day] + 6, top + CGFloat(first + shown.count) * WeekLayout.chip, nil, 22)
     }
 
     private func chip(_ action: Action, _ day: Day, _ hue: Hue?, isStarred: Bool) -> some View {
-        let isLate = action.isOverdue(on: store.today), isPlanned = day > store.today
-        let edge: Color? = isLate ? theme.attention : isPlanned ? theme.hue(hue) : nil
-        return PlainButton("\(action.title.text), \(isLate ? "overdue" : "planned for \(day.long(today: store.today))")") {
-            store.open(day)
-        } label: {
+        ChipButton(
+            name: "\(action.title.text), planned for \(day.long(today: store.today))",
+            fill: day > store.today ? theme.bg : theme.chip(hue), edge: day > store.today ? theme.hue(hue) : nil
+        ) { store.open(day) } label: {
             HStack(spacing: 5) {
-                if isStarred, !isLate { Icon(glyph: .star, size: 12, filled: true).foregroundStyle(theme.star) }
+                if isStarred { Icon(glyph: .star, size: 12, filled: true).foregroundStyle(theme.star) }
                 Text(action.title.text).type(12.5, 550).lineLimit(1).truncationMode(.tail)
-            }
-            .foregroundStyle(isLate ? theme.attention : theme.text)
-            .padding(.horizontal, 7).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 5).fill(edge == nil ? theme.chip(hue) : theme.bg)
-                    .strokeBorder(edge ?? .clear, lineWidth: 1.5)
             }
         }
         .help(action.title.text)
+    }
+
+    /// One chip, however many there are. Day lists them.
+    private func overdue(_ title: String, _ actions: [Action]) -> some View {
+        ChipButton(name: actions.count == 1 ? "\(title), overdue" : title, fill: theme.bg, edge: theme.attention) {
+            store.open(store.today)
+        } label: {
+            Text(title).type(12.5, 550).lineLimit(1).truncationMode(.tail).foregroundStyle(theme.attention)
+        }
+        .help(actions.map(\.title.text).joined(separator: "\n"))
     }
 
     /// Done Actions, then the dashed ones that were not.
@@ -282,7 +295,7 @@ struct WeekScreen: View {
         let largest = numbers.max() ?? 0
         let summary = week.trackers.first { $0.tracker == tracker.id }?.text(for: tracker) ?? ""
         ZStack(alignment: .topLeading) {
-            PlainButton("\(tracker.name), \(summary)") { store.go(.trackers) } label: {
+            PlainButton([tracker.name, summary].filter { !$0.isEmpty }.joined(separator: ", ")) { store.go(.trackers) } label: {
                 HStack(spacing: 6) {
                     Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
                     if tracker.isArchived { Text("archived").foregroundStyle(theme.text3) }
@@ -292,8 +305,9 @@ struct WeekScreen: View {
                 .padding(.leading, 14).frame(width: Chart.gutterLabel, height: WeekLayout.trackerRow)
             }
             ForEach(0..<7, id: \.self) { day in
-                Group {
-                    switch week.days[day].values[tracker.id] {
+                let date = monday.adding(day), value = week.days[day].values[tracker.id]
+                valueCell(tracker, date, value) {
+                    switch value {
                     case .number(let text):
                         HStack(spacing: 8) {
                             ZStack(alignment: .leading) {
@@ -313,8 +327,43 @@ struct WeekScreen: View {
                     case nil: EmptyView()
                     }
                 }
-                .at(layout.starts[day] + 6, 0, nil, WeekLayout.trackerRow)
+                .at(layout.starts[day] + 6, 0, layout.widths[day] - 12, WeekLayout.trackerRow)
             }
+        }
+    }
+
+    /// Opens the day, where the value can be set, also when there is none.
+    @ViewBuilder private func valueCell(
+        _ tracker: Tracker, _ day: Day, _ value: TrackedValue?, @ViewBuilder _ shown: @escaping () -> some View
+    ) -> some View {
+        if day > store.today || tracker.isArchived {
+            shown()
+        } else {
+            let words = text(of: value, tracker) ?? "not recorded"
+            Hovering { hovering in
+                PlainButton("\(tracker.name), \(day.long(today: store.today)), \(words)") { store.open(day) } label: {
+                    Group {
+                        if value == nil { Text("Add").type(12.5).foregroundStyle(theme.text2).opacity(hovering ? 1 : 0) } else { shown() }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).contentShape(.rect)
+                }
+            }
+        }
+    }
+}
+
+private struct ChipButton<Label: View>: View {
+    let name: String
+    let fill: Color
+    let edge: Color?
+    let open: () -> Void
+    @ViewBuilder let label: Label
+    var body: some View {
+        PlainButton(name, action: open) {
+            label.padding(.horizontal, 7).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .background {
+                    RoundedRectangle(cornerRadius: 5).fill(fill).strokeBorder(edge ?? .clear, lineWidth: 1.5)
+                }
         }
     }
 }
@@ -383,7 +432,9 @@ private struct WeekFooter: View {
         HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Weekly review").type(14, 650)
-                Text("\(week.review.done.count) of \(ReviewStep.allCases.count)").type(12.5).foregroundStyle(theme.text2)
+                if !week.review.done.isEmpty {
+                    Text("\(week.review.done.count) of \(ReviewStep.allCases.count)").type(12.5).foregroundStyle(theme.text2)
+                }
             }.fixedSize()
             ReviewSteps(store: store, week: week, isWide: false)
             TextButton(title: "Notes") { store.openReview() }
@@ -427,7 +478,9 @@ struct ReviewDrawer: View {
             )
             .frame(minHeight: 70)
             HStack(spacing: 8) {
-                Text("\(week.review.done.count) of \(ReviewStep.allCases.count) steps checked").foregroundStyle(theme.text2)
+                if !week.review.done.isEmpty {
+                    Text("\(week.review.done.count) of \(ReviewStep.allCases.count) steps checked").foregroundStyle(theme.text2)
+                }
                 Spacer()
                 ReviewButton(store: store, review: week.review, size: .page).disabled(store.isUnreachable)
             }.padding(.top, 6)

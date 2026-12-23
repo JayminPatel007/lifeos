@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use chrono::NaiveDate;
 use domain::{
     Action, ActionError, ActionId, ActionLink, ActionState, Priority, ProjectId, Title, TopicSet,
@@ -78,6 +80,7 @@ fn a_restored_action_keeps_its_stored_fields() {
         link,
         TopicSet::empty(),
         None,
+        BTreeSet::new(),
     );
     assert_eq!(
         fields(&a),
@@ -95,7 +98,7 @@ fn a_restored_action_keeps_its_stored_fields() {
 #[test]
 fn rescheduling_an_open_action_moves_its_do_date() {
     let mut a = open_action(date(2027, 1, 11));
-    assert_eq!(a.reschedule(date(2027, 1, 12)), Ok(()));
+    assert_eq!(a.reschedule(date(2027, 1, 12), date(2027, 1, 11)), Ok(()));
     assert_eq!(a.do_date(), date(2027, 1, 12));
     assert_eq!(a.state(), ActionState::Open);
 }
@@ -104,7 +107,7 @@ fn rescheduling_an_open_action_moves_its_do_date() {
 fn rescheduling_to_the_same_date_changes_nothing() {
     let mut a = open_action(date(2027, 1, 11));
     let before = fields(&a);
-    assert_eq!(a.reschedule(date(2027, 1, 11)), Ok(()));
+    assert_eq!(a.reschedule(date(2027, 1, 11), date(2027, 1, 11)), Ok(()));
     assert_eq!(fields(&a), before);
 }
 
@@ -113,7 +116,7 @@ fn rescheduling_a_done_action_fails_and_keeps_its_do_date() {
     let mut a = open_action(date(2027, 1, 11));
     a.complete(date(2027, 1, 11));
     assert_eq!(
-        a.reschedule(date(2027, 1, 12)),
+        a.reschedule(date(2027, 1, 12), date(2027, 1, 11)),
         Err(ActionError::AlreadyDone)
     );
     assert_eq!(a.do_date(), date(2027, 1, 11));
@@ -132,16 +135,27 @@ fn completing_marks_the_action_done_on_that_date() {
 }
 
 #[test]
-fn completing_twice_keeps_the_first_completion_date() {
+fn completing_twice_keeps_the_earlier_completion_date() {
+    for (first, second) in [(11, 12), (12, 11)] {
+        let mut a = open_action(date(2027, 1, 11));
+        a.complete(date(2027, 1, first));
+        a.complete(date(2027, 1, second));
+        assert_eq!(
+            a.state(),
+            ActionState::Done {
+                completed_on: date(2027, 1, 11)
+            }
+        );
+    }
+}
+
+#[test]
+fn an_action_is_done_by_its_completion_date_and_every_day_after() {
     let mut a = open_action(date(2027, 1, 11));
-    a.complete(date(2027, 1, 11));
+    assert!(!a.is_done_by(date(2027, 1, 12)));
     a.complete(date(2027, 1, 12));
-    assert_eq!(
-        a.state(),
-        ActionState::Done {
-            completed_on: date(2027, 1, 11)
-        }
-    );
+    let done_by = [11, 12, 13].map(|d| a.is_done_by(date(2027, 1, d)));
+    assert_eq!(done_by, [false, true, true]);
 }
 
 #[test]
@@ -207,7 +221,10 @@ fn reopening_a_dropped_action_brings_it_back_as_it_was() {
 fn a_dropped_action_cannot_be_moved_but_can_be_done_after_all() {
     let mut a = open_action(date(2027, 1, 11));
     a.drop_on(date(2027, 1, 11)).unwrap();
-    assert_eq!(a.reschedule(date(2027, 1, 12)), Err(ActionError::Dropped));
+    assert_eq!(
+        a.reschedule(date(2027, 1, 12), date(2027, 1, 11)),
+        Err(ActionError::Dropped)
+    );
     assert_eq!(a.do_date(), date(2027, 1, 11));
 
     a.complete(date(2027, 1, 12));
@@ -232,6 +249,45 @@ fn a_dropped_action_stays_on_a_day_that_had_passed_and_leaves_any_other() {
     assert!(!dropped_on(date(2027, 1, 10)).is_on(day), "before its day");
     assert!(!dropped_on(day).is_on(day), "on its day");
     assert!(dropped_on(date(2027, 1, 12)).is_on(day), "after its day");
+}
+
+#[test]
+fn moving_an_action_before_its_day_has_passed_is_a_change_of_plan() {
+    let (day, next) = (date(2027, 1, 11), date(2027, 1, 12));
+    for today in [date(2027, 1, 10), day] {
+        let mut a = open_action(day);
+        a.reschedule(next, today).unwrap();
+        assert!(!a.is_on(day), "moved on {today}");
+        assert!(a.is_on(next));
+        assert!(a.passed_days().is_empty());
+    }
+}
+
+#[test]
+fn every_day_that_passed_keeps_an_action_moved_after_it() {
+    let (monday, wednesday) = (date(2027, 1, 11), date(2027, 1, 13));
+    let mut a = open_action(monday);
+    a.reschedule(wednesday, date(2027, 1, 12)).unwrap();
+    // Left open on Wednesday too.
+    a.reschedule(date(2027, 1, 20), date(2027, 1, 14)).unwrap();
+
+    let on: Vec<_> = (11..=20).filter(|d| a.is_on(date(2027, 1, *d))).collect();
+    assert_eq!(on, [11, 13, 20]);
+
+    a.drop_on(date(2027, 1, 15)).unwrap();
+    assert!(a.is_on(monday) && a.is_on(wednesday));
+    assert!(!a.is_on(date(2027, 1, 20)));
+}
+
+#[test]
+fn moving_back_to_a_day_that_kept_the_action_undoes_the_move() {
+    let (friday, monday) = (date(2027, 1, 8), date(2027, 1, 11));
+    let mut a = open_action(friday);
+    a.reschedule(monday, monday).unwrap();
+    a.reschedule(friday, monday).unwrap();
+    assert_eq!(a.do_date(), friday);
+    assert!(a.passed_days().is_empty());
+    assert!(a.is_on(friday) && !a.is_on(monday));
 }
 
 #[test]

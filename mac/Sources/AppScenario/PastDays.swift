@@ -1,0 +1,135 @@
+import AppDriving
+import LifeOSDomain
+
+/// Comes back after a day, and after three weeks: sorts out what was left, and
+/// corrects what the past days say.
+extension Scenario {
+    func pastDays() async throws {
+        try await seed(repository, today: today)
+        let tuesday = today.adding(-2), wednesday = today.adding(-1)
+        for title in ["Return the library books", "Descale the kettle", "Back up the laptop"] {
+            try await repository.create(Action(title: try Title(title), doDate: tuesday, priority: .p3, link: .none))
+        }
+        var app = try open()
+        func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
+        func day(_ day: Day) async throws -> DaySnapshot { try await repository.day(day, in: life()) }
+        func overdue() async throws -> Int { try await life().overdue.count }
+        func value(_ tracker: String, on date: Day) async throws -> TrackedValue? {
+            let day = try await day(date)
+            return day.life.trackers.first { $0.name == tracker }.flatMap { day.values[$0.id] }
+        }
+        func undo() { app.key(6, .maskCommand) }
+        let anika = "Reply to Anika about the contract", insurance = "Renew car insurance"
+
+        print("today first, then the Backlog")
+        try app.see("Backlog, 5")
+        let names = app.names()
+        try check(names.firstIndex(of: "Today, 6")! < names.firstIndex(of: "Backlog, 5")!, "Today above the Backlog")
+        try app.see("Open Fieldnote to customers, Work I would show my kids, 2 today, 1 overdue, 120 days to target")
+        try shoot(app, "past-days-backlog")
+
+        print("a success Action that was left open comes back with one press")
+        try app.press("Star \(anika) for today")
+        try app.see("Three is the most for one day.")
+        try check(try await action(anika)?.doDate == wednesday, "a refused star to move nothing")
+        try app.press("Star Call Mum about the March visit")
+        try await stored("room for a star") { try await day(today).entry.success.count == 2 }
+        try app.press("Star \(anika) for today")
+        try await stored("it as a success Action of today") {
+            guard let reply = try await action(anika) else { return false }
+            return try await day(today).entry.isStarred(reply.id) && reply.doDate == today
+        }
+        try await stored("its star on the day it left too") { try await day(wednesday).entry.success.count == 3 }
+        undo()
+        try await stored("both as before") {
+            let stars = try await day(today).entry.success.count
+            return try await action(anika)?.doDate == wednesday && stars == 2
+        }
+
+        print("the whole Backlog moves at once")
+        try app.press("Move all in the Backlog")
+        try app.see("Move all 5 to")
+        try shoot(app, "past-days-move-all")
+        try app.press("Tomorrow")
+        try app.see("Moved 5 to tomorrow")
+        try await stored("no Backlog") { try await overdue() == 0 }
+        try app.gone("Backlog, 5")
+        undo()
+        try await stored("all of it back on one ⌘Z") { try await overdue() == 5 }
+        try app.see("Backlog, 5")
+        try app.press("Move all in the Backlog")
+        try app.press("Today")
+        try await stored("all of it as due today") { try await overdue() == 0 }
+
+        print("the day that they left keeps its score")
+        try app.press("Day before")
+        try app.see("Wednesday, 27 January")
+        try app.see("A success if, 2 of 3 done")
+        try app.see("Moved to 28 Jan")
+        try shoot(app, "past-days-moved")
+
+        print("what was done that day after all")
+        try app.press("Complete \(anika)")
+        try await stored("it as done on that day") { try await action(anika)?.completedOn == wednesday }
+        try app.see("A success if, 3 of 3 done")
+        undo()
+        try await stored("it as open") { try await action(anika)?.isOpen == true }
+        try app.see("A success if, 2 of 3 done")
+        try app.press("Back to today")
+        undo()
+        try await stored("the Backlog again") { try await overdue() == 5 }
+        try app.press("\(insurance), Urgent")
+        try app.press("More for \(insurance)")
+        try shoot(app, "past-days-done-on")
+        try app.press("Done on 26 Jan")
+        try await stored("the day it was done") { try await action(insurance)?.completedOn == tuesday }
+        try app.see("Done on Tue 26 Jan")
+
+        print("a forgotten value and a wrong one")
+        try app.press("Day before")
+        try app.enter("7.1", into: "Sleep")
+        try await stored("the right number") { try await value("Sleep", on: wednesday) == .number("7.1") }
+        try app.press("Energy 5")
+        try await stored("another value") { try await value("Energy", on: wednesday) == .scale(5) }
+        try app.enter("Priya signed up alone.", into: "Reflection")
+        try await stored("the reflection of that day") {
+            try await day(wednesday).entry.reflection == "Priya signed up alone."
+        }
+        try check(try await day(today).entry.reflection.isEmpty, "today to keep its own")
+        try app.press("End of day")
+        try app.see("How did the day go?")
+        try shoot(app, "past-days-end-of-day")
+
+        print("Week leads to the day that a value is of")
+        try app.press("Week")
+        try app.see("3 overdue")
+        try shoot(app, "past-days-week")
+        try app.press("Sleep, Monday, 25 January, 6.8 h")
+        try app.see("Monday, 25 January")
+        try app.enter("6.5", into: "Sleep")
+        try await stored("the corrected number") { try await value("Sleep", on: today.monday) == .number("6.5") }
+        app.quit()
+
+        print("what cannot move stays")
+        let strength = try await life().alignment.routines.first { $0.title == "Strength session" }!.id
+        for day in [wednesday, today] { try await repository.addToday(strength, today: day) }
+        app = try open()
+        try app.see("Backlog, 5")
+        try app.press("Move all in the Backlog")
+        try app.press("Today")
+        try app.see("Moved 4 to today")
+        try await stored("the one left") { try await life().overdue.map(\.title.text) == ["Strength session"] }
+        try check(app.names().contains { $0.hasPrefix("1 could not move. ") }, "the reason to show")
+        try shoot(app, "past-days-one-stayed")
+        app.quit()
+
+        print("after three weeks")
+        app = try open(on: today.adding(21))
+        try app.see("Thursday, 18 February")
+        try shoot(app, "past-days-three-weeks")
+        try app.press("Week")
+        try app.see("This week")
+        try check(!app.names().contains { $0.contains("0 done") || $0.contains("0 of") }, "no counts of nothing")
+        try shoot(app, "past-days-three-weeks-week")
+    }
+}

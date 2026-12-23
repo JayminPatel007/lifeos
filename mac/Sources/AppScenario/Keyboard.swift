@@ -77,7 +77,7 @@ extension Scenario {
 
         print("an Action left over from another day")
         let late = "Renew car insurance, Urgent"
-        for _ in 1...3 { app.key(down) }
+        for _ in 1...11 { app.key(down) }
         try selects(late)
         app.key(enter)
         try typeBlind("today", into: "Move to date", "on Return")

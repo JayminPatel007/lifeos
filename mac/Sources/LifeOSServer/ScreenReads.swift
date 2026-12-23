@@ -16,7 +16,7 @@ extension GRPCRepository {
 
             let duoCycle = try await current
             return try await LifeData(
-                today: today, alignment: Alignment(records), actions: actions,
+                today: today, alignment: Alignment(records), actions: actions.all, openSuccess: actions.openSuccess,
                 duoCycle: duoCycle.hasDuoCycle ? DuoCycle(duoCycle.duoCycle) : nil,
                 nextDuoCycle: (thisYear + nextYear).filter { $0.start > today }.min { $0.start < $1.start },
                 trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
@@ -24,20 +24,23 @@ extension GRPCRepository {
         }
     }
 
-    /// Every open Action, and what was done or dropped in the last nine weeks, which
-    /// holds a whole DuoCycle, and in `week`.
-    private func readActions(today: Day, week: Day) async throws -> [Action] {
+    private typealias Actions = (all: [Action], openSuccess: Set<RecordID<Action>>)
+
+    /// Every open Action, and what was on a day of the last nine weeks, which
+    /// hold a whole DuoCycle, or of `week`.
+    private func readActions(today: Day, week: Day) async throws -> Actions {
         async let recent = readActions(from: today.adding(-63), to: max(today, today.monday.adding(6)))
         guard week < today.adding(-63) else { return try await recent }
         async let old = readActions(from: week, to: week.adding(6))
         let known = try await recent
-        let ids = Set(known.map(\.id))
-        return try await known + old.filter { !ids.contains($0.id) }
+        let ids = Set(known.all.map(\.id))
+        return try await (known.all + old.all.filter { !ids.contains($0.id) }, known.openSuccess)
     }
 
-    private func readActions(from: Day, to: Day) async throws -> [Action] {
-        try await focus.listActions(.with { ($0.from, $0.to) = (from.iso, to.iso) }, options: Self.options)
-            .actions.map(Action.init)
+    private func readActions(from: Day, to: Day) async throws -> Actions {
+        let reply = try await focus.listActions(
+            .with { ($0.from, $0.to) = (from.iso, to.iso) }, options: Self.options)
+        return (try reply.actions.map(Action.init), Set(try reply.openSuccessIds.map { try RecordID(wire: $0) }))
     }
 
     private func readCycles(startingIn year: Int) async throws -> [DuoCycle] {

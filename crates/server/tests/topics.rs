@@ -511,6 +511,7 @@ async fn a_topic_change_racing_a_reschedule_keeps_both() {
                 .reschedule_action(RescheduleActionRequest {
                     id,
                     to: TOMORROW.into(),
+                    today: TODAY.into(),
                 })
                 .await
                 .map(drop)

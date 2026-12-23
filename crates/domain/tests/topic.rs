@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Goal, GoalId, LifeAspirationId, Priority, Title,
@@ -26,6 +28,7 @@ fn action(title: &str, do_date: NaiveDate, priority: Priority, state: ActionStat
         ActionLink::None,
         TopicSet::empty(),
         None,
+        BTreeSet::new(),
     )
 }
 

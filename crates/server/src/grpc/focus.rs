@@ -102,9 +102,13 @@ impl FocusService for Focus {
                 format!("the range is over {MAX_LISTED_DAYS} days"),
             ));
         }
-        let actions = self.zone.list_actions(from..=to).await.map_err(status)?;
+        let (actions, open_success) = self.zone.list_actions(from..=to).await.map_err(status)?;
         Ok(Response::new(pb::ListActionsResponse {
             actions: actions.iter().map(to_proto).collect(),
+            open_success_ids: open_success
+                .into_iter()
+                .map(|id| Uuid::from(id).to_string())
+                .collect(),
         }))
     }
 
@@ -128,7 +132,12 @@ impl FocusService for Focus {
         let req = request.into_inner();
         let id = parse_id(&req.id)?;
         let to = parse_date("to", &req.to)?;
-        let action = self.zone.reschedule_action(id, to).await.map_err(status)?;
+        let today = parse_date("today", &req.today)?;
+        let action = self
+            .zone
+            .reschedule_action(id, to, today)
+            .await
+            .map_err(status)?;
         Ok(Response::new(pb::RescheduleActionResponse {
             action: Some(to_proto(&action)),
         }))
@@ -338,5 +347,11 @@ pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
         },
         topic_ids: topic_ids(action.topics()),
         time: action.time().map(|t| t.to_string()),
+        passed_days: action
+            .passed_days()
+            .iter()
+            .copied()
+            .map(format_date)
+            .collect(),
     }
 }

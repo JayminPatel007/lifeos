@@ -139,8 +139,9 @@ public struct TrackerSummary: Equatable, Sendable {
     public init(tracker: RecordID<Tracker>, daysRecorded: Int, average: String?, yesDays: Int?) {
         (self.tracker, self.daysRecorded, self.average, self.yesDays) = (tracker, daysRecorded, average, yesDays)
     }
-    /// "7.0 h", "3.3", or "3 of 4".
+    /// "7.0 h", "3.3", or "3 of 4". Empty with no value.
     public func text(for tracker: Tracker) -> String {
+        if daysRecorded == 0 { return "" }
         if let yesDays { return "\(yesDays) of \(daysRecorded)" }
         return average.map(tracker.text(ofNumber:)) ?? ""
     }

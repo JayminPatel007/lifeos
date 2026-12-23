@@ -141,7 +141,7 @@ fn a_moved_action_loses_its_star_and_one_still_on_the_day_keeps_it() {
     assert_eq!(entry.success(), [action.id()]);
     assert_eq!(entry.version(), 1);
 
-    action.reschedule(date(12)).unwrap();
+    action.reschedule(date(12), today()).unwrap();
     entry.unstar_if_gone(&action);
     assert!(entry.success().is_empty());
     assert_eq!(entry.version(), 2);
@@ -176,6 +176,22 @@ fn an_action_dropped_after_the_day_keeps_its_star_and_the_entry_can_still_be_sav
         .unwrap();
 
     assert_eq!(entry.success(), [action.id()]);
+}
+
+#[test]
+fn an_action_moved_after_the_day_keeps_its_star_and_the_entry_can_still_be_saved() {
+    let mut action = action_on(today());
+    let mut entry = DailyEntry::empty(today());
+    entry.star(&action).unwrap();
+
+    action.reschedule(date(12), date(12)).unwrap();
+    entry.unstar_if_gone(&action);
+    entry
+        .replace(std::slice::from_ref(&action), "The run was too long.")
+        .unwrap();
+
+    assert_eq!(entry.success(), [action.id()]);
+    assert_eq!(entry.reflection(), "The run was too long.");
 }
 
 #[test]

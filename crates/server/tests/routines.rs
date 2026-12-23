@@ -176,6 +176,7 @@ async fn add_today_twice_on_one_day_returns_the_same_action_and_stores_one_row()
             priority: Priority::P2.into(),
             completed_on: None,
             dropped_on: None,
+            passed_days: vec![],
             project_id: None,
             routine_id: Some(run.id.clone()),
             topic_ids: vec![],
@@ -401,6 +402,7 @@ async fn moving_a_routines_action_onto_a_day_it_has_one_is_failed_precondition()
         .reschedule_action(RescheduleActionRequest {
             id: today.id.clone(),
             to: TOMORROW.into(),
+            today: TODAY.into(),
         })
         .await
         .unwrap_err();
@@ -497,6 +499,7 @@ async fn a_routine_puts_itself_on_the_list_once_on_each_of_its_days() {
         .reschedule_action(RescheduleActionRequest {
             id: planned[0].id.clone(),
             to: "2027-01-29".into(),
+            today: TODAY.into(),
         })
         .await
         .expect("RescheduleAction succeeds");

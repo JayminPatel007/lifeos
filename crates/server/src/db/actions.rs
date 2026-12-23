@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
 
 use chrono::{NaiveDate, NaiveTime};
@@ -13,13 +14,13 @@ use uuid::Uuid;
 use crate::db::cycles::store_entry;
 use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 
-/// The columns of an `ActionRow` for the Action `a`, its Topic ids and the
-/// day it was dropped last.
+/// The columns of an `ActionRow` for the Action `a`.
 macro_rules! action_columns {
     () => {
         "a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, a.routine_id, \
          a.do_time, ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
-         ORDER BY l.topic_id), a.dropped_on"
+         ORDER BY l.topic_id), a.dropped_on, \
+         ARRAY(SELECT p.day FROM action_passed_days p WHERE p.action_id = a.id)"
     };
 }
 
@@ -49,7 +50,7 @@ pub enum DbError {
 }
 
 /// id, title, do_date, priority, completed_on, project_id, routine_id, do_time,
-/// topic ids, dropped_on.
+/// topic ids, dropped_on, passed days.
 type ActionRow = (
     Uuid,
     String,
@@ -61,6 +62,7 @@ type ActionRow = (
     Option<NaiveTime>,
     Vec<Uuid>,
     Option<NaiveDate>,
+    Vec<NaiveDate>,
 );
 /// An `ActionRow` and the title of the Project or Routine it links to.
 type FocusRow = (
@@ -74,6 +76,7 @@ type FocusRow = (
     Option<NaiveTime>,
     Vec<Uuid>,
     Option<NaiveDate>,
+    Vec<NaiveDate>,
     Option<String>,
 );
 
@@ -126,14 +129,15 @@ impl ActionRepository for PgActions {
         })
     }
 
-    /// Only a Topic change needs a transaction: the row's UPDATE takes the
-    /// row lock that keeps two Topic changes of one Action from interleaving.
+    /// Only a change of the Topics or the passed days needs a transaction: the
+    /// row's UPDATE takes the row lock that keeps two Topic changes of one
+    /// Action from interleaving.
     async fn update(&self, action: &Action, loaded: &Action) -> Result<ActionUpdate, DbError> {
-        if action.topics() == loaded.topics() {
+        if action.topics() == loaded.topics() && action.passed_days() == loaded.passed_days() {
             return update_row(&self.pool, action, loaded).await;
         }
         let mut tx = self.pool.begin().await?;
-        let updated = update_with_topics(&mut tx, action, loaded).await?;
+        let updated = update_whole(&mut tx, action, loaded).await?;
         if updated == ActionUpdate::Stored {
             tx.commit().await?;
         }
@@ -171,7 +175,7 @@ impl ActionRepository for PgActions {
                 }
             }
         }
-        let updated = update_with_topics(&mut tx, action, loaded).await?;
+        let updated = update_whole(&mut tx, action, loaded).await?;
         if updated == ActionUpdate::Stored {
             tx.commit().await?;
         }
@@ -208,6 +212,7 @@ impl ActionRepository for PgActions {
             time,
             topics,
             dropped_on,
+            passed_days,
             link_title,
         ) in rows
         {
@@ -222,6 +227,7 @@ impl ActionRepository for PgActions {
                 time,
                 topics,
                 dropped_on,
+                passed_days,
             ))?;
             if let Some(link_title) = link_title {
                 let link_title = Title::parse(&link_title).map_err(|e| DbError::BadRow {
@@ -288,17 +294,18 @@ impl ActionRepository for PgActions {
         rows.into_iter().map(parse_row).collect()
     }
 
-    async fn open_or_ended_in(
-        &self,
-        days: RangeInclusive<NaiveDate>,
-    ) -> Result<Vec<Action>, DbError> {
+    /// Each condition uses an index of its own.
+    async fn open_or_on(&self, days: RangeInclusive<NaiveDate>) -> Result<Vec<Action>, DbError> {
         let rows: Vec<ActionRow> = sqlx::query_as(concat!(
             "SELECT ",
             action_columns!(),
-            " FROM actions a WHERE (a.completed_on IS NULL AND a.dropped_on IS NULL) \
-             OR a.completed_on BETWEEN $1 AND $2 \
-             OR a.dropped_on BETWEEN $1 AND $2 \
-             OR (a.dropped_on IS NOT NULL AND a.do_date BETWEEN $1 AND $2) \
+            " FROM actions a WHERE a.id IN ( \
+             SELECT id FROM actions WHERE (completed_on IS NULL AND dropped_on IS NULL) \
+             OR completed_on BETWEEN $1 AND $2 \
+             OR dropped_on BETWEEN $1 AND $2 \
+             OR do_date BETWEEN $1 AND $2 \
+             UNION \
+             SELECT action_id FROM action_passed_days WHERE day BETWEEN $1 AND $2) \
              ORDER BY a.do_date, a.id"
         ))
         .bind(days.start())
@@ -331,19 +338,74 @@ impl ActionRepository for PgActions {
     }
 }
 
-/// `update_row` inside `conn`'s transaction, then, if the row was stored and
-/// the Topics changed, the Topics. The caller commits only on `Stored`.
-async fn update_with_topics(
+/// `update_row` inside `conn`'s transaction, with the passed days and the
+/// Topics if they changed. The caller commits only on `Stored`.
+///
+/// A star names the Action either on its day or on a passed day. So a new
+/// passed day takes its star before the row moves off it, and one that the
+/// row moves back to gives its star up after.
+async fn update_whole(
     conn: &mut PgConnection,
     action: &Action,
     loaded: &Action,
 ) -> Result<ActionUpdate, DbError> {
+    let id = Uuid::from(action.id());
+    let days = |of: &Action, but_not: &Action| -> Vec<NaiveDate> {
+        let days = of.passed_days().difference(but_not.passed_days());
+        days.copied().collect()
+    };
+    let (kept, back) = (days(action, loaded), days(loaded, action));
+    // The same first lock as `store_entry`, which writes the stars too.
+    sqlx::query("SELECT FROM daily_entries WHERE date = ANY($1 || $2) FOR UPDATE")
+        .bind(&kept)
+        .bind(&back)
+        .execute(&mut *conn)
+        .await?;
+    if !kept.is_empty() {
+        sqlx::query(
+            "INSERT INTO action_passed_days (action_id, day) SELECT $1, unnest($2::date[]) \
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(id)
+        .bind(&kept)
+        .execute(&mut *conn)
+        .await?;
+        set_star_passed(conn, id, &kept, true).await?;
+    }
     let updated = update_row(&mut *conn, action, loaded).await?;
-    if updated != ActionUpdate::Stored || action.topics() == loaded.topics() {
+    if updated != ActionUpdate::Stored {
+        return Ok(updated);
+    }
+    if !back.is_empty() {
+        set_star_passed(conn, id, &back, false).await?;
+        sqlx::query("DELETE FROM action_passed_days WHERE action_id = $1 AND day = ANY($2)")
+            .bind(id)
+            .bind(&back)
+            .execute(&mut *conn)
+            .await?;
+    }
+    if action.topics() == loaded.topics() {
         return Ok(updated);
     }
     let missing = replace_topics(conn, &ACTION_TOPICS, action.id().into(), action.topics()).await?;
     Ok(missing.map_or(ActionUpdate::Stored, ActionUpdate::TopicMissing))
+}
+
+async fn set_star_passed(
+    conn: &mut PgConnection,
+    action: Uuid,
+    days: &[NaiveDate],
+    has_passed: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE daily_entry_stars SET has_passed = $3 WHERE action_id = $1 AND date = ANY($2)",
+    )
+    .bind(action)
+    .bind(days)
+    .bind(has_passed)
+    .execute(conn)
+    .await
+    .map(|_| ())
 }
 
 /// Stores `action` over the row that still holds `loaded`.
@@ -416,7 +478,19 @@ fn written(result: Result<PgQueryResult, sqlx::Error>) -> Result<Written, DbErro
 /// The one place a stored row becomes an `Action`. A row the domain rejects
 /// is an error for the request, not a panic.
 fn parse_row(
-    (id, title, do_date, priority, completed_on, project, routine, time, topics, dropped_on): ActionRow,
+    (
+        id,
+        title,
+        do_date,
+        priority,
+        completed_on,
+        project,
+        routine,
+        time,
+        topics,
+        dropped_on,
+        passed_days,
+    ): ActionRow,
 ) -> Result<Action, DbError> {
     let bad = |field, reason: String| DbError::BadRow { id, field, reason };
     let title = Title::parse(&title).map_err(|e| bad("title", e.to_string()))?;
@@ -448,6 +522,7 @@ fn parse_row(
         link,
         topics,
         time,
+        BTreeSet::from_iter(passed_days),
     ))
 }
 

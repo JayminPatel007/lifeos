@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use chrono::NaiveDate;
 
 use crate::{ActionId, ProjectId, RoutineId, TimeOfDay, Title, TopicSet};
@@ -53,10 +55,12 @@ pub struct Action {
     link: ActionLink,
     topics: TopicSet,
     time: Option<TimeOfDay>,
+    /// Never holds the Do Date.
+    passed_days: BTreeSet<NaiveDate>,
 }
 
 impl Action {
-    /// A new Action is open and has no Topics and no time.
+    /// A new Action is open and has no Topics, no time, and no passed days.
     pub fn create(
         id: ActionId,
         title: Title,
@@ -73,6 +77,7 @@ impl Action {
             link,
             TopicSet::empty(),
             None,
+            BTreeSet::new(),
         )
     }
 
@@ -88,7 +93,9 @@ impl Action {
         link: ActionLink,
         topics: TopicSet,
         time: Option<TimeOfDay>,
+        mut passed_days: BTreeSet<NaiveDate>,
     ) -> Self {
+        passed_days.remove(&do_date);
         Self {
             id,
             title,
@@ -98,6 +105,7 @@ impl Action {
             link,
             topics,
             time,
+            passed_days,
         }
     }
 
@@ -133,13 +141,25 @@ impl Action {
         self.time
     }
 
+    /// The days that passed with the Action still open on them, before it was
+    /// moved to another day.
+    pub fn passed_days(&self) -> &BTreeSet<NaiveDate> {
+        &self.passed_days
+    }
+
     /// True when the Action belongs to `day`: its Do Date is `day`, and it was
     /// not dropped before `day` had passed. A day that has passed keeps the
-    /// Actions it had, so dropping one later changes nothing there.
+    /// Actions it had, so dropping or moving one later changes nothing there.
     pub fn is_on(&self, day: NaiveDate) -> bool {
         let is_gone =
             matches!(self.state, ActionState::Dropped { dropped_on } if dropped_on <= day);
-        self.do_date == day && !is_gone
+        self.passed_days.contains(&day) || (self.do_date == day && !is_gone)
+    }
+
+    /// True when the Action was done by the end of `day`. What `day` records
+    /// as done, since doing an Action later does not change that day.
+    pub fn is_done_by(&self, day: NaiveDate) -> bool {
+        matches!(self.state, ActionState::Done { completed_on } if completed_on <= day)
     }
 
     /// True when `other` carries the id, title, Do Date, priority and link
@@ -154,9 +174,16 @@ impl Action {
             && self.link == other.link
     }
 
-    pub fn reschedule(&mut self, to: NaiveDate) -> Result<(), ActionError> {
+    /// Moves the Do Date to `to`. A move before the old Do Date has passed is a
+    /// change of plan, and the Action leaves that day. After that, the old
+    /// day keeps it. Moving back to a day that kept it undoes the move.
+    pub fn reschedule(&mut self, to: NaiveDate, today: NaiveDate) -> Result<(), ActionError> {
         match self.state {
             ActionState::Open => {
+                if self.do_date < today {
+                    self.passed_days.insert(self.do_date);
+                }
+                self.passed_days.remove(&to);
                 self.do_date = to;
                 Ok(())
             }
@@ -165,12 +192,15 @@ impl Action {
         }
     }
 
-    /// A done Action keeps its first completion date. A dropped one that was
-    /// done after all becomes done.
+    /// A done Action keeps the earlier completion date, so one that was
+    /// completed late can still get the day it was done. A dropped one that
+    /// was done after all becomes done.
     pub fn complete(&mut self, on: NaiveDate) {
-        if !matches!(self.state, ActionState::Done { .. }) {
-            self.state = ActionState::Done { completed_on: on };
-        }
+        let completed_on = match self.state {
+            ActionState::Done { completed_on } => completed_on.min(on),
+            ActionState::Open | ActionState::Dropped { .. } => on,
+        };
+        self.state = ActionState::Done { completed_on };
     }
 
     /// Lets the Action go. A dropped one keeps the day it was first dropped.

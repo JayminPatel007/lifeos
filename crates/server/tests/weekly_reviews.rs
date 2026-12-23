@@ -241,8 +241,9 @@ async fn completing_an_action_changes_the_next_read_of_the_roll_up() {
     let seeded = seed_week(&mut c).await;
     let (_, before) = get(&mut c.cycles, WEEK).await;
 
-    // The starred Action due Wednesday is done on Thursday, and the only
-    // open Action of "Recover" is done on Tuesday, which stalls it.
+    // The starred Action due Wednesday is done on Thursday, so Wednesday
+    // still counts it as not done. The only open Action of "Recover" is done
+    // on Tuesday, which stalls it.
     complete(&mut c.focus, &seeded.call, THU).await;
     complete(&mut c.focus, &seeded.physio, TUE).await;
 
@@ -254,7 +255,7 @@ async fn completing_an_action_changes_the_next_read_of_the_roll_up() {
         after.days[2].success,
         [
             starred(&seeded.run, "Run 5K", true),
-            starred(&seeded.call, "Call mom", true),
+            starred(&seeded.call, "Call mom", false),
         ]
     );
     assert_eq!(after.stalled_projects, 2);

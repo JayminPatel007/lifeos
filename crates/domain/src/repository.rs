@@ -125,8 +125,9 @@ pub trait ActionRepository {
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 
     /// Every open Action, every Action completed or dropped on one of `days`,
-    /// and every dropped one due on one of them, by Do Date, then id.
-    fn open_or_ended_in(
+    /// and every one that is due on one of them or was when it passed, by Do
+    /// Date, then id. So it holds all that those days' lists show.
+    fn open_or_on(
         &self,
         days: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
@@ -358,6 +359,10 @@ pub trait DailyEntryRepository {
         &self,
         week: WeekStart,
     ) -> impl Future<Output = Result<Vec<DailyEntry>, Self::Error>> + Send;
+
+    /// The open Actions that are success Actions of their Do Date, in no set
+    /// order.
+    fn open_success(&self) -> impl Future<Output = Result<Vec<ActionId>, Self::Error>> + Send;
 
     /// Stores `entry` if the stored version is still `loaded`, the version
     /// `entry` was loaded with, and every success Action is still on its day.

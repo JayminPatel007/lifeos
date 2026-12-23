@@ -95,16 +95,26 @@ struct DayScreen: View {
                 Text("Nothing planned for this day.").type(13.5).foregroundStyle(theme.text3).padding(8)
             }
             ForEach(plan.sections, id: \.kind) { section in
-                HStack(spacing: 8) {
-                    if case .success = section.kind {
-                        Icon(glyph: .star, filled: true).foregroundStyle(theme.star).offset(y: 2.25)
+                HStack(alignment: .bottom, spacing: 14) {
+                    HStack(spacing: 8) {
+                        if case .success = section.kind {
+                            Icon(glyph: .star, filled: true).foregroundStyle(theme.star).offset(y: 2.25)
+                        }
+                        Text(section.title).type(13.5, 650)
+                        Text(section.count).type(13.5).foregroundStyle(theme.text3)
                     }
-                    Text(section.title).type(13.5, 650)
-                    Text(section.count).type(13.5).foregroundStyle(theme.text3)
+                    .frame(height: 18).padding(.leading, 8).padding(.bottom, 4)
+                    .accessibilityElement(children: .combine)
+                    if section.kind == .backlog, section.actions.count > 1 {
+                        Placed { frame in
+                            TextButton(title: "Move all…", name: "Move all in the Backlog") {
+                                store.show(.backlog, under: frame())
+                            }
+                        }
+                        .disabled(store.isUnreachable)
+                    }
                 }
-                .frame(height: 18).padding(.leading, 8).padding(.bottom, 4)
                 .frame(height: DayLayout.rowHeight, alignment: .bottom)
-                .accessibilityElement(children: .combine)
                 ForEach(section.actions) { ActionRow(store: store, snapshot: snapshot, action: $0) }
             }
         }
@@ -170,12 +180,7 @@ private struct DayHeader: View {
             if store.day != store.today {
                 TextButton(title: "Back to today") { store.open(store.today) }
             }
-            if store.day < store.today {
-                Text(store.reflection).type(15).foregroundStyle(theme.text2)
-                    .lineLimit(1).padding(.leading, 14).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                newAction.padding(.leading, 14)
-            }
+            if store.day < store.today { Spacer(minLength: 0) } else { newAction.padding(.leading, 14) }
             if let failure = store.failure, failure.subject == nil, store.dialog == nil {
                 Text(failure.message).type(13.5).foregroundStyle(theme.error).lineLimit(1).layoutPriority(1)
             }
@@ -235,6 +240,8 @@ private struct ActionRow: View {
     let action: Action
 
     private var isSelected: Bool { store.selection == action.id }
+    /// By the end of the open day.
+    private var isDone: Bool { action.isDone(by: snapshot.day) }
     private var goal: Goal? { snapshot.alignment.goal(servedBy: action) }
 
     var body: some View {
@@ -244,7 +251,7 @@ private struct ActionRow: View {
                     Icon(glyph: .close, size: 12).foregroundStyle(theme.text3).frame(width: 16, height: 16)
                 } else {
                     Checkbox(
-                        name: "Complete \(action.title.text)", isOn: action.isDone,
+                        name: "Complete \(action.title.text)", isOn: isDone,
                         isSaving: store.saving.contains(action.id.uuid)
                     ) { Task { await store.toggleDone(action) } }
                     .disabled(store.isUnreachable || action.isExpected).opacity(action.isExpected ? 0.45 : 1)
@@ -259,13 +266,13 @@ private struct ActionRow: View {
                 if let time = action.time {
                     Text(time.text).type(13.5).monospacedDigit().foregroundStyle(theme.text2).fixedSize()
                 }
-                if action.isOverdue(on: store.today) {
+                if snapshot.day == store.today, action.isOverdue(on: store.today) {
                     Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
                 }
-                if let dropped = action.droppedOn {
-                    if dropped != snapshot.day {
-                        Text("Dropped \(dropped.short(today: store.today))").type(12.5).foregroundStyle(theme.text3).fixedSize()
-                    }
+                if let sequel {
+                    Text(sequel).type(12.5).foregroundStyle(theme.text3).fixedSize()
+                }
+                if action.isDropped {
                     TextButton(title: "Restore", name: "Restore \(action.title.text)") {
                         Task { await store.toggleDone(action) }
                     }
@@ -285,9 +292,10 @@ private struct ActionRow: View {
 
     private var title: some View {
         Button { store.select(action.id) } label: {
-            Text(action.title.text).type(13.5, action.isOpen ? 500 : 400)
-                .strikethrough(action.isDone)
-                .foregroundStyle(action.isOpen ? theme.text : theme.text3)
+            let isOver = isDone || action.isDropped
+            Text(action.title.text).type(13.5, isOver ? 400 : 500)
+                .strikethrough(isDone)
+                .foregroundStyle(isOver ? theme.text3 : theme.text)
                 .lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(.rect)
@@ -296,9 +304,19 @@ private struct ActionRow: View {
         .help(action.title.text)
         .accessibilityLabel(
             [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" },
-             action.isDropped ? "dropped" : nil]
+             action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// What became of it after this day, such as "Moved to 29 Jan".
+    private var sequel: String? {
+        switch action.sequel(after: snapshot.day) {
+        case .done(let day): "Done \(day.short(today: store.today))"
+        case .dropped(let day): "Dropped \(day.short(today: store.today))"
+        case .moved(let day): "Moved to \(day.short(today: store.today))"
+        case nil: nil
+        }
     }
 
     @ViewBuilder private var star: some View {
@@ -310,6 +328,14 @@ private struct ActionRow: View {
             }
             .buttonStyle(.plain).disabled(store.isUnreachable)
             .accessibilityLabel("Star \(action.title.text)").accessibilityValue(isOn ? "on" : "off")
+        } else if snapshot.day == store.today, snapshot.life.openSuccess.contains(action.id) {
+            Button { Task { await store.toggleStar(action) } } label: {
+                Icon(glyph: .star, size: 15).foregroundStyle(theme.star).frame(width: 16).contentShape(.rect)
+            }
+            .buttonStyle(.plain).disabled(store.isUnreachable)
+            .help("A success Action of \(action.doDate.short(today: store.today)). Star it for today.")
+            .accessibilityLabel("Star \(action.title.text) for today")
+            .accessibilityValue("was a success Action")
         } else if isOn, snapshot.day < store.today {
             Icon(glyph: .star, size: 15, filled: true).foregroundStyle(theme.star).frame(width: 16)
                 .accessibilityElement().accessibilityLabel("\(action.title.text) was a success Action")
@@ -413,35 +439,24 @@ private struct DayFooter: View {
                 Text("Trackers open on the day.").foregroundStyle(theme.text3)
                 Spacer()
             } else {
-                if store.day == store.today {
-                    PlainButton("End of day") { store.isEndOfDayOpen.toggle() } label: {
-                        HStack(spacing: 4) {
-                            Text("End of day").type(13.5, 650)
-                            Icon(glyph: .up)
-                        }.foregroundStyle(theme.text).fixedSize().frame(height: 28)
-                    }
+                PlainButton("End of day") { store.isEndOfDayOpen.toggle() } label: {
+                    HStack(spacing: 4) {
+                        Text("End of day").type(13.5, 650)
+                        Icon(glyph: .up)
+                    }.foregroundStyle(theme.text).fixedSize().frame(height: 28)
                 }
                 ForEach(shown) { tracker in
                     HStack(spacing: 8) {
                         Text(tracker.name).fixedSize()
-                        if store.day == store.today {
-                            TrackerInput(store: store, snapshot: snapshot, tracker: tracker)
-                        } else {
-                            Text(text(of: snapshot.values[tracker.id], tracker) ?? "–").type(13.5, 650)
-                                .foregroundStyle(theme.text).fixedSize()
-                        }
+                        TrackerInput(store: store, snapshot: snapshot, tracker: tracker)
                     }
                 }
-                if store.day == store.today {
-                    if trackers.count > shown.count {
-                        PlainButton { store.isEndOfDayOpen = true } label: { Text("\(trackers.count - shown.count) more").fixedSize() }
-                    }
-                    Field(
-                        name: "Reflection", text: $store.reflection, prompt: "How did today go?", height: 32,
-                        status: store.textStatus, leave: store.saveOpenText)
-                } else {
-                    Spacer()
+                if trackers.count > shown.count {
+                    PlainButton { store.isEndOfDayOpen = true } label: { Text("\(trackers.count - shown.count) more").fixedSize() }
                 }
+                Field(
+                    name: "Reflection", text: $store.reflection, prompt: store.reflectionQuestion, height: 32,
+                    status: store.textStatus, leave: store.saveOpenText)
             }
         }
         .type(13.5).foregroundStyle(theme.text2)
@@ -567,7 +582,7 @@ struct EndOfDayPanel: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text("How did today go?").type(14, 650)
+                    Text(store.reflectionQuestion).type(14, 650)
                     Spacer()
                     SaveStatus(text: store.textStatus)
                 }
