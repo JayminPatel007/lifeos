@@ -7,6 +7,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Added
 
 - `lifeos`, a command line for LifeOS. It lists your day and your Active Projects, and adds, completes, reopens, moves, and drops Actions. With `--json`, other programs can read its answers. See [README.md](README.md#use-the-command-line). ([#157])
+- A Raycast extension, with commands to add an Action and to go through your day, and a widget that shows what is open today. See [raycast/README.md](raycast/README.md). ([#157])
 
 ## [1.3.0] - 2026-12-24
 
