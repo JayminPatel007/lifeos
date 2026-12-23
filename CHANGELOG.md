@@ -4,6 +4,10 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+### Fixed
+
+- In Raycast, **Goals and Projects** opens again. It stopped with an error as soon as it opened.
+
 ## [1.4.0] - 2026-12-24
 
 ### Added
