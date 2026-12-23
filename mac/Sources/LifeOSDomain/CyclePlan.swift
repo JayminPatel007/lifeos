@@ -179,5 +179,7 @@ public struct YearSnapshot: Equatable, Sendable {
         (self.cycles, self.reviewsCompleted, self.weeks, self.trackers) = (cycles, reviewsCompleted, weeks, trackers)
     }
     public var notables: [Notable] { life.notables.filter { $0.markedOn.year == review.year } }
-    public var priorities: [DuoCycle.Priority] { cycles.flatMap(\.priorities) }
+    /// The ones there has been a chance to do something about.
+    public var begunCycles: [DuoCycle] { cycles.filter { $0.start <= life.today } }
+    public var priorities: [DuoCycle.Priority] { begunCycles.flatMap(\.priorities) }
 }

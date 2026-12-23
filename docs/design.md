@@ -574,7 +574,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 - **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long, and otherwise 10 to its right.
 - **Dropped Goals** are not shown.
 
-**Footer, 86 high.** Goals completed, priorities achieved, weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
+**Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun, weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
 
 **Annual review.** A page with a back button, the year, and **Complete**.
 
