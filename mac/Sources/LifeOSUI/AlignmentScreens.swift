@@ -18,11 +18,36 @@ private struct AlignmentTabs: View {
                     if let why = current?.why { Text(why).foregroundStyle(theme.text2).fixedSize() }
                 }
                 HStack(spacing: 6) { tabs }.frame(maxWidth: .infinity, alignment: .leading)
-                ScrollView(.horizontal) { HStack(spacing: 6) { tabs } }.scrollIndicators(.never)
+                HStack(spacing: 12) {
+                    ScrollViewReader { reader in
+                        ScrollView(.horizontal) { HStack(spacing: 6) { tabs } }.scrollIndicators(.never)
+                            .task(id: current?.id) { if let current { reader.scrollTo(current.id) } }
+                    }
+                    all
+                }
             }
             .frame(width: space.size.width, height: 47)
         }
         .modifier(HeaderBar(height: 48))
+    }
+
+    /// Where the tabs scroll, this says that there are more, and leads to each.
+    private var all: some View {
+        let aspirations = life.alignment.aspirations
+        return MenuButton(name: "All \(aspirations.count) Life Aspirations") { frame in
+            store.show(
+                .choices(
+                    aspirations.map { aspiration in
+                        Choice(title: aspiration.title, isOn: aspiration.id == current?.id) { store.go(.aspiration(aspiration.id)) }
+                    }), under: frame)
+        } label: {
+            HStack(spacing: 5) {
+                Text("All \(aspirations.count)").type(13.5, 600)
+                Icon(glyph: .down)
+            }
+            .fixedSize().foregroundStyle(theme.text).padding(.horizontal, 12).frame(height: 32)
+            .background(theme.raised, in: .rect(cornerRadius: 8))
+        }
     }
 
     @ViewBuilder private var tabs: some View {

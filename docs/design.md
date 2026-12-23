@@ -373,7 +373,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Section tab
 
-32 high, 13 of side padding, radius 8. The current one is `raised`, `text`, weight 650. The others are `text_2`. In the Alignment Zone a tab starts with a 10 point dot in the aspiration's hue, and ends with the number of things to fix in `attention`, hidden at zero. The current tab says it in words, "2 to fix". The number is underlined and opens the list of what it counts (section 9.3). If the tabs do not fit, the sentence at the right goes first. After that the tabs scroll sideways, the one exception to the no-sideways rule.
+32 high, 13 of side padding, radius 8. The current one is `raised`, `text`, weight 650. The others are `text_2`. In the Alignment Zone a tab starts with a 10 point dot in the aspiration's hue, and ends with the number of things to fix in `attention`, hidden at zero. The current tab says it in words, "2 to fix". The number is underlined and opens the list of what it counts (section 9.3). If the tabs do not fit, the sentence at the right goes first. After that the tabs scroll sideways, the one exception to the no-sideways rule, with the current one in sight. **All 9** then stays at their right, and opens a menu of every Life Aspiration.
 
 ### Action row
 

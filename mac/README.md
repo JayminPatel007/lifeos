@@ -40,6 +40,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `typing` | Leaving typed text in every way, from another screen to quitting, and that none is lost. Also what the app says about a wrong or unlikely value, and when it stops |
 | `keyboard` | The cursor in the field where typing is expected, Tab in reading order, and moving an Action without the mouse |
 | `knowledge` | Interactions, NeuroBits and the Actions they are for, and finding what is half remembered |
+| `crowded` | More of everything than the design draws, and that all of it can still be reached |
 | `zoom` | The keys that change the size, and that nothing is cut off at the largest size in the smallest window, on every screen and in its menus and forms |
 | `first-use` | Empty screens, and building a life from nothing |
 

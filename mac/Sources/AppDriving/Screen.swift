@@ -91,6 +91,9 @@ extension AppDriver {
         return items
     }
 
+    /// Whether something named `name` is there and not scrolled away.
+    package func isInSight(_ name: String) throws -> Bool { try items().contains { $0.name == name && $0.isVisible } }
+
     private func pick(_ name: String, _ number: Int?, from all: [Item], _ kind: String) throws -> Item {
         let named = all.filter { $0.name == name }
         let seen = named.filter(\.isVisible)

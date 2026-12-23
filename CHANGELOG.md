@@ -4,6 +4,10 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+### Changed
+
+- When the tabs of your Life Aspirations do not fit, **All 9** at their right lists every one, and the tab of the open one is always in sight. ([#147])
+
 ### Fixed
 
 - Two quick changes to a DuoCycle priority, a Tracker, or a NeuroBit are both saved. Before, the second could be refused as someone else’s. ([#145])
@@ -197,3 +201,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#133]: https://github.com/JayminPatel007/lifeos/issues/133
 [#145]: https://github.com/JayminPatel007/lifeos/issues/145
 [#146]: https://github.com/JayminPatel007/lifeos/issues/146
+[#147]: https://github.com/JayminPatel007/lifeos/issues/147
