@@ -17,7 +17,6 @@ These are wrong against the design or plainly broken. They are ordered by how of
 |---|---|---|---|
 | 1 | Day, End of day, light theme | The Energy dots are almost invisible. `DayScreen.swift:453` calls `Dots(...).dot(...)` outside a view, so it takes the dark theme's near-white color | Filled dots in `accent`, dark in light, as in `parts-light.png` |
 | 2 | Day, Action menu | The menu opens to the right of ⋯ and covers the Goal cards | Under the row, with ⋯ near its middle, over the list (`menu.png`) |
-| 3 | Day with no Actions | The header says "0 of 0 serve a Goal" | No count (`empty.png`) |
 | 4 | While loading, or when loading fails | The header says "0 DuoCycles under way" and "Pick a Monday", as if there were none | The header as it will be, or shapes in `raised` where it will be (`loading.png`, `error.png`) |
 | 5 | New DuoCycle, start date not a Monday | "Try 8 March" for 2 March, the next Monday | "Try 1 March", the Monday before (section 8, Messages) |
 | 6 | Long lists, every screen | Every row is drawn, even off screen. Day takes 0.5 to 0.6 s with 200 Actions | "Fixed-height rows draw only what is visible. Skip any curve whose row is off screen" (section 10) |
@@ -46,6 +45,7 @@ Here the app follows the doc's text, or adds something small. Each is a choice f
 | DuoCycle header | "1 of 3 achieved" | "1 of 3 achieved, Locked since 11 January" | Small addition |
 | Life Aspiration footer | No ⋯ | ⋯ before **Add a Goal** | Holds the less used actions |
 | NeuroBits side panel | No **Edit** | **Edit** | Section 9.10 asks for it |
+| Week footer | "Weekly review 2 of 5", **Notes**, "1 Project with no next Action" | The week too, **Open review**, "1 to fix" | The review stays on this week when next week is open, and the count opens a list. The drawer has the count in full |
 | Week footer | Step titles wrap on two lines | Some fit on one | Spacing only |
 
 ## Parts the design describes but never drew

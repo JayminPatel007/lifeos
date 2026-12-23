@@ -18,6 +18,9 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - A success Action you left open has a star in the Backlog and comes first there. Clicking the star makes it a success Action of today. ([#119])
 - A Goal can name the Tracker that measures it, in its form. Its card in Day and its Life Aspiration's screen then show the last four weeks, as in "Sleep 7.0 h on average in the last 4 weeks". Your existing Goals have no Tracker until you edit them. ([#130])
 - The Life Aspiration screen says what was last done for the selected Goal, Project, or Routine, and when, as in "Last done Tue 26 Jan, Open a savings account". ([#108])
+- You can star the success Actions of a coming day. Moving or dropping one before its day takes its star. ([#101])
+- A Goal with nothing planned has a button for its next step, in Week, on its card in Day, on its Life Aspiration's screen, and under **Needs attention**. It adds an Action for a Project of the Goal, or first activates or adds what that needs. In a coming week, the Action is for its Monday. ([#98])
+- Year and the annual review show the focus that the review of the year before set. ([#131])
 
 ### Changed
 
@@ -31,6 +34,10 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - The Project lists in New Action and in the Action menu show the Projects under their Goals. ([#123])
 - Topics lists Goals in the same order as Week, DuoCycle, and Year: by Life Aspiration, then by target. ([#124])
 - The Pillars in the Overview are plain text, and no longer look like buttons. ([#125])
+- The counts of things to fix open a list of what they count, each with a button that fixes it: in the Alignment Zone and in the weekly review. ([#88], [#89])
+- A Goal with nothing planned has a dashed amber outline on its Life Aspiration's screen. ([#88])
+- **Notes** in Week is now **Open review**, and says how many reflections the week has. ([#95])
+- **Week** opens the week of the day that is open, such as next week while you plan its Monday. ([#98])
 
 - The reflection, the weekly notes, and the annual review say "Not saved yet" while you type and "Saved" once they are. Return leaves the reflection field, and **Save reflection** closes the End of day panel. ([#92])
 - Escape asks before it closes a form with something typed. ([#126])
@@ -53,6 +60,8 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - An error goes away once you correct the text it is about, in New Action, in forms, and in every other field. It also goes when you cancel the form. ([#112])
 - **Add today** no longer covers one of a Routine's coming days. ([#85])
 - A Routine of a Goal that is not active is drawn quiet and says "Starts with the Goal", in place of **Add today**. ([#122])
+- Day shows your Goals as soon as one is active, also before the first Action. ([#87])
+- The weekly review stays on this week when you open next week to plan it, and says which week it is of. ([#94])
 
 ## [1.1.0] - 2026-12-23
 
@@ -119,12 +128,19 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#84]: https://github.com/JayminPatel007/lifeos/issues/84
 [#85]: https://github.com/JayminPatel007/lifeos/issues/85
 [#86]: https://github.com/JayminPatel007/lifeos/issues/86
+[#87]: https://github.com/JayminPatel007/lifeos/issues/87
+[#88]: https://github.com/JayminPatel007/lifeos/issues/88
+[#89]: https://github.com/JayminPatel007/lifeos/issues/89
 [#90]: https://github.com/JayminPatel007/lifeos/issues/90
 [#91]: https://github.com/JayminPatel007/lifeos/issues/91
 [#92]: https://github.com/JayminPatel007/lifeos/issues/92
 [#93]: https://github.com/JayminPatel007/lifeos/issues/93
+[#94]: https://github.com/JayminPatel007/lifeos/issues/94
+[#95]: https://github.com/JayminPatel007/lifeos/issues/95
+[#98]: https://github.com/JayminPatel007/lifeos/issues/98
 [#99]: https://github.com/JayminPatel007/lifeos/issues/99
 [#100]: https://github.com/JayminPatel007/lifeos/issues/100
+[#101]: https://github.com/JayminPatel007/lifeos/issues/101
 [#102]: https://github.com/JayminPatel007/lifeos/issues/102
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
 [#108]: https://github.com/JayminPatel007/lifeos/issues/108
@@ -146,5 +162,6 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#127]: https://github.com/JayminPatel007/lifeos/issues/127
 [#128]: https://github.com/JayminPatel007/lifeos/issues/128
 [#130]: https://github.com/JayminPatel007/lifeos/issues/130
+[#131]: https://github.com/JayminPatel007/lifeos/issues/131
 [#132]: https://github.com/JayminPatel007/lifeos/issues/132
 [#133]: https://github.com/JayminPatel007/lifeos/issues/133
