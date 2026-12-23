@@ -24,6 +24,20 @@ A build that `scripts/bundle.sh` did not make is always development. [`scripts/i
 
 Docker is opened once per login. If you quit Docker later, the icon says so and leaves it off until you choose **Restart Server**. **Stop Server and Quit** lasts until the next login. The log is `~/Library/Logs/LifeOS/server.log`.
 
+## The command line and the skill
+
+The app contains the `lifeos` command and an [Agent Skill](https://agentskills.io) that tells AI agents how to use it. Installing prod links both, so that shells and agents find them:
+
+| Link | Leads to, in `~/Applications/LifeOS.app` | Read by |
+| --- | --- | --- |
+| `~/.local/bin/lifeos` | `Contents/Helpers/lifeos` | Your shell, agents, Raycast |
+| `~/.agents/skills/lifeos` | `Contents/Resources/skills/lifeos` | Codex, Cursor, Gemini CLI |
+| `~/.claude/skills/lifeos` | `Contents/Resources/skills/lifeos` | Claude Code |
+
+If something else is already at one of these paths, such as a file or folder of your own, or a link to another place, it stays, and the install prints a warning that says what is there. Move it away and run `scripts/links.sh make` to get the link. A problem with a link never stops an install or puts the old app back.
+
+A rehearsal makes no links and removes none. [`scripts/links.sh`](../scripts/links.sh) holds these rules.
+
 ## Release
 
 1. Merge your work to `main` on GitHub.
@@ -57,6 +71,16 @@ An old server refuses a database that a newer one has migrated, and the script t
 ```sh
 scripts/deploy.sh 1.1.0 ~/Library/Application\ Support/LifeOS/backups/20270104-090000-before-1.2.0.dump
 ```
+
+Going back to a release without the command or the skill, such as 1.3.0, also removes their links. The next release that has them makes them again.
+
+## Uninstall
+
+```sh
+scripts/uninstall.sh
+```
+
+This removes the app, its login item, and the links that lead into it. The database, the backups, and the releases stay. The script says where they are.
 
 ## Limits
 

@@ -7,6 +7,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Added
 
 - `lifeos`, a command line for LifeOS. It lists your day and your Active Projects, and adds, completes, reopens, moves, and drops Actions. With `--json`, other programs can read its answers. See [README.md](README.md#use-the-command-line). ([#157])
+- Installing LifeOS puts `lifeos` in `~/.local/bin`, and gives Claude Code, Codex, Cursor, and Gemini CLI a skill for it. You can ask them "What should I do today?" A file of your own in one of those places stays as it is. See [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill). ([#157])
 
 ## [1.3.0] - 2026-12-24
 

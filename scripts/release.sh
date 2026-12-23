@@ -35,7 +35,9 @@ cd "$checkout"
 docker compose up -d --wait
 swift test --package-path mac &
 swift_tests=$!
-cargo test -p domain -p server
+# The tests of cli run the built server.
+cargo build -p server
+cargo test -p domain -p server -p cli
 wait $swift_tests
 
 scripts/bundle.sh "$version" "$support/releases/$version/$name.app"
