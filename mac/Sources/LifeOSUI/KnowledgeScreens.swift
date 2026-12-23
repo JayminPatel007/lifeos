@@ -115,8 +115,7 @@ private struct SearchField: View {
     var body: some View {
         HStack(spacing: 9) {
             Icon(glyph: .search).foregroundStyle(theme.text3)
-            TextField("Search Knowledge", text: $store.search, prompt: Text("Search").foregroundStyle(theme.text3))
-                .textFieldStyle(.plain).type(13.5).focused($isFocused).accessibilityLabel("Search Knowledge")
+            PlainField(name: "Search Knowledge", text: $store.search, prompt: "Search").type(13.5).focused($isFocused)
                 .onSubmit { if let first = hits.first { store.open(first) } }
         }
         .padding(.horizontal, 12).frame(minWidth: 120, maxWidth: 240).frame(height: 36)
@@ -1024,22 +1023,18 @@ private struct NewInteraction: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: 11) {
                 if draft.date != nil {
-                    TextField(
-                        "Interaction date", text: Binding(get: { draft.date ?? "" }, set: { draft.date = $0 }),
-                        prompt: Text("YYYY-MM-DD").foregroundStyle(theme.text3)
+                    PlainField(
+                        name: "Interaction date", text: Binding(get: { draft.date ?? "" }, set: { draft.date = $0 }),
+                        prompt: "YYYY-MM-DD", color: isBad ? theme.error : nil
                     )
-                    .textFieldStyle(.plain).frame(width: 82).foregroundStyle(isBad ? theme.error : theme.text)
-                    .onSubmit(add).accessibilityLabel("Interaction date")
+                    .frame(width: 82).onSubmit(add)
                 } else {
                     PlainButton("Change the date") { draft.date = store.today.iso } label: {
                         Text("Today").foregroundStyle(theme.text2)
                     }
                 }
-                TextField(
-                    "What you talked about", text: $draft.note,
-                    prompt: Text("What you talked about").foregroundStyle(theme.text3), axis: .vertical
-                )
-                .textFieldStyle(.plain).onSubmit(add).accessibilityLabel("What you talked about")
+                PlainField(name: "What you talked about", text: $draft.note, prompt: "What you talked about", axis: .vertical)
+                    .onSubmit(add)
             }
             .type(13.5).padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: 36)
             .background(theme.raised, in: .rect(cornerRadius: 8)).disabled(store.isUnreachable)

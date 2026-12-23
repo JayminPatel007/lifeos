@@ -72,7 +72,19 @@ public struct DayPlan: Equatable, Sendable {
         public let daysToTarget: Int
         /// What the Goal's Tracker says, or `nil`.
         public let measure: String?
+        /// Monday to Sunday.
         public let squares: [Square]
+        /// The squares in words, such as "Mon 2 done, Fri planned".
+        public var weekText: String {
+            let days = zip(Weekdays.names, squares).compactMap { name, square -> String? in
+                switch square {
+                case .empty: nil
+                case .planned: "\(name.prefix(3)) planned"
+                case .done(let count): "\(name.prefix(3)) \(count) done"
+                }
+            }
+            return days.isEmpty ? "Nothing this week" : days.joined(separator: ", ")
+        }
 
         public var isLate: Bool { daysToTarget < 0 }
         /// What follows the number of days.

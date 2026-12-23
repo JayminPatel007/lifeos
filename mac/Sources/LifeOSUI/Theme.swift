@@ -40,7 +40,7 @@ public struct Theme: Equatable, Sendable {
     var attention: Color { pick(0xf3b14f, 0x8f4b00) }
     var error: Color { pick(0xff8379, 0xc0332a) }
     var done: Color { pick(0x70cfa0, 0x13734f) }
-    var star: Color { pick(0xf5c451, 0xcc930a) }
+    var star: Color { pick(0xf5c451, 0x8f6300) }
     var accentHover: Color { pick(0xffffff, 0x34375a) }
     var notable: Color { pick(0xee86ac, 0xb83a6c) }
     var scrim: Color { isDark ? RGB(0x07080b).color.opacity(0.72) : RGB(0x15172a).color.opacity(0.45) }
@@ -61,7 +61,7 @@ public struct Theme: Equatable, Sendable {
             case .lime: (0xa8c653, 0x5b7010)
             case .rose: (0xf288b9, 0xb0356f)
             case .tan: (0xc9a58a, 0x7d5a43)
-            case nil: (0x777c8c, 0x8d91a3)
+            case nil: (0x777c8c, 0x80849a)
             }
         return RGB(isDark ? dark : light)
     }
@@ -70,7 +70,6 @@ public struct Theme: Equatable, Sendable {
     func card(_ hue: Hue) -> Color { rgb(hue).mixed(isDark ? 0.20 : 0.13, into: panelRGB).color }
     func chip(_ hue: Hue?) -> Color { rgb(hue).mixed(0.34, into: panelRGB).color }
     func edge(_ hue: Hue) -> Color { rgb(hue).mixed(0.55, into: panelRGB).color }
-    func strong(_ hue: Hue) -> Color { rgb(hue).mixed(0.78, into: panelRGB).color }
 }
 
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.dark }

@@ -117,6 +117,7 @@ private struct World {
     #expect(plan.cards.map(\.goal.title) == ["Run", "Sleep"], "dry Goals come last")
     #expect(plan.cards[0].status == "1 today")
     #expect(plan.cards[0].squares == [.empty, .done(2), .empty, .planned, .empty, .empty, .empty])
+    #expect(plan.cards[0].weekText == "Tue 2 done, Thu planned")
     #expect(plan.cards[1].isDry && plan.cards[1].status == "Nothing today")
     #expect(plan.withoutGoal == [w.home])
 }

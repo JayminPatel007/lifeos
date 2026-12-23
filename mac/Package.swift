@@ -36,6 +36,7 @@ let package = Package(
         // One step at a time in an app that is already running, for scripts/user-test.sh.
         .executableTarget(name: "AppSession", dependencies: ["AppDriving", "LifeOSServer"]),
         .testTarget(name: "LifeOSDomainTests", dependencies: ["LifeOSDomain"]),
+        .testTarget(name: "LifeOSUITests", dependencies: ["LifeOSUI"]),
         .testTarget(name: "ServerSupervisionTests", dependencies: ["ServerSupervision"]),
     ]
 )
