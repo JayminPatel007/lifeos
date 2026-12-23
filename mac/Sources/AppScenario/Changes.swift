@@ -43,6 +43,17 @@ extension Scenario {
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }
         try app.gone("Buy coffee, P2, serves Six months of savings")
 
+        print("an Action left over from another day")
+        try app.press("Renew car insurance, Urgent")
+        try app.press("More for Renew car insurance")
+        try app.see("Tomorrow")
+        try shoot(app, "menu-backlog")
+        // The view switch has no Today, so this is the menu's.
+        try app.press("Today")
+        try await stored("it as due today") { try await action("Renew car insurance")?.doDate == today }
+        try app.see("Backlog, 1")
+        try app.see("Star Renew car insurance")
+
         print("the keyboard")
         app.key(53)
         app.key(125)
@@ -261,7 +272,7 @@ extension Scenario {
 
         print("the server goes away and comes back")
         try app.press("Focus Zone")
-        try app.see("Backlog, 2")
+        try app.see("Backlog, 1")
         server.stop()
         let bar = "Server unreachable."
         try app.see(bar)

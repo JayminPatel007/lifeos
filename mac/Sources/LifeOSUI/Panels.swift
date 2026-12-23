@@ -149,15 +149,16 @@ private struct ActionMenu: View {
                 PanelHeading(title: "Move to")
                 HStack(spacing: 6) {
                     let monday = store.today.monday.adding(7)
+                    if action.doDate != store.today { dateButton("Today", store.today) }
                     dateButton("Tomorrow", store.today.adding(1))
                     if monday != store.today.adding(1) { dateButton("\(monday.weekdayShort) \(monday.short)", monday) }
-                    Local("") { text in
-                        let day = Day(iso: text.wrappedValue)
-                        Field(
-                            name: "Move to date", text: text, prompt: "YYYY-MM-DD",
-                            isInvalid: text.wrappedValue.count >= 10 && day == nil, height: 30
-                        ) { if let day { move(to: day) } }
-                    }
+                }
+                Local("") { text in
+                    let day = Day(iso: text.wrappedValue)
+                    Field(
+                        name: "Move to date", text: text, prompt: "YYYY-MM-DD",
+                        isInvalid: text.wrappedValue.count >= 10 && day == nil, height: 30
+                    ) { if let day { move(to: day) } }
                 }
             }
             PanelHeading(title: "Project").padding(.top, action.isDone ? 0 : 5)
