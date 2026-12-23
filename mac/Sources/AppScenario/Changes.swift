@@ -200,7 +200,12 @@ extension Scenario {
         try app.see("Invite someone, P2, serves Host twelve dinners")
         try check(try !app.isEnabled("Complete Invite someone"), "a coming Routine to wait for its day")
         try shoot(app, "day-routines")
+        try app.press("DuoCycle")
+        // No “Nothing planned after …” follows the title.
+        try app.see("Host twelve dinners")
+        try shoot(app, "duocycle-routines")
         try app.press("Alignment Zone")
+        try shoot(app, "aspiration-routines")
         try app.press("Add an Action to Fix the long table")
         try app.enter("Buy wood glue", into: "New Action")
         try app.see("Buy wood glue, P2, serves Host twelve dinners")

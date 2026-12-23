@@ -128,6 +128,10 @@ public struct LifeData: Equatable, Sendable {
     public func todaysAction(of routine: Routine) -> Action? {
         actions.first { $0.link == .routine(routine.id) && $0.doDate == today }
     }
+    /// The Actions of `routine` from today on, stored or expected.
+    public func planned(of routine: Routine) -> [Action] {
+        actions.filter { $0.link == .routine(routine.id) && $0.doDate >= today }
+    }
     public func done(for goal: Goal, in days: ClosedRange<Day>) -> Int {
         actions.count { $0.completedOn.map(days.contains) == true && serves($0, goal) }
     }
