@@ -1,0 +1,419 @@
+use std::collections::HashMap;
+use std::fmt;
+
+use chrono::{Days, NaiveDate};
+use clap::{Args, Subcommand, value_parser};
+use domain::{DuoCycle, DuoCycleId, GoalId, Title};
+use proto::lifeos::v1 as pb;
+use serde::Serialize;
+use uuid::Uuid;
+
+use crate::alignment;
+use crate::args::parse_id;
+use crate::date::{Day, parse_date, parse_day};
+use crate::error::{Error, Refusal};
+use crate::goal;
+use crate::server::Server;
+use crate::text::OneLine;
+use crate::version;
+use crate::view::{Answer, Titled, View, iso_date, linked};
+
+#[derive(Debug, PartialEq, Eq, Subcommand)]
+pub enum DuoCycleCommand {
+    /// Show the DuoCycle that holds a day, with its priorities
+    Show {
+        /// The day: today, tomorrow, or YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        on: Day,
+    },
+    /// Start a DuoCycle of eight weeks, with 1 to 3 priorities
+    Create {
+        /// The Monday it starts on
+        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        start: Day,
+        /// What would make it a success. Repeat it for more, up to 3
+        #[arg(long = "priority", value_name = "TITLE", required = true, value_parser = Title::parse)]
+        priorities: Vec<Title>,
+        /// A UUID for the new DuoCycle. A repeat with the same id and start adds nothing
+        #[arg(long, value_name = "UUID", value_parser = parse_id::<DuoCycleId>)]
+        id: Option<DuoCycleId>,
+    },
+    /// Change one priority. After the first week, only achieve and unachieve work
+    #[command(subcommand)]
+    Priority(PriorityCommand),
+}
+
+#[derive(Debug, PartialEq, Eq, Subcommand)]
+pub enum PriorityCommand {
+    /// Add a priority after the others
+    Add {
+        /// The title, in quotes
+        #[arg(value_parser = Title::parse)]
+        title: Title,
+        /// The Goal it moves forward
+        #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
+        goal: Option<GoalId>,
+        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        on: Day,
+    },
+    /// Change a priority's title or its Goal
+    Edit {
+        /// Its number, from 1, as `lifeos duo-cycle show` lists it
+        #[arg(value_name = "N", value_parser = value_parser!(u8).range(1..))]
+        number: u8,
+        #[command(flatten)]
+        change: PriorityChange,
+        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        on: Day,
+        /// Save only if the DuoCycle still has this version, from `lifeos duo-cycle show --json`
+        #[arg(long, value_name = "N")]
+        if_version: Option<i64>,
+    },
+    /// Remove a priority. The ones after it move up by one
+    Remove {
+        /// Its number, from 1, as `lifeos duo-cycle show` lists it
+        #[arg(value_name = "N", value_parser = value_parser!(u8).range(1..))]
+        number: u8,
+        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        on: Day,
+        /// Save only if the DuoCycle still has this version, from `lifeos duo-cycle show --json`
+        #[arg(long, value_name = "N")]
+        if_version: Option<i64>,
+    },
+    /// Mark a priority achieved
+    Achieve {
+        /// Its number, from 1, as `lifeos duo-cycle show` lists it
+        #[arg(value_name = "N", value_parser = value_parser!(u8).range(1..))]
+        number: u8,
+        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        on: Day,
+    },
+    /// Mark a priority not achieved
+    Unachieve {
+        /// Its number, from 1, as `lifeos duo-cycle show` lists it
+        #[arg(value_name = "N", value_parser = value_parser!(u8).range(1..))]
+        number: u8,
+        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        on: Day,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq, Args)]
+#[group(required = true, multiple = true)]
+pub struct PriorityChange {
+    /// The new title, in quotes
+    #[arg(long, value_parser = Title::parse)]
+    title: Option<Title>,
+    /// The Goal it moves forward
+    #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
+    goal: Option<GoalId>,
+    /// Take away its Goal
+    #[arg(long, conflicts_with = "goal")]
+    no_goal: bool,
+}
+
+impl PriorityChange {
+    fn apply(self, priority: &mut pb::DuoPriority) {
+        if let Some(title) = self.title {
+            priority.title = title.as_str().to_owned();
+        }
+        if let Some(goal) = self.no_goal.then_some(None).or(self.goal.map(Some)) {
+            priority.goal_id = goal.map(|id| Uuid::from(id).to_string());
+        }
+    }
+}
+
+impl DuoCycleCommand {
+    pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
+        match self {
+            DuoCycleCommand::Show { on } => Ok(Found::read(server, on.date(today))
+                .await?
+                .view(false)?
+                .into()),
+            DuoCycleCommand::Create {
+                start,
+                priorities,
+                id,
+            } => {
+                let id = id.unwrap_or_else(DuoCycleId::new);
+                let request = pb::CreateDuoCycleRequest {
+                    id: Uuid::from(id).to_string(),
+                    start: start.date(today).to_string(),
+                    priorities: (priorities.iter())
+                        .map(|title| pb::DuoPriority {
+                            title: title.as_str().to_owned(),
+                            goal_id: None,
+                            achieved: false,
+                        })
+                        .collect(),
+                };
+                // A repeat answers with the priorities as they are now, which
+                // may have Goals.
+                let goals = goal_titles(server).await?;
+                let created = server
+                    .call(server.cycles().create_duo_cycle(request))
+                    .await
+                    .map_err(|e| e.of_create("DuoCycle", id))?;
+                let found = Found {
+                    cycle: created.duo_cycle.ok_or_else(no_cycle)?,
+                    week: None,
+                    goals,
+                };
+                Ok(found.view(true)?.into())
+            }
+            DuoCycleCommand::Priority(command) => {
+                Ok(command.run(server, today).await?.view(true)?.into())
+            }
+        }
+    }
+}
+
+impl PriorityCommand {
+    async fn run(self, server: &Server, today: NaiveDate) -> Result<Found, Error> {
+        match self {
+            PriorityCommand::Add { title, goal, on } => {
+                let priority = pb::DuoPriority {
+                    title: title.as_str().to_owned(),
+                    goal_id: goal.map(|id| Uuid::from(id).to_string()),
+                    achieved: false,
+                };
+                version::retry_when_stale(async || {
+                    let mut found = Found::read(server, on.date(today)).await?;
+                    found.cycle.priorities.push(priority.clone());
+                    found.save(server, today).await
+                })
+                .await
+            }
+            PriorityCommand::Edit {
+                number,
+                change,
+                on,
+                if_version,
+            } => {
+                let mut found = Found::read(server, on.date(today)).await?;
+                version::check(found.cycle.version, if_version)?;
+                let index = found.index_of(number)?;
+                change.apply(&mut found.cycle.priorities[index]);
+                found.save(server, today).await
+            }
+            PriorityCommand::Remove {
+                number,
+                on,
+                if_version,
+            } => {
+                let mut found = Found::read(server, on.date(today)).await?;
+                version::check(found.cycle.version, if_version)?;
+                let index = found.index_of(number)?;
+                found.cycle.priorities.remove(index);
+                found.save(server, today).await
+            }
+            PriorityCommand::Achieve { number, on } => {
+                mark(server, today, on.date(today), number, true).await
+            }
+            PriorityCommand::Unachieve { number, on } => {
+                mark(server, today, on.date(today), number, false).await
+            }
+        }
+    }
+}
+
+/// Sets one achieved flag. Another writer may move the priorities between two
+/// tries, so a later try must find the title of the first at that number.
+async fn mark(
+    server: &Server,
+    today: NaiveDate,
+    on: NaiveDate,
+    number: u8,
+    achieved: bool,
+) -> Result<Found, Error> {
+    let mut first_title = None;
+    version::retry_when_stale(async || {
+        let mut found = Found::read(server, on).await?;
+        let index = match &first_title {
+            None => found.index_of(number)?,
+            Some(title) => (found.index_of(number).ok())
+                .filter(|index| found.cycle.priorities[*index].title == *title)
+                .ok_or_else(Error::stale)?,
+        };
+        let priority = &mut found.cycle.priorities[index];
+        priority.achieved = achieved;
+        first_title.get_or_insert_with(|| priority.title.clone());
+        found.save(server, today).await
+    })
+    .await
+}
+
+/// A DuoCycle, and what its answer needs besides.
+struct Found {
+    cycle: pb::DuoCycle,
+    /// The week of the day it was found by.
+    week: Option<u32>,
+    goals: HashMap<String, String>,
+}
+
+impl Found {
+    async fn read(server: &Server, on: NaiveDate) -> Result<Self, Error> {
+        // The call finds the DuoCycle by a day that it names `today`.
+        let request = pb::CurrentDuoCycleRequest {
+            today: on.to_string(),
+        };
+        let reply = server
+            .call(server.cycles().current_duo_cycle(request))
+            .await?;
+        let cycle = reply.duo_cycle.ok_or_else(|| Error::Refused {
+            refusal: Refusal::NotFound,
+            message: format!(
+                "no DuoCycle holds {on}. Name a day of another one with --on, or start one with \
+                 `lifeos duo-cycle create`"
+            ),
+        })?;
+        Ok(Found {
+            cycle,
+            week: Some(reply.week),
+            // After the DuoCycle, so that each of its Goals is there.
+            goals: goal_titles(server).await?,
+        })
+    }
+
+    fn index_of(&self, number: u8) -> Result<usize, Error> {
+        let index = usize::from(number) - 1;
+        let count = self.cycle.priorities.len();
+        if index < count {
+            return Ok(index);
+        }
+        Err(Error::Refused {
+            refusal: Refusal::Invalid,
+            message: format!(
+                "there is no priority {number}. The DuoCycle has {count}, and they count from 1"
+            ),
+        })
+    }
+
+    /// Saves over the version it was read at. The server locks the titles and
+    /// Goals by the real `today`, not by the day the DuoCycle was found by.
+    async fn save(self, server: &Server, today: NaiveDate) -> Result<Self, Error> {
+        let request = pb::SaveDuoCycleRequest {
+            id: self.cycle.id,
+            priorities: self.cycle.priorities,
+            today: today.to_string(),
+            expected_version: self.cycle.version,
+        };
+        let reply = server.call(server.cycles().save_duo_cycle(request)).await?;
+        Ok(Found {
+            cycle: reply.duo_cycle.ok_or_else(no_cycle)?,
+            ..self
+        })
+    }
+
+    fn view(self, saved: bool) -> Result<DuoCycleView, Error> {
+        let start = parse_date(&self.cycle.start)
+            .map_err(|_| Error::unreadable("a DuoCycle with no start date"))?;
+        Ok(DuoCycleView {
+            saved,
+            duo_cycle: CycleView {
+                id: self.cycle.id,
+                start,
+                end: start + Days::new(7 * DuoCycle::WEEKS as u64 - 1),
+                week: self.week,
+                priorities: priorities(self.cycle.priorities, &self.goals)?,
+                version: self.cycle.version,
+            },
+        })
+    }
+}
+
+fn no_cycle() -> Error {
+    Error::unreadable("an answer without its DuoCycle")
+}
+
+/// The title of each Goal, by its id.
+pub async fn goal_titles(server: &Server) -> Result<HashMap<String, String>, Error> {
+    Ok(goal::titles(&alignment::read(server).await?.goals))
+}
+
+#[derive(Debug, Serialize)]
+struct DuoCycleView {
+    #[serde(skip)]
+    saved: bool,
+    duo_cycle: CycleView,
+}
+
+#[derive(Debug, Serialize)]
+struct CycleView {
+    id: String,
+    #[serde(serialize_with = "iso_date")]
+    start: NaiveDate,
+    /// Its last day, a Sunday.
+    #[serde(serialize_with = "iso_date")]
+    end: NaiveDate,
+    /// 1 to 8, for the day that was asked about. Absent for a new one.
+    week: Option<u32>,
+    priorities: Vec<PriorityView>,
+    version: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PriorityView {
+    /// From 1, as the commands take it.
+    number: usize,
+    title: String,
+    goal: Option<Titled>,
+    achieved: bool,
+}
+
+pub fn priorities(
+    priorities: Vec<pb::DuoPriority>,
+    goals: &HashMap<String, String>,
+) -> Result<Vec<PriorityView>, Error> {
+    (priorities.into_iter().zip(1..))
+        .map(|(priority, number)| {
+            Ok(PriorityView {
+                number,
+                goal: linked(priority.goal_id.as_ref(), goals)?,
+                title: priority.title,
+                achieved: priority.achieved,
+            })
+        })
+        .collect()
+}
+
+impl View for DuoCycleView {
+    fn text(&self) -> String {
+        let CycleView {
+            id,
+            start,
+            end,
+            week,
+            priorities,
+            ..
+        } = &self.duo_cycle;
+        let saved = if self.saved { "Saved " } else { "" };
+        let mut text = format!("{saved}DuoCycle from {start} to {end}");
+        if let Some(week) = week {
+            text += &format!(", week {week} of {}", DuoCycle::WEEKS);
+        }
+        text += &format!("\nId: {id}\n\nPriorities ({})\n", priorities.len());
+        for priority in priorities {
+            text += &format!("  {priority}\n");
+        }
+        text
+    }
+}
+
+impl fmt::Display for PriorityView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}  {}", self.number, OneLine(&self.title))?;
+        if self.achieved {
+            write!(f, "  [achieved]")?;
+        }
+        if let Some(goal) = &self.goal {
+            write!(f, "  [Goal: {}]", OneLine(&goal.title))?;
+        }
+        Ok(())
+    }
+}

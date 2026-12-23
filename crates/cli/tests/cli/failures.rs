@@ -73,6 +73,23 @@ pub const COMMANDS: &[&[&str]] = &[
     &["day", "star", ID],
     &["day", "unstar", ID],
     &["day", "reflect", "--reflection", "- Ran before work"],
+    &["duo-cycle", "show"],
+    &["duo-cycle", "create", "--start", TODAY, "--priority", "Run"],
+    &["duo-cycle", "priority", "add", "Run"],
+    &["duo-cycle", "priority", "edit", "1", "--title", "Run"],
+    &["duo-cycle", "priority", "remove", "1"],
+    &["duo-cycle", "priority", "achieve", "1"],
+    &["duo-cycle", "priority", "unachieve", "1"],
+    &["weekly-review", "show"],
+    &["weekly-review", "check", "pillars"],
+    &["weekly-review", "uncheck", "pillars"],
+    &["weekly-review", "edit", "--notes", "- Rest more"],
+    &["weekly-review", "complete"],
+    &["weekly-review", "reopen"],
+    &["annual-review", "show"],
+    &["annual-review", "edit", "2026", "--lessons", "- Rest more"],
+    &["annual-review", "complete"],
+    &["annual-review", "reopen"],
 ];
 const ID: &str = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 
@@ -185,6 +202,39 @@ fn a_wrong_argument_says_what_to_type() {
         (
             &["day", "reflect", "--reflection-file", "-"],
             "stdin is empty",
+        ),
+        (&["duo-cycle", "create", "--start", TODAY], "--priority"),
+        (&["duo-cycle", "priority", "edit", "1"], "--no-goal"),
+        (
+            &[
+                "duo-cycle",
+                "priority",
+                "edit",
+                "1",
+                "--goal",
+                ID,
+                "--no-goal",
+            ],
+            "--no-goal",
+        ),
+        (&["duo-cycle", "priority", "achieve", "0"], "1.."),
+        (&["weekly-review", "check", "plan"], "plan-next-week"),
+        (&["weekly-review", "edit", "--append"], "--notes"),
+        (&["annual-review", "edit", "2026", "--append"], "--lessons"),
+        (
+            &["annual-review", "edit", "--lessons-file", "no/such"],
+            "no/such",
+        ),
+        (
+            &[
+                "annual-review",
+                "edit",
+                "--highlights-file",
+                "-",
+                "--next-focus-file",
+                "-",
+            ],
+            "only one text can be from stdin",
         ),
     ] {
         let run = lifeos(&[args, &["--server", "127.0.0.1:1"]].concat());

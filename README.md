@@ -152,6 +152,15 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos day show` | Shows a day's success Actions and its reflection |
 | `lifeos day star <action-id>` | Stars a success Action of the day. `unstar` takes the star away |
 | `lifeos day reflect --reflection "Slept well."` | Writes the day's reflection |
+| `lifeos duo-cycle show` | Shows the current DuoCycle and its priorities, or with `--on` the one of another day |
+| `lifeos duo-cycle create --start 2027-01-11 --priority "Run a 10K"` | Starts a DuoCycle with 1 to 3 priorities |
+| `lifeos duo-cycle priority add "Write weekly"` | Adds a priority. `edit <n>` and `remove <n>` change one, and `achieve <n>` and `unachieve <n>` mark it |
+| `lifeos weekly-review show` | Shows the week's review and what happened on its days, or with `--week` those of another week |
+| `lifeos weekly-review check pillars` | Checks off a step. `uncheck` takes the check away |
+| `lifeos weekly-review edit --notes "Rest more."` | Writes the review's notes |
+| `lifeos weekly-review complete` | Completes the review, which is read-only until you `reopen` it |
+| `lifeos annual-review show 2026` | Shows a year's review and what happened in it |
+| `lifeos annual-review edit --lessons "Start small."` | Writes the `--highlights`, the `--lessons`, or the `--next-focus`. `complete` and `reopen` work as for a week |
 
 Every command needs exactly one of these, so that nothing changes your own data by accident:
 
@@ -163,7 +172,7 @@ A date is `today`, `tomorrow`, or `YYYY-MM-DD`. `lifeos action add --help` lists
 
 A long text has two flags, such as `--reflection "<text>"` and `--reflection-file <path>`, where `-` is stdin. `--append` adds the text as a paragraph after what is there.
 
-Two programs can change the same text at once. The JSON of `lifeos day show` and `lifeos pillars show` has a `version`. Pass it back as `--if-version` to save only if nothing changed meanwhile.
+Two programs can change the same text at once. The JSON of a `show`, such as `lifeos day show`, has a `version`. Pass it back as `--if-version` to save only if nothing changed meanwhile.
 
 With `--json`, a command prints one JSON document, and an error is JSON on stderr. The exit code says what happened:
 
@@ -179,7 +188,7 @@ With `--json`, a command prints one JSON document, and an error is JSON on stder
 
 Installing LifeOS also gives Claude Code, Codex, Cursor, and Gemini CLI [a skill](skills/lifeos/SKILL.md) for `lifeos`. Ask one of them "What should I do today?" or "Add a call with the bank tomorrow". [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the links are.
 
-To let Claude Code read LifeOS without asking you each time, add this to `~/.claude/settings.json`. It still asks before it changes anything, and before it reads a private text, such as a reflection:
+To let Claude Code read LifeOS without asking you each time, add this to `~/.claude/settings.json`. It still asks before it changes anything, and before it reads a private text, such as a reflection or a review:
 
 ```json
 {
@@ -188,7 +197,7 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
       "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
       "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
-      "Bash(lifeos pillars show *)"
+      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)"
     ]
   }
 }

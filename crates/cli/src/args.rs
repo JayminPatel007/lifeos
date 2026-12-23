@@ -7,9 +7,11 @@ use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use uuid::Uuid;
 
 use crate::action::ActionCommand;
+use crate::annual_review::AnnualReviewCommand;
 use crate::aspiration::AspirationCommand;
 use crate::date::parse_date;
 use crate::day::DayCommand;
+use crate::duo_cycle::DuoCycleCommand;
 use crate::error::Error;
 use crate::goal::GoalCommand;
 use crate::pillars::PillarsCommand;
@@ -17,6 +19,7 @@ use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
 use crate::target::Target;
 use crate::view::VERSION;
+use crate::weekly_review::WeeklyReviewCommand;
 
 /// What the arguments ask for.
 #[derive(Debug, PartialEq, Eq)]
@@ -95,6 +98,15 @@ pub enum Command {
     /// Read a day's entry, star its success Actions, or write its reflection
     #[command(subcommand)]
     Day(DayCommand),
+    /// Read a DuoCycle, start one, or change its priorities
+    #[command(subcommand)]
+    DuoCycle(DuoCycleCommand),
+    /// Read a week's review, work through its steps, or write its notes
+    #[command(subcommand)]
+    WeeklyReview(WeeklyReviewCommand),
+    /// Read or write a year's review
+    #[command(subcommand)]
+    AnnualReview(AnnualReviewCommand),
 }
 
 impl ServerArgs {

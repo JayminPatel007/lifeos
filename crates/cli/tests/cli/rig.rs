@@ -84,6 +84,30 @@ impl LifeOs {
         self.server
     }
 
+    /// Runs `lifeos <args> --json`, and commits `change` after it read and
+    /// before it saves, as another writer would. `change` must raise the
+    /// version of the record. It holds the row that the save waits for.
+    pub async fn run_while(&self, change: &'static str, args: &[&str]) -> Run {
+        let connect = async || PgConnection::connect(&self.database.url()).await.unwrap();
+        let (mut writer, mut watcher) = (connect().await, connect().await);
+        writer.execute("BEGIN").await.unwrap();
+        writer.execute(change).await.expect("the change is valid");
+
+        let addr = self.addr().to_string();
+        let args = [args, &["--json", "--server", &addr, "--today", TODAY]].concat();
+        let args: Vec<_> = args.into_iter().map(str::to_owned).collect();
+        let running =
+            thread::spawn(move || lifeos(&args.iter().map(String::as_str).collect::<Vec<_>>()));
+        let waits = "SELECT 1 FROM pg_stat_activity \
+                     WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        while watcher.fetch_optional(waits).await.unwrap().is_none() {
+            assert!(!running.is_finished(), "{:?}", running.join());
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        writer.execute("COMMIT").await.unwrap();
+        running.join().expect("lifeos runs")
+    }
+
     pub async fn channel(&self) -> Channel {
         Channel::from_shared(format!("http://{}", self.addr()))
             .expect("a socket address forms a valid URI")

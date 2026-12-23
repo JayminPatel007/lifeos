@@ -3,22 +3,26 @@
 
 mod action;
 mod alignment;
+mod annual_review;
 mod args;
 mod aspiration;
 mod date;
 mod day;
+mod duo_cycle;
 mod error;
 mod goal;
 mod long_text;
 mod pillars;
 mod priority;
 mod project;
+mod rollup;
 mod routine;
 mod server;
 mod target;
 mod text;
 mod version;
 mod view;
+mod weekly_review;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -74,6 +78,9 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
         Command::Routine(command) => command.run(&server, today).await?,
         Command::Pillars(command) => command.run(&server).await?,
         Command::Day(command) => command.run(&server, today).await?,
+        Command::DuoCycle(command) => command.run(&server, today).await?,
+        Command::WeeklyReview(command) => command.run(&server, today).await?,
+        Command::AnnualReview(command) => command.run(&server, today).await?,
     })
 }
 
