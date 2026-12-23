@@ -14,7 +14,7 @@ use proto::lifeos::v1::tracker_kind::Kind;
 use proto::lifeos::v1::{
     CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateDuoCycleRequest,
     CreateGoalRequest, CreateProjectRequest, DayRollup, DuoPriority, GetWeeklyReviewRequest,
-    GoalStatus, NumberKind, Priority, ProjectStatus, ReviewStep, SaveDailyEntryRequest,
+    GoalStatus, NumberKind, Priority, ProjectStatus, ReviewStep, RollupItem, SaveDailyEntryRequest,
     SaveWeeklyReviewRequest, ScaleKind, SetGoalStatusRequest, SetProjectStatusRequest,
     StarredAction, Tracker, TrackerSummary, WeekRollup, WeeklyReview, YesNoKind,
 };
@@ -56,6 +56,9 @@ struct Clients {
 
 /// What `seed_week` stored, by the names the tests use.
 struct Seeded {
+    spanish: String,
+    train: String,
+    recover: String,
     run: String,
     call: String,
     physio: String,
@@ -76,7 +79,7 @@ struct Seeded {
 /// - A DuoCycle whose week 3 is the reviewed week.
 async fn seed_week(c: &mut Clients) -> Seeded {
     let health = create_aspiration(&mut c.alignment, "Health that lasts").await;
-    create_aspiration(&mut c.alignment, "Learn Spanish").await;
+    let spanish = create_aspiration(&mut c.alignment, "Learn Spanish").await;
     let goal = create_goal(&mut c.alignment, &health, GoalStatus::Active).await;
     let train = create_project(&mut c.alignment, &goal, "Train for the 10K", true).await;
     let recover = create_project(&mut c.alignment, &goal, "Recover", true).await;
@@ -113,10 +116,20 @@ async fn seed_week(c: &mut Clients) -> Seeded {
         .await
         .expect("CreateDuoCycle");
     Seeded {
+        spanish,
+        train,
+        recover,
         run,
         call,
         physio,
         duo_cycle,
+    }
+}
+
+fn item(id: &str, title: &str) -> RollupItem {
+    RollupItem {
+        id: id.into(),
+        title: title.into(),
     }
 }
 
@@ -155,6 +168,8 @@ async fn the_roll_up_of_a_seeded_week_matches_each_day_and_count() {
             duo_cycle_id: Some(seeded.duo_cycle),
             duo_cycle_week: 3,
             trackers: vec![],
+            unserved_aspirations: vec![item(&seeded.spanish, "Learn Spanish")],
+            projects_without_action: vec![item(&seeded.train, "Train for the 10K")],
         }
     );
 }
@@ -259,6 +274,13 @@ async fn completing_an_action_changes_the_next_read_of_the_roll_up() {
         ]
     );
     assert_eq!(after.stalled_projects, 2);
+    assert_eq!(
+        after.projects_without_action,
+        [
+            item(&seeded.recover, "Recover"),
+            item(&seeded.train, "Train for the 10K"),
+        ]
+    );
     assert_eq!(after.aspirations_without_goal, 1);
 }
 
@@ -282,6 +304,8 @@ async fn an_empty_week_reads_at_version_0_with_seven_empty_days() {
             duo_cycle_id: None,
             duo_cycle_week: 0,
             trackers: vec![],
+            unserved_aspirations: vec![],
+            projects_without_action: vec![],
         }
     );
 }

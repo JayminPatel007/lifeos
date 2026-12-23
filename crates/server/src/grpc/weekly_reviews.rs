@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use domain::{ReviewStep, WeekRollup, WeekStart, WeeklyReview};
+use domain::{ReviewStep, Title, WeekRollup, WeekStart, WeeklyReview};
 use proto::lifeos::v1 as pb;
 use tonic::Status;
 use uuid::Uuid;
@@ -133,7 +133,15 @@ fn review_to_proto(review: &WeeklyReview) -> pb::WeeklyReview {
     }
 }
 
+fn item(id: impl Into<Uuid>, title: &Title) -> pb::RollupItem {
+    pb::RollupItem {
+        id: id.into().to_string(),
+        title: title.as_str().to_owned(),
+    }
+}
+
 fn rollup_to_proto(rollup: &WeekRollup) -> pb::WeekRollup {
+    let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     pb::WeekRollup {
         days: rollup
             .days
@@ -154,10 +162,16 @@ fn rollup_to_proto(rollup: &WeekRollup) -> pb::WeekRollup {
                 values: day.values.iter().map(entry_to_proto).collect(),
             })
             .collect(),
-        aspirations_without_goal: rollup.aspirations_without_goal,
-        stalled_projects: rollup.stalled_projects,
+        aspirations_without_goal: count(rollup.aspirations_without_goal.len()),
+        stalled_projects: count(rollup.stalled_projects.len()),
         duo_cycle_id: rollup.duo_cycle.map(|(id, _)| Uuid::from(id).to_string()),
         duo_cycle_week: rollup.duo_cycle.map_or(0, |(_, week)| week.into()),
         trackers: rollup.trackers.iter().map(summary_to_proto).collect(),
+        unserved_aspirations: (rollup.aspirations_without_goal.iter())
+            .map(|(id, title)| item(*id, title))
+            .collect(),
+        projects_without_action: (rollup.stalled_projects.iter())
+            .map(|(id, title)| item(*id, title))
+            .collect(),
     }
 }

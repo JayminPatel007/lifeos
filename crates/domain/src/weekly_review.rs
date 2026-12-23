@@ -5,8 +5,8 @@ use chrono::NaiveDate;
 use crate::tracker::rollup_trackers;
 use crate::{
     Action, ActionId, ActionState, DailyEntry, DuoCycle, DuoCycleId, Goal, LifeAspiration,
-    OpenActionCounts, Project, ProjectHealth, Title, TrackedValue, TrackerEntry, TrackerLineup,
-    TrackerSummary, WeekStart,
+    LifeAspirationId, OpenActionCounts, Project, ProjectHealth, ProjectId, Title, TrackedValue,
+    TrackerEntry, TrackerLineup, TrackerSummary, WeekStart,
 };
 
 /// One step of the weekly review's checklist. Declared in checklist order,
@@ -210,10 +210,10 @@ pub struct DayRollup {
 pub struct WeekRollup {
     /// Monday to Sunday.
     pub days: [DayRollup; 7],
-    /// Active aspirations with no active Goal, as of now.
-    pub aspirations_without_goal: u32,
-    /// Active Projects with no open Action, as of now.
-    pub stalled_projects: u32,
+    /// Active aspirations with no active Goal, as of now, in `WeekData` order.
+    pub aspirations_without_goal: Vec<(LifeAspirationId, Title)>,
+    /// Active Projects with no open Action, as of now, in `WeekData` order.
+    pub stalled_projects: Vec<(ProjectId, Title)>,
     /// The DuoCycle that holds the week, and which of its weeks it is, 1 to 8.
     pub duo_cycle: Option<(DuoCycleId, u8)>,
     /// Every active Tracker, and each archived one with a value in the
@@ -280,7 +280,8 @@ impl WeekRollup {
             .aspirations
             .iter()
             .filter(|a| a.needs_active_goal(data.goals))
-            .count();
+            .map(|a| (a.id(), a.title().clone()))
+            .collect();
         let stalled_projects = data
             .projects
             .iter()
@@ -288,11 +289,12 @@ impl WeekRollup {
                 let open = data.open_actions.get(&p.id()).copied().unwrap_or(0);
                 p.health(open) == ProjectHealth::NoNextAction
             })
-            .count();
+            .map(|p| (p.id(), p.title().clone()))
+            .collect();
         WeekRollup {
             days,
-            aspirations_without_goal: u32::try_from(aspirations_without_goal).unwrap_or(u32::MAX),
-            stalled_projects: u32::try_from(stalled_projects).unwrap_or(u32::MAX),
+            aspirations_without_goal,
+            stalled_projects,
             duo_cycle: data
                 .duo_cycle
                 .and_then(|c| c.week_of(week.monday()).map(|n| (c.id(), n))),

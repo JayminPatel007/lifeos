@@ -96,7 +96,8 @@ async fn a_weekly_review_shows_what_happened_in_the_week() {
     let life = LifeOs::start().await;
     let [sleep, mood, read] = track(&life).await;
     let goal = life.create_goal().await;
-    life.create_project(&goal, "Build a base").await;
+    let base = life.create_project(&goal, "Build a base").await;
+    let language = life.json(&["aspiration", "create", "Learn Spanish"])["aspiration"]["id"].take();
     let add = |title| {
         let added = life.json(&["action", "add", title, "--do", YESTERDAY]);
         added["action"]["id"].as_str().unwrap().to_owned()
@@ -168,8 +169,16 @@ async fn a_weekly_review_shows_what_happened_in_the_week() {
             ],
         })
     );
-    assert_eq!(rollup["aspirations_without_goal"], 0);
+    assert_eq!(rollup["aspirations_without_goal"], 1);
+    assert_eq!(
+        rollup["unserved_aspirations"],
+        json!([{ "id": language, "title": "Learn Spanish" }])
+    );
     assert_eq!(rollup["stalled_projects"], 1);
+    assert_eq!(
+        rollup["projects_without_action"],
+        json!([{ "id": base, "title": "Build a base" }])
+    );
     assert_eq!(rollup["duo_cycle"], json!({ "id": cycle, "week": 2 }));
     assert_eq!(
         rollup["trackers"],
@@ -185,7 +194,10 @@ async fn a_weekly_review_shows_what_happened_in_the_week() {
         "Weekly review of Monday, 4 January 2027, open",
         "  [ ] pillars                   Reflect on your Pillars",
         "No notes.",
+        "Life Aspirations with no active Goal: 1",
+        &format!("  {}  Learn Spanish", language.as_str().unwrap()),
         "Projects with no next Action: 1",
+        &format!("  {base}  Build a base"),
         "Week of the DuoCycle: 2",
         "  Sleep: average 7.2, days recorded 3",
         "  Read: yes on 1, days recorded 2",

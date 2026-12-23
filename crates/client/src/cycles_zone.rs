@@ -1435,12 +1435,12 @@ enum Count {
 fn step_count(step: ReviewStep, rollup: &WeekRollup) -> Option<Count> {
     let (n, one, many) = match step {
         ReviewStep::AspirationsWithoutGoal => (
-            rollup.aspirations_without_goal,
+            rollup.aspirations_without_goal.len(),
             "aspiration without an active Goal",
             "aspirations without an active Goal",
         ),
         ReviewStep::StalledProjects => (
-            rollup.stalled_projects,
+            rollup.stalled_projects.len(),
             "Project with no next Action",
             "Projects with no next Action",
         ),
@@ -1509,6 +1509,8 @@ fn notes_id() -> Id {
 
 #[cfg(test)]
 mod tests {
+    use domain::{LifeAspirationId, ProjectId};
+
     use super::*;
 
     fn date(raw: &str) -> NaiveDate {
@@ -1574,8 +1576,10 @@ mod tests {
         });
         let rollup = WeekRollup {
             days,
-            aspirations_without_goal: 2,
-            stalled_projects: 1,
+            aspirations_without_goal: ["Health", "Work"]
+                .map(|title| (LifeAspirationId::new(), Title::parse(title).unwrap()))
+                .to_vec(),
+            stalled_projects: vec![(ProjectId::new(), Title::parse("Plan").unwrap())],
             duo_cycle: None,
             trackers: Vec::new(),
         };
@@ -1594,7 +1598,7 @@ mod tests {
         );
         assert_eq!(text(ReviewStep::Pillars), "-");
         let calm = WeekRollup {
-            stalled_projects: 0,
+            stalled_projects: Vec::new(),
             ..rollup.clone()
         };
         assert!(matches!(

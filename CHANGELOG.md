@@ -20,6 +20,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Changed
 
 - When you come back to the app, it shows what another program or window changed meanwhile. What you have typed and not saved stays. ([#157])
+- `lifeos weekly-review show` names the Life Aspirations with no active Goal and the Projects with no next Action, each with its id. Before, it only counted them. ([#169])
 
 ## [1.3.0] - 2026-12-24
 
@@ -240,3 +241,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#155]: https://github.com/JayminPatel007/lifeos/issues/155
 [#157]: https://github.com/JayminPatel007/lifeos/issues/157
 [#161]: https://github.com/JayminPatel007/lifeos/issues/161
+[#169]: https://github.com/JayminPatel007/lifeos/issues/169
