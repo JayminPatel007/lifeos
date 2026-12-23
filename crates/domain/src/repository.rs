@@ -281,6 +281,23 @@ pub trait RoutineRepository {
         routine: &Routine,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
+    /// Stores `routine`'s title and days. The last save wins.
+    fn save_details(
+        &self,
+        routine: &Routine,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Stores the last day `routine` was planned for, unless a later one is stored.
+    fn save_planned_through(
+        &self,
+        routine: &Routine,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Every Routine of an Active Goal.
+    fn list_of_active_goals(
+        &self,
+    ) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
+
     /// The Routines of every Goal under `aspiration`.
     fn list_for_aspiration(
         &self,

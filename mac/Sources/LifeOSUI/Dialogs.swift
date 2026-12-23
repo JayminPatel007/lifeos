@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The forms. Each is a dialog over the open screen.
 enum Dialog {
-    case newGoal(LifeAspiration), newProject(Goal), newRoutine(Goal)
+    case newGoal(LifeAspiration), newProject(Goal), routine(Goal, editing: Routine?)
     case duoCycle(editing: DuoCycle?)
     case purpose(PillarsAndPurpose)
     case topic(editing: Topic?, title: String)
@@ -24,7 +24,7 @@ struct DialogLayer: View {
                 switch dialog {
                 case .newGoal(let aspiration): NewGoal(store: store, aspiration: aspiration)
                 case .newProject(let goal): NewProject(store: store, goal: goal)
-                case .newRoutine(let goal): NewRoutine(store: store, goal: goal)
+                case .routine(let goal, let routine): RoutineForm(store: store, goal: goal, editing: routine)
                 case .duoCycle(let cycle): DuoCycleForm(store: store, editing: cycle)
                 case .purpose(let stored): PurposeForm(store: store, stored: stored)
                 case .topic(let topic, let title): TopicForm(store: store, editing: topic, title: title)
@@ -232,18 +232,27 @@ private struct NewProject: View {
     }
 }
 
-private struct NewRoutine: View {
+private struct RoutineForm: View {
+    @Environment(\.theme) private var theme
     let store: AppStore
     let goal: Goal
-    private struct Draft { var title = "", id = RecordID<Routine>() }
+    let editing: Routine?
+    private struct Draft { var title: String, days: Weekdays, id: RecordID<Routine> }
+    private var draft: Draft {
+        Draft(title: editing?.title ?? "", days: editing?.days ?? Weekdays(), id: editing?.id ?? RecordID())
+    }
     var body: some View {
-        Local(Draft()) { $draft in
+        Local(draft) { $draft in
             let title = try? Title(draft.title)
-            DialogBox(store: store, title: "New Routine", verb: "Create", canSave: title != nil) {
+            DialogBox(
+                store: store, title: editing == nil ? "New Routine" : "Edit Routine",
+                verb: editing == nil ? "Create" : "Save", canSave: title != nil
+            ) {
                 guard let title else { return nil }
-                let routine = Routine(id: draft.id, goal: goal.id, title: title.text, status: .active)
+                let routine = Routine(
+                    id: draft.id, goal: goal.id, title: title.text, status: editing?.status ?? .active, days: draft.days)
                 return await store.change { (repository, _) async throws(ServerRefusal) in
-                    try await repository.create(routine)
+                    if editing == nil { try await repository.create(routine) } else { try await repository.save(routine) }
                 }
             } content: { submit in
                 Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
@@ -251,6 +260,28 @@ private struct NewRoutine: View {
                     Field(
                         name: "Title", text: $draft.title, prompt: "What do you do again and again?",
                         isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
+                }
+                FormRow(
+                    label: "Days",
+                    hint: draft.days.isEmpty
+                        ? "Choose the days it comes on your list by itself. With none, you add it with “Add today”."
+                        : "It comes on your list by itself: \(draft.days.summary)."
+                ) {
+                    HStack(spacing: 6) {
+                        ForEach(Weekdays.names.indices, id: \.self) { index in
+                            let isOn = draft.days.includes(weekday: index)
+                            PlainButton(Weekdays.names[index]) { draft.days.toggle(weekday: index) } label: {
+                                Text(Weekdays.names[index].prefix(3)).type(13, isOn ? 600 : 400)
+                                    .foregroundStyle(isOn ? theme.onAccent : theme.text2).frame(width: 46, height: 28)
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 6).fill(isOn ? theme.accent : .clear)
+                                            .strokeBorder(isOn ? .clear : theme.text3, lineWidth: 1)
+                                    }
+                            }
+                            .accessibilityAddTraits(isOn ? .isSelected : [])
+                        }
+                    }
+                    .frame(height: 36)
                 }
             }
         }

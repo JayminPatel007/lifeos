@@ -1,6 +1,7 @@
 use domain::{
     Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, PillarText,
     PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus, RoutineId, RoutineStatus, Title,
+    Weekdays,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -173,12 +174,31 @@ impl AlignmentService for Alignment {
         let id = parse_uuid("id", &req.id)?;
         let goal = parse_uuid("goal_id", &req.goal_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let weekdays = Weekdays::from_iso(req.weekdays).map_err(|e| invalid("weekdays", e))?;
         let routine = self
             .zone
-            .create_routine(RoutineId::from(id), goal.into(), title)
+            .create_routine(RoutineId::from(id), goal.into(), title, weekdays)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateRoutineResponse {
+            routine: Some(routine_to_proto(&routine)),
+        }))
+    }
+
+    async fn edit_routine(
+        &self,
+        request: Request<pb::EditRoutineRequest>,
+    ) -> Result<Response<pb::EditRoutineResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("routine_id", &req.routine_id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let weekdays = Weekdays::from_iso(req.weekdays).map_err(|e| invalid("weekdays", e))?;
+        let routine = self
+            .zone
+            .edit_routine(id.into(), title, weekdays)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::EditRoutineResponse {
             routine: Some(routine_to_proto(&routine)),
         }))
     }
@@ -401,5 +421,6 @@ fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
             RoutineStatus::Paused => pb::RoutineStatus::Paused,
         }
         .into(),
+        weekdays: routine.weekdays().iso_numbers().collect(),
     }
 }

@@ -221,7 +221,7 @@ private struct ActionRow: View {
                     name: "Complete \(action.title.text)", isOn: action.isDone,
                     isSaving: store.saving.contains(action.id.uuid)
                 ) { Task { await store.toggleDone(action) } }
-                .disabled(store.isUnreachable)
+                .disabled(store.isUnreachable || action.isExpected).opacity(action.isExpected ? 0.45 : 1)
                 star
                 title
                 if let failure = store.failure, failure.subject == action.id.uuid {
@@ -232,7 +232,7 @@ private struct ActionRow: View {
                 if action.isOverdue(on: store.today) {
                     Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
                 }
-                if snapshot.day >= store.today, !store.isUnreachable, isSelected || hovering { menu }
+                if snapshot.day >= store.today, !store.isUnreachable, !action.isExpected, isSelected || hovering { menu }
                 trailing
                 Circle().fill(theme.hue(goal.flatMap { snapshot.alignment.hue(of: $0.aspiration) }))
                     .frame(width: 10, height: 10)
@@ -273,6 +273,9 @@ private struct ActionRow: View {
         } else if isOn, snapshot.day < store.today {
             Icon(glyph: .star, size: 15, filled: true).foregroundStyle(theme.star).frame(width: 16)
                 .accessibilityElement().accessibilityLabel("\(action.title.text) was a success Action")
+        } else if action.isExpected {
+            Icon(glyph: .routine, size: 15).foregroundStyle(theme.text3).frame(width: 16)
+                .help("This Routine comes on the list when the day begins.").accessibilityHidden(true)
         } else {
             Color.clear.frame(width: 16, height: 16)
         }

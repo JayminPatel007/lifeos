@@ -1,3 +1,5 @@
+import Foundation
+
 /// In Focus Zone order.
 public enum Priority: Int, CaseIterable, Comparable, Sendable {
     case urgent, scheduled, p1, p2, p3, p4, quick, reminder
@@ -32,6 +34,8 @@ public struct Action: Identifiable, Equatable, Sendable {
     public let completedOn: Day?
     public let link: Link
     public let topics: [RecordID<Topic>]
+    /// A Routine will store it when its day comes. Until then nothing can change it.
+    public let isExpected: Bool
 
     public init(
         id: RecordID<Action> = RecordID(), title: Title, doDate: Day, priority: Priority,
@@ -39,8 +43,28 @@ public struct Action: Identifiable, Equatable, Sendable {
     ) {
         (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link, self.topics) =
             (id, title, doDate, priority, completedOn, link, topics)
+        isExpected = false
+    }
+
+    /// The Action `routine` will have on `day`. It has the same id each time it is worked out.
+    init?(expectedOf routine: Routine, on day: Day) {
+        guard let title = try? Title(routine.title) else { return nil }
+        id = routine.id.expectedAction(on: day)
+        (self.title, doDate, priority, completedOn) = (title, day, .p2, nil)
+        (link, topics, isExpected) = (.routine(routine.id), [], true)
     }
 
     public var isDone: Bool { completedOn != nil }
     public func isOverdue(on today: Day) -> Bool { !isDone && doDate < today }
+}
+
+extension RecordID<Routine> {
+    fileprivate func expectedAction(on day: Day) -> RecordID<Action> {
+        var bytes = uuid.uuid
+        let number = UInt32(truncatingIfNeeded: Day(iso: "2000-01-01")!.days(until: day))
+        withUnsafeMutableBytes(of: &bytes) { bytes in
+            for index in 0..<4 { bytes[index] ^= UInt8(truncatingIfNeeded: number >> (8 * index)) }
+        }
+        return RecordID<Action>(UUID(uuid: bytes))
+    }
 }

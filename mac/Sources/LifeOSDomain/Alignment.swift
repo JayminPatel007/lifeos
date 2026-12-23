@@ -124,8 +124,10 @@ public struct Routine: Identifiable, Equatable, Sendable {
     public let goal: RecordID<Goal>
     public let title: String
     public let status: Status
-    public init(id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status) {
-        (self.id, self.goal, self.title, self.status) = (id, goal, title, status)
+    /// The days it puts itself on the day's list. With none, each Action is added by hand.
+    public let days: Weekdays
+    public init(id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status, days: Weekdays = Weekdays()) {
+        (self.id, self.goal, self.title, self.status, self.days) = (id, goal, title, status, days)
     }
     public var isActive: Bool { status == .active }
     public var changes: [Change<Status>] {
@@ -155,6 +157,8 @@ public struct Alignment: Equatable, Sendable {
     }
 
     public func goal(_ id: RecordID<Goal>?) -> Goal? { goals.first { $0.id == id } }
+
+    public func routine(_ id: RecordID<Routine>) -> Routine? { routines.first { $0.id == id } }
 
     public func goal(servedBy action: Action) -> Goal? {
         switch action.link {

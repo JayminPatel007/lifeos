@@ -10,9 +10,10 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Action, AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest,
-    CreateRoutineRequest, GetAspirationDashboardRequest, GetAspirationDashboardResponse,
-    ListFocusRequest, ListFocusResponse, Priority, RescheduleActionRequest, Routine, RoutineStatus,
-    SetRoutineStatusRequest, Timing,
+    CreateRoutineRequest, EditRoutineRequest, GetAspirationDashboardRequest,
+    GetAspirationDashboardResponse, GoalStatus, ListFocusRequest, ListFocusResponse,
+    PlanRoutinesRequest, Priority, RescheduleActionRequest, Routine, RoutineStatus,
+    SetGoalStatusRequest, SetRoutineStatusRequest, Timing,
 };
 use sqlx::{Connection, PgConnection};
 use tonic::Code;
@@ -69,6 +70,7 @@ fn create_request(goal_id: &str, title: &str) -> CreateRoutineRequest {
         id: Uuid::now_v7().to_string(),
         goal_id: goal_id.into(),
         title: title.into(),
+        weekdays: vec![],
     }
 }
 
@@ -434,4 +436,103 @@ async fn the_database_refuses_an_action_with_a_project_and_a_routine() {
     assert!(refused.is_check_violation(), "{refused:?}");
     assert_eq!(refused.constraint(), Some("actions_one_link"));
     assert_eq!(list(&mut c, TODAY).await.open[0].action, Some(action));
+}
+
+async fn activate_goal(c: &mut Clients, goal_id: &str) {
+    c.alignment
+        .set_goal_status(SetGoalStatusRequest {
+            goal_id: goal_id.into(),
+            status: GoalStatus::Active.into(),
+        })
+        .await
+        .expect("SetGoalStatus succeeds");
+}
+
+async fn plan(c: &mut Clients, today: &str) -> Vec<Action> {
+    let request = PlanRoutinesRequest {
+        today: today.into(),
+    };
+    c.focus
+        .plan_routines(request)
+        .await
+        .expect("PlanRoutines succeeds")
+        .into_inner()
+        .actions
+}
+
+/// 28 January 2027 is a Thursday, day 4.
+#[tokio::test]
+async fn a_routine_puts_itself_on_the_list_once_on_each_of_its_days() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (_, goal_id) = seed_goal(&mut c).await;
+    let mut request = create_request(&goal_id, "Spanish");
+    request.weekdays = vec![5, 4];
+    let routine = c
+        .alignment
+        .create_routine(request)
+        .await
+        .expect("CreateRoutine succeeds")
+        .into_inner()
+        .routine
+        .unwrap();
+    assert_eq!(routine.weekdays, [4, 5]);
+    create_routine(&mut c, &goal_id, "By hand").await;
+
+    // The Goal is not started yet.
+    assert!(plan(&mut c, "2027-01-28").await.is_empty());
+    activate_goal(&mut c, &goal_id).await;
+    let planned = plan(&mut c, "2027-01-28").await;
+    assert_eq!(planned.len(), 1);
+    assert_eq!(planned[0].title, "Spanish");
+    assert_eq!(planned[0].do_date, "2027-01-28");
+    assert_eq!(planned[0].routine_id, Some(routine.id.clone()));
+
+    // Moving it does not bring it back, and Friday has it already.
+    c.focus
+        .reschedule_action(RescheduleActionRequest {
+            id: planned[0].id.clone(),
+            to: "2027-01-29".into(),
+        })
+        .await
+        .expect("RescheduleAction succeeds");
+    assert!(plan(&mut c, "2027-01-28").await.is_empty());
+    assert!(plan(&mut c, "2027-01-29").await.is_empty());
+
+    // An edit counts from the next day that is not planned yet.
+    let edited = c
+        .alignment
+        .edit_routine(EditRoutineRequest {
+            routine_id: routine.id.clone(),
+            title: "Spanish lesson".into(),
+            weekdays: vec![6],
+        })
+        .await
+        .expect("EditRoutine succeeds")
+        .into_inner()
+        .routine
+        .unwrap();
+    assert_eq!(
+        (edited.title.as_str(), &edited.weekdays[..]),
+        ("Spanish lesson", &[6][..])
+    );
+    let saturday = plan(&mut c, "2027-01-30").await;
+    assert_eq!(saturday.len(), 1);
+    assert_eq!(saturday[0].title, "Spanish lesson");
+
+    set_status(&mut c, &routine.id, RoutineStatus::Paused).await;
+    assert!(plan(&mut c, "2027-02-06").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_day_that_is_not_in_the_week_is_refused() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (_, goal_id) = seed_goal(&mut c).await;
+    let mut request = create_request(&goal_id, "Spanish");
+    request.weekdays = vec![8];
+    let status = c.alignment.create_routine(request).await.unwrap_err();
+    assert_eq!(status.code(), Code::InvalidArgument);
 }

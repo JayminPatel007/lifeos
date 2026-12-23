@@ -262,6 +262,45 @@ func whatIsNoClearDateIsRefused(text: String) {
     #expect(Day(written: text, today: thursday) == nil)
 }
 
+private func spanish(_ w: World, _ days: [Int], _ status: Routine.Status = .active) -> Routine {
+    Routine(id: RecordID(), goal: w.run.id, title: "Spanish", status: status, days: Weekdays(iso: days))
+}
+private func routineLife(_ w: World, _ routine: Routine, _ actions: [Action] = []) -> LifeData {
+    LifeData(
+        today: thursday,
+        alignment: Alignment(aspirations: [w.health], goals: [w.run, w.sleep], projects: [], routines: [routine]),
+        actions: actions)
+}
+
+@Test func aRoutineIsExpectedOnItsComingDays() {
+    let w = World(), routine = spanish(w, [1, 4])
+    let moved = action("Moved here", on: thursday.adding(4), Action.Link.routine(routine.id))
+    let life = routineLife(w, routine, [moved])
+    let days = life.planned(for: w.run).prefix(3)
+    #expect(days.map { thursday.days(until: $0.doDate) } == [4, 7, 11])
+    #expect(days.map(\.isExpected) == [false, true, true])
+    #expect(life.actions == again(life).actions, "the same ids each time")
+    #expect(!life.gaps.contains(.unplannedGoal(w.run)))
+    #expect(routineLife(w, spanish(w, [1, 4], .paused)).actions.isEmpty)
+    #expect(routineLife(w, spanish(w, [])).actions.isEmpty)
+}
+private func again(_ life: LifeData) -> LifeData {
+    LifeData(today: life.today, alignment: life.alignment, actions: life.actions.filter { !$0.isExpected })
+}
+
+@Test func onlyTheLastMissedDayOfARoutineIsOverdue() {
+    let w = World(), routine = spanish(w, [1, 2, 3, 4, 5, 6, 7])
+    func missed(_ days: Int) -> Action { action("missed \(days)", on: thursday.adding(-days), Action.Link.routine(routine.id)) }
+    #expect(routineLife(w, routine, [missed(2), missed(1)]).overdue.map(\.title.text) == ["missed 1"])
+    #expect(routineLife(w, routine, [missed(2), missed(1), missed(0)]).overdue.isEmpty)
+    let byHand = spanish(w, [])
+    let old = action("old", on: thursday.adding(-3), Action.Link.routine(byHand.id)), new = action("new", .p2, Action.Link.routine(byHand.id))
+    #expect(routineLife(w, byHand, [old, new]).overdue == [old])
+}
+
+@Test(arguments: [([1, 2, 3, 4, 5, 6, 7], "every day"), ([5, 4, 3, 2, 1], "Monday to Friday"), ([4, 1], "Mon, Thu"), ([], "")])
+func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(iso: days).summary == summary) }
+
 // MARK: Knowledge
 
 @Test func topicsAreGroupedByWhatUsesThem() {

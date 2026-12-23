@@ -73,7 +73,7 @@ public struct RootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.top, 48).clipped()
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.isReviewOpen)
         ZStack {
-            if let dialog = store.dialog { DialogLayer(store: store, dialog: dialog) }
+            if let dialog = store.dialog { DialogLayer(store: store, dialog: dialog).id(store.dialogNumber) }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: store.dialog != nil)
         PanelLayer(store: store)

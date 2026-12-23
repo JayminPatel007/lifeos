@@ -3,7 +3,7 @@ use domain::{
     AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
     LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
     PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
-    ProjectStatus, Routine, RoutineId, RoutineRepository, RoutineStatus, Title,
+    ProjectStatus, Routine, RoutineId, RoutineRepository, RoutineStatus, Title, Weekdays,
 };
 use uuid::Uuid;
 
@@ -231,8 +231,9 @@ where
         id: RoutineId,
         goal: GoalId,
         title: Title,
+        weekdays: Weekdays,
     ) -> Result<Routine, AlignmentError> {
-        let routine = Routine::create(id, goal, title);
+        let routine = Routine::create(id, goal, title, weekdays);
         match self.routines.insert(&routine).await.map_err(storage)? {
             ChildInsert::Stored => Ok(routine),
             ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
@@ -243,6 +244,27 @@ where
                 })
             }
         }
+    }
+
+    /// Changes the title and the days. The last write wins.
+    pub async fn edit_routine(
+        &self,
+        id: RoutineId,
+        title: Title,
+        weekdays: Weekdays,
+    ) -> Result<Routine, AlignmentError> {
+        let mut routine = self
+            .routines
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::RoutineNotFound(id))?;
+        routine.edit(title, weekdays);
+        self.routines
+            .save_details(&routine)
+            .await
+            .map_err(storage)?;
+        Ok(routine)
     }
 
     /// Pauses or resumes. Either works from either status, so the last

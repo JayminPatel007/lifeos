@@ -136,6 +136,10 @@ extension GRPCRepository {
                 }, options: Self.options)
         }
     }
+
+    public func planRoutines(today: Day) async throws(ServerRefusal) {
+        try await ask { _ = try await focus.planRoutines(.with { $0.today = today.iso }, options: Self.options) }
+    }
 }
 
 // MARK: Alignment
@@ -173,8 +177,20 @@ extension GRPCRepository {
     public func create(_ routine: Routine) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.createRoutine(
-                .with { ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title) },
-                options: Self.options)
+                .with {
+                    ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title)
+                    $0.weekdays = routine.days.isoNumbers.map(UInt32.init)
+                }, options: Self.options)
+        }
+    }
+
+    public func save(_ routine: Routine) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.editRoutine(
+                .with {
+                    ($0.routineID, $0.title) = (routine.id.text, routine.title)
+                    $0.weekdays = routine.days.isoNumbers.map(UInt32.init)
+                }, options: Self.options)
         }
     }
 

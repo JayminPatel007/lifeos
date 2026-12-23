@@ -15,6 +15,8 @@ public protocol ActionRepository: Sendable {
     func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal)
     func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal)
     func addToday(_ routine: RecordID<Routine>, today: Day) async throws(ServerRefusal)
+    /// Puts each Routine that comes on `today` on its list, once.
+    func planRoutines(today: Day) async throws(ServerRefusal)
 }
 
 /// Life Aspirations, Goals, Projects, Routines, and the Pillars.
@@ -24,6 +26,8 @@ public protocol AlignmentRepository: Sendable {
     func create(_ goal: Goal) async throws(ServerRefusal)
     func create(_ project: Project) async throws(ServerRefusal)
     func create(_ routine: Routine) async throws(ServerRefusal)
+    /// Stores the title and the days.
+    func save(_ routine: Routine) async throws(ServerRefusal)
     func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal)
     func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal)
     func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal)

@@ -17,7 +17,7 @@ extension AppStore {
         case 125 where !isTyping && dialog == nil: return moveSelection(1)
         case 126 where !isTyping && dialog == nil: return moveSelection(-1)
         case 49 where !isTyping && dialog == nil && (responder === window || responder === window?.contentView):
-            guard let action = plan?.actions.first(where: { $0.id == selection }), !isUnreachable else { return false }
+            guard let action = plan?.actions.first(where: { $0.id == selection }), !isUnreachable, !action.isExpected else { return false }
             Task { await toggleDone(action) }
             return true
         default: return false

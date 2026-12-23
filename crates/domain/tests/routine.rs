@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use domain::{
     ActionId, ActionLink, ActionState, Activity, AspirationDashboard, Goal, GoalId, GoalStatus,
     LifeAspiration, LifeAspirationId, OpenActionCounts, Priority, Routine, RoutineError, RoutineId,
-    RoutineStatus, Title, TopicSet,
+    RoutineStatus, Title, TopicSet, Weekdays, WeekdaysError,
 };
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -10,14 +10,24 @@ fn date(y: i32, m: u32, d: u32) -> NaiveDate {
 }
 
 fn routine(goal: GoalId, title: &str) -> Routine {
-    Routine::create(RoutineId::new(), goal, Title::parse(title).unwrap())
+    Routine::create(
+        RoutineId::new(),
+        goal,
+        Title::parse(title).unwrap(),
+        Weekdays::NONE,
+    )
 }
 
 #[test]
 fn a_created_routine_is_active_with_the_given_fields() {
     let id = RoutineId::new();
     let goal = GoalId::new();
-    let r = Routine::create(id, goal, Title::parse("Morning run").unwrap());
+    let r = Routine::create(
+        id,
+        goal,
+        Title::parse("Morning run").unwrap(),
+        Weekdays::NONE,
+    );
     assert_eq!(r.id(), id);
     assert_eq!(r.goal(), goal);
     assert_eq!(r.title().as_str(), "Morning run");
@@ -77,9 +87,14 @@ fn matches_creation_ignores_the_status_and_compares_the_rest() {
     paused.pause();
     assert!(paused.matches_creation(&r));
 
-    let retitled = Routine::create(r.id(), r.goal(), Title::parse("Evening run").unwrap());
+    let retitled = Routine::create(
+        r.id(),
+        r.goal(),
+        Title::parse("Evening run").unwrap(),
+        r.weekdays(),
+    );
     assert!(!r.matches_creation(&retitled));
-    let moved = Routine::create(r.id(), GoalId::new(), r.title().clone());
+    let moved = Routine::create(r.id(), GoalId::new(), r.title().clone(), r.weekdays());
     assert!(!r.matches_creation(&moved));
 }
 
@@ -150,4 +165,57 @@ fn routines_of_goals_not_shown_are_left_out() {
     assert_eq!(view.goals.len(), 1);
     assert_eq!(view.goals[0].goal.id(), run_id);
     assert!(view.goals[0].routines.is_empty());
+}
+
+/// Thursday 28 January 2027 is day 4.
+fn on(days: &[u32]) -> Routine {
+    let days = Weekdays::from_iso(days.iter().copied()).unwrap();
+    let title = Title::parse("Spanish").unwrap();
+    Routine::create(RoutineId::new(), GoalId::new(), title, days)
+}
+
+#[test]
+fn weekdays_go_from_monday_to_sunday() {
+    let days = Weekdays::from_iso([7, 1, 1]).unwrap();
+    assert_eq!(days.iso_numbers().collect::<Vec<_>>(), [1, 7]);
+    assert!(days.include(date(2027, 1, 25)) && days.include(date(2027, 1, 31)));
+    assert!(!days.include(date(2027, 1, 26)));
+    assert_eq!(Weekdays::from_iso([0]), Err(WeekdaysError(0)));
+    assert_eq!(Weekdays::from_iso([8]), Err(WeekdaysError(8)));
+}
+
+#[test]
+fn a_routine_plans_one_p2_action_on_each_of_its_days() {
+    let mut r = on(&[4]);
+    let action = r.plan(ActionId::new(), date(2027, 1, 28)).unwrap();
+    assert_eq!(action.title().as_str(), "Spanish");
+    assert_eq!(action.do_date(), date(2027, 1, 28));
+    assert_eq!(action.priority(), Priority::P2);
+    assert_eq!(action.link(), ActionLink::Routine(r.id()));
+    assert!(r.plan(ActionId::new(), date(2027, 1, 28)).is_none());
+    assert!(r.plan(ActionId::new(), date(2027, 1, 29)).is_none());
+    assert!(r.plan(ActionId::new(), date(2027, 2, 4)).is_some());
+    assert_eq!(r.planned_through(), Some(date(2027, 2, 4)));
+}
+
+#[test]
+fn a_routine_without_days_or_on_pause_plans_nothing() {
+    assert!(on(&[]).plan(ActionId::new(), date(2027, 1, 28)).is_none());
+    let mut paused = on(&[4]);
+    paused.pause();
+    assert!(paused.plan(ActionId::new(), date(2027, 1, 28)).is_none());
+    paused.resume();
+    assert!(paused.plan(ActionId::new(), date(2027, 1, 28)).is_some());
+}
+
+#[test]
+fn an_edit_changes_the_title_and_the_days() {
+    let mut r = on(&[4]);
+    r.edit(
+        Title::parse("Spanish lesson").unwrap(),
+        Weekdays::from_iso([5]).unwrap(),
+    );
+    assert!(r.plan(ActionId::new(), date(2027, 1, 28)).is_none());
+    let action = r.plan(ActionId::new(), date(2027, 1, 29)).unwrap();
+    assert_eq!(action.title().as_str(), "Spanish lesson");
 }

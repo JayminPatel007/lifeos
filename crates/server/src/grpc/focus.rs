@@ -174,6 +174,17 @@ impl FocusService for Focus {
             action: Some(to_proto(&action)),
         }))
     }
+
+    async fn plan_routines(
+        &self,
+        request: Request<pb::PlanRoutinesRequest>,
+    ) -> Result<Response<pb::PlanRoutinesResponse>, Status> {
+        let today = parse_date("today", &request.into_inner().today)?;
+        let actions = self.zone.plan_routines(today).await.map_err(status)?;
+        Ok(Response::new(pb::PlanRoutinesResponse {
+            actions: actions.iter().map(to_proto).collect(),
+        }))
+    }
 }
 
 fn status(e: FocusError) -> Status {
