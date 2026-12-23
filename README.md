@@ -154,6 +154,7 @@ crates/e2e/         end-to-end scenarios for the egui client
 scripts/dev.sh      runs the development app
 scripts/release.sh  releases main as the installed app
 scripts/mac-e2e.sh  runs the Mac scenarios
+scripts/user-test.sh  lets agents use the app, for the /user-test skill
 scripts/e2e.sh      runs one egui scenario
 docs/               the design, the plans, and research notes
 ```

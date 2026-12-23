@@ -1,3 +1,4 @@
+import AppDriving
 import Foundation
 import LifeOSDomain
 import LifeOSServer
@@ -33,7 +34,10 @@ guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server>
         server.stop()
     }
 
-    func shoot(_ app: AppDriver, _ name: String) throws { try app.snapshot(to: shots.appending(path: "\(name).png")) }
+    func shoot(_ app: AppDriver, _ name: String) throws {
+        try app.snapshot(to: shots.appending(path: "\(name).png"))
+        print("  saved \(name).png")
+    }
     func check(_ condition: Bool, _ what: String) throws {
         guard condition else { throw Failure("expected \(what)") }
         print("  ok: \(what)")

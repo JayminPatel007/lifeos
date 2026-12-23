@@ -1,3 +1,5 @@
+import AppDriving
+
 /// Opens every screen of the design with the design's data, and saves a picture of each.
 extension Scenario {
     func screens(_ theme: String) async throws {
