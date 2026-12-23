@@ -153,6 +153,8 @@ private struct FormRow<Content: View>: View {
     @Environment(\.theme) private var theme
     let label: String
     var hint = ""
+    /// The hint is about something that may be a mistake.
+    var isDoubtful = false
     var error: String?
     @ViewBuilder let content: Content
     var body: some View {
@@ -161,7 +163,7 @@ private struct FormRow<Content: View>: View {
             VStack(alignment: .leading, spacing: 5) {
                 content
                 if let error { ErrorLine(error) } else if !hint.isEmpty {
-                    Text(hint).type(12.5).foregroundStyle(theme.text2)
+                    Text(hint).type(12.5).foregroundStyle(isDoubtful ? theme.attention : theme.text2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,11 +189,15 @@ let dateExample = "Such as 1 May 2027 or 2027-05-01."
 private struct DateRow: View {
     let store: AppStore
     let label, hint: String
+    /// The date before this edit, which may be past.
+    var stored: Day?
     @Binding var text: String
     let submit: () -> Void
     var body: some View {
         let day = Day(written: text, today: store.today)
-        FormRow(label: label, hint: text.isEmpty ? hint : day?.long(today: store.today) ?? dateExample) {
+        let isPast = day.map { $0 < store.today && $0 != stored } ?? false
+        let words = day.map { $0.long(today: store.today) + (isPast ? ". That is in the past." : "") }
+        FormRow(label: label, hint: text.isEmpty ? hint : words ?? dateExample, isDoubtful: isPast) {
             Field(name: label, text: $text, prompt: "1 May 2027", submit: submit).frame(width: 180)
         }
     }
@@ -254,7 +260,8 @@ private struct GoalForm: View {
                         isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
                 DateRow(
-                    store: store, label: "Target", hint: "3 to 12 months away works best.", text: $draft.target, submit: submit)
+                    store: store, label: "Target", hint: "3 to 12 months away works best.", stored: editing?.target,
+                    text: $draft.target, submit: submit)
                 TopicsRow(store: store, topics: $draft.topics)
             }
         }
