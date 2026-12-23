@@ -772,7 +772,9 @@ A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan,
 
 **Used in** lists the open Actions that put the NeuroBit to use, with working checkboxes, then the ones done in the last 30 days. "No Action lately." when there are none. A dropped Action is not in it. **Add an Action** opens Day, on today, with the NeuroBit in New Action and its title filled in to change. What is already typed there stays. Return adds the Action, and ⌘Z drops it, as with any new Action.
 
-Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet".
+Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet". A filter with nothing in it says so in the panel, such as "No Notes yet."
+
+With no NeuroBit at all, the screen is the centered empty state of section 8: "No NeuroBits yet", "A NeuroBit is something you watch, read, or write down.", and **New NeuroBit**.
 
 **New NeuroBit.** 560 wide. Kind, Title, Link, Topics, and Text. Link shows for Media or a Document. The hints in Title and Text are for the kind:
 

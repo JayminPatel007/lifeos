@@ -7,6 +7,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Changed
 
 - When the tabs of your Life Aspirations do not fit, **All 9** at their right lists every one, and the tab of the open one is always in sight. ([#147])
+- With no NeuroBits yet, the screen says what they are and has one button to add the first. ([#153])
 
 ### Fixed
 
@@ -212,3 +213,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#150]: https://github.com/JayminPatel007/lifeos/issues/150
 [#151]: https://github.com/JayminPatel007/lifeos/issues/151
 [#152]: https://github.com/JayminPatel007/lifeos/issues/152
+[#153]: https://github.com/JayminPatel007/lifeos/issues/153

@@ -63,7 +63,8 @@ struct KnowledgeScreen: View {
                     store.dialog = .neuroBit(editing: nil, topics: [id], title: $0)
                 }
             case .neuroBits:
-                TextButton(title: "New NeuroBit", size: .page, isPrimary: true) {
+                // With none yet, the button in the middle of the screen is the one to press.
+                TextButton(title: "New NeuroBit", size: .page, isPrimary: store.knowledge?.neuroBits.isEmpty == false) {
                     store.dialog = .neuroBit(editing: nil, topics: [], title: "")
                 }
             case .people: AddField(store: store, name: "New person") { store.dialog = .person(editing: nil, name: $0) }
@@ -637,6 +638,18 @@ private struct NeuroBitsScreen: View {
     private var selected: NeuroBit? { knowledge.neuroBits.first { $0.id == store.selectedBit } }
 
     var body: some View {
+        if knowledge.neuroBits.isEmpty {
+            EmptyScreen(title: "No NeuroBits yet", text: "A NeuroBit is something you watch, read, or write down.") {
+                TextButton(title: "New NeuroBit", size: .page, isPrimary: true, name: "Add the first NeuroBit") {
+                    store.dialog = .neuroBit(editing: nil, topics: [], title: "")
+                }.disabled(store.isUnreachable)
+            }
+        } else {
+            columns
+        }
+    }
+
+    private var columns: some View {
         TwoColumns(hasRule: false) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -654,11 +667,7 @@ private struct NeuroBitsScreen: View {
             }.scrollIndicators(.never)
         } side: {
             if let selected { side(selected) } else {
-                Text(
-                    filter == .all
-                        ? "No NeuroBits yet. A NeuroBit is something you watch, read, or write down." : "No \(filter.rawValue) yet."
-                )
-                    .foregroundStyle(theme.text3)
+                Text("No \(filter.rawValue) yet.").foregroundStyle(theme.text3)
             }
         }
     }
