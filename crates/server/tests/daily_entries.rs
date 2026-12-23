@@ -138,6 +138,24 @@ async fn rescheduling_a_starred_action_to_tomorrow_removes_its_star() {
 }
 
 #[tokio::test]
+async fn a_coming_day_can_be_starred_ahead_and_a_change_of_plan_removes_the_star() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let (mut cycles, mut focus) = connect(server.addr).await;
+    let (coming, later) = ("2027-01-18", "2027-01-19");
+    let plan = create(&mut focus, "Plan the week", coming).await;
+    let run = create(&mut focus, "Run 5K", coming).await;
+    let saved = save(&mut cycles, entry(coming, &[&plan, &run], "", 0)).await;
+    assert_eq!(saved.success_ids, [plan.clone(), run.clone()]);
+
+    complete(&mut focus, &run).await;
+    reschedule(&mut focus, &plan, later).await;
+
+    assert_eq!(get(&mut cycles, coming).await.success_ids, [run]);
+    assert_eq!(get(&mut cycles, later).await, empty(later));
+}
+
+#[tokio::test]
 async fn a_save_that_races_a_reschedule_never_leaves_a_star_on_the_day_it_left() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
