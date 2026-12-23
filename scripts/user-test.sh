@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Lets an agent use the Mac app one step at a time, for the user-test skill.
+# Lets an agent use the Mac app, or the lifeos command, one step at a time, for the user-test skill.
 # Each session has its own app, server, and database, so sessions run side by side and
 # touch neither the development nor the installed data.
 #
 #   scripts/user-test.sh setup                     check this Mac, build, and print a new run's name
-#   scripts/user-test.sh open <run>/<name> [empty] [later=<days>] [light]
+#   scripts/user-test.sh open <run>/<name> [empty] [later=<days>] [light] [terminal]
 #                                                  start a session. It has the sample life, on the day that
-#                                                  life is written for, in the dark theme, unless told otherwise
+#                                                  life is written for, in the dark theme, unless told otherwise.
+#                                                  A terminal session has the lifeos command and no window
 #   scripts/user-test.sh help                      the commands for using the app
 #   scripts/user-test.sh close <run>[/<name>]      stop the sessions and drop their databases
 #   scripts/user-test.sh publish <run> <name>/<number>...
@@ -33,6 +34,13 @@ scripts/user-test.sh <command> <run>/<name> [arguments]
 
 Every command prints a screenshot's path, then what can be named on the window. An action is a
 press, fill, type, key, or scroll. Hovering, dragging, and clicking at a point are not possible.
+
+In a terminal session there is no window, and these are the only commands:
+
+  run <arguments>               run lifeos with these arguments, such as: run <run>/<name> --help
+  next-day                      go on to the next morning
+
+It prints what lifeos printed, and its exit code. Each run is an action.
 HELP
 }
 die() { echo "error: $*" >&2; exit 1; }
@@ -51,6 +59,7 @@ setup() {
     docker compose up -d --wait
     cargo build -p server
     swift build --package-path mac
+    [[ ! -d crates/cli ]] || cargo build -p cli
   } >&2
   local bin run
   bin=$(swift build --package-path mac --show-bin-path)
@@ -61,6 +70,11 @@ setup() {
   mkdir "$runs/$run/.bin"
   cp "${CARGO_TARGET_DIR:-$root/target}/debug/server" "$bin/LifeOS" "$bin/AppSession" "$runs/$run/.bin/"
   cp -R "$bin"/*.bundle "$runs/$run/.bin/"
+  # In a folder of its own: where file names ignore case, lifeos would overwrite LifeOS.
+  if [[ -d crates/cli ]]; then
+    mkdir "$runs/$run/.bin/cli"
+    cp "${CARGO_TARGET_DIR:-$root/target}/debug/lifeos" "$runs/$run/.bin/cli/"
+  fi
   {
     echo "commit $(git rev-parse HEAD)"
     [[ -z $(git status --porcelain -- mac crates proto Cargo.toml Cargo.lock) ]] || echo "with uncommitted changes"
@@ -90,6 +104,9 @@ start_app() {
   sleep 1.5
 }
 
+is_terminal() { [[ -f $dir/terminal ]]; }
+today_line() { echo "$(date -j -f %Y-%m-%d "$(cat "$dir/today")" '+%A, %e %B %Y'), action $(cat "$dir/actions.count") of ${USER_TEST_ACTIONS:-60}"; }
+
 look() {
   local count shot
   is_ours "$dir/app.pid" "$bin/LifeOS" || die "the app is not running. If you did not close it, it crashed: note what you did last. Then use reopen."
@@ -97,17 +114,38 @@ look() {
   echo "$count" >"$dir/shots.count"
   shot="$dir/shots/$(printf %03d "$count").png"
   echo "    shot $(basename "$shot")" >>"$dir/log.txt"
-  echo "$(date -j -f %Y-%m-%d "$(cat "$dir/today")" '+%A, %e %B %Y'), action $(cat "$dir/actions.count") of ${USER_TEST_ACTIONS:-60}"
+  today_line
   echo "screenshot: $shot"
   "$bin/AppSession" "$(cat "$dir/app.pid")" "$dir/snapshot.png" look "$shot"
 }
 
-open_session() { # [empty] [later=<days>] [light]
-  local word data=sample later=0 theme=dark
+run_cli() { # <arguments>
+  local count word output code=0
+  count=$(cat "$dir/actions.count")
+  ((count < ${USER_TEST_ACTIONS:-60})) || die "that was the last action. Write your report."
+  # The session chooses its server and its day, so nothing can reach the user's own data.
+  for word in "$@"; do
+    case $word in
+    --prod | --dev | --server | --server=* | --today | --today=*)
+      die "leave out ${word%%=*}. This session has its own server and day." ;;
+    esac
+  done
+  echo $((count + 1)) >"$dir/actions.count"
+  { printf '%s' "$((count + 1)). lifeos"; [[ $# -eq 0 ]] || printf ' "%s"' "$@"; echo; } >>"$dir/log.txt"
+  output=$("$bin/cli/lifeos" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" "$@" </dev/null 2>&1) || code=$?
+  { [[ -z $output ]] || sed 's/^/    /' <<<"$output"; echo "    exit $code"; } >>"$dir/log.txt"
+  today_line
+  [[ -z $output ]] || printf '%s\n' "$output"
+  echo "exit $code"
+}
+
+open_session() { # [empty] [later=<days>] [light] [terminal]
+  local word data=sample later=0 theme=dark terminal=""
   for word in "$@"; do
     case $word in
     empty) data=empty ;;
     light) theme=light ;;
+    terminal) terminal=yes ;;
     later=*)
       later=${word#later=}
       [[ $later =~ ^[0-9]{1,3}$ ]] || die "later= takes a number of days"
@@ -117,7 +155,9 @@ open_session() { # [empty] [later=<days>] [light]
   done
   [[ ! -e $dir ]] || die "$session exists already"
   [[ -d $bin ]] || die "there is no run ${session%%/*}. Run setup first."
+  [[ -z $terminal || -x $bin/cli/lifeos ]] || die "this checkout has no lifeos command, so there is no terminal session. See issue #157."
   mkdir -p "$dir/shots"
+  [[ -z $terminal ]] || touch "$dir/terminal"
   db="lifeos_user_test_$(echo "$session" | tr -- '-/' '__')"
   sql "CREATE DATABASE $db"
   echo "$db" >"$dir/database"
@@ -140,8 +180,13 @@ open_session() { # [empty] [later=<days>] [light]
   [[ $data == empty ]] || "$bin/AppSession" seed "$port" "$(cat "$dir/today")"
   date -j -v+"$later"d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"
   mv "$dir/today.new" "$dir/today"
-  start_app
   echo "open${*:+ $*}" >"$dir/log.txt"
+  if is_terminal; then
+    today_line
+    echo "lifeos is installed. Use it with: scripts/user-test.sh run $session <arguments>"
+    return
+  fi
+  start_app
   look
 }
 
@@ -210,8 +255,23 @@ fi
 if [[ $command == open ]]; then open_session "$@"; exit; fi
 [[ -f $dir/port && -f $dir/database ]] || die "$session is not open"
 
+if is_terminal; then
+  case $command in
+  run) run_cli "$@" ;;
+  next-day)
+    date -j -v+1d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"
+    mv "$dir/today.new" "$dir/today"
+    echo "$command" >>"$dir/log.txt"
+    today_line
+    ;;
+  *) die "$session is a terminal, with no window. It has run and next-day." ;;
+  esac
+  exit
+fi
+
 case $command in
 look) look ;;
+run) die "$session is a window, with no terminal" ;;
 reopen | next-day)
   stop "$dir/app.pid" "$bin/LifeOS"
   [[ $command == reopen ]] || date -j -v+1d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"

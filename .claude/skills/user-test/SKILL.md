@@ -23,7 +23,9 @@ Run `scripts/user-test.sh setup`. It prints the run's name. If it fails for Dock
 
 The personas are the files in `personas/`, in the order of their numbers. A file's name without its number is the persona's name, and the session's. Open one for each tester, with the words that the file has after `open:`, if any: `scripts/user-test.sh open <run>/<name> <words>`.
 
-Done when every session has printed its first screen.
+The `cli-user` gets a terminal and no window. If `open` says that this checkout has no `lifeos` command, leave that tester out, and say so in the report.
+
+Done when every session you kept has printed its first screen or, for a terminal, that `lifeos` is installed.
 
 ## 2. Send the testers
 
@@ -41,7 +43,7 @@ Done when each has reported. If one died without a report, work from its `log.tx
 Make one list of every finding from every report, and merge those with the same cause. Then settle each:
 
 - **Bug**: the app did something wrong. **Reproduce** it in a new session, `<run>/repro-<n>`, by the shortest steps you can find. What you cannot reproduce in two tries is dropped.
-- **Usability**: the app worked, and the tester was stuck or misled. It needs the moment: a step in the log and its screenshot. Look at the screenshot yourself, and drop what it does not show. The UI/UX auditor need not have been stuck: a flaw that the screenshot shows is enough, when they say whom it would trip up and how. Drop matters of taste.
+- **Usability**: the app worked, and the tester was stuck or misled. It needs the moment: a step in the log and its screenshot. Look at the screenshot yourself, and drop what it does not show. The UI/UX auditor need not have been stuck: a flaw that the screenshot shows is enough, when they say whom it would trip up and how. Drop matters of taste. A terminal session has no screenshots: there, the moment is the command and what it printed, in `log.txt`.
 - **Feature**: the tester tried to do something and the app has no way to. Check in the source that there is none. When there is a way that they missed, it is a usability finding.
 
 Drop what comes from the **driver** and not the app:
@@ -50,6 +52,7 @@ Drop what comes from the **driver** and not the app:
 - `fill` sets a field's whole text at once.
 - `reopen` and `next-day` start in the theme that the session began with, whatever the tester switched to.
 - Tab skips buttons unless Keyboard navigation is on in System Settings. `defaults read -g AppleKeyboardUIMode` fails or prints 0 when it is off.
+- In a terminal session, the driver adds `--server` and `--today`, refuses those two and `--prod` and `--dev`, gives no input, and mixes errors into the output. Pipes and other programs are not possible.
 - A name that `look` lists strangely is an accessibility finding only when a VoiceOver user would be misled by it.
 
 Then compare each with the existing issues, by cause and not by title: `gh issue list --state all --limit 1000 --json number,title,state,stateReason,labels,body`. Open or closed, a match means the finding is already present, and it is dropped. The exception is a bug whose issue was closed as completed and that you have just reproduced: file it, with a link to the old one.
@@ -75,7 +78,7 @@ Titles say what a person runs into, in the words of `GLOSSARY.md`: "An Action ad
 **What they expected:** <...>
 **What happened:** <...>
 
-![<what the picture shows>](<address>)
+![<what the picture shows>](<address>)   <- for the CLI: the command and its output, in a code block
 
 ## Steps to reproduce        <- bugs only: the ones you ran, from the first screen
 ## What would help           <- usability and features: one modest suggestion
