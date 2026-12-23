@@ -47,6 +47,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - New Action is as wide as the header has room for, so you see more of what you type. ([#90])
 - A Tracker number that is at least five times your usual one is saved, and the app says beside it what is usual, as in "Usually about 6.8 h". ([#113])
 - A form says when the target you type for a Goal or a Project is in the past. You can still use it. ([#114])
+- The field for an interaction, also when you edit one, grows with its text, so you see all of it. Return still saves, and Option-Return starts a new line. ([#96])
 
 ### Fixed
 
@@ -139,6 +140,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#93]: https://github.com/JayminPatel007/lifeos/issues/93
 [#94]: https://github.com/JayminPatel007/lifeos/issues/94
 [#95]: https://github.com/JayminPatel007/lifeos/issues/95
+[#96]: https://github.com/JayminPatel007/lifeos/issues/96
 [#98]: https://github.com/JayminPatel007/lifeos/issues/98
 [#99]: https://github.com/JayminPatel007/lifeos/issues/99
 [#100]: https://github.com/JayminPatel007/lifeos/issues/100

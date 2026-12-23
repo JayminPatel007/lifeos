@@ -927,7 +927,7 @@ private struct NewInteraction: View {
                     finish(refusal)
                 }
             }
-            HStack(spacing: 11) {
+            HStack(alignment: .firstTextBaseline, spacing: 11) {
                 if draft.date != nil {
                     TextField(
                         "Interaction date", text: Binding(get: { draft.date ?? "" }, set: { draft.date = $0 }),
@@ -942,12 +942,12 @@ private struct NewInteraction: View {
                 }
                 TextField(
                     "What you talked about", text: $draft.note,
-                    prompt: Text("What you talked about").foregroundStyle(theme.text3)
+                    prompt: Text("What you talked about").foregroundStyle(theme.text3), axis: .vertical
                 )
                 .textFieldStyle(.plain).onSubmit(add).accessibilityLabel("What you talked about")
             }
-            .type(13.5).padding(.horizontal, 12).frame(height: 36).background(theme.raised, in: .rect(cornerRadius: 8))
-            .disabled(store.isUnreachable)
+            .type(13.5).padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: 36)
+            .background(theme.raised, in: .rect(cornerRadius: 8)).disabled(store.isUnreachable)
             if isBad { ErrorLine("Write a date up to today as YYYY-MM-DD.") }
         }
     }
@@ -987,7 +987,7 @@ private struct InteractionRow: View {
                         ).frame(width: 130)
                         Field(
                             name: "Edited note", text: Binding(get: { draft?.note ?? "" }, set: { draft?.note = $0 }),
-                            startsFocused: true, submit: save)
+                            startsFocused: true, grows: true, submit: save)
                         HStack(spacing: 6) {
                             Spacer()
                             TextButton(title: "Cancel", action: { finish(nil) })

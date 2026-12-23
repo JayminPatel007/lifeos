@@ -24,6 +24,18 @@ extension Scenario {
         try app.enter("The lab is in Leith.", into: talked)
         try await stored("both on Lena") { try await interactions("Lena Fischer").count == 2 }
 
+        print("a long interaction")
+        let long =
+            "She knows the lab in Leith that still does colour film, will ask what a roll costs now, and wants to see the kitchen when it is done."
+        try app.type(long, into: talked)
+        try shoot(app, "knowledge-long-interaction")
+        app.key(36)
+        try await stored("all of it") { try await interactions("Lena Fischer").contains { $0.note == long } }
+        try app.press("Interaction 28 Jan")
+        try app.see("Edited note")
+        try shoot(app, "knowledge-edit-interaction")
+        try app.press("Cancel")
+
         print("media that moves on, with none pressed")
         try app.press("NeuroBits")
         try app.press("Start Index funds, explained")
