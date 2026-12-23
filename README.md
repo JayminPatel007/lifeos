@@ -217,6 +217,7 @@ crates/proto/       code generated from the .proto files
 crates/server/      the server binary: application services, Postgres repositories, gRPC services, migrations
 crates/cli/         the lifeos command line
 mac/                the Swift app, its rules, and its end-to-end scenarios
+raycast/            the Raycast extension, which runs lifeos
 crates/client/      the egui client, to be removed
 crates/e2e/         end-to-end scenarios for the egui client
 skills/lifeos/      the skill that tells AI agents how to use lifeos
