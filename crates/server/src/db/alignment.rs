@@ -3,7 +3,7 @@ use domain::{
     Activity, ChildInsert, Goal, GoalId, GoalRepository, GoalStatus, LifeAspiration,
     LifeAspirationId, LifeAspirationRepository, OpenActionCounts, PillarText, PillarsAndPurpose,
     PillarsRepository, Project, ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId,
-    RoutineRepository, RoutineStatus, Title, TopicId, TopicsSave, Weekdays,
+    RoutineRepository, RoutineStatus, Title, TopicId, TopicsSave, TrackerId, Weekdays,
 };
 use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
@@ -11,12 +11,12 @@ use uuid::Uuid;
 
 use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 
-/// The columns of a `GoalRow` for the Goal `g`, its Topic ids and creation day last.
+/// The columns of a `GoalRow` for the Goal `g`.
 macro_rules! goal_columns {
     () => {
         "g.id, g.aspiration_id, g.title, g.target, g.status, \
          ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id \
-         ORDER BY l.topic_id), g.created_on"
+         ORDER BY l.topic_id), g.created_on, g.tracker_id"
     };
 }
 
@@ -60,8 +60,18 @@ pub enum DbError {
 type AspirationRow = (Uuid, String, String, String);
 /// A Project's row: id, Goal id, title, target, status.
 type ChildRow = (Uuid, Uuid, String, NaiveDate, String);
-/// A Goal's row: id, aspiration id, title, target, status, topic ids, creation day.
-type GoalRow = (Uuid, Uuid, String, NaiveDate, String, Vec<Uuid>, NaiveDate);
+/// A Goal's row: id, aspiration id, title, target, status, topic ids, creation
+/// day, Tracker id.
+type GoalRow = (
+    Uuid,
+    Uuid,
+    String,
+    NaiveDate,
+    String,
+    Vec<Uuid>,
+    NaiveDate,
+    Option<Uuid>,
+);
 
 impl PgAspirations {
     pub fn new(pool: PgPool) -> Self {
@@ -140,6 +150,7 @@ impl GoalRepository for PgGoals {
 
     async fn insert(&self, goal: &Goal) -> Result<ChildInsert, DbError> {
         debug_assert!(goal.topics().is_empty(), "a new Goal has no Topics");
+        debug_assert!(goal.tracker().is_none(), "a new Goal has no Tracker");
         let result = sqlx::query(
             "INSERT INTO goals (id, aspiration_id, title, target, status, created_on) \
              VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
@@ -175,10 +186,16 @@ impl GoalRepository for PgGoals {
         .bind(goal.target())
         .execute(&self.pool)
         .await;
-        match result {
-            Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(false),
-            result => Ok(result.map(|_| true)?),
-        }
+        parent_stored(result)
+    }
+
+    async fn save_tracker(&self, goal: &Goal) -> Result<bool, DbError> {
+        let result = sqlx::query("UPDATE goals SET tracker_id = $2 WHERE id = $1")
+            .bind(Uuid::from(goal.id()))
+            .bind(goal.tracker().map(Uuid::from))
+            .execute(&self.pool)
+            .await;
+        parent_stored(result)
     }
 
     async fn list_for_aspiration(
@@ -517,6 +534,14 @@ fn child_insert(result: Result<PgQueryResult, sqlx::Error>) -> Result<ChildInser
     }
 }
 
+/// `false` when what the updated row names, such as a Goal's aspiration, is not stored.
+fn parent_stored(result: Result<PgQueryResult, sqlx::Error>) -> Result<bool, DbError> {
+    match result {
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(false),
+        result => Ok(result.map(|_| true)?),
+    }
+}
+
 fn parse_title(kind: &'static str, id: Uuid, title: &str) -> Result<Title, DbError> {
     Title::parse(title).map_err(|e| DbError::BadRow {
         kind,
@@ -550,7 +575,7 @@ fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
 }
 
 fn parse_goal(
-    (id, aspiration, title, target, status, topics, created_on): GoalRow,
+    (id, aspiration, title, target, status, topics, created_on, tracker): GoalRow,
 ) -> Result<Goal, DbError> {
     const KIND: &str = "Goal";
     let title = parse_title(KIND, id, &title)?;
@@ -569,6 +594,7 @@ fn parse_goal(
         status,
         topics,
         created_on,
+        tracker.map(TrackerId::from),
     ))
 }
 

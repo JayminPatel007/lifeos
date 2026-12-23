@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 
-use crate::{GoalId, LifeAspirationId, Title, TopicSet};
+use crate::{GoalId, LifeAspirationId, Title, TopicSet, TrackerId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GoalStatus {
@@ -51,10 +51,11 @@ pub struct Goal {
     status: GoalStatus,
     topics: TopicSet,
     created_on: NaiveDate,
+    tracker: Option<TrackerId>,
 }
 
 impl Goal {
-    /// A new Goal is NotStarted and has no Topics.
+    /// A new Goal is NotStarted and has no Topics and no Tracker.
     pub fn create(
         id: GoalId,
         aspiration: LifeAspirationId,
@@ -70,9 +71,11 @@ impl Goal {
             GoalStatus::NotStarted,
             TopicSet::empty(),
             created_on,
+            None,
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn restore(
         id: GoalId,
         aspiration: LifeAspirationId,
@@ -81,6 +84,7 @@ impl Goal {
         status: GoalStatus,
         topics: TopicSet,
         created_on: NaiveDate,
+        tracker: Option<TrackerId>,
     ) -> Self {
         Self {
             id,
@@ -90,6 +94,7 @@ impl Goal {
             status,
             topics,
             created_on,
+            tracker,
         }
     }
 
@@ -121,10 +126,15 @@ impl Goal {
         self.created_on
     }
 
+    /// The Tracker that measures the Goal, if it names one.
+    pub fn tracker(&self) -> Option<TrackerId> {
+        self.tracker
+    }
+
     /// True when `other` carries the id, aspiration, title and target that
     /// created `self`, so a create of `other` is a retry of that create. The
-    /// status and the Topics are not compared: a retry after either changed
-    /// still matches. Neither is the day, so a retry after midnight does too.
+    /// status, the Topics, and the Tracker are not compared: a retry after one
+    /// of them changed still matches. Neither is the day, so a retry after midnight does too.
     pub fn matches_creation(&self, other: &Goal) -> bool {
         self.id == other.id
             && self.aspiration == other.aspiration
@@ -155,5 +165,10 @@ impl Goal {
     /// Replaces the Topics, whatever the status.
     pub fn set_topics(&mut self, topics: TopicSet) {
         self.topics = topics;
+    }
+
+    /// Names the Tracker that measures the Goal, or none, whatever the status.
+    pub fn measure_by(&mut self, tracker: Option<TrackerId>) {
+        self.tracker = tracker;
     }
 }

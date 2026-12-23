@@ -201,6 +201,16 @@ impl CycleService for Cycles {
             .await
             .map(Response::new)
     }
+
+    async fn summarize_trackers(
+        &self,
+        request: Request<pb::SummarizeTrackersRequest>,
+    ) -> Result<Response<pb::SummarizeTrackersResponse>, Status> {
+        self.trackers
+            .summarize(request.into_inner())
+            .await
+            .map(Response::new)
+    }
 }
 
 /// A wrong day or a dropped Action depends on what is stored, not on the

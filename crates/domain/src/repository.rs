@@ -131,6 +131,11 @@ pub trait ActionRepository {
         &self,
         days: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+
+    /// For each Project and Routine with a done Action, the one completed
+    /// last, latest first. Of two completed on the same day, the one that was
+    /// created last.
+    fn last_done(&self) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 }
 
 /// What happened when a Goal, Project or Routine was offered for storage.
@@ -194,6 +199,11 @@ pub trait GoalRepository {
     /// Stores `goal`'s aspiration, title and target. The last save wins.
     /// Returns `false` and changes nothing when the aspiration is not stored.
     fn save_details(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Stores which Tracker measures `goal`. No other save writes it, and the
+    /// last save wins. Returns `false` and changes nothing when the Tracker is
+    /// not stored.
+    fn save_tracker(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
     fn list_for_aspiration(
         &self,

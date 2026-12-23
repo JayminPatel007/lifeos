@@ -16,7 +16,8 @@ service FocusService {
   // Every open Action, whatever its Do Date, every Action completed or dropped
   // from `from` to `to`, both included, and every Action with a Do Date or a
   // passed day among those days, by Do Date, then id. `to` before `from`, or
-  // more than 400 days, fail with INVALID_ARGUMENT.
+  // more than 400 days, fail with INVALID_ARGUMENT. Beside them, what was
+  // last done for each Project and Routine, however long ago.
   rpc ListActions(ListActionsRequest) returns (ListActionsResponse);
   // Links an open or done Action to `project_id`, or unlinks it when
   // `project_id` is unset. Either replaces a link to a Routine. Repeating a link succeeds and changes nothing. An
@@ -160,6 +161,9 @@ message ListActionsResponse {
   repeated Action actions = 1;
   // The open Actions that are success Actions of their Do Date.
   repeated string open_success_ids = 2;
+  // For each Project and Routine that has a done Action, the one completed
+  // last, latest first. Of two completed on the same day, the newer one.
+  repeated Action last_done = 3;
 }
 
 message RescheduleActionRequest {

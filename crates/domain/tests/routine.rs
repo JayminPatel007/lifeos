@@ -116,6 +116,7 @@ fn goal(of: &LifeAspiration, title: &str) -> Goal {
         GoalStatus::Active,
         TopicSet::empty(),
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
+        None,
     )
 }
 

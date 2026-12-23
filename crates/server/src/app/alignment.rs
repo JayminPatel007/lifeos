@@ -3,7 +3,8 @@ use domain::{
     AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
     LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
     PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
-    ProjectStatus, Routine, RoutineId, RoutineRepository, RoutineStatus, Title, Weekdays,
+    ProjectStatus, Routine, RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId,
+    Weekdays,
 };
 use uuid::Uuid;
 
@@ -28,6 +29,8 @@ pub enum AlignmentError {
     ProjectNotFound(ProjectId),
     #[error("no Routine has id {}", Uuid::from(*.0))]
     RoutineNotFound(RoutineId),
+    #[error("no Tracker has id {}", Uuid::from(*.0))]
+    TrackerNotFound(TrackerId),
     #[error(transparent)]
     Goal(#[from] GoalError),
     #[error(transparent)]
@@ -154,6 +157,26 @@ where
             Ok(goal)
         } else {
             Err(AlignmentError::AspirationNotFound(aspiration))
+        }
+    }
+
+    /// Names the Tracker that measures the Goal, or none. The last write wins.
+    pub async fn set_goal_tracker(
+        &self,
+        id: GoalId,
+        tracker: Option<TrackerId>,
+    ) -> Result<Goal, AlignmentError> {
+        let mut goal = self
+            .goals
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::GoalNotFound(id))?;
+        goal.measure_by(tracker);
+        let is_stored = self.goals.save_tracker(&goal).await.map_err(storage)?;
+        match tracker {
+            Some(tracker) if !is_stored => Err(AlignmentError::TrackerNotFound(tracker)),
+            _ => Ok(goal),
         }
     }
 

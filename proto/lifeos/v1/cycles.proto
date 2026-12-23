@@ -111,6 +111,10 @@ service CycleService {
   // included, by day, then Tracker id. `to` before `from`, or more than 366
   // days, fail with INVALID_ARGUMENT.
   rpc ListValues(ListValuesRequest) returns (ListValuesResponse);
+  // Each Tracker over the days from `from` to `to`, both included: every
+  // active Tracker, and each archived one with a value on those days, in the
+  // order of ListTrackers. The range has the limits of ListValues.
+  rpc SummarizeTrackers(SummarizeTrackersRequest) returns (SummarizeTrackersResponse);
 }
 
 message DailyEntry {
@@ -242,7 +246,7 @@ message DayRollup {
   repeated TrackerEntry values = 5;
 }
 
-// One Tracker over a period of a roll-up.
+// One Tracker over a period, such as the days of a roll-up.
 message TrackerSummary {
   string tracker_id = 1;
   // The days of the period with a value.
@@ -504,4 +508,13 @@ message ListValuesRequest {
 
 message ListValuesResponse {
   repeated TrackerEntry entries = 1;
+}
+
+message SummarizeTrackersRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message SummarizeTrackersResponse {
+  repeated TrackerSummary trackers = 1;
 }

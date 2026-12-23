@@ -1,7 +1,7 @@
 use domain::{
     Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, PillarText,
     PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus, RoutineId, RoutineStatus, Title,
-    Weekdays,
+    TrackerId, Weekdays,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -84,6 +84,26 @@ impl AlignmentService for Alignment {
             .await
             .map_err(status)?;
         Ok(Response::new(pb::EditGoalResponse {
+            goal: Some(goal_to_proto(&goal)),
+        }))
+    }
+
+    async fn set_goal_tracker(
+        &self,
+        request: Request<pb::SetGoalTrackerRequest>,
+    ) -> Result<Response<pb::SetGoalTrackerResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("goal_id", &req.goal_id)?;
+        let tracker = req
+            .tracker_id
+            .map(|tracker| parse_uuid("tracker_id", &tracker))
+            .transpose()?;
+        let goal = self
+            .zone
+            .set_goal_tracker(id.into(), tracker.map(TrackerId::from))
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetGoalTrackerResponse {
             goal: Some(goal_to_proto(&goal)),
         }))
     }
@@ -299,6 +319,7 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::GoalNotFound(_) => Status::not_found(format!("goal_id: {e}")),
         AlignmentError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
         AlignmentError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
+        AlignmentError::TrackerNotFound(_) => Status::not_found(format!("tracker_id: {e}")),
         AlignmentError::Goal(_) | AlignmentError::Project(_) => {
             Status::failed_precondition(e.to_string())
         }
@@ -380,6 +401,7 @@ pub(super) fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
         status: goal_status_to_proto(goal.status()).into(),
         topic_ids: topic_ids(goal.topics()),
         created_on: format_date(goal.created_on()),
+        tracker_id: goal.tracker().map(|id| Uuid::from(id).to_string()),
     }
 }
 

@@ -315,6 +315,22 @@ impl ActionRepository for PgActions {
         rows.into_iter().map(parse_row).collect()
     }
 
+    async fn last_done(&self) -> Result<Vec<Action>, DbError> {
+        let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM actions a WHERE a.id IN ( \
+             SELECT DISTINCT ON (project_id, routine_id) id FROM actions \
+             WHERE completed_on IS NOT NULL \
+             AND (project_id IS NOT NULL OR routine_id IS NOT NULL) \
+             ORDER BY project_id, routine_id, completed_on DESC, created_at DESC, id) \
+             ORDER BY a.completed_on DESC, a.created_at DESC, a.id"
+        ))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_row).collect()
+    }
+
     /// Starts from the Topic's links, through their index on `topic_id`.
     async fn on_topic(
         &self,
