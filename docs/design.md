@@ -331,7 +331,7 @@ The New Action field is 36 high and takes the free width of the header. Inside i
 
 ### Star
 
-16 wide, icon at 15. Off is the outline in `text_3`. On is filled `star`. When three are used, the rest go to 40% and a click says "Three is the most for one day." An overdue Action has an empty space instead of a star, because only today's Actions can be starred. A rating is five stars at 12, or 18 in the NeuroBit panel where you set it.
+16 wide, icon at 15. Off is the outline in `text_3`. On is filled `star`. When three are used, the rest go to 40% and a click says "Three is the most for one day." In the Backlog, an Action that was a success Action on its Do Date has the outline in `star`. A click brings it to today with its star. The other overdue Actions have an empty space, because only today's Actions can be starred. A rating is five stars at 12, or 18 in the NeuroBit panel where you set it.
 
 ### Segmented control
 
@@ -369,8 +369,9 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 | Hover | `panel` fill. The row menu button shows |
 | Selected | `raised` fill. The row menu button stays |
 | Overdue | Its Do Date in `attention` |
+| Not done on a past day | What became of it, in `text_3`: "Moved to 29 Jan", "Done 29 Jan", or "Dropped 29 Jan". Nothing while it is still open there |
 | Done | Title struck through, `text_3`, weight 400 |
-| Dropped | A × in the checkbox's place, title in `text_3` at weight 400, and **Restore**. On a day before the one it was dropped on, "Dropped 28 Jan" too |
+| Dropped | A × in the checkbox's place, title in `text_3` at weight 400, and **Restore** |
 | Saving | "Saving…" replaces the priority |
 | Failed | The old state comes back, and the reason shows in the row after the title, in `error`, until the next change |
 
@@ -378,7 +379,7 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 
 ### Goal card
 
-362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and seven day squares.
+362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and seven day squares. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned".
 
 | State | Look |
 |---|---|
@@ -398,7 +399,7 @@ The seven squares are Monday to Sunday, each 12 with a radius of 3 and 3 apart. 
 | Today, open | `chip` fill |
 | Success Action | Starts with a star |
 | Planned, after today | `bg` fill, 1.5 point outline in the hue |
-| Overdue, in today's column | `bg` fill, 1.5 point `attention` outline and text |
+| Overdue, in today's column | `bg` fill, 1.5 point `attention` outline and text. Two or more in a row share one chip, "3 overdue", which opens Day |
 | Done | A 14 point square in the hue, no text. Its title shows on hover |
 | Past, not done | A 14 point square, dashed `attention` outline |
 
@@ -457,13 +458,15 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 
 ![Day](design/day.png)
 
+The picture is from before **Today** came above **Backlog**.
+
 **Header, 54 high.** Previous and next day buttons around "Thursday, 28 January". On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal".
 
 **Action list, x 0 to 650.** Section headings and rows are both 29 high. The sections are, in order:
 
 1. **Today a success if**, with "1 of 3 done". Starred Actions, done or not.
-2. **Backlog**. Overdue Actions.
-3. **Today**. Open Actions without a star.
+2. **Today**. Open Actions without a star.
+3. **Backlog**. Overdue Actions, the success Actions of their Do Date first. With two or more, **Move all…** beside the heading opens the choices of **Move to** for all of them.
 4. **Completed**. Done today without a star.
 5. **Dropped**. Dropped today. They have no curve, and "6 of 13 serve a Goal" and the Goal cards leave them out.
 
@@ -483,7 +486,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | A Goal card | Opens its Life Aspiration with the Goal selected |
 | The row menu | Opens the Action menu |
 
-**Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. Its stars can be read and not pressed. The reflection takes the place of the New Action field, the menu is hidden, and the footer shows the values as text. Reopening a past Action is still possible with its checkbox. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
+**Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
 **Action menu.** Opens from the row's ⋯ button, or with Enter on the selected Action. The cursor starts in the date field of **Move to**. What you change shows in the row, and the menu stays open for the next change. Only moving, dropping, and the Notable dialog close it.
 
@@ -500,11 +503,12 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
+- **Done on 28 Jan** completes an overdue Action on its Do Date, for one that was done and not checked off. An Action completed after its Do Date has it too.
 - **Drop** lets the Action go. A done Action does not have it.
 
-**Undo.** ⌘Z takes back the last change to an Action: adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. Undo ends with a change to anything else and on leaving Day. There is no redo.
+**Undo.** ⌘Z takes back the last change to an Action: adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A move of the whole Backlog is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. Undo ends with a change to anything else and on leaving Day. There is no redo.
 
-**End of day panel.** 660 wide, above the footer at the right. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
+**End of day panel.** 660 wide, above the footer at the right, for today and past days. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
 ![End of day](design/eod.png)
 
@@ -512,7 +516,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 ![Week](design/week.png)
 
-**Header, 46 high.** In the gutter, previous and next week buttons around "25–31 January". When another week is open, clicking the range returns to this week. Then the seven days, each with its number and "3 of 3" success Actions done. Today is filled `accent` with round top corners. Clicking a day opens it in Day.
+**Header, 46 high.** In the gutter, previous and next week buttons around "25–31 January". When another week is open, clicking the range returns to this week. Then the seven days, each with its number and "3 of 3" success Actions done, or only the number on a day without a star. Today is filled `accent` with round top corners. Clicking a day opens it in Day.
 
 **Columns.** The gutter is 230. In the current week a past day is 84, today is 220, and the coming days share the rest equally. If no days are left, today takes the rest. In any other week all seven are equal.
 
@@ -522,11 +526,11 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - Past days show done and not-done squares. Today and later days show chips.
 - Overdue Actions sit first in today's column. Today's finished ones are squares below the chips.
 - Upkeep shows at most 3 chips, then "2 more", which opens Day.
-- The status reads "7 done", or "1 done, nothing planned" in `attention`.
+- The status reads "7 done", "2 planned" when nothing is done yet, or "1 done, nothing planned" or "Nothing planned" in `attention`. A row with only overdue Actions has none, and neither has a past week with nothing done.
 
-**Trackers.** Under the Goals, one 23 high row each. The gutter has the name and the week's average or count. Number shows a bar of the value against the week's largest and the figure. Scale shows five dots, and Yes/No a check and "Yes", or "No". A day with no value is blank. Archived Trackers with values this week show too, with "archived" after the name.
+**Trackers.** Under the Goals, one 23 high row each. The gutter has the name and the week's average or count. Number shows a bar of the value against the week's largest and the figure. Scale shows five dots, and Yes/No a check and "Yes", or "No". A day with no value is blank, and shows "Add" on hover. Clicking a day's cell opens that day, where the value can be set. An average or count of no values is left out. Archived Trackers with values this week show too, with "archived" after the name.
 
-**Footer, 74 high.** "Weekly review 2 of 5", the five steps, **Notes**, and **Complete**. Steps 2 and 3 show how many aspirations and Projects need attention.
+**Footer, 74 high.** "Weekly review 2 of 5", without the count while no step is checked, the five steps, **Notes**, and **Complete**. Steps 2 and 3 show how many aspirations and Projects need attention.
 
 **Weekly review drawer.** Opens from **Notes**. It has the steps, the week's reflections, and the notes, which take the height left over. The notes save on leaving the field, the drawer, or the week. "Not saved yet" and "Saved" are at the right of their heading.
 
@@ -779,7 +783,7 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 | Space | Complete, reopen, or restore the selected Action, or press the focused button |
 | Enter | Submit a form, or open the menu of the selected Action |
 | Delete | Drop the selected Action |
-| ⌘Z | Take back typing, then the last change to an Action |
+| ⌘Z | Take back typing, then the last change to an Action or to the whole Backlog |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
@@ -863,7 +867,7 @@ These were decided to complete this document. The owner has not reviewed them on
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Notes** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
 - **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
-- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, three-second "Saved", the question before a form is discarded, when a Tracker number looks like a slip, and "show N, then more" limits.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the question before a form is discarded, when a Tracker number looks like a slip, and "show N, then more" limits.
 
 One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
 

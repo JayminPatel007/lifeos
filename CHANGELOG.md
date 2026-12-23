@@ -12,8 +12,18 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - ⌘Z takes back adding, moving, dropping, completing, starring, and editing an Action. While you type, it takes back the typing first. ([#128])
 - You can rename an Action and change its priority, in its menu. ([#99], [#100])
 - You can edit a Project's title and target. ([#132])
+- **Move all…** beside the Backlog heading moves everything in it to a day you choose. One ⌘Z takes it all back. ([#102])
+- **Done on 28 Jan** in the menu of an overdue Action completes it on the day it was for. ([#118])
+- You can add or correct the Tracker values and the reflection of a past day, on that day. In Week, clicking a day in a Tracker's row opens it. ([#133])
+- A success Action you left open has a star in the Backlog and comes first there. Clicking the star makes it a success Action of today. ([#119])
 
 ### Changed
+
+- A past day stays as it ended. An Action you move or complete later stays there as not done, with its star, and the day says "Moved to 29 Jan" or "Done 29 Jan". Before, moving one made the day look better than it was. Moves made before this release are not brought back. ([#86])
+- The checkbox on a past day says whether the Action was done that day, not today. ([#118])
+- Today's Actions come before the Backlog. ([#115])
+- A Goal card counts apart what is for today and what is overdue, as in "1 today, 3 overdue". ([#116])
+- Week leaves out counts of nothing, and shows several overdue Actions of a Goal as one box, "3 overdue". ([#117])
 
 - The reflection, the weekly notes, and the annual review say "Not saved yet" while you type and "Saved" once they are. Return leaves the reflection field, and **Save reflection** closes the End of day panel. ([#92])
 - Escape asks before it closes a form with something typed. ([#126])
@@ -98,18 +108,26 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#81]: https://github.com/JayminPatel007/lifeos/issues/81
 [#83]: https://github.com/JayminPatel007/lifeos/issues/83
 [#84]: https://github.com/JayminPatel007/lifeos/issues/84
+[#86]: https://github.com/JayminPatel007/lifeos/issues/86
 [#90]: https://github.com/JayminPatel007/lifeos/issues/90
 [#92]: https://github.com/JayminPatel007/lifeos/issues/92
 [#93]: https://github.com/JayminPatel007/lifeos/issues/93
 [#99]: https://github.com/JayminPatel007/lifeos/issues/99
 [#100]: https://github.com/JayminPatel007/lifeos/issues/100
+[#102]: https://github.com/JayminPatel007/lifeos/issues/102
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
 [#109]: https://github.com/JayminPatel007/lifeos/issues/109
 [#111]: https://github.com/JayminPatel007/lifeos/issues/111
 [#112]: https://github.com/JayminPatel007/lifeos/issues/112
 [#113]: https://github.com/JayminPatel007/lifeos/issues/113
 [#114]: https://github.com/JayminPatel007/lifeos/issues/114
+[#115]: https://github.com/JayminPatel007/lifeos/issues/115
+[#116]: https://github.com/JayminPatel007/lifeos/issues/116
+[#117]: https://github.com/JayminPatel007/lifeos/issues/117
+[#118]: https://github.com/JayminPatel007/lifeos/issues/118
+[#119]: https://github.com/JayminPatel007/lifeos/issues/119
 [#126]: https://github.com/JayminPatel007/lifeos/issues/126
 [#127]: https://github.com/JayminPatel007/lifeos/issues/127
 [#128]: https://github.com/JayminPatel007/lifeos/issues/128
 [#132]: https://github.com/JayminPatel007/lifeos/issues/132
+[#133]: https://github.com/JayminPatel007/lifeos/issues/133
