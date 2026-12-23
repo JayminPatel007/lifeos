@@ -161,6 +161,12 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos weekly-review complete` | Completes the review, which is read-only until you `reopen` it |
 | `lifeos annual-review show 2026` | Shows a year's review and what happened in it |
 | `lifeos annual-review edit --lessons "Start small."` | Writes the `--highlights`, the `--lessons`, or the `--next-focus`. `complete` and `reopen` work as for a week |
+| `lifeos tracker list` | Lists every Tracker with its id and today's value |
+| `lifeos tracker create "Sleep" --kind number --unit h --decimals 1` | Adds a Tracker. `--kind` is `number`, `scale`, or `yes-no` |
+| `lifeos tracker rename <id> "Rest"` | Changes its name. `move <id> 1` puts it first, and `archive` and `restore` hide it and bring it back |
+| `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names. `clear` removes it |
+| `lifeos tracker values --from <date> --to <date>` | Lists every value of those days |
+| `lifeos tracker summary --from <date> --to <date>` | Shows each Tracker's average, or its yes days |
 
 Every command needs exactly one of these, so that nothing changes your own data by accident:
 
@@ -197,7 +203,7 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
       "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
       "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
-      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)"
+      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos tracker list *)"
     ]
   }
 }

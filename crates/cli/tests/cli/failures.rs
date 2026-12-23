@@ -90,6 +90,16 @@ pub const COMMANDS: &[&[&str]] = &[
     &["annual-review", "edit", "2026", "--lessons", "- Rest more"],
     &["annual-review", "complete"],
     &["annual-review", "reopen"],
+    &["tracker", "list"],
+    &["tracker", "create", "Ran", "--kind", "yes-no"],
+    &["tracker", "rename", ID, "Rest"],
+    &["tracker", "move", ID, "1"],
+    &["tracker", "archive", ID],
+    &["tracker", "restore", ID],
+    &["tracker", "record", ID, "-2"],
+    &["tracker", "clear", ID],
+    &["tracker", "values", "--from", TODAY, "--to", TODAY],
+    &["tracker", "summary", "--from", TODAY, "--to", TODAY],
 ];
 const ID: &str = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 
@@ -236,6 +246,48 @@ fn a_wrong_argument_says_what_to_type() {
             ],
             "only one text can be from stdin",
         ),
+        (&["tracker", "create", "Sleep"], "--kind"),
+        (&["tracker", "create", "Sleep", "--kind", "text"], "yes-no"),
+        (
+            &["tracker", "create", " ", "--kind", "scale"],
+            "name is required",
+        ),
+        (
+            &[
+                "tracker", "create", "Energy", "--kind", "scale", "--unit", "h",
+            ],
+            "--kind number",
+        ),
+        (
+            &[
+                "tracker",
+                "create",
+                "Ran",
+                "--kind",
+                "yes-no",
+                "--decimals",
+                "0",
+            ],
+            "--kind number",
+        ),
+        (
+            &[
+                "tracker",
+                "create",
+                "Sleep",
+                "--kind",
+                "number",
+                "--decimals",
+                "3",
+            ],
+            "0..=2",
+        ),
+        (&["tracker", "rename", ID], "NAME"),
+        (&["tracker", "move", ID, "0"], "1.."),
+        (&["tracker", "record", ID], "VALUE"),
+        (&["tracker", "record", ID, "-x"], "-x"),
+        (&["tracker", "values", "--from", TODAY], "--to"),
+        (&["tracker", "summary", "--to", TODAY], "--from"),
     ] {
         let run = lifeos(&[args, &["--server", "127.0.0.1:1"]].concat());
 
