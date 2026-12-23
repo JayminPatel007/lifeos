@@ -41,7 +41,7 @@ Done when each has reported. If one died without a report, work from its `log.tx
 Make one list of every finding from every report, and merge those with the same cause. Then settle each:
 
 - **Bug**: the app did something wrong. **Reproduce** it in a new session, `<run>/repro-<n>`, by the shortest steps you can find. What you cannot reproduce in two tries is dropped.
-- **Usability**: the app worked, and the tester was stuck or misled. It needs the moment: a step in the log and its screenshot. Look at the screenshot yourself, and drop what it does not show.
+- **Usability**: the app worked, and the tester was stuck or misled. It needs the moment: a step in the log and its screenshot. Look at the screenshot yourself, and drop what it does not show. The UI/UX auditor need not have been stuck: a flaw that the screenshot shows is enough, when they say whom it would trip up and how. Drop matters of taste.
 - **Feature**: the tester tried to do something and the app has no way to. Check in the source that there is none. When there is a way that they missed, it is a usability finding.
 
 Drop what comes from the **driver** and not the app:
