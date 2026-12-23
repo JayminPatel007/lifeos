@@ -178,4 +178,13 @@ public struct Alignment: Equatable, Sendable {
     public var activeGoals: [Goal] {
         aspirations.filter(\.isActive).flatMap { a in goals.filter { $0.aspiration == a.id && $0.isActive } }
     }
+
+    /// The Goal to begin with when `aspiration` has no active one.
+    public func nextGoal(of aspiration: RecordID<LifeAspiration>) -> Goal? {
+        goals.filter { $0.aspiration == aspiration && $0.status == .notStarted }.min { $0.target < $1.target }
+    }
+    /// What is wrong with a Life Aspiration that has no active Goal.
+    public func missingGoal(of aspiration: RecordID<LifeAspiration>) -> String {
+        nextGoal(of: aspiration).map { "Not started: \($0.title)" } ?? "No active Goal"
+    }
 }

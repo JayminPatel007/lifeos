@@ -110,7 +110,7 @@ public struct YearPlan: Equatable, Sendable {
             return Row(
                 aspiration: aspiration, hue: hue, marks: marks,
                 status: active == 0
-                    ? "No active Goal" : "\(active) active\(completed > 0 ? ", \(completed) completed" : "")",
+                    ? life.alignment.missingGoal(of: aspiration.id) : "\(active) active\(completed > 0 ? ", \(completed) completed" : "")",
                 needsAttention: active == 0)
         }
         var slots = cycles.sorted { $0.start < $1.start }.map { cycle in

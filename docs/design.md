@@ -382,7 +382,7 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 | Rest | As above |
 | Hot | An Action of this Goal is selected. The outline is the full hue |
 | Dry | No Action serves it on this day. No fill, dashed `attention` outline, status in `attention` |
-| No active Goal | 52 high, dry style, with the aspiration's name and **Add a Goal** |
+| No active Goal | 52 high, dry style, with the aspiration's name and **Add a Goal**. When it has a Goal that is not started, the status is "Not started: Host twelve dinners" and the button is **Activate**. Week, Year, and the lists of gaps do the same |
 
 The seven squares are Monday to Sunday, each 12 with a radius of 3 and 3 apart. A day with nothing is `raised`, 1 done is `edge`, 2 is `strong`, and 3 or more is the full hue. A day with only planned Actions is an outline. The open day has a 1.5 point `text` ring.
 

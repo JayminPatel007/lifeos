@@ -237,6 +237,19 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(year.begunCycles == [current] && year.priorities.map(\.title) == ["a", "b"])
 }
 
+@Test func aGoalThatWaitsIsOfferedBeforeANewOne() {
+    let w = World()
+    func dinners(_ title: String, _ target: String, _ status: Goal.Status) -> Goal {
+        Goal(id: RecordID(), aspiration: w.home.id, title: title, target: Day(iso: target)!, status: status)
+    }
+    let late = dinners("Later", "2027-12-01", .notStarted), soon = dinners("Sooner", "2027-05-01", .notStarted)
+    let waiting = w.life(goals: [w.run, late, soon])
+    #expect(waiting.alignment.nextGoal(of: w.home.id) == soon)
+    #expect(waiting.gaps.last?.reason == "Not started: Sooner")
+    let dropped = w.life(goals: [w.run, dinners("Gone", "2027-05-01", .dropped)])
+    #expect(dropped.alignment.nextGoal(of: w.home.id) == nil && dropped.gaps.last?.reason == "No active Goal")
+}
+
 // MARK: Knowledge
 
 @Test func topicsAreGroupedByWhatUsesThem() {

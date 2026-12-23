@@ -240,6 +240,33 @@ struct NotableMenuItems: View {
 }
 
 /// One thing to fix, and the button that fixes it.
+/// Gives a Life Aspiration an active Goal: the one that waits to begin, or a new one.
+struct GoalStarter: View {
+    let store: AppStore
+    let alignment: LifeOSDomain.Alignment
+    let aspiration: LifeAspiration
+    var body: some View {
+        Group {
+            if let goal = alignment.nextGoal(of: aspiration.id) {
+                TextButton(title: "Activate", name: "Activate \(goal.title)") {
+                    Task {
+                        await store.change(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                            try await repository.set(.active, of: goal.id)
+                        }
+                    }
+                }
+                .help("Activate \(goal.title)")
+            } else {
+                TextButton(title: "Add a Goal", name: "Add a Goal to \(aspiration.title)") {
+                    store.closePanels()
+                    store.dialog = .newGoal(aspiration)
+                }
+            }
+        }
+        .disabled(store.isUnreachable)
+    }
+}
+
 struct GapRow: View {
     @Environment(\.theme) private var theme
     let store: AppStore
@@ -258,11 +285,8 @@ struct GapRow: View {
                     store.planAction(for: project)
                 }
             case .unplannedGoal(let goal): TextButton(title: "Open Goal", name: "Open Goal \(goal.title)") { store.open(goal) }
-            case .aspirationWithoutGoal(let aspiration):
-                TextButton(title: "Add a Goal", name: "Add a Goal to \(aspiration.title)") {
-                    store.closePanels()
-                    store.dialog = .newGoal(aspiration)
-                }
+            case .aspirationWithoutGoal(let aspiration, _):
+                GoalStarter(store: store, alignment: life.alignment, aspiration: aspiration)
             }
         }
         .frame(height: 32)

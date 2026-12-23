@@ -75,7 +75,7 @@ struct DayScreen: View {
                     .accessibilityHidden(true)
                     HStack(alignment: .top, spacing: DayLayout.curveGap) {
                         list(snapshot, plan)
-                        cards(plan)
+                        cards(plan, snapshot.alignment)
                     }
                 }
                 .frame(width: width, alignment: .topLeading)
@@ -108,7 +108,7 @@ struct DayScreen: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
-    private func cards(_ plan: DayPlan) -> some View {
+    private func cards(_ plan: DayPlan, _ alignment: LifeOSDomain.Alignment) -> some View {
         let selected = store.selection.flatMap { id in plan.actions.first { $0.id == id } }
         let hot = selected.flatMap { store.snapshot?.alignment.goal(servedBy: $0)?.id }
         return VStack(spacing: DayLayout.cardSpacing) {
@@ -120,12 +120,9 @@ struct DayScreen: View {
                 }
             }
             ForEach(plan.withoutGoal) { aspiration in
-                GoalCardBox(small: aspiration.title, title: "", status: "No active Goal", hue: nil, isDry: true) {
-                    TextButton(title: "Add a Goal", name: "Add a Goal to \(aspiration.title)") {
-                        store.dialog = .newGoal(aspiration)
-                    }
-                    .disabled(store.isUnreachable)
-                }
+                GoalCardBox(
+                    small: aspiration.title, title: "", status: alignment.missingGoal(of: aspiration.id), hue: nil, isDry: true
+                ) { GoalStarter(store: store, alignment: alignment, aspiration: aspiration) }
                 .frame(height: DayLayout.shortCardHeight)
             }
         }

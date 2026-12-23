@@ -2,27 +2,27 @@
 public enum Gap: Equatable, Sendable, Identifiable {
     case stalledProject(Project)
     case unplannedGoal(Goal)
-    case aspirationWithoutGoal(LifeAspiration)
+    case aspirationWithoutGoal(LifeAspiration, reason: String)
 
     public var id: String {
         switch self {
         case .stalledProject(let p): p.id.text
         case .unplannedGoal(let g): g.id.text
-        case .aspirationWithoutGoal(let a): a.id.text
+        case .aspirationWithoutGoal(let a, _): a.id.text
         }
     }
     public var title: String {
         switch self {
         case .stalledProject(let p): p.title
         case .unplannedGoal(let g): g.title
-        case .aspirationWithoutGoal(let a): a.title
+        case .aspirationWithoutGoal(let a, _): a.title
         }
     }
     public var reason: String {
         switch self {
         case .stalledProject: "No next Action"
         case .unplannedGoal: "Nothing planned"
-        case .aspirationWithoutGoal: "No active Goal"
+        case .aspirationWithoutGoal(_, let reason): reason
         }
     }
     public var target: Day? {
@@ -121,14 +121,16 @@ public struct LifeData: Equatable, Sendable {
         let dated =
             projects.map(Gap.stalledProject) + goals.filter { planned(for: $0).isEmpty }.map(Gap.unplannedGoal)
         return dated.sorted { $0.target! < $1.target! }
-            + active.filter { a in !goals.contains { $0.aspiration == a.id } }.map(Gap.aspirationWithoutGoal)
+            + active.filter { a in !goals.contains { $0.aspiration == a.id } }.map {
+                Gap.aspirationWithoutGoal($0, reason: alignment.missingGoal(of: $0.id))
+            }
     }
 
     public func aspiration(of gap: Gap) -> RecordID<LifeAspiration>? {
         switch gap {
         case .stalledProject(let p): alignment.goal(p.goal)?.aspiration
         case .unplannedGoal(let g): g.aspiration
-        case .aspirationWithoutGoal(let a): a.id
+        case .aspirationWithoutGoal(let a, _): a.id
         }
     }
     public func gaps(in aspiration: LifeAspiration) -> [Gap] { gaps.filter { self.aspiration(of: $0) == aspiration.id } }
