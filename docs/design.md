@@ -321,7 +321,9 @@ A screen has at most one primary button, and so does an open dialog. The excepti
 
 A text area has 10 of vertical padding and a line height of 20. A date field is 180 wide. A select is a field with a caret, and opens a menu of 30 point rows with the chosen one checked.
 
-The New Action field is 400 × 36. Inside it, at the right, are the priority and the project as two small selects.
+An error lasts as long as what it is about. When the text changes, the error goes, or follows the text if the app can tell that it is still wrong. A form that closes takes its error with it. Something that may be a mistake and is still allowed is said in `attention` under the field, with no outline.
+
+The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. An error is at its right, and the field gives it room.
 
 ### Checkbox
 
@@ -343,7 +345,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Tracker inputs
 
-- **Number:** a field of 46 × 26, right-aligned, with the unit after it. An error turns the outline `error` and replaces the unit with the reason, such as "At most 1 decimal place".
+- **Number:** a field of 46 × 26, right-aligned, with the unit after it. An error turns the outline `error` and replaces the unit with the reason, such as "At most 1 decimal place". A saved number that is at least five times the usual one turns the unit into "Usually about 6.8 h" in `attention`, until another is typed. The usual one is the middle value of the four weeks before, without zeros, and takes three values to tell.
 - **Scale:** five circles of 15, 4 apart. The chosen point and those before it are `accent`. Read only, they are 9.
 - **Yes/No:** the small segmented control.
 - A recorded value has an × at its right that clears it. The Day footer has no ×, so clear values in the End of day panel.
@@ -453,7 +455,7 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 
 ![Day](design/day.png)
 
-**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January". On any other day, **Back to today** follows. Then the New Action field, and at the far right "6 of 13 serve a Goal".
+**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January". On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal".
 
 **Action list, x 0 to 650.** Section headings and rows are both 29 high. The sections are, in order:
 
@@ -646,8 +648,8 @@ The first tab. It has no time strip.
 
 | Form | Fields |
 |---|---|
-| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
-| New Project | Title, Target. The Goal is named under the title |
+| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." A target that has passed is allowed, and the line under it says so: "Saturday, 1 March 2025. That is in the past." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
+| New Project | Title, Target, with the same words about a past one. The Goal is named under the title |
 | New Routine | Title, and the days of the week it comes on, as seven toggles of 46 × 28. No day is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is named under the title. **Edit** opens the same form filled in |
 
 ### 9.7 Trackers
@@ -849,7 +851,7 @@ These were decided to complete this document. The owner has not reviewed them on
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Notes** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
 - **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
-- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, three-second "Saved", the question before a form is discarded, and "show N, then more" limits.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, three-second "Saved", the question before a form is discarded, when a Tracker number looks like a slip, and "show N, then more" limits.
 
 One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
 
