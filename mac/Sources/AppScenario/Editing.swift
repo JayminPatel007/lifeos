@@ -1,0 +1,162 @@
+import AppDriving
+import CoreGraphics
+import LifeOSDomain
+
+/// Corrects, drops, and takes back what is on Day, with the mouse and with ⌘Z.
+extension Scenario {
+    func editing() async throws {
+        try await seed(repository, today: today)
+        let app = try open()
+        let backspace: CGKeyCode = 51, enter: CGKeyCode = 36, z: CGKeyCode = 6, space: CGKeyCode = 49
+        func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
+        func stars(_ day: Day) async throws -> [RecordID<Action>] { try await repository.day(day, in: life()).entry.success }
+        func undo() { app.key(z, .maskCommand) }
+
+        print("the Action menu keeps open what is not finished")
+        try app.press("Dentist at 16:30, Scheduled")
+        try app.press("More for Dentist at 16:30")
+        try app.see("Drop")
+        try shoot(app, "editing-menu")
+        try app.enter("4:30 pm", into: "Time of Dentist at 16:30")
+        try await stored("the time") { try await action("Dentist at 16:30")?.time?.text == "16:30" }
+        try app.see("Saved")
+        undo()
+        try await stored("no time on ⌘Z in the menu") { try await action("Dentist at 16:30").map { $0.time == nil } == true }
+        try app.wait("the field to follow") { try app.text(in: "Time of Dentist at 16:30") == "" }
+        try app.enter("4:30 pm", into: "Time of Dentist at 16:30")
+        try await stored("the time again") { try await action("Dentist at 16:30")?.time?.text == "16:30" }
+        try app.enter("Dentist", into: "Title of Dentist at 16:30")
+        try await stored("the new title") { try await action("Dentist")?.time?.text == "16:30" }
+        try app.type(String(repeating: "Dentist ", count: 30), into: "Title of Dentist")
+        try app.see("Title is longer than 200 characters")
+        try app.type("Dentist, bring the X-ray", into: "Title of Dentist")
+        try app.see("Press Return to save.")
+        try shoot(app, "editing-menu-typed")
+        try app.type("Dentist", into: "Title of Dentist")
+        try app.press("Priority of Dentist")
+        try app.press("Urgent")
+        try await stored("the new priority") { try await action("Dentist")?.priority == .urgent }
+        try app.press("Tomorrow")
+        try await stored("the date too, from the same menu") { try await action("Dentist")?.doDate == today.adding(1) }
+        try app.see("Moved to tomorrow")
+        try shoot(app, "editing-moved")
+
+        print("⌘Z, one change at a time")
+        undo()
+        try await stored("it as due today again") { try await action("Dentist")?.doDate == today }
+        try app.wait("it to be selected") { try app.isSelected("Dentist, at 16:30, Urgent") }
+        undo()
+        try await stored("the old priority") { try await action("Dentist")?.priority == .scheduled }
+        undo()
+        try await stored("the old title") { try await action("Dentist at 16:30")?.time?.text == "16:30" }
+        undo()
+        try await stored("no time") { try await action("Dentist at 16:30").map { $0.time == nil } == true }
+
+        print("a starred Action moves and comes back with its star")
+        let draft = "Finish the pricing page draft"
+        let before = try await stars(today)
+        try app.press("\(draft), P1, serves Open Fieldnote to customers")
+        try app.press("More for \(draft)")
+        try app.press("Mon 1 Feb")
+        try app.see("Moved to Mon 1 Feb")
+        try await stored("no star for it") { try await stars(today).count == 2 }
+        try app.press("Undo")
+        try await stored("the star in its place") { try await stars(today) == before }
+        try app.gone("Moved to Mon 1 Feb")
+
+        print("dropping")
+        try app.press("Renew car insurance, Urgent")
+        try app.press("More for Renew car insurance")
+        try app.press("Drop")
+        try await stored("it as dropped") { try await action("Renew car insurance")?.droppedOn == today }
+        try app.see("Backlog, 1")
+        try app.see("Dropped, 1")
+        try app.see("6 of 12 serve a Goal")
+        try shoot(app, "editing-dropped")
+        try check(try await stars(today.adding(-2)).count == 3, "the star of a day that passed to stay")
+        try app.wait("the next Action to be selected") {
+            try app.isSelected("Reply to Anika about the contract, P1, serves Open Fieldnote to customers")
+        }
+        // The keyboard drops too, and the list goes on from there.
+        app.key(backspace)
+        try await stored("the next one as dropped") {
+            try await action("Reply to Anika about the contract")?.droppedOn == today
+        }
+        try app.see("Dropped, 2")
+        undo()
+        try await stored("it as open") { try await action("Reply to Anika about the contract")?.isOpen == true }
+        try app.press("Restore Renew car insurance")
+        try await stored("the other as open") { try await action("Renew car insurance")?.isOpen == true }
+        try app.see("Backlog, 2")
+        undo()
+        try await stored("it as dropped again") { try await action("Renew car insurance")?.droppedOn == today }
+
+        print("a past day keeps what was dropped after it")
+        try app.press("Day before")
+        try app.press("Day before")
+        try app.see("Tuesday, 26 January")
+        try app.see("A success if, 2 of 3 done")
+        try app.see("Dropped 28 Jan")
+        try shoot(app, "editing-past-day")
+        try app.press("Back to today")
+
+        print("a new Action")
+        try app.focus("New Action")
+        app.typeKeys("Buy cofee")
+        app.key(enter)
+        try await stored("the Action") { try await action("Buy cofee")?.isOpen == true }
+        try app.wait("the field to be empty") { try app.text(in: "New Action") == "" }
+        app.typeKeys("Buy co")
+        try app.wait("the typing") { try app.text(in: "New Action") == "Buy co" }
+        undo()
+        try app.wait("⌘Z to take back the typing") { try app.text(in: "New Action") == "" }
+        try check(try await action("Buy cofee")?.isOpen == true, "the Action to stay while there is typing to undo")
+        undo()
+        try await stored("it as dropped") { try await action("Buy cofee")?.droppedOn == today }
+
+        print("completing and starring")
+        app.key(53)
+        app.key(125)
+        let call = "Call Mum about the March visit, P2"
+        try app.press(call)
+        app.key(space)
+        try await stored("it as done") { try await action("Call Mum about the March visit")?.isDone == true }
+        undo()
+        try await stored("it as open") { try await action("Call Mum about the March visit")?.isOpen == true }
+        try app.press("Star Call Mum about the March visit")
+        try await stored("no star") { try await stars(today).count == 2 }
+        undo()
+        try await stored("its star in the same place") { try await stars(today) == before }
+
+        print("⌘Z has an end")
+        try app.press("Energy 3")
+        try await stored("the value") {
+            let day = try await repository.day(today, in: life())
+            return day.life.trackers.first { $0.name == "Energy" }.flatMap { day.values[$0.id] } == .scale(3)
+        }
+        undo()
+        try await Task.sleep(for: .milliseconds(500))
+        try check(try await action("Buy cofee")?.isDropped == true, "nothing before a Tracker value to be taken back")
+
+        print("a Project")
+        func project(_ title: String) async throws -> Project? {
+            try await life().alignment.projects.first { $0.title == title }
+        }
+        try app.press("Alignment Zone")
+        try app.press("Health that lasts, 2 to fix")
+        try app.press("Project Buy race shoes")
+        try app.press("Edit, Buy race shoes")
+        try app.see("Edit Project")
+        try app.see("Saturday, 16 January")
+        try app.type("Buy trail shoes", into: "Title")
+        try app.type("1 March", into: "Target")
+        try shoot(app, "editing-project")
+        try app.press("Save")
+        try app.gone("Edit Project")
+        try await stored("the Project, still completed") {
+            let shoes = try await project("Buy trail shoes")
+            return shoes?.target.iso == "2027-03-01" && shoes?.status == .completed
+        }
+        try app.see("Project, Completed, target 1 Mar")
+    }
+}

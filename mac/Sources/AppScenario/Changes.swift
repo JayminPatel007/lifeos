@@ -68,12 +68,12 @@ extension Scenario {
         try app.enter("3:30 pm", into: "Time of Renew car insurance")
         try await stored("its time") { try await action("Renew car insurance")?.time?.text == "15:30" }
         try app.see("Renew car insurance, at 15:30, Urgent")
-        try shoot(app, "day-time")
-        try app.press("More for Renew car insurance")
         try app.enter("", into: "Time of Renew car insurance")
         try await stored("no time") { try await action("Renew car insurance").map { $0.time == nil } == true }
 
         print("the keyboard")
+        app.key(53)
+        try app.gone("Move to")
         app.key(53)
         app.key(125)
         app.key(49)
