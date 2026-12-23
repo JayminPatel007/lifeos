@@ -37,7 +37,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `past-days` | Coming back after a day and after three weeks: moving the Backlog, starring what was left open, and correcting a past day |
 | `goals` | How a Goal is going: its Tracker, what was last done, its Routines’ days, and one order of Goals on every screen |
 | `planning` | Planning ahead and reviewing: from a Goal to its first Action, the stars of a coming day, the review beside next week, and from each count to what it counts |
-| `typing` | Leaving typed text in every way, from another screen to quitting, and that none is lost. Also what the app says about a wrong or unlikely value, and when it stops |
+| `typing` | Leaving typed text in every way, from another screen to quitting, and that none is lost. Also what the app says about a wrong or unlikely value, and when it stops. When the app becomes active, it shows what another client added, and the text stays |
 | `keyboard` | The cursor in the field where typing is expected, Tab in reading order, and moving an Action without the mouse |
 | `knowledge` | Interactions, NeuroBits and the Actions they are for, and finding what is half remembered |
 | `crowded` | More of everything than the design draws, and that all of it can still be reached |

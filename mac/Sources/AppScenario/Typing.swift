@@ -228,6 +228,20 @@ extension Scenario {
         try app.press("Reload")
         try app.wait("their reflection") { try app.text(in: "Reflection") == "Theirs." }
 
+        print("another client adds an Action while the app is in the background")
+        try app.press("Post the parcel to Omar, P2")
+        try app.type("Half a thou", into: "Reflection")
+        try await repository.create(Action(title: Title("Water the basil"), doDate: today, priority: .p2))
+        // Longer than the app takes to ask whether the server is there.
+        try await Task.sleep(for: .milliseconds(1_500))
+        try check(!app.isShowing("Water the basil, P2"), "the open app not to have it yet")
+        try app.activate()
+        try app.see("Water the basil, P2")
+        try check(try app.text(in: "Reflection") == "Half a thou", "the half-typed reflection to stay")
+        try check(app.isShowing("Not saved yet"), "it to be still unsaved")
+        try check(try app.isSelected("Post the parcel to Omar, P2"), "the selected Action to stay selected")
+        try shoot(app, "added-elsewhere")
+
         print("the server goes away while typing")
         try app.type("Written offline.", into: "Reflection")
         server.stop()

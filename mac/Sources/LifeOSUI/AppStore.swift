@@ -443,6 +443,12 @@ public final class AppStore {
         }
     }
 
+    /// Shows what another client stored while the app was in the background.
+    /// The app also becomes active when it starts, and the first load is under way then.
+    public func becameActive() async {
+        if life != nil { await load() }
+    }
+
     /// Takes the server's version of what someone else changed.
     func reload() async {
         conflict = nil

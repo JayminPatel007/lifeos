@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -204,6 +205,14 @@ package final class AppDriver {
     }
     package func isSelected(_ name: String) throws -> Bool {
         attribute(try find(name, role: kAXButtonRole), kAXSelectedAttribute) as? Bool ?? false
+    }
+
+    /// Brings the app to the front, as a click on its window does, and then gives the front back.
+    package func activate() throws {
+        let previous = NSWorkspace.shared.frontmostApplication
+        defer { previous?.activate() }
+        AXUIElementSetAttributeValue(element, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        try wait("the app to be active") { attribute(element, kAXFrontmostAttribute) as? Bool == true }
     }
 
     /// Presses the red button of the window.

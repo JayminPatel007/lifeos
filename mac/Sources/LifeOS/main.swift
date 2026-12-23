@@ -66,6 +66,7 @@ guard let options = Options(Array(CommandLine.arguments.dropFirst())) else {
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    func applicationDidBecomeActive(_ notification: Notification) { Task { await store.becameActive() } }
 
     /// Saves what is typed, and asks about what only a person can finish.
     func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
