@@ -18,6 +18,19 @@ extension Scenario {
             try shoot(app, name)
         }
 
+        print("Actions without a Goal")
+        try app.press("Focus Zone")
+        try app.enter("Water the plants", into: "New Action")
+        try app.see("Water the plants, P2")
+        try app.press("Day after")
+        try app.enter("Pack the bags", into: "New Action")
+        try app.see("Pack the bags, P2")
+        try app.press("Week")
+        try app.see("Water the plants, planned for Thursday, 28 January")
+        try app.see("Pack the bags, planned for Friday, 29 January")
+        try app.see("No active Goals yet")
+        try shoot(app, "week-upkeep")
+
         print("a first life")
         try app.press("Alignment Zone")
         try app.see("What is your life for?")
@@ -41,7 +54,7 @@ extension Scenario {
         try app.press("Add an Action to Find good shoes")
         try app.enter("Visit the shoe shop", into: "New Action")
         try app.see("Visit the shoe shop, P2, serves Walk every day")
-        try app.see("1 of 1 serve a Goal")
+        try app.see("1 of 2 serve a Goal")
 
         try app.press("DuoCycle")
         try app.press("New DuoCycle")
