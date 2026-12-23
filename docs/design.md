@@ -539,13 +539,13 @@ In each lane:
 - At the right, "Nothing planned after 5 Feb", or "Nothing planned".
 - Below the line, each Project target inside the DuoCycle, with its status if it is not active.
 
-**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, and Life Aspirations with no active Goal. Each has one button that fixes it. Show three, earliest target first, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**.
+**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, and Life Aspirations with no active Goal. Each has one button that fixes it. Show three, earliest target first, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form with the start date fixed.
 
 **No DuoCycle.**
 
 ![No DuoCycle](design/nocycle.png)
 
-If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities. There is no button.
+If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities, with **Edit** under it.
 
 **DuoCycle form.** 680 wide. A start date, and three priorities with an optional Goal each. The second and third are optional.
 
@@ -566,7 +566,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 
 **Calendar.** The gutter is 230, and the 365 days fill the rest. The current DuoCycle is a `panel` band down the full height, and today is a line.
 
-- **DuoCycles, 60 high.** The current one is filled `accent`. Each later slot that fits in the year is dashed and shows its start date. Past DuoCycles are `raised` with "2 of 3".
+- **DuoCycles, 60 high.** The current one is filled `accent`. Each later slot that fits in the year is dashed and shows its start date. Past DuoCycles are `raised` with "2 of 3". The next planned one is `raised` with its start date, and clicking it opens its form.
 - **Life Aspirations.** At least 62 high, and otherwise 44 per Goal plus 12.
 - **An active Goal** is a ribbon in the full hue, 34 high, from today to its target. Its right corners have a radius of 7.
 - **A Goal not started** is a dashed outline.
