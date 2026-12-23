@@ -62,6 +62,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - A Routine of a Goal that is not active is drawn quiet and says "Starts with the Goal", in place of **Add today**. ([#122])
 - Day shows your Goals as soon as one is active, also before the first Action. ([#87])
 - The weekly review stays on this week when you open next week to plan it, and says which week it is of. ([#94])
+- Adding an interaction, or changing what the panel shows in NeuroBits, no longer jumps to another Person or NeuroBit. The next interaction is saved on the Person you see. ([#82])
 
 ## [1.1.0] - 2026-12-23
 
@@ -124,6 +125,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#61]: https://github.com/JayminPatel007/lifeos/issues/61
 [#62]: https://github.com/JayminPatel007/lifeos/issues/62
 [#81]: https://github.com/JayminPatel007/lifeos/issues/81
+[#82]: https://github.com/JayminPatel007/lifeos/issues/82
 [#83]: https://github.com/JayminPatel007/lifeos/issues/83
 [#84]: https://github.com/JayminPatel007/lifeos/issues/84
 [#85]: https://github.com/JayminPatel007/lifeos/issues/85

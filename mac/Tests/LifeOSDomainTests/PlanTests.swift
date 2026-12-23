@@ -674,6 +674,27 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     #expect([20, 57, 160].map(KnowledgeData.ago) == ["2 weeks ago", "8 weeks ago", "5 months ago"])
 }
 
+@Test func whatAPanelShowsStaysWhenAChangePutsAnotherFirst() {
+    let people = ["Lena", "Tom"].map { Person(name: $0) }
+    let spokeToTom = Interaction(person: people[1].id, on: thursday.adding(-70), note: "")
+    var data = KnowledgeData(neuroBits: [], people: people, interactions: [spokeToTom])
+    let shown = data.shown(RecordID<Person>?.none)
+    #expect(shown == people[0].id, "the one not spoken to for the longest")
+    data = KnowledgeData(
+        neuroBits: [], people: people,
+        interactions: [spokeToTom, Interaction(person: people[0].id, on: thursday, note: "")])
+    #expect(data.shown(shown) == people[0].id)
+    #expect(data.shown(RecordID<Person>()) == people[1].id, "a Person that is not there")
+
+    var film = NeuroBit(title: "Film", kind: .media(.plan, rating: nil))
+    let book = NeuroBit(title: "Book", kind: .media(.viewing, rating: nil)), note = NeuroBit(title: "A note", kind: .note)
+    let bit = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: []).shown(RecordID<NeuroBit>?.none)
+    #expect(bit == film.id, "Plan comes first")
+    film.move(to: .completed)
+    let moved = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: [])
+    #expect(moved.shown(bit) == film.id && moved.shown(RecordID<NeuroBit>?.none) == book.id)
+}
+
 // MARK: Small rules
 
 @Test func weeksAreNamedAcrossMonths() {

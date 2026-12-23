@@ -327,7 +327,7 @@ public final class AppStore {
             if let day { show(day, takingTheirs) }
             if let weekly { show(weekly.open, reviewed: weekly.reviewed, takingTheirs) }
             if let yearly { show(yearly, takingTheirs) }
-            if let known { knowledge = known }
+            if let known { show(known) }
             if let purpose { pillars = purpose }
             if let reviews { completedReviews = reviews }
             (isUnreachable, loadFailure, failedPings) = (false, nil, 0)
@@ -337,7 +337,7 @@ public final class AppStore {
         }
     }
 
-    // Each keeps text that is typed but not saved.
+    // A snapshot with text keeps what is typed but not saved.
 
     private func show(_ fresh: DaySnapshot, _ takingTheirs: Bool) {
         if takingTheirs { reflections.accept(fresh.entry) } else { reflections.refresh(fresh.entry) }
@@ -347,6 +347,11 @@ public final class AppStore {
     private func show(_ fresh: WeekSnapshot, reviewed: WeekSnapshot, _ takingTheirs: Bool) {
         if takingTheirs { weeklyNotes.accept(reviewed.review) } else { weeklyNotes.refresh(reviewed.review) }
         (weekSnapshot, reviewSnapshot) = (fresh, reviewed)
+    }
+    /// A panel shows what was chosen, not the first in its list: a change to that item can put another first.
+    private func show(_ fresh: KnowledgeData) {
+        (selectedPerson, selectedBit) = (fresh.shown(selectedPerson), fresh.shown(selectedBit))
+        knowledge = fresh
     }
     private func show(_ fresh: YearSnapshot, _ takingTheirs: Bool) {
         if takingTheirs { annualTexts.accept(fresh.review) } else { annualTexts.refresh(fresh.review) }

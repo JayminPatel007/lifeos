@@ -560,10 +560,7 @@ private struct NeuroBitsScreen: View {
     }
     private var notes: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .note } }
     private var documents: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .document } }
-    private var selected: NeuroBit? {
-        let media = NeuroBit.Stage.allCases.flatMap { stage in knowledge.neuroBits.filter { $0.stage == stage } }
-        return knowledge.neuroBits.first { $0.id == store.selectedBit } ?? (media + notes + documents).first
-    }
+    private var selected: NeuroBit? { knowledge.neuroBits.first { $0.id == store.selectedBit } }
 
     var body: some View {
         TwoColumns(hasRule: false) {
@@ -772,10 +769,7 @@ private struct PeopleScreen: View {
     private static let days = 84
     private static let left: CGFloat = 222, row: CGFloat = 66
 
-    private var selected: Person? {
-        let people = knowledge.quietestFirst
-        return people.first { $0.id == store.selectedPerson } ?? people.first
-    }
+    private var selected: Person? { knowledge.people.first { $0.id == store.selectedPerson } }
 
     var body: some View {
         if knowledge.people.isEmpty {

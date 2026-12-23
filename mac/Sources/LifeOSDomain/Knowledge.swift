@@ -173,6 +173,17 @@ public struct KnowledgeData: Equatable, Sendable {
         }
     }
 
+    /// The Person to show: `chosen` while there is one, or else the one not spoken to for the longest.
+    public func shown(_ chosen: RecordID<Person>?) -> RecordID<Person>? {
+        people.contains { $0.id == chosen } ? chosen : quietestFirst.first?.id
+    }
+    /// The NeuroBit to show: `chosen` while there is one, or else the first in the order of the screen.
+    public func shown(_ chosen: RecordID<NeuroBit>?) -> RecordID<NeuroBit>? {
+        if neuroBits.contains(where: { $0.id == chosen }) { return chosen }
+        let media = NeuroBit.Stage.allCases.lazy.compactMap { stage in neuroBits.first { $0.stage == stage } }
+        return (media.first ?? neuroBits.first { $0.kind == .note } ?? neuroBits.first)?.id
+    }
+
     /// "8 weeks ago", for a gap of `days`.
     public static func ago(_ days: Int) -> String {
         days < 14 ? "\(days) days ago" : days < 91 ? "\(days / 7) weeks ago" : "\(days / 30) months ago"
