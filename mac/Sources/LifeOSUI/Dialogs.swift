@@ -374,7 +374,8 @@ private struct PurposeForm: View {
                 }
             } content: { submit in
                 FormRow(label: "Purpose") {
-                    TextArea(name: "Purpose", text: $draft.purpose, prompt: "What is your life for?", lines: 3)
+                    TextArea(
+                        name: "Purpose", text: $draft.purpose, prompt: "What is your life for?", lines: 3, startsFocused: true)
                 }
                 FormRow(label: "Pillars", hint: "Two to six work best.") {
                     ForEach(draft.pillars.indices, id: \.self) { index in
@@ -386,7 +387,9 @@ private struct PurposeForm: View {
                                 text: Binding(
                                     get: { index < draft.pillars.count ? draft.pillars[index] : "" },
                                     set: { if index < draft.pillars.count { draft.pillars[index] = $0 } }),
-                                isInvalid: error != nil, submit: submit)
+                                isInvalid: error != nil,
+                                // Only a new one appears empty.
+                                startsFocused: draft.pillars[index].isEmpty, submit: submit)
                             IconButton(name: "Remove Pillar \(index + 1)", glyph: .close) {
                                 draft.pillars.remove(at: index)
                             }
@@ -482,7 +485,8 @@ private struct DuoCycleForm: View {
                                         draft.priorities[index] = .init(
                                             title: $0, goal: priority.goal, isAchieved: priority.isAchieved)
                                     }),
-                                prompt: index == 0 ? "What would make it a success?" : "Optional", submit: submit)
+                                prompt: index == 0 ? "What would make it a success?" : "Optional",
+                                startsFocused: editing != nil && index == 0, submit: submit)
                             goalSelect(priority, index) { goal in
                                 draft.priorities[index] = .init(
                                     title: draft.priorities[index].title, goal: goal, isAchieved: priority.isAchieved)

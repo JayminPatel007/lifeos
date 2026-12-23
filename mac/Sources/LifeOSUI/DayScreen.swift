@@ -529,7 +529,7 @@ struct EndOfDayPanel: View {
                     Spacer()
                     SaveStatus(text: store.textStatus)
                 }
-                TextArea(name: "Long reflection", text: $store.reflection, lines: 4, leave: store.saveOpenText)
+                TextArea(name: "Long reflection", text: $store.reflection, lines: 4, startsFocused: true, leave: store.saveOpenText)
             }
             HStack(spacing: 8) {
                 PlainButton { store.go(.trackers) } label: {
