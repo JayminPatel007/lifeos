@@ -198,6 +198,7 @@ async fn topic_page_and_topic_list_p95_over_a_seeded_zone_are_within_budget() {
         for k in 0..INTERACTIONS_PER_PERSON {
             knowledge
                 .add_interaction(AddInteractionRequest {
+                    topic_ids: vec![],
                     id: Uuid::now_v7().to_string(),
                     person_id: id.clone(),
                     on: days_before((p * 7 + k * 31) as u64 % 365),

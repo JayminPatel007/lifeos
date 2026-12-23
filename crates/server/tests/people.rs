@@ -1,5 +1,6 @@
 //! People, interactions, People on the Topic page, and Topic link counts
-//! through the real `server` binary and the gRPC client only.
+//! through the real `server` binary and the gRPC client. The migration test
+//! alone writes SQL, because it needs rows from before the migration.
 
 mod common;
 
@@ -12,10 +13,12 @@ use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::{
     AddInteractionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
     CreateNeuroBitRequest, CreatePersonRequest, CreateTopicRequest, EditInteractionRequest,
-    GetPersonRequest, GetPersonResponse, GetTopicPageRequest, Interaction, ListPeopleRequest,
-    ListTopicsRequest, NeuroBitKind, Person, PersonSummary, Priority, SavePersonRequest,
-    SetActionTopicsRequest, SetGoalTopicsRequest, Topic, TopicSummary,
+    GetPersonRequest, GetPersonResponse, GetTopicPageRequest, Interaction, ListInteractionsRequest,
+    ListPeopleRequest, ListTopicsRequest, NeuroBitKind, Person, PersonSummary, Priority,
+    SavePersonRequest, SetActionTopicsRequest, SetGoalTopicsRequest, Topic, TopicSummary,
 };
+use sqlx::migrate::Migrate;
+use sqlx::{Connection, PgConnection};
 use tonic::transport::Channel;
 use tonic::{Code, Status};
 use uuid::Uuid;
@@ -105,6 +108,7 @@ fn interaction(person: &Person, on: &str, note: &str) -> AddInteractionRequest {
         person_id: person.id.clone(),
         on: on.into(),
         note: note.into(),
+        topic_ids: vec![],
     }
 }
 
@@ -238,6 +242,7 @@ async fn repeating_add_interaction_stores_one_row() {
             person_id: maya.id.clone(),
             on: "2027-02-10".into(),
             note: "Track session".into(),
+            topic_ids: vec![],
         }
     );
     assert_eq!(second, first);
@@ -306,6 +311,7 @@ async fn an_edit_replaces_the_date_and_note_and_reorders_the_history() {
             id: call.id.clone(),
             on: "2027-02-20".into(),
             note: " Long call ".into(),
+            topic_ids: vec![],
         })
         .await
         .expect("EditInteraction succeeds")
@@ -333,11 +339,160 @@ async fn an_edit_replaces_the_date_and_note_and_reorders_the_history() {
                 id: Uuid::now_v7().to_string(),
                 on: TODAY.into(),
                 note: String::new(),
+                topic_ids: vec![],
             })
             .await,
         Code::NotFound,
         "id",
     );
+}
+
+#[tokio::test]
+async fn an_interaction_has_topics_of_its_own_and_an_edit_replaces_them() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let pricing = create_topic(&mut c, "Pricing").await.id;
+    let film = create_topic(&mut c, "Film").await.id;
+    let lena = create_person(&mut c, new_person("Lena", "", &[&film])).await;
+    let req = AddInteractionRequest {
+        topic_ids: vec![pricing.clone(), pricing.clone()],
+        ..interaction(&lena, "2027-02-10", "Charge per project")
+    };
+
+    let talk = add(&mut c, req.clone()).await;
+
+    assert_eq!(
+        talk.topic_ids,
+        std::slice::from_ref(&pricing),
+        "a repeated id counts once"
+    );
+    assert_eq!(add(&mut c, req.clone()).await, talk, "a retry");
+    let page = get_person(&mut c, &lena.id).await;
+    assert_eq!(page.person.unwrap().topic_ids, std::slice::from_ref(&film));
+    assert_eq!(page.interactions, std::slice::from_ref(&talk));
+    let listed = c
+        .knowledge
+        .list_interactions(ListInteractionsRequest {
+            from: "2027-01-01".into(),
+        })
+        .await
+        .unwrap()
+        .into_inner()
+        .interactions;
+    assert_eq!(listed, std::slice::from_ref(&talk));
+
+    let unknown = Uuid::now_v7().to_string();
+    let too_many: Vec<String> = (0..6).map(|_| Uuid::now_v7().to_string()).collect();
+    let mut set = async |topic_ids: Vec<String>| {
+        c.knowledge
+            .edit_interaction(EditInteractionRequest {
+                id: talk.id.clone(),
+                on: talk.on.clone(),
+                note: talk.note.clone(),
+                topic_ids,
+            })
+            .await
+            .map(|r| r.into_inner().interaction.unwrap().topic_ids)
+    };
+    assert_eq!(
+        set(vec![film.clone()]).await.unwrap(),
+        std::slice::from_ref(&film)
+    );
+    let one_unknown = vec![pricing, unknown.clone()];
+    assert_status(set(one_unknown).await, Code::NotFound, "topic_ids");
+    assert_status(set(too_many).await, Code::InvalidArgument, "topic_ids");
+    let page = get_person(&mut c, &lena.id).await;
+    assert_eq!(page.interactions[0].topic_ids, [film], "nothing changed");
+    let clear = Interaction {
+        topic_ids: vec![],
+        ..talk
+    };
+    let edited = c
+        .knowledge
+        .edit_interaction(EditInteractionRequest {
+            id: clear.id.clone(),
+            on: clear.on.clone(),
+            note: clear.note.clone(),
+            topic_ids: vec![],
+        })
+        .await
+        .unwrap();
+    assert_eq!(edited.into_inner().interaction, Some(clear));
+
+    let bad = AddInteractionRequest {
+        topic_ids: vec![unknown],
+        ..interaction(&lena, "2027-02-11", "Not stored")
+    };
+    assert_status(try_add(&mut c, bad).await, Code::NotFound, "topic_ids");
+    let page = get_person(&mut c, &lena.id).await;
+    assert_eq!(notes(&page.interactions), ["Charge per project"]);
+}
+
+/// Interactions from before the migration keep their Person, day, and note,
+/// and have no Topics, whatever Topics their Person has. An install comes from
+/// release 1.1.0, which ended at migration 18.
+#[tokio::test]
+async fn the_interaction_topics_migration_keeps_what_was_stored_before_it() {
+    for last in [18, 21] {
+        interactions_are_kept_from(last).await;
+    }
+}
+
+async fn interactions_are_kept_from(last: i64) {
+    static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+    let db = TestDatabase::create().await;
+    let mut sql = PgConnection::connect(&db.url()).await.unwrap();
+    let table = &MIGRATOR.table_name;
+    sql.ensure_migrations_table(table).await.unwrap();
+    for migration in MIGRATOR.iter().filter(|m| m.version <= last) {
+        sql.apply(table, migration).await.unwrap();
+    }
+    let (film, lena) = (Uuid::now_v7(), Uuid::now_v7());
+    let stored = [("2027-01-28", "Charge per project"), ("2027-01-02", "")];
+    sqlx::query("INSERT INTO topics VALUES ($1, 'Film', 'film', '')")
+        .bind(film)
+        .execute(&mut sql)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO people (id, name, note, version) VALUES ($1, 'Lena', 'A friend', 4)")
+        .bind(lena)
+        .execute(&mut sql)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO person_topics VALUES ($1, $2)")
+        .bind(lena)
+        .bind(film)
+        .execute(&mut sql)
+        .await
+        .unwrap();
+    for (on, note) in stored {
+        sqlx::query(
+            "INSERT INTO interactions (id, person_id, on_date, note) VALUES ($1, $2, $3::date, $4)",
+        )
+        .bind(Uuid::now_v7())
+        .bind(lena)
+        .bind(on)
+        .bind(note)
+        .execute(&mut sql)
+        .await
+        .unwrap();
+    }
+    sql.close().await.unwrap();
+
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+
+    let page = get_person(&mut c, &lena.to_string()).await;
+    let person = page.person.unwrap();
+    assert_eq!((&*person.note, person.version), ("A friend", 4));
+    assert_eq!(person.topic_ids, [film.to_string()]);
+    let kept: Vec<_> = page
+        .interactions
+        .iter()
+        .map(|i| (&*i.on, &*i.note, i.topic_ids.len()))
+        .collect();
+    assert_eq!(kept, stored.map(|(on, note)| (on, note, 0)));
 }
 
 #[tokio::test]

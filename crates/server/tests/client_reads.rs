@@ -175,6 +175,7 @@ async fn list_interactions_starts_on_its_first_day() {
     for on in ["2027-01-09", "2027-01-10", "2027-01-20"] {
         knowledge
             .add_interaction(AddInteractionRequest {
+                topic_ids: vec![],
                 id: id(),
                 person_id: person_id.clone(),
                 on: on.into(),

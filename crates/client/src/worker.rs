@@ -1042,6 +1042,7 @@ fn run(
                     person_id: Uuid::from(interaction.person()).to_string(),
                     on: format_date(interaction.on()),
                     note: interaction.note().to_owned(),
+                    topic_ids: topic_ids(interaction.topics()),
                 };
                 let result = runtime.block_on(knowledge.add_interaction(request));
                 Reply::InteractionSaved(
@@ -1055,6 +1056,7 @@ fn run(
                     id: Uuid::from(interaction.id()).to_string(),
                     on: format_date(interaction.on()),
                     note: interaction.note().to_owned(),
+                    topic_ids: topic_ids(interaction.topics()),
                 };
                 let result = runtime.block_on(knowledge.edit_interaction(request));
                 Reply::InteractionSaved(
@@ -1930,6 +1932,7 @@ fn parse_person_page(response: pb::GetPersonResponse) -> Result<PersonPage, Stri
                 PersonId::from(parse_uuid(&i.person_id)?),
                 parse_date(&i.on)?,
                 &i.note,
+                parse_topics(&i.topic_ids)?,
             ))
         })
         .collect::<Result<_, String>>()?;

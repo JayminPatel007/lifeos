@@ -661,6 +661,18 @@ pub enum InteractionInsert {
     IdTaken,
     /// The Person it belongs to is not stored. Nothing changed.
     PersonMissing,
+    /// The Interaction links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
+}
+
+/// What happened when a changed Interaction was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InteractionUpdate {
+    Stored,
+    /// No Interaction has the id. Nothing changed.
+    Missing,
+    /// The Interaction links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
 }
 
 /// Loads and stores whole `Interaction` aggregates. None is ever deleted.
@@ -672,18 +684,19 @@ pub trait InteractionRepository {
         id: InteractionId,
     ) -> impl Future<Output = Result<Option<Interaction>, Self::Error>> + Send;
 
-    /// Stores a new Interaction. A taken id wins over a missing Person.
+    /// Stores a new Interaction with its Topics. A taken id wins over a
+    /// missing Person or Topic.
     fn insert(
         &self,
         interaction: &Interaction,
     ) -> impl Future<Output = Result<InteractionInsert, Self::Error>> + Send;
 
-    /// Stores `interaction` over the stored one with its id. The last update
-    /// wins. Returns `false` and changes nothing when none has the id.
+    /// Stores `interaction` and its Topics over the stored one with its id.
+    /// The last update wins.
     fn update(
         &self,
         interaction: &Interaction,
-    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<InteractionUpdate, Self::Error>> + Send;
 
     /// Every Interaction of `person`, in no set order.
     fn of_person(

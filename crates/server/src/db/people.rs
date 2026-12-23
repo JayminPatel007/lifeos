@@ -1,9 +1,9 @@
 use chrono::NaiveDate;
 use domain::{
-    Interaction, InteractionId, InteractionInsert, InteractionRepository, Person, PersonId,
-    PersonInsert, PersonName, PersonRepository, PersonSave, TopicId,
+    Interaction, InteractionId, InteractionInsert, InteractionRepository, InteractionUpdate,
+    Person, PersonId, PersonInsert, PersonName, PersonRepository, PersonSave, TopicId,
 };
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
@@ -28,9 +28,24 @@ macro_rules! dated_person_columns {
     };
 }
 
+/// The columns of an `InteractionRow` for the Interaction `i`.
+macro_rules! interaction_columns {
+    () => {
+        "i.id, i.person_id, i.on_date, i.note, \
+         ARRAY(SELECT l.topic_id FROM interaction_topics l WHERE l.interaction_id = i.id \
+         ORDER BY l.topic_id)"
+    };
+}
+
 const PERSON_TOPICS: TopicLinks = TopicLinks {
     delete: "DELETE FROM person_topics WHERE person_id = $1",
     insert: "INSERT INTO person_topics (person_id, topic_id) \
+             SELECT $1, t.id FROM topics t WHERE t.id = ANY($2) RETURNING topic_id",
+};
+
+const INTERACTION_TOPICS: TopicLinks = TopicLinks {
+    delete: "DELETE FROM interaction_topics WHERE interaction_id = $1",
+    insert: "INSERT INTO interaction_topics (interaction_id, topic_id) \
              SELECT $1, t.id FROM topics t WHERE t.id = ANY($2) RETURNING topic_id",
 };
 
@@ -48,14 +63,16 @@ pub enum DbError {
     Sqlx(#[from] sqlx::Error),
     #[error("stored Person {id} is bad: {reason}")]
     BadRow { id: Uuid, reason: String },
+    #[error("stored interaction {id} has bad Topics: {reason}")]
+    BadInteraction { id: Uuid, reason: String },
 }
 
 /// id, name, note, version, topic ids.
 type PersonRow = (Uuid, String, String, i64, Vec<Uuid>);
 /// A `PersonRow` and the date of the newest interaction.
 type DatedPersonRow = (Uuid, String, String, i64, Vec<Uuid>, Option<NaiveDate>);
-/// id, person_id, on_date, note.
-type InteractionRow = (Uuid, Uuid, NaiveDate, String);
+/// id, person_id, on_date, note, topic ids.
+type InteractionRow = (Uuid, Uuid, NaiveDate, String, Vec<Uuid>);
 
 impl PgPeople {
     pub fn new(pool: PgPool) -> Self {
@@ -167,17 +184,21 @@ impl InteractionRepository for PgInteractions {
     type Error = DbError;
 
     async fn get(&self, id: InteractionId) -> Result<Option<Interaction>, DbError> {
-        let row: Option<InteractionRow> =
-            sqlx::query_as("SELECT id, person_id, on_date, note FROM interactions WHERE id = $1")
-                .bind(Uuid::from(id))
-                .fetch_optional(&self.pool)
-                .await?;
-        Ok(row.map(parse_interaction))
+        let row: Option<InteractionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            interaction_columns!(),
+            " FROM interactions i WHERE i.id = $1"
+        ))
+        .bind(Uuid::from(id))
+        .fetch_optional(&self.pool)
+        .await?;
+        row.map(parse_interaction).transpose()
     }
 
     /// `ON CONFLICT (id) DO NOTHING` skips the row before its foreign key is
     /// checked, so a taken id wins over a missing Person.
     async fn insert(&self, interaction: &Interaction) -> Result<InteractionInsert, DbError> {
+        let mut tx = self.pool.begin().await?;
         let result = sqlx::query(
             "INSERT INTO interactions (id, person_id, on_date, note) VALUES ($1, $2, $3, $4) \
              ON CONFLICT (id) DO NOTHING",
@@ -186,48 +207,74 @@ impl InteractionRepository for PgInteractions {
         .bind(Uuid::from(interaction.person()))
         .bind(interaction.on())
         .bind(interaction.note())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await;
         match result {
-            Ok(done) if done.rows_affected() == 0 => Ok(InteractionInsert::IdTaken),
-            Ok(_) => Ok(InteractionInsert::Stored),
+            Ok(done) if done.rows_affected() == 0 => return Ok(InteractionInsert::IdTaken),
+            Ok(_) => {}
             Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => {
-                Ok(InteractionInsert::PersonMissing)
+                return Ok(InteractionInsert::PersonMissing);
             }
-            Err(e) => Err(e.into()),
+            Err(e) => return Err(e.into()),
         }
+        if let Some(topic) = replace_interaction_topics(&mut tx, interaction).await? {
+            return Ok(InteractionInsert::TopicMissing(topic));
+        }
+        tx.commit().await?;
+        Ok(InteractionInsert::Stored)
     }
 
-    async fn update(&self, interaction: &Interaction) -> Result<bool, DbError> {
+    async fn update(&self, interaction: &Interaction) -> Result<InteractionUpdate, DbError> {
+        let mut tx = self.pool.begin().await?;
         let updated = sqlx::query("UPDATE interactions SET on_date = $2, note = $3 WHERE id = $1")
             .bind(Uuid::from(interaction.id()))
             .bind(interaction.on())
             .bind(interaction.note())
-            .execute(&self.pool)
+            .execute(&mut *tx)
             .await?;
-        Ok(updated.rows_affected() == 1)
+        if updated.rows_affected() == 0 {
+            return Ok(InteractionUpdate::Missing);
+        }
+        if let Some(topic) = replace_interaction_topics(&mut tx, interaction).await? {
+            return Ok(InteractionUpdate::TopicMissing(topic));
+        }
+        tx.commit().await?;
+        Ok(InteractionUpdate::Stored)
     }
 
     async fn of_person(&self, person: PersonId) -> Result<Vec<Interaction>, DbError> {
-        let rows: Vec<InteractionRow> = sqlx::query_as(
-            "SELECT id, person_id, on_date, note FROM interactions WHERE person_id = $1",
-        )
+        let rows: Vec<InteractionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            interaction_columns!(),
+            " FROM interactions i WHERE i.person_id = $1"
+        ))
         .bind(Uuid::from(person))
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows.into_iter().map(parse_interaction).collect())
+        rows.into_iter().map(parse_interaction).collect()
     }
 
     async fn since(&self, from: NaiveDate) -> Result<Vec<Interaction>, DbError> {
-        let rows: Vec<InteractionRow> = sqlx::query_as(
-            "SELECT id, person_id, on_date, note FROM interactions WHERE on_date >= $1 \
-             ORDER BY person_id, on_date DESC, created_at DESC, id",
-        )
+        let rows: Vec<InteractionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            interaction_columns!(),
+            " FROM interactions i WHERE i.on_date >= $1 \
+             ORDER BY i.person_id, i.on_date DESC, i.created_at DESC, i.id"
+        ))
         .bind(from)
         .fetch_all(&self.pool)
         .await?;
-        Ok(rows.into_iter().map(parse_interaction).collect())
+        rows.into_iter().map(parse_interaction).collect()
     }
+}
+
+/// The caller holds the interaction's row lock, by its INSERT or UPDATE.
+async fn replace_interaction_topics(
+    conn: &mut PgConnection,
+    interaction: &Interaction,
+) -> Result<Option<TopicId>, sqlx::Error> {
+    let (id, topics) = (interaction.id().into(), interaction.topics());
+    replace_topics(conn, &INTERACTION_TOPICS, id, topics).await
 }
 
 fn parse_person((id, name, note, version, topics): PersonRow) -> Result<Person, DbError> {
@@ -243,6 +290,15 @@ fn parse_dated(
     Ok((parse_person((id, name, note, version, topics))?, last))
 }
 
-fn parse_interaction((id, person, on, note): InteractionRow) -> Interaction {
-    Interaction::new(id.into(), person.into(), on, &note)
+fn parse_interaction(
+    (id, person, on, note, topics): InteractionRow,
+) -> Result<Interaction, DbError> {
+    let topics = topic_set(topics).map_err(|reason| DbError::BadInteraction { id, reason })?;
+    Ok(Interaction::new(
+        id.into(),
+        person.into(),
+        on,
+        &note,
+        topics,
+    ))
 }

@@ -31,8 +31,9 @@ service KnowledgeService {
   rpc SetActionTopics(SetActionTopicsRequest) returns (SetActionTopicsResponse);
   // Replaces a Goal's Topics, like SetActionTopics.
   rpc SetGoalTopics(SetGoalTopicsRequest) returns (SetGoalTopicsResponse);
-  // The Topic and everything linked to it, computed on every read. An
-  // unknown Topic fails with NOT_FOUND.
+  // The Topic and what links to it, computed on every read. The interactions
+  // that link to it are not here, but in ListInteractions. An unknown Topic
+  // fails with NOT_FOUND.
   rpc GetTopicPage(GetTopicPageRequest) returns (GetTopicPageResponse);
   // Stores a new NeuroBit at version 1. New Media is in Plan. The title is
   // trimmed and must be 1 to 200 characters, the kind must be set, a url
@@ -78,12 +79,14 @@ service KnowledgeService {
   // fails with NOT_FOUND.
   rpc GetPerson(GetPersonRequest) returns (GetPersonResponse);
   // Stores a new interaction with a Person. `on` is required, and the note
-  // may be empty. An unknown Person fails with NOT_FOUND. A retry with the
+  // may be empty. More than 5 Topics fail with INVALID_ARGUMENT, and an
+  // unknown Person or Topic with NOT_FOUND. A retry with the
   // same id and fields returns the stored interaction. The same id with
   // other fields fails with ALREADY_EXISTS.
   rpc AddInteraction(AddInteractionRequest) returns (AddInteractionResponse);
-  // Replaces an interaction's date and note. The last edit wins. An unknown
-  // id fails with NOT_FOUND. Interactions are never deleted.
+  // Replaces an interaction's date, note, and Topics, checked like
+  // AddInteraction. The last edit wins. An unknown id fails with NOT_FOUND.
+  // Interactions are never deleted.
   rpc EditInteraction(EditInteractionRequest) returns (EditInteractionResponse);
   // Every Person's interactions on or after `from`, by Person id, then newest first.
   rpc ListInteractions(ListInteractionsRequest) returns (ListInteractionsResponse);
@@ -142,7 +145,8 @@ message ListTopicsResponse {
   repeated TopicSummary topics = 1;
 }
 
-// A Topic and how many of each kind link to it, whatever their state.
+// A Topic and how many of each kind but interactions link to it, whatever
+// their state.
 message TopicSummary {
   Topic topic = 1;
   uint64 goals = 2;
@@ -309,6 +313,8 @@ message Interaction {
   string on = 3;
   // May be empty.
   string note = 4;
+  // In id order.
+  repeated string topic_ids = 5;
 }
 
 message CreatePersonRequest {
@@ -357,6 +363,7 @@ message AddInteractionRequest {
   string person_id = 2;
   string on = 3;
   string note = 4;
+  repeated string topic_ids = 5;
 }
 
 message AddInteractionResponse {
@@ -375,6 +382,8 @@ message EditInteractionRequest {
   string id = 1;
   string on = 2;
   string note = 3;
+  // Empty unlinks every Topic.
+  repeated string topic_ids = 4;
 }
 
 message EditInteractionResponse {
