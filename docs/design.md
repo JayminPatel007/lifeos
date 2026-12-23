@@ -239,7 +239,7 @@ Other cases of the time strip:
 
 | Case | Figure and words | Cells |
 |---|---|---|
-| No DuoCycle | "0" and "DuoCycles / under way" | 56 cells outlined in `text_3`, with "Pick a Monday" under the first |
+| No DuoCycle | None | No cells. One line: "A DuoCycle is eight weeks toward one to three priorities. Start one, and the days left show here.", with **New DuoCycle** at the right. The DuoCycle screen has no strip then, because it says the same |
 | DuoCycle saved, not begun | Days until it starts, and "days until / your DuoCycle starts" | All cells `text_2`, no today mark |
 | Past year | "0" and "days left / in 2026" | All months `gone` |
 | Coming year | Days until 1 January, and "days until / 2028 starts" | All months `text_2` |

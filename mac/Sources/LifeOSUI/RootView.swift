@@ -37,7 +37,9 @@ public struct RootView: View {
 
     private var hasStrip: Bool {
         switch store.place {
-        case .day, .week, .duoCycle, .year, .aspiration: true
+        case .day, .week, .year, .aspiration: true
+        // Without a DuoCycle, the screen itself says what one is.
+        case .duoCycle: store.life.map { $0.duoCycle ?? $0.nextDuoCycle != nil } ?? true
         default: false
         }
     }
@@ -224,6 +226,30 @@ struct TimeStrip: View {
     let store: AppStore
 
     var body: some View {
+        content
+            .padding(EdgeInsets(top: 4, leading: 24, bottom: 10, trailing: 24))
+            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 70)
+    }
+
+    @ViewBuilder private var content: some View {
+        if let year, let figure = figure(of: year) {
+            countdown(figure) { months(year) }
+        } else if let cycle {
+            countdown(figure(of: cycle)) {
+                HStack(spacing: 0) { ForEach(cycle.weekStarts, id: \.self) { week($0) } }
+            }
+        } else if store.life != nil {
+            HStack(spacing: 16) {
+                Text("A DuoCycle is eight weeks toward one to three priorities. Start one, and the days left show here.")
+                    .type(15).foregroundStyle(theme.text2)
+                Spacer(minLength: 0)
+                TextButton(title: "New DuoCycle", size: .page) { store.dialog = .duoCycle(editing: nil) }
+                    .disabled(store.isUnreachable)
+            }
+        }
+    }
+
+    private func countdown(_ figure: Figure, @ViewBuilder calendar: () -> some View) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 11) {
                 Text("\(figure.days)").type(46, 700).kerning(-1.5).frame(height: 46).fixedSize()
@@ -234,28 +260,26 @@ struct TimeStrip: View {
             }
             .accessibilityElement(children: .combine)
             .frame(width: 230, alignment: .leading)
-            if let year { months(year) } else {
-                HStack(spacing: 0) { ForEach(0..<DuoCycle.weeks, id: \.self) { week(cycle?.weekStarts[$0], $0) } }
-            }
+            calendar()
         }
-        .padding(EdgeInsets(top: 4, leading: 24, bottom: 10, trailing: 24))
-        .frame(height: 70)
     }
 
     private var year: Int? { if case .year(let year) = store.place { year } else { nil } }
     private var cycle: DuoCycle? { store.life?.duoCycle ?? store.life?.nextDuoCycle }
 
-    private var figure: (days: Int, words: [String]) {
-        let today = store.today
-        if let year, let first = Day(year: year, month: 1, day: 1), let last = Day(year: year, month: 12, day: 31) {
-            return first > today
-                ? (today.days(until: first), ["days until", "\(year) starts"])
-                : (max(0, today.days(until: last)), ["days left", "in \(year)"])
-        }
-        guard let cycle else { return (0, ["DuoCycles", "under way"]) }
-        return cycle.start > today
-            ? (today.days(until: cycle.start), ["days until", "your DuoCycle starts"])
-            : (cycle.daysLeft(after: today), ["days left", "in this DuoCycle"])
+    private typealias Figure = (days: Int, words: [String])
+
+    private func figure(of year: Int) -> Figure? {
+        guard let first = Day(year: year, month: 1, day: 1), let last = Day(year: year, month: 12, day: 31) else { return nil }
+        return first > store.today
+            ? (store.today.days(until: first), ["days until", "\(year) starts"])
+            : (max(0, store.today.days(until: last)), ["days left", "in \(year)"])
+    }
+
+    private func figure(of cycle: DuoCycle) -> Figure {
+        cycle.start > store.today
+            ? (store.today.days(until: cycle.start), ["days until", "your DuoCycle starts"])
+            : (cycle.daysLeft(after: store.today), ["days left", "in this DuoCycle"])
     }
 
     private func months(_ year: Int) -> some View {
@@ -283,19 +307,16 @@ struct TimeStrip: View {
         .frame(height: 43)
     }
 
-    private func week(_ start: Day?, _ index: Int) -> some View {
+    private func week(_ start: Day) -> some View {
         let isCurrent = start == store.today.monday
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 2) {
                 ForEach(0..<7, id: \.self) { offset in
-                    if let day = start?.adding(offset) {
-                        cell(day).zIndex(day == store.today ? 1 : 0)
-                    } else {
-                        RoundedRectangle(cornerRadius: 2).strokeBorder(theme.text3, lineWidth: 1).frame(height: 20)
-                    }
+                    let day = start.adding(offset)
+                    cell(day).zIndex(day == store.today ? 1 : 0)
                 }
             }
-            Text(isCurrent ? "This week" : start?.short ?? (index == 0 ? "Pick a Monday" : " "))
+            Text(isCurrent ? "This week" : start.short)
                 .type(12, isCurrent ? 650 : 400).foregroundStyle(isCurrent ? theme.text : theme.text3)
                 .fixedSize().frame(height: 16)
         }
