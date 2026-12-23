@@ -67,4 +67,4 @@ The loading and failed screens are drawn in the design, and the app matches them
 
 - **A saved DuoCycle that has not begun, with none running.** The design gives its title, sentence, and time strip (sections 6 and 9.3). No scenario creates it.
 - **Light theme in detail.** Each light screen was compared with the two light boards, not pixel by pixel. Only item 1 stood out.
-- **Keyboard and screen reader.** The `changes` scenario covers the shortcuts it uses. Tab order and every control's spoken name were not walked through.
+- **Keyboard and screen reader.** The `keyboard` scenario covers Tab in Day, in its menus, and in some forms. Not walked through: Tab with keyboard navigation on in System Settings, which also stops at buttons, and every control's spoken name.

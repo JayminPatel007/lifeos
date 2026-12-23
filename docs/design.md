@@ -480,11 +480,11 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 **Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed** and **Not done**. Its stars can be read and not pressed. The reflection takes the place of the New Action field, the menu is hidden, and the footer shows the values as text. Reopening a past Action is still possible with its checkbox. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
-**Action menu.** Opens from the row's ⋯ button.
+**Action menu.** Opens from the row's ⋯ button, or with Enter on the selected Action. The cursor starts in the date field of **Move to**.
 
 ![Action menu](design/menu.png)
 
-- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line. On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
+- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads "today" and "tomorrow". On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
 - **Time:** a time of day, such as "15:30" or "3:30 pm". Return saves it, and an empty field clears it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
@@ -762,15 +762,17 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 
 | Key | Action |
 |---|---|
-| Tab, Shift+Tab | Move in reading order: navigation, header, content, footer |
-| Up, Down | Move the selection in a list |
+| Tab, Shift+Tab | Move in reading order: navigation, header, content, footer. In Day, the Action list is one stop. Under a menu, dialog, or panel, Tab stays inside it. It also leaves a text area, where Option+Tab types a tab |
+| Up, Down | Move the selection in a list. In Day, the list takes the keyboard |
 | Space | Complete the selected Action, or press the focused button |
-| Enter | Submit a form, or open the selected item |
+| Enter | Submit a form, or open the menu of the selected Action |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
-| ⌘N | Focus the New Action field in Day |
+| ⌘N | Focus the New Action field in Day, from any screen |
 | ⌘⇧L | Switch between dark and light. The choice is remembered |
+
+**Where the cursor starts.** In the first field of a form. **Add one** and **Add an Action** put it in New Action, **End of day** in the reflection, **Notes** in the weekly notes, and **Add Pillar** in the new Pillar. After the Action menu or a dialog closes in Day, the keyboard is back on the selected Action. If that Action has left the list, the one that took its place is selected.
 
 **Screen readers.** Every control needs a name with its object, such as "Complete Morning run". Keep the names the client uses today where the control still exists, because the end-to-end scenarios find widgets by name. Lines are invisible to a screen reader, so put their meaning into the row's name: "Fix the sign-up email, P1, serves Open Fieldnote to customers".
 

@@ -42,6 +42,24 @@ struct Kept<Value, Content: View>: View {
     }
 }
 
+extension View {
+    /// Takes the keyboard when it appears. Asking any earlier, as in `onAppear`, does
+    /// nothing, because SwiftUI cannot focus a view that it is still adding.
+    func startsFocused(_ isOn: Bool, _ focus: FocusState<Bool>.Binding) -> some View {
+        task { if isOn { focus.wrappedValue = true } }
+    }
+    /// Does what a key asked for, now or as soon as this view is there.
+    func answers(_ request: AppStore.KeyRequest, of store: AppStore, _ run: @escaping () -> Void) -> some View {
+        task(id: store.keyRequest == request) {
+            guard store.keyRequest == request else { return }
+            store.didAnswer(request)
+            run()
+        }
+    }
+    /// Keeps Tab out while a menu, dialog, or panel is over it. It looks the same, unlike with `disabled`.
+    func covered(_ isCovered: Bool) -> some View { focusable(!isCovered, interactions: []) }
+}
+
 /// Tells its content whether the pointer is over it.
 struct Hovering<Content: View>: View {
     @ViewBuilder let content: (Bool) -> Content
@@ -52,7 +70,7 @@ struct Hovering<Content: View>: View {
 let windowSpace = "window"
 
 /// Remembers where a control is, to open a menu under it.
-private struct Placed<Content: View>: View {
+struct Placed<Content: View>: View {
     private final class Box: ObservableObject { var frame = CGRect.zero }
     @StateObject private var box = Box()
     @ViewBuilder let content: (@escaping () -> CGRect) -> Content
@@ -262,9 +280,10 @@ struct Field: View {
     var startsFocused = false
     /// Whether the text is saved, at the right in the field.
     var status: String?
+    /// Before `leave`, so that a closure after the parentheses is for Return.
+    var submit: () -> Void = {}
     /// For text that saves when the keyboard leaves the field. Return leaves it.
     var leave: (() -> Void)?
-    var submit: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 8) {
@@ -279,7 +298,7 @@ struct Field: View {
         }
         .padding(.horizontal, height < 36 ? 7 : 12).frame(height: height)
         .modifier(FieldBox(isFocused: isFocused, isInvalid: isInvalid))
-        .onAppear { if startsFocused { isFocused = true } }
+        .startsFocused(startsFocused, $isFocused)
         .onChange(of: isFocused) { if !isFocused { leave?() } }
     }
 }
@@ -304,6 +323,8 @@ struct TextArea: View {
     /// Takes all the height there is, and scrolls.
     var fills = false
     var isReadOnly = false
+    /// Takes the keyboard when it appears.
+    var startsFocused = false
     var leave: () -> Void = {}
 
     var body: some View {
@@ -338,6 +359,7 @@ struct TextArea: View {
         }
         .type(13.5).foregroundStyle(theme.text)
         .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
+        .startsFocused(startsFocused, $isFocused)
         .onChange(of: isFocused) { if !isFocused { leave() } }
     }
 }
@@ -385,6 +407,7 @@ struct InlineSelect: View {
 /// "New Topic" and "New person": a field whose Enter starts something.
 struct AddField: View {
     @Environment(\.theme) private var theme
+    @FocusState private var isFocused: Bool
     let store: AppStore
     let name: String
     let submit: (String) -> Void
@@ -393,14 +416,14 @@ struct AddField: View {
             HStack(spacing: 11) {
                 Icon(glyph: .plus).foregroundStyle(theme.text3)
                 TextField(name, text: text, prompt: Text(name).foregroundStyle(theme.text3))
-                    .textFieldStyle(.plain).type(13.5).accessibilityLabel(name)
+                    .textFieldStyle(.plain).type(13.5).focused($isFocused).accessibilityLabel(name)
                     .onSubmit {
                         submit(text.wrappedValue)
                         clear()
                     }
             }
             .padding(.horizontal, 12).frame(width: 330, height: 36)
-            .background(theme.raised, in: .rect(cornerRadius: 8))
+            .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
         }
     }
 }
