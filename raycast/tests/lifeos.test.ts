@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { z } from "zod";
+import { only, runnerOf } from "../src/cli.ts";
 import { fromPreferences, lifeOsAt, titleProblem } from "../src/lifeos.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "lifeos-raycast-"));
@@ -28,6 +30,8 @@ const TODAY = JSON.stringify({
       starred: true,
       project: { id: "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", title: "Open Fieldnote" },
       routine: null,
+      neurobit_id: null,
+      topic_ids: [],
     },
   ],
   completed_today: [
@@ -43,6 +47,8 @@ const TODAY = JSON.stringify({
       timing: null,
       project: null,
       routine: null,
+      neurobit_id: null,
+      topic_ids: [],
     },
   ],
 });
@@ -94,6 +100,8 @@ test("today has the open Actions", async () => {
         starred: true,
         project: { id: "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", title: "Open Fieldnote" },
         routine: null,
+        neurobit_id: null,
+        topic_ids: [],
       },
     ],
   });
@@ -227,4 +235,29 @@ test("a title has 1 to 200 characters after trimming", () => {
   assert.equal(titleProblem("  "), "Title is required");
   assert.equal(titleProblem(` ${"🏔".repeat(200)} `), undefined);
   assert.equal(titleProblem("x".repeat(201)), "Title is longer than 200 characters");
+});
+
+test("a text that changed elsewhere is stale", async () => {
+  assert.deepEqual(await errorOf("stale", 4), {
+    ok: false,
+    error: { kind: "stale", message: "about stale" },
+  });
+});
+
+test("a long text reaches the program through its stdin", async () => {
+  const text = `Ran "6 km" & $(whoami).\n\n- 👩‍👩‍👧 came\n${"x".repeat(200_000)}`;
+  const run = runnerOf({
+    path: "/bin/sh",
+    server: ["-c", 'printf "{\\"schema_version\\":1,\\"n\\":%d}" "$(wc -c)"'],
+  });
+
+  const answer = await run(only("n", z.number()), [], text);
+
+  assert.deepEqual(answer, { ok: true, value: Buffer.byteLength(text) });
+});
+
+test("a program that never reads its stdin still answers", async () => {
+  const run = runnerOf({ path: standIn({ stdout: TODAY }).path, server: [] });
+
+  assert.ok((await run(only("date", z.string()), [], "x".repeat(200_000))).ok);
 });

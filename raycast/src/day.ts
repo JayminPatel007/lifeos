@@ -8,26 +8,37 @@ export function cardItems(open: OpenAction[]): OpenAction[] {
   return [...open.filter((a) => a.starred), ...open.filter((a) => !a.starred)].slice(0, CARD_ITEMS);
 }
 
-/** What to say when there is no Action to show. */
+/** What a screen says when it has nothing to show, and `cannot` when it does not know. */
+export interface EmptyWords {
+  title: string;
+  subtitle: string;
+  cannot: string;
+}
+
+export const EMPTY_TODAY: EmptyWords = {
+  title: "Nothing left today",
+  subtitle: "The Backlog is empty too",
+  cannot: "Cannot show today",
+};
+
 export function emptyState(
-  today: Answer<OpenAction[]>,
+  answer: Answer<unknown>,
   isDevelopment: boolean,
+  { title, subtitle, cannot }: EmptyWords,
 ): { title: string; subtitle: string } {
-  if (today.ok) {
-    return {
-      title: "Nothing left today",
-      subtitle: isDevelopment ? "In the development data" : "The Backlog is empty too",
-    };
+  if (answer.ok) {
+    return { title, subtitle: isDevelopment ? "In the development data" : subtitle };
   }
-  const { kind, message } = today.error;
+  const { kind, message } = answer.error;
   switch (kind) {
     case "cli-not-found":
       return { title: "CLI not found", subtitle: message };
     case "unreachable":
       return { title: "LifeOS is not running", subtitle: message };
     case "refused":
+    case "stale":
     case "unreadable":
     case "other":
-      return { title: "Cannot show today", subtitle: message };
+      return { title: cannot, subtitle: message };
   }
 }

@@ -1,25 +1,14 @@
-import {
-  Action,
-  ActionPanel,
-  Alert,
-  confirmAlert,
-  getPreferenceValues,
-  Icon,
-  Keyboard,
-  List,
-  openExtensionPreferences,
-} from "@raycast/api";
+import { Action, ActionPanel, Alert, confirmAlert, Icon, Keyboard, List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
-import { emptyState } from "./day.ts";
-import { fromPreferences, type OpenAction } from "./lifeos.ts";
+import { ActionEdits } from "./action-edits.tsx";
+import { EMPTY_TODAY } from "./day.ts";
+import type { OpenAction } from "./lifeos.ts";
+import { Empty, lifeos, Reload, screenTitle } from "./screen.tsx";
 import { change, complete } from "./toasts.ts";
-
-const { lifeos, isDevelopment } = fromPreferences(getPreferenceValues<Preferences>());
 
 export default function Today() {
   const { data: today, isLoading, revalidate } = usePromise(lifeos.today);
   const open = today?.ok ? today.value : [];
-  const empty = today && emptyState(today, isDevelopment);
 
   async function moveToTomorrow({ id, title }: OpenAction) {
     await change({
@@ -47,15 +36,6 @@ export default function Today() {
     });
     revalidate();
   }
-
-  const reload = (
-    <Action
-      title="Reload"
-      icon={Icon.ArrowClockwise}
-      shortcut={Keyboard.Shortcut.Common.Refresh}
-      onAction={revalidate}
-    />
-  );
 
   const item = (action: OpenAction) => (
     <List.Item
@@ -88,7 +68,8 @@ export default function Today() {
             shortcut={Keyboard.Shortcut.Common.Remove}
             onAction={() => drop(action)}
           />
-          {reload}
+          <ActionEdits action={action} reload={revalidate} />
+          <Reload reload={revalidate} />
         </ActionPanel>
       }
     />
@@ -97,25 +78,10 @@ export default function Today() {
   return (
     <List
       isLoading={isLoading}
-      navigationTitle={isDevelopment ? "Today (Development Data)" : "Today"}
+      navigationTitle={screenTitle("Today")}
       searchBarPlaceholder="Search open Actions"
     >
-      {empty && (
-        <List.EmptyView
-          title={empty.title}
-          description={empty.subtitle}
-          actions={
-            <ActionPanel>
-              {reload}
-              <Action
-                title="Open Extension Settings"
-                icon={Icon.Gear}
-                onAction={openExtensionPreferences}
-              />
-            </ActionPanel>
-          }
-        />
-      )}
+      <Empty answer={today} words={EMPTY_TODAY} reload={revalidate} />
       <List.Section title="Backlog">
         {open.filter((a) => a.timing === "backlog").map(item)}
       </List.Section>

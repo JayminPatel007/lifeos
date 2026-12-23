@@ -1,0 +1,265 @@
+/** Actions, Goals, Routines, and Trackers against the real `lifeos` and a real server. */
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import {
+  GOAL_CHANGES,
+  PROJECT_CHANGES,
+  timeProblem,
+  type Goal,
+  type OpenAction,
+  type Project,
+} from "../src/lifeos.ts";
+import { errorOf, startLifeOs, valueOf } from "./real-server.ts";
+
+const { lifeos, cli, sql } = await startLifeOs();
+
+const ASPIRATION = randomUUID();
+const OTHER_ASPIRATION = randomUUID();
+const GOAL = randomUUID();
+const PROJECT = randomUUID();
+const [RUNNING, WRITING] = [randomUUID(), randomUUID()];
+const NEUROBIT = randomUUID();
+const [SLEEP, ENERGY, RAN] = [randomUUID(), randomUUID(), randomUUID()];
+const TODAY = "2027-01-11";
+const ODD_TITLE = `--no-days "it" & $(whoami) 🏔️`;
+
+cli("aspiration", "create", "Health", "--id", ASPIRATION);
+cli("aspiration", "create", "Work", "--id", OTHER_ASPIRATION);
+cli("topic", "create", "Running", "--id", RUNNING);
+cli("topic", "create", "Writing", "--id", WRITING);
+cli("neurobit", "create", "Pacing", "--kind", "note", "--id", NEUROBIT);
+cli(
+  "tracker",
+  "create",
+  "Sleep",
+  "--kind",
+  "number",
+  "--unit",
+  "h",
+  "--decimals",
+  "2",
+  "--id",
+  SLEEP,
+);
+cli("tracker", "create", "Energy", "--kind", "scale", "--id", ENERGY);
+cli("tracker", "create", "Ran", "--kind", "yes-no", "--id", RAN);
+
+/** Adds an Action, and answers a way to read it again from today's list. */
+async function add(title: string, doDate = new Date(2027, 0, 11)) {
+  const id = randomUUID();
+  valueOf(await lifeos.add({ id, title, doDate, priority: "p2" }));
+  return id;
+}
+
+async function read(id: string): Promise<OpenAction> {
+  const found = valueOf(await lifeos.today()).find((action) => action.id === id);
+  assert.ok(found, "the Action is on today's list");
+  return found;
+}
+
+test("a Goal, its Project, and its Routine come back as they were sent", async () => {
+  const fields = { title: ODD_TITLE, aspirationId: ASPIRATION, target: "2027-06-30" };
+  valueOf(await lifeos.addGoal(GOAL, fields));
+  valueOf(await lifeos.addGoal(GOAL, fields));
+  const project = { title: `-- ${ODD_TITLE}`, target: "2027-03-31" };
+  valueOf(await lifeos.addProject(PROJECT, GOAL, project));
+  valueOf(await lifeos.addProject(PROJECT, GOAL, project));
+  const routine = randomUUID();
+  valueOf(await lifeos.addRoutine(routine, GOAL, { title: ODD_TITLE, days: ["wed", "fri"] }));
+
+  const goal = {
+    id: GOAL,
+    title: ODD_TITLE,
+    status: "not-started",
+    target: "2027-06-30",
+    aspiration: { id: ASPIRATION, title: "Health" },
+  };
+  assert.deepEqual(valueOf(await lifeos.goals()), [goal]);
+  const shownRoutine = { id: routine, title: ODD_TITLE, status: "active", days: ["wed", "fri"] };
+  assert.deepEqual(valueOf(await lifeos.goal(GOAL)), {
+    ...goal,
+    topics: [],
+    tracker: null,
+    projects: [{ id: PROJECT, status: "planned", ...project }],
+    routines: [shownRoutine],
+  });
+  assert.deepEqual(valueOf(await lifeos.routines()), [
+    { ...shownRoutine, goal: { id: GOAL, title: ODD_TITLE } },
+  ]);
+  assert.deepEqual(
+    valueOf(await lifeos.aspirations()).map(({ title }) => title),
+    ["Health", "Work"],
+  );
+});
+
+test("an edit of one field leaves the others", async () => {
+  const goal = async () => valueOf(await lifeos.goal(GOAL));
+  const before = await goal();
+
+  valueOf(await lifeos.editGoal(GOAL, { title: "--target" }));
+  assert.deepEqual(await goal(), { ...before, title: "--target" });
+  valueOf(await lifeos.editGoal(GOAL, { target: "2027-07-31" }));
+  valueOf(await lifeos.editGoal(GOAL, { aspirationId: OTHER_ASPIRATION }));
+  assert.deepEqual(await goal(), {
+    ...before,
+    title: "--target",
+    target: "2027-07-31",
+    aspiration: { id: OTHER_ASPIRATION, title: "Work" },
+  });
+
+  const [project] = before.projects;
+  valueOf(await lifeos.editProject(PROJECT, { title: "Build a base" }));
+  assert.deepEqual((await goal()).projects, [{ ...project, title: "Build a base" }]);
+  valueOf(await lifeos.editProject(PROJECT, { target: "2027-04-30" }));
+  assert.deepEqual((await goal()).projects, [
+    { ...project, title: "Build a base", target: "2027-04-30" },
+  ]);
+
+  const [routine] = before.routines;
+  assert.ok(routine);
+  valueOf(await lifeos.editRoutine(routine.id, { title: "-Run" }));
+  assert.deepEqual((await goal()).routines, [{ ...routine, title: "-Run" }]);
+  valueOf(await lifeos.editRoutine(routine.id, { days: [] }));
+  assert.deepEqual((await goal()).routines, [{ ...routine, title: "-Run", days: [] }]);
+});
+
+test("the screens offer each status that the server takes, and no other", async () => {
+  const goalStatuses = Object.keys(GOAL_CHANGES) as Goal["status"][];
+  for (const from of goalStatuses) {
+    for (const to of goalStatuses.filter((status) => status !== from)) {
+      sql(`UPDATE goals SET status = '${from.replace("-", "_")}' WHERE id = '${GOAL}'`);
+      const offered = GOAL_CHANGES[from].some((change) => change.to === to);
+      assert.equal((await lifeos.setGoalStatus(GOAL, to)).ok, offered, `Goal ${from} to ${to}`);
+    }
+  }
+  const projectStatuses = Object.keys(PROJECT_CHANGES) as Project["status"][];
+  for (const from of projectStatuses) {
+    for (const to of projectStatuses.filter((status) => status !== from)) {
+      sql(`UPDATE projects SET status = '${from.replace("-", "_")}' WHERE id = '${PROJECT}'`);
+      const offered = PROJECT_CHANGES[from].some((change) => change.to === to);
+      const answer = await lifeos.setProjectStatus(PROJECT, to);
+      assert.equal(answer.ok, offered, `Project ${from} to ${to}`);
+    }
+  }
+  valueOf(await lifeos.setGoalStatus(GOAL, "active"));
+  valueOf(await lifeos.setProjectStatus(PROJECT, "active"));
+});
+
+test("a Routine goes on today's list once, and not while it is paused", async () => {
+  const [routine] = valueOf(await lifeos.routines());
+  assert.ok(routine);
+  const onToday = async () =>
+    valueOf(await lifeos.today()).filter((action) => action.routine?.id === routine.id);
+
+  valueOf(await lifeos.pauseRoutine(routine.id));
+  assert.equal(valueOf(await lifeos.routines())[0]?.status, "paused");
+  assert.equal(errorOf(await lifeos.addRoutineToday(routine.id)).kind, "refused");
+
+  valueOf(await lifeos.resumeRoutine(routine.id));
+  valueOf(await lifeos.addRoutineToday(routine.id));
+  valueOf(await lifeos.addRoutineToday(routine.id));
+  assert.equal((await onToday()).length, 1);
+});
+
+test("each change of an Action changes that and nothing else", async () => {
+  const id = await add("Write the plan");
+  let expected = await read(id);
+
+  const changes: [() => Promise<unknown>, Partial<OpenAction>][] = [
+    [async () => valueOf(await lifeos.rename(id, ODD_TITLE)), { title: ODD_TITLE }],
+    [async () => valueOf(await lifeos.setPriority(id, "urgent")), { priority: "urgent" }],
+    [async () => valueOf(await lifeos.setTime(id, "15:30")), { time: "15:30" }],
+    [
+      async () => valueOf(await lifeos.setProject(id, PROJECT)),
+      { project: { id: PROJECT, title: "Build a base" } },
+    ],
+    [async () => valueOf(await lifeos.setNeuroBit(id, NEUROBIT)), { neurobit_id: NEUROBIT }],
+    [async () => valueOf(await lifeos.setTopics(id, [RUNNING])), { topic_ids: [RUNNING] }],
+    [async () => valueOf(await lifeos.setTopics(id, [WRITING])), { topic_ids: [WRITING] }],
+    [async () => valueOf(await lifeos.star(expected)), { starred: true }],
+    [async () => valueOf(await lifeos.unstar(expected)), { starred: false }],
+    [async () => valueOf(await lifeos.setTopics(id, [])), { topic_ids: [] }],
+    [async () => valueOf(await lifeos.setNeuroBit(id)), { neurobit_id: null }],
+    [async () => valueOf(await lifeos.setProject(id)), { project: null }],
+    [async () => valueOf(await lifeos.setTime(id, "")), { time: null }],
+    [
+      async () => valueOf(await lifeos.move(id, new Date(2027, 0, 9))),
+      { do_date: "2027-01-09", timing: "backlog" },
+    ],
+  ];
+  for (const [change, fields] of changes) {
+    await change();
+    expected = { ...expected, ...fields };
+    assert.deepEqual(await read(id), expected);
+  }
+  valueOf(await lifeos.drop(id));
+});
+
+test("the choices of an Action have ids and titles", async () => {
+  assert.deepEqual(valueOf(await lifeos.topicChoices()), [
+    { id: RUNNING, title: "Running" },
+    { id: WRITING, title: "Writing" },
+  ]);
+  assert.deepEqual(valueOf(await lifeos.neurobitChoices()), [{ id: NEUROBIT, title: "Pacing" }]);
+});
+
+test("the star of a Backlog Action brings it to today, unless today is full", async () => {
+  const yesterday = new Date(2027, 0, 10);
+  const late = await add("Late", yesterday);
+  valueOf(await lifeos.star(await read(late)));
+  assert.equal((await read(late)).starred, true);
+
+  valueOf(await lifeos.starForToday(late));
+  const moved = await read(late);
+  assert.deepEqual([moved.timing, moved.starred], ["today", true]);
+  assert.ok(cli("day", "show", "2027-01-10").includes(late), "yesterday keeps its star");
+
+  for (const title of ["Two", "Three"]) valueOf(await lifeos.star(await read(await add(title))));
+  const later = await add("Later", yesterday);
+  assert.equal(errorOf(await lifeos.starForToday(later)).kind, "refused");
+  assert.equal((await read(later)).timing, "backlog");
+  assert.equal(errorOf(await lifeos.star(await read(await add("Four")))).kind, "refused");
+});
+
+test("the form and the server agree on what a time is", async () => {
+  const id = await add("Call Ann");
+  for (const time of ["00:00", "23:59", "24:00", "9:30", "15:60", "-1:30"]) {
+    assert.equal((await lifeos.setTime(id, time)).ok, timeProblem(time) === undefined, time);
+  }
+});
+
+test("each Tracker takes values of its kind as exact text", async () => {
+  const values = async () => {
+    const { date, trackers } = valueOf(await lifeos.trackers());
+    assert.equal(date, TODAY);
+    return Object.fromEntries(trackers.map(({ name, value_today }) => [name, value_today]));
+  };
+  assert.deepEqual(await values(), { Sleep: null, Energy: null, Ran: null });
+
+  valueOf(await lifeos.record(SLEEP, "123456789.12", TODAY));
+  valueOf(await lifeos.record(ENERGY, "4", TODAY));
+  valueOf(await lifeos.record(RAN, "no", TODAY));
+  assert.deepEqual(await values(), { Sleep: "123456789.12", Energy: "4", Ran: "no" });
+
+  valueOf(await lifeos.record(SLEEP, "-7.5", TODAY));
+  assert.match(errorOf(await lifeos.record(SLEEP, "7,5", TODAY)).message, /does not fit "Sleep"/);
+  assert.equal((await values()).Sleep, "-7.5");
+
+  valueOf(await lifeos.clearValue(SLEEP, TODAY));
+  assert.deepEqual(await values(), { Sleep: null, Energy: "4", Ran: "no" });
+});
+
+test("a value goes to the day that the list shows", async () => {
+  valueOf(await lifeos.record(ENERGY, "2", "2027-01-10"));
+
+  const energy = valueOf(await lifeos.trackers()).trackers.find(({ id }) => id === ENERGY);
+  assert.equal(energy?.value_today, "4");
+});
+
+test("an archived Tracker is not in the list", async () => {
+  cli("tracker", "archive", RAN);
+
+  const names = valueOf(await lifeos.trackers()).trackers.map(({ name }) => name);
+  assert.deepEqual(names, ["Sleep", "Energy"]);
+});

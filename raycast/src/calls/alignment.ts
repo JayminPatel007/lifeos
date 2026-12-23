@@ -1,0 +1,144 @@
+import { z } from "zod";
+import { only, titled, type Run } from "../cli.ts";
+
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+
+const goal = titled.extend({
+  status: z.enum(["not-started", "active", "completed", "dropped"]),
+  target: z.string(),
+  aspiration: titled,
+});
+const project = titled.extend({
+  status: z.enum(["planned", "active", "on-hold", "completed"]),
+  target: z.string(),
+});
+const routine = titled.extend({
+  status: z.enum(["active", "paused"]),
+  days: z.array(z.enum(WEEKDAYS)),
+});
+const shownGoal = goal.extend({
+  topics: z.array(titled),
+  tracker: titled.nullable(),
+  projects: z.array(project),
+  routines: z.array(routine),
+});
+
+export type Goal = z.infer<typeof goal>;
+export type Project = z.infer<typeof project>;
+export type Routine = z.infer<typeof routine>;
+export type ShownGoal = z.infer<typeof shownGoal>;
+
+interface Change<Status> {
+  title: string;
+  to: Status;
+}
+
+/** What each status can become. The server decides, and a test holds this to it. */
+export const GOAL_CHANGES: Record<Goal["status"], Change<Goal["status"]>[]> = {
+  "not-started": [
+    { title: "Start", to: "active" },
+    { title: "Drop", to: "dropped" },
+  ],
+  active: [
+    { title: "Complete", to: "completed" },
+    { title: "Drop", to: "dropped" },
+  ],
+  completed: [{ title: "Reopen", to: "active" }],
+  dropped: [{ title: "Reopen", to: "active" }],
+};
+export const PROJECT_CHANGES: Record<Project["status"], Change<Project["status"]>[]> = {
+  planned: [
+    { title: "Start", to: "active" },
+    { title: "Put on Hold", to: "on-hold" },
+  ],
+  active: [
+    { title: "Complete", to: "completed" },
+    { title: "Put on Hold", to: "on-hold" },
+  ],
+  "on-hold": [{ title: "Resume", to: "active" }],
+  completed: [{ title: "Reopen", to: "active" }],
+};
+
+/** `target` is YYYY-MM-DD. */
+export interface GoalFields {
+  title: string;
+  aspirationId: string;
+  target: string;
+}
+export type ProjectFields = Pick<GoalFields, "title" | "target">;
+export interface RoutineFields {
+  title: string;
+  days: Routine["days"];
+}
+
+export function alignmentCalls(run: Run) {
+  // A change answers with less than a list does, so its caller reads again.
+  const changedGoal = only("goal", titled);
+  const changedProject = only("project", titled);
+  const changedRoutine = only("routine", titled);
+
+  return {
+    aspirations: () => run(only("aspirations", z.array(titled)), ["aspiration", "list"]),
+
+    /** By Life Aspiration, and then by target. */
+    goals: () => run(only("goals", z.array(goal)), ["goal", "list"]),
+    goal: (id: string) => run(only("goal", shownGoal), ["goal", "show", id]),
+    /** The same id and fields, sent twice, add one. */
+    addGoal: (id: string, { title, aspirationId, target }: GoalFields) =>
+      run(changedGoal, [
+        ...["goal", "create", "--id", id, "--aspiration", aspirationId, "--target", target],
+        ...["--", title],
+      ]),
+    editGoal: (id: string, { title, aspirationId, target }: Partial<GoalFields>) =>
+      run(changedGoal, [
+        ...["goal", "edit", id],
+        ...flag("title", title),
+        ...flag("aspiration", aspirationId),
+        ...flag("target", target),
+      ]),
+    setGoalStatus: (id: string, status: Goal["status"]) =>
+      run(changedGoal, ["goal", "status", id, status]),
+
+    addProject: (id: string, goalId: string, { title, target }: ProjectFields) =>
+      run(changedProject, [
+        ...["project", "create", "--id", id, "--goal", goalId, "--target", target],
+        ...["--", title],
+      ]),
+    editProject: (id: string, { title, target }: Partial<ProjectFields>) =>
+      run(changedProject, [
+        ...["project", "edit", id],
+        ...flag("title", title),
+        ...flag("target", target),
+      ]),
+    setProjectStatus: (id: string, status: Project["status"]) =>
+      run(changedProject, ["project", "status", id, status]),
+
+    routines: () =>
+      run(only("routines", z.array(routine.extend({ goal: titled }))), ["routine", "list"]),
+    addRoutine: (id: string, goalId: string, { title, days }: RoutineFields) =>
+      run(changedRoutine, [
+        ...["routine", "create", "--id", id, "--goal", goalId],
+        ...dayFlags(days),
+        ...["--", title],
+      ]),
+    editRoutine: (id: string, { title, days }: Partial<RoutineFields>) =>
+      run(changedRoutine, [
+        ...["routine", "edit", id],
+        ...flag("title", title),
+        ...(days ? dayFlags(days) : []),
+      ]),
+    pauseRoutine: (id: string) => run(changedRoutine, ["routine", "pause", id]),
+    resumeRoutine: (id: string) => run(changedRoutine, ["routine", "resume", id]),
+    /** Adds nothing when the Routine is on today's list already. */
+    addRoutineToday: (id: string) => run(only("action", titled), ["routine", "add-today", id]),
+  };
+}
+
+/** One argument, so that a value that starts with `-` is not a flag. */
+function flag(name: string, value?: string): string[] {
+  return value === undefined ? [] : [`--${name}=${value}`];
+}
+
+function dayFlags(days: Routine["days"]): string[] {
+  return days.length ? [`--days=${days.join(",")}`] : ["--no-days"];
+}
