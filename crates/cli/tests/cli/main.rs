@@ -5,3 +5,4 @@ mod failures;
 mod rig;
 mod status;
 mod today;
+mod today_perf;

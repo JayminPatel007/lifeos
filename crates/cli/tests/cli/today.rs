@@ -14,7 +14,7 @@ use crate::rig::{LifeOs, TODAY, YESTERDAY, lifeos_command};
 
 const MONDAY: u32 = 1;
 
-async fn create_action(
+pub async fn create_action(
     life: &LifeOs,
     title: &str,
     do_date: &str,
@@ -37,7 +37,7 @@ async fn create_action(
 }
 
 /// Stores a Routine that comes every Monday, as `TODAY` is, and returns its id.
-async fn create_monday_routine(life: &LifeOs, goal_id: &str, title: &str) -> String {
+pub async fn create_monday_routine(life: &LifeOs, goal_id: &str, title: &str) -> String {
     let id = Uuid::new_v4().to_string();
     AlignmentServiceClient::new(life.channel().await)
         .create_routine(CreateRoutineRequest {
