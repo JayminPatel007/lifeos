@@ -11,17 +11,20 @@ public enum ActionChange: Equatable, Sendable {
     case link(RecordID<Project>?)
     case toggle(RecordID<Topic>)
 
-    /// The change that brings back `action` as it is now. `nil` when this one
-    /// changes nothing, and for a Routine's link, which nobody can choose.
-    public func undone(for action: Action) -> ActionChange? {
+    /// The changes that bring back `action` as it is now, in order. None when this
+    /// one changes nothing, and for a Routine's link, which nobody can choose.
+    public func undone(for action: Action) -> [ActionChange] {
+        // Only an open Action can be dropped or get a later day.
+        let asEnded: [ActionChange] =
+            if let day = action.completedOn { [.complete(on: day)] } else if let day = action.droppedOn {
+                [.drop(on: day)]
+            } else { [] }
         let back: ActionChange
         let isChanged: Bool
         switch self {
-        case .complete: (back, isChanged) = (action.droppedOn.map { .drop(on: $0) } ?? .reopen, !action.isDone)
+        case .complete(let day): return action.isDone(by: day) ? [] : [.reopen] + asEnded
         case .drop: (back, isChanged) = (.reopen, action.isOpen)
-        case .reopen:
-            if let day = action.completedOn { return .complete(on: day) }
-            return action.droppedOn.map { .drop(on: $0) }
+        case .reopen: return asEnded
         case .move(let day): (back, isChanged) = (.move(to: action.doDate), day != action.doDate)
         case .rename(let title): (back, isChanged) = (.rename(action.title), title != action.title)
         case .prioritize(let priority): (back, isChanged) = (.prioritize(action.priority), priority != action.priority)
@@ -30,29 +33,29 @@ public enum ActionChange: Equatable, Sendable {
             switch action.link {
             case .none: (back, isChanged) = (.link(nil), project != nil)
             case .project(let current): (back, isChanged) = (.link(current), project != current)
-            case .routine: return nil
+            case .routine: return []
             }
-        case .toggle: return self
+        case .toggle: return [self]
         }
-        return isChanged ? back : nil
+        return isChanged ? [back] : []
     }
 
-    /// Whether the Action can leave its day by this, and lose its star there.
-    public var canLeaveDay: Bool {
+    /// Whether `action` can leave its day by this, and lose its star there. A day before `today` keeps both.
+    public func canTakeStar(of action: Action, today: Day) -> Bool {
         switch self {
-        case .move, .drop: true
+        case .move, .drop: action.doDate >= today
         default: false
         }
     }
 }
 
 extension ActionRepository {
-    public func apply(_ change: ActionChange, to action: Action) async throws(ServerRefusal) {
+    public func apply(_ change: ActionChange, to action: Action, today: Day) async throws(ServerRefusal) {
         switch change {
         case .complete(let day): try await complete(action.id, on: day)
         case .drop(let day): try await drop(action.id, on: day)
         case .reopen: try await reopen(action.id)
-        case .move(let day): try await reschedule(action.id, to: day)
+        case .move(let day): try await reschedule(action.id, to: day, today: today)
         case .rename(let title): try await rename(action.id, to: title)
         case .prioritize(let priority): try await prioritize(action.id, priority)
         case .setTime(let time): try await setTime(time, of: action.id)

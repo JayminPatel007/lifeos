@@ -43,11 +43,14 @@ public final class AppStore {
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
     enum KeyRequest: Equatable { case newAction, actionList, actionMenu(RecordID<Action>) }
-    /// What ⌘Z takes back: one saved change to an Action.
+    /// What ⌘Z takes back at once: a saved change to an Action, or one that was made to many.
     private struct Step {
-        /// As it was before the change.
-        let action: Action
-        let back: ActionChange?
+        struct Part {
+            /// As it was before the change.
+            let action: Action
+            let back: [ActionChange]
+        }
+        let parts: [Part]
         /// The day whose star the change could take or give, as it was before.
         var entry: DailyEntry?
     }
@@ -359,6 +362,7 @@ public final class AppStore {
     }
 
     /// `work` waits for the change to the same record before it, and then finds that one's result in `life`.
+    @discardableResult
     private func save(_ subject: UUID?, _ work: Work) async -> ServerRefusal? {
         if let subject { while !saving.insert(subject).inserted { await end(of: subject) } }
         defer {
@@ -412,7 +416,7 @@ public final class AppStore {
         } else {
             (draftTitle, draftPriority, draftProject) = ("", .p2, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
-            remember(Step(action: action, back: .drop(on: today)))
+            remember(Step(parts: [.init(action: action, back: [.drop(on: today)])]))
         }
     }
 
@@ -421,26 +425,32 @@ public final class AppStore {
     func apply(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
         forgetTyping()
         var step: Step?
-        let refusal = await save(id.uuid) { (repository, _) async throws(ServerRefusal) in
+        let refusal = await save(id.uuid) { (repository, today) async throws(ServerRefusal) in
             guard let life, let action = life.actions.first(where: { $0.id == id }) else { return }
-            let entry = change.canLeaveDay ? try await repository.day(action.doDate, in: life).entry : nil
-            try await repository.apply(change, to: action)
-            step = change.undone(for: action).map { Step(action: action, back: $0, entry: entry) }
+            let entry =
+                change.canTakeStar(of: action, today: today) ? try await repository.day(action.doDate, in: life).entry : nil
+            try await repository.apply(change, to: action, today: today)
+            let back = change.undone(for: action)
+            if !back.isEmpty { step = Step(parts: [.init(action: action, back: back)], entry: entry) }
         }
         guard refusal == nil, let step else { return refusal }
         remember(step)
         switch change {
         case .move(let day): say("Moved to \(name(of: day))", canUndo: true)
         case .drop: say("Dropped", canUndo: true)
+        // It is on that day now, not on this one.
+        case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true)
         default: notice = nil
         }
         return nil
     }
 
-    /// Completes, reopens, or restores. Does nothing while the last change saves.
+    /// Completes, reopens, or restores. On a past day, it is about that day.
+    /// Does nothing while the last change saves.
     func toggleDone(_ action: Action) async {
         guard !saving.contains(action.id.uuid) else { return }
-        await apply(action.isOpen ? .complete(on: today) : .reopen, to: action.id)
+        let day = min(day, today)
+        await apply(action.isDropped || action.isDone(by: day) ? .reopen : .complete(on: day), to: action.id)
     }
 
     func move(_ action: Action, to day: Day) async {
@@ -448,22 +458,62 @@ public final class AppStore {
         await apply(.move(to: day), to: action.id)
     }
 
+    /// Moves the whole Backlog to `day`, as one change to take back. An Action that cannot go there stays.
+    func moveBacklog(to day: Day) async {
+        closePanels()
+        forgetTyping()
+        while let subject = saving.first { await end(of: subject) }
+        var moved: [Step.Part] = [], stayed: [ServerRefusal] = []
+        let refusal = await save(UUID()) { (repository, today) async throws(ServerRefusal) in
+            for action in life?.overdue ?? [] {
+                let change = ActionChange.move(to: day)
+                do throws(ServerRefusal) {
+                    try await repository.apply(change, to: action, today: today)
+                    moved.append(.init(action: action, back: change.undone(for: action)))
+                } catch {
+                    guard error.reason == .refused else { throw error }
+                    stayed.append(error)
+                }
+            }
+        }
+        if !moved.isEmpty {
+            remember(Step(parts: moved))
+            say("Moved \(moved.count) to \(name(of: day))", canUndo: true)
+        }
+        if let reason = refusal ?? stayed.first {
+            refuse((stayed.isEmpty ? "" : "\(stayed.count) could not move. ") + reason.message)
+        }
+    }
+
+    /// Stars or unstars. In the Backlog, it brings the Action to today with a star.
     func toggleStar(_ action: Action) async {
         guard !saving.contains(action.id.uuid) else { return }
         await textSave?.value
         failure = nil
         guard let before = snapshot?.entry else { return }
         var entry = before
-        do throws(DailyEntry.Refused) { try entry.toggleStar(action) } catch {
+        let comesToday = action.isOverdue(on: today)
+        do throws(DailyEntry.Refused) {
+            try entry.toggleStar(comesToday ? action.moved(to: today, today: today) : action)
+        } catch {
             return refuse(
                 error == .threeAlready ? "Three is the most for one day." : "Only this day’s Actions can be starred.",
                 about: action.id.uuid)
         }
         forgetTyping()
-        let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
+        var step: Step?
+        await save(action.id.uuid) { (repository, today) async throws(ServerRefusal) in
+            var back: [ActionChange] = []
+            if comesToday {
+                let move = ActionChange.move(to: today)
+                try await repository.apply(move, to: action, today: today)
+                back = move.undone(for: action)
+                step = Step(parts: [.init(action: action, back: back)], entry: before)
+            }
             try await repository.save(entry)
+            step = Step(parts: [.init(action: action, back: back)], entry: before)
         }
-        if refusal == nil { remember(Step(action: action, back: nil, entry: before)) }
+        if let step { remember(step) }
     }
 
     // MARK: Undo
@@ -474,35 +524,36 @@ public final class AppStore {
         return !steps.isEmpty || !saving.isEmpty
     }
 
-    /// Takes back the last change to an Action, and selects that Action.
+    /// Takes back the last change, and selects its Action.
     func undo() async {
         guard canUndo else { return }
         while let subject = saving.first { await end(of: subject) }
         await textSave?.value
         guard let step = steps.popLast() else { return }
-        let id = step.action.id
+        let ids = step.parts.map(\.action.id)
         // The open menu may be about another Action.
-        if selection != id { closePanels() }
+        if selection.map(ids.contains) != true { closePanels() }
         notice = nil
-        let refusal = await save(id.uuid) { (repository, _) async throws(ServerRefusal) in
+        let refusal = await save(ids.count == 1 ? ids[0].uuid : UUID()) { (repository, today) async throws(ServerRefusal) in
             guard let life else { return }
-            if let back = step.back {
-                try await repository.apply(back, to: life.actions.first { $0.id == id } ?? step.action)
+            for part in step.parts {
+                let action = life.actions.first { $0.id == part.action.id } ?? part.action
+                for back in part.back { try await repository.apply(back, to: action, today: today) }
             }
             guard let earlier = step.entry else { return }
             let stored = try await repository.day(earlier.date, in: life).entry
             var entry = stored
-            entry.restoreStar(of: id, from: earlier)
+            for id in ids { entry.restoreStar(of: id, from: earlier) }
             if entry != stored { try await repository.save(entry) }
         }
         stepNumber += 1
-        let isShown = plan?.actions.contains { $0.id == id } == true
+        let shown = plan?.actions.first { ids.contains($0.id) }?.id
         if let refusal {
             if refusal.reason == .unreachable { steps.append(step) }
-            if !isShown, refusal.reason != .changedElsewhere { refuse(refusal.message) }
-        } else if isShown {
-            selection = id
-        } else if case .move(let day) = step.back {
+            if shown == nil || ids.count > 1, refusal.reason != .changedElsewhere { refuse(refusal.message) }
+        } else if let shown {
+            selection = shown
+        } else if case .move(let day) = step.parts.first?.back.last {
             say("Moved back to \(name(of: day))", canUndo: false)
         } else {
             say("Undone", canUndo: false)
@@ -566,6 +617,7 @@ public final class AppStore {
             textChanged(.record(place))
         }
     }
+    var reflectionQuestion: String { day == today ? "How did today go?" : "How did the day go?" }
     /// The open week's notes, as typed.
     var notes: String {
         get { week.map { weeklyNotes.current($0.review).notes } ?? "" }

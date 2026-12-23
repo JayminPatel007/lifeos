@@ -46,7 +46,7 @@ struct DayLayout {
                         end: CGPoint(x: cardsX, y: cardMiddle),
                         hue: plan.cards[index].hue,
                         width: action.id == selection ? 4.5 : entry.isStarred(action.id) ? 3 : 2,
-                        opacity: selectedGoal != nil && selectedGoal != goal.id ? 0.45 : action.isDone ? 0.6 : 1))
+                        opacity: selectedGoal != nil && selectedGoal != goal.id ? 0.45 : action.isDone(by: entry.date) ? 0.6 : 1))
             }
         }
         self.curves = curves

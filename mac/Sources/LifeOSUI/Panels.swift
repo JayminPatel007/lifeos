@@ -11,7 +11,7 @@ struct Choice: Identifiable {
 /// A menu that opens under a control.
 struct Panel: Identifiable {
     enum Content {
-        case choices([Choice]), action(RecordID<Action>), goalTopics(RecordID<Goal>), gaps
+        case choices([Choice]), action(RecordID<Action>), backlog, goalTopics(RecordID<Goal>), gaps
     }
     let id = UUID()
     let content: Content
@@ -70,6 +70,14 @@ private struct PanelContent: View {
         case .action(let id):
             if let life = store.life, let action = life.actions.first(where: { $0.id == id }) {
                 ActionMenu(store: store, life: life, action: action)
+            }
+        case .backlog:
+            if let count = store.life?.overdue.count {
+                VStack(alignment: .leading, spacing: 9) {
+                    PanelHeading(title: "Move all \(count) to")
+                    MoveTo(store: store) { day in Task { await store.moveBacklog(to: day) } }
+                }
+                .padding(14).frame(width: 300, alignment: .leading)
             }
         case .goalTopics(let id):
             if let life = store.life, let goal = life.alignment.goal(id) {
@@ -139,13 +147,50 @@ private struct ChoiceList: View {
     }
 }
 
+/// The days that are chosen most, and a field for any other.
+private struct MoveTo: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    /// The day to leave out, because the Action is on it.
+    var except: Day?
+    let move: (Day) -> Void
+    private struct DateDraft { var text = "", isSubmitted = false }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            let monday = store.today.monday.adding(7)
+            if except != store.today { button("Today", store.today) }
+            button("Tomorrow", store.today.adding(1))
+            if monday != store.today.adding(1) { button("\(monday.weekdayShort) \(monday.short)", monday) }
+        }
+        Local(DateDraft()) { $draft in
+            let day = Day(written: draft.text, today: store.today)
+            // Half a date is not a mistake until Return.
+            let isWrong = draft.isSubmitted && day == nil
+            Field(
+                name: "Move to date", text: $draft.text, prompt: "A date, such as today or 1 May", isInvalid: isWrong,
+                height: 30, startsFocused: true
+            ) { if let day { move(day) } else { draft.isSubmitted = true } }
+            if isWrong { ErrorLine(dateExample) } else if let day {
+                Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
+            }
+        }
+    }
+
+    private func button(_ title: String, _ day: Day) -> some View {
+        PlainButton(title) { move(day) } label: {
+            Text(title).type(12.5, 600).fixedSize().padding(.horizontal, 10).frame(height: 30)
+                .background(theme.raised, in: .rect(cornerRadius: 6))
+        }
+    }
+}
+
 /// What can be done to one Action. `docs/design.md` section 9.1.
 private struct ActionMenu: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let life: LifeData
     let action: Action
-    private struct DateDraft { var text = "", isSubmitted = false }
     private struct TimeDraft { var text: String, isSubmitted = false, saved: String? = nil }
 
     var body: some View {
@@ -154,24 +199,7 @@ private struct ActionMenu: View {
             title
             if !action.isDone {
                 PanelHeading(title: "Move to").padding(.top, 5)
-                HStack(spacing: 6) {
-                    let monday = store.today.monday.adding(7)
-                    if action.doDate != store.today { dateButton("Today", store.today) }
-                    dateButton("Tomorrow", store.today.adding(1))
-                    if monday != store.today.adding(1) { dateButton("\(monday.weekdayShort) \(monday.short)", monday) }
-                }
-                Local(DateDraft()) { $draft in
-                    let day = Day(written: draft.text, today: store.today)
-                    // Half a date is not a mistake until Return.
-                    let isWrong = draft.isSubmitted && day == nil
-                    Field(
-                        name: "Move to date", text: $draft.text, prompt: "A date, such as today or 1 May", isInvalid: isWrong,
-                        height: 30, startsFocused: true
-                    ) { if let day { move(to: day) } else { draft.isSubmitted = true } }
-                    if isWrong { ErrorLine(dateExample) } else if let day {
-                        Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
-                    }
-                }
+                MoveTo(store: store, except: action.doDate) { day in Task { await store.move(action, to: day) } }
                 time.padding(.top, 5)
             }
             PanelHeading(title: "Priority").padding(.top, 5)
@@ -187,6 +215,11 @@ private struct ActionMenu: View {
             if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
             theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
             VStack(spacing: 0) {
+                if let day = action.missedDay(before: store.today) {
+                    MenuRow(store: store, glyph: .check, title: "Done on \(day.short(today: store.today))") {
+                        change(.complete(on: day))
+                    }
+                }
                 NotableMenuItems(store: store, item: .action(action.id), title: action.title.text)
                 if action.isOpen { MenuRow(store: store, glyph: .close, title: "Drop") { change(.drop(on: store.today)) } }
             }
@@ -195,14 +228,6 @@ private struct ActionMenu: View {
     }
 
     private func change(_ change: ActionChange) { Task { await store.apply(change, to: action.id) } }
-
-    private func dateButton(_ title: String, _ day: Day) -> some View {
-        PlainButton(title) { move(to: day) } label: {
-            Text(title).type(12.5, 600).fixedSize().padding(.horizontal, 10).frame(height: 30)
-                .background(theme.raised, in: .rect(cornerRadius: 6))
-        }
-    }
-    private func move(to day: Day) { Task { await store.move(action, to: day) } }
 
     /// Return saves it, and the menu stays open.
     private var title: some View {

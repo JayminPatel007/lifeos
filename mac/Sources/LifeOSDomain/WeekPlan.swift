@@ -65,9 +65,11 @@ public struct WeekPlan: Equatable, Sendable {
         /// Squares: done Actions, and on a past day the ones not done.
         public let done: [Action]
         public let missed: [Action]
-        /// Chips, in order: overdue, success, then the rest.
+        /// On today, the overdue ones. They share one chip.
+        public let overdue: [Action]
+        /// Chips, in order: success, then the rest.
         public let chips: [Action]
-        var isEmpty: Bool { done.isEmpty && missed.isEmpty && chips.isEmpty }
+        var isEmpty: Bool { done.isEmpty && missed.isEmpty && overdue.isEmpty && chips.isEmpty }
     }
     public struct Row: Equatable, Sendable {
         public enum Kind: Equatable, Sendable {
@@ -78,6 +80,7 @@ public struct WeekPlan: Equatable, Sendable {
         public let kind: Kind
         /// Monday to Sunday.
         public let cells: [Cell]
+        /// Empty when there is only nothing to count.
         public let status: String
         public let needsAttention: Bool
         /// The last day with an Action. The Goal's line is solid up to it.
@@ -92,23 +95,25 @@ public struct WeekPlan: Equatable, Sendable {
         func row(_ kind: Row.Kind, _ includes: (Action) -> Bool) -> Row {
             let cells = days.enumerated().map { index, day -> Cell in
                 let done = life.done(on: day).filter(includes), open = life.open(on: day).filter(includes)
-                if day < today { return Cell(done: done, missed: LifeData.inOrder(open), chips: []) }
+                if day < today { return Cell(done: done, missed: LifeData.inOrder(open), overdue: [], chips: []) }
                 let starred = s.days[index].success
                 let ordered = LifeData.inOrder(open)
-                let late = day == today ? LifeData.inOrder(life.overdue.filter(includes)) : []
                 return Cell(
                     done: done, missed: [],
-                    chips: late + ordered.filter { starred.contains($0.id) }
+                    overdue: day == today ? LifeData.inOrder(life.overdue.filter(includes)) : [],
+                    chips: ordered.filter { starred.contains($0.id) }
                         + ordered.filter { !starred.contains($0.id) })
             }
             let done = cells.reduce(0) { $0 + $1.done.count }
             let planned = cells.reduce(0) { $0 + $1.chips.count }
             let isOver = days[6] < today, isAhead = days[0] > today
-            let isBare = kind != .upkeep && !isOver && planned == 0
-            let status = isAhead ? (planned == 0 ? "Nothing planned" : "\(planned) planned") : "\(done) done"
+            let isBare = kind != .upkeep && !isOver && planned == 0 && cells.allSatisfy(\.overdue.isEmpty)
+            let status =
+                if done > 0 { "\(done) done\(isBare ? ", nothing planned" : "")" } else if planned > 0 {
+                    "\(planned) planned"
+                } else { isBare || isAhead ? "Nothing planned" : "" }
             return Row(
-                kind: kind, cells: cells, status: isBare && !isAhead ? "\(status), nothing planned" : status,
-                needsAttention: isBare, lastDay: cells.lastIndex { !$0.isEmpty })
+                kind: kind, cells: cells, status: status, needsAttention: isBare, lastDay: cells.lastIndex { !$0.isEmpty })
         }
         var rows: [Row] = []
         for aspiration in life.alignment.aspirations where aspiration.isActive {

@@ -123,9 +123,10 @@ extension GRPCRepository {
         }
     }
 
-    public func reschedule(_ id: RecordID<Action>, to day: Day) async throws(ServerRefusal) {
+    public func reschedule(_ id: RecordID<Action>, to day: Day, today: Day) async throws(ServerRefusal) {
         try await ask {
-            _ = try await focus.rescheduleAction(.with { ($0.id, $0.to) = (id.text, day.iso) }, options: Self.options)
+            _ = try await focus.rescheduleAction(
+                .with { ($0.id, $0.to, $0.today) = (id.text, day.iso, today.iso) }, options: Self.options)
         }
     }
 

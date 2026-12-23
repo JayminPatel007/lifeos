@@ -37,17 +37,19 @@ public struct Action: Identifiable, Equatable, Sendable {
     public let link: Link
     public let topics: [RecordID<Topic>]
     public let time: TimeOfDay?
+    /// The days that passed with it still open on them, before it was moved.
+    public let passedDays: Set<Day>
     /// A Routine will store it when its day comes. Until then nothing can change it.
     public let isExpected: Bool
 
     public init(
         id: RecordID<Action> = RecordID(), title: Title, doDate: Day, priority: Priority,
         completedOn: Day? = nil, droppedOn: Day? = nil, link: Link = .none, topics: [RecordID<Topic>] = [],
-        time: TimeOfDay? = nil
+        time: TimeOfDay? = nil, passedDays: Set<Day> = []
     ) {
         (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link, self.topics) =
             (id, title, doDate, priority, completedOn, link, topics)
-        (self.droppedOn, self.time) = (droppedOn, time)
+        (self.droppedOn, self.time, self.passedDays) = (droppedOn, time, passedDays)
         isExpected = false
     }
 
@@ -56,7 +58,7 @@ public struct Action: Identifiable, Equatable, Sendable {
         guard let title = try? Title(routine.title) else { return nil }
         id = routine.id.expectedAction(on: day)
         (self.title, doDate, priority, completedOn, droppedOn) = (title, day, .p2, nil, nil)
-        (link, topics, time, isExpected) = (.routine(routine.id), [], nil, true)
+        (link, topics, time, passedDays, isExpected) = (.routine(routine.id), [], nil, [], true)
     }
 
     public var isDone: Bool { completedOn != nil }
@@ -64,8 +66,34 @@ public struct Action: Identifiable, Equatable, Sendable {
     public var isOpen: Bool { !isDone && !isDropped }
     public func isOverdue(on today: Day) -> Bool { isOpen && doDate < today }
     /// Whether it belongs to `day`: it is due then, and was not dropped before
-    /// that day had passed. So a day that has passed keeps the Actions it had.
-    public func isOn(_ day: Day) -> Bool { doDate == day && droppedOn.map { $0 > day } ?? true }
+    /// that day had passed. A past day keeps the Actions it had.
+    public func isOn(_ day: Day) -> Bool {
+        passedDays.contains(day) || doDate == day && droppedOn.map { $0 > day } ?? true
+    }
+    /// Whether it was done by the end of `day`. Doing it later does not change that day.
+    public func isDone(by day: Day) -> Bool { completedOn.map { $0 <= day } ?? false }
+
+    /// What became of an Action after a day that it was left open on.
+    public enum Sequel: Equatable, Sendable { case done(Day), dropped(Day), moved(to: Day) }
+    /// `nil` while it is still open on `day`, and when `day` does not have it as not done.
+    public func sequel(after day: Day) -> Sequel? {
+        guard isOn(day), !isDone(by: day) else { return nil }
+        if let completedOn { return .done(completedOn) }
+        if let droppedOn { return .dropped(droppedOn) }
+        return doDate == day ? nil : .moved(to: doDate)
+    }
+    /// Its Do Date, once that has passed without it. It may have been done that day after all.
+    public func missedDay(before today: Day) -> Day? {
+        isDropped || doDate >= today || isDone(by: doDate) ? nil : doDate
+    }
+
+    /// As it is after a move to `day`. A day before `today` keeps it.
+    public func moved(to day: Day, today: Day) -> Action {
+        Action(
+            id: id, title: title, doDate: day, priority: priority, completedOn: completedOn, droppedOn: droppedOn,
+            link: link, topics: topics, time: time,
+            passedDays: passedDays.union(doDate < today ? [doDate] : []).subtracting([day]))
+    }
 }
 
 extension RecordID<Routine> {
