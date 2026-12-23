@@ -31,11 +31,14 @@ impl NeuroBitRpcs {
         let id = NeuroBitId::from(parse_uuid("id", &req.id)?);
         let title = parse_title(&req.title)?;
         let segment = parse_kind(req.kind)?.ok_or_else(|| invalid("kind", "a kind is required"))?;
+        let stage = req.stage.map(parse_stage).transpose()?;
+        let rating = req.rating.map(parse_rating).transpose()?;
+        let kind = (segment.new_kind_at(stage, rating)).map_err(|e| status(e.into()))?;
         let url = parse_url(&req.url)?;
         let topics = parse_topic_set(&req.topic_ids)?;
         let bit = self
             .zone
-            .create(id, title, segment, url, &req.body, topics)
+            .create(id, title, kind, url, &req.body, topics)
             .await
             .map_err(status)?;
         Ok(pb::CreateNeuroBitResponse {
@@ -54,10 +57,7 @@ impl NeuroBitRpcs {
             body: req.body,
             topics: parse_topic_set(&req.topic_ids)?,
             stage: req.stage.map(parse_stage).transpose()?,
-            rating: req
-                .rating
-                .map(|r| Rating::new(r).map_err(|e| invalid("rating", e)))
-                .transpose()?,
+            rating: req.rating.map(parse_rating).transpose()?,
         };
         let bit = self
             .zone
@@ -107,6 +107,10 @@ fn parse_title(raw: &str) -> Result<Title, Status> {
 
 fn parse_url(raw: &str) -> Result<Option<Url>, Status> {
     Url::parse(raw).map_err(|e| invalid("url", e))
+}
+
+fn parse_rating(raw: u32) -> Result<Rating, Status> {
+    Rating::new(raw).map_err(|e| invalid("rating", e))
 }
 
 /// `None` for UNSPECIFIED.

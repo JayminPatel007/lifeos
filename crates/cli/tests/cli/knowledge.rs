@@ -239,6 +239,34 @@ async fn each_field_of_a_neurobit_changes_alone() {
 }
 
 #[tokio::test]
+async fn one_create_saves_a_book_that_is_finished_and_rated() {
+    let life = LifeOs::start().await;
+    let create = ["neurobit", "create", "Why We Sleep", "--kind", "media"];
+
+    let rated = life.json(
+        &[
+            &create as &[&str],
+            &["--stage", "completed", "--rating", "4"],
+        ]
+        .concat(),
+    );
+    let viewing = life.json(&[&create as &[&str], &["--stage", "viewing"]].concat());
+
+    let state = |bit: &Value| {
+        let bit = &bit["neurobit"];
+        (
+            bit["stage"].clone(),
+            bit["rating"].clone(),
+            bit["version"].clone(),
+        )
+    };
+    assert_eq!(state(&rated), (json!("completed"), json!(4), json!(1)));
+    let id = id_in(&rated, "neurobit");
+    assert_eq!(life.json(&["neurobit", "show", &id]), rated);
+    assert_eq!(state(&viewing), (json!("viewing"), Value::Null, json!(1)));
+}
+
+#[tokio::test]
 async fn each_field_of_a_person_changes_alone() {
     let life = LifeOs::start().await;
     let running = topic(&life, "Running");
@@ -801,6 +829,21 @@ async fn the_server_refuses_in_its_own_words() {
             "only Media",
         ),
         (&["neurobit", "rate", &media, "4"], "refused", "Completed"),
+        (
+            &[
+                "neurobit", "create", "Tea", "--kind", "media", "--stage", "viewing", "--rating",
+                "4",
+            ],
+            "refused",
+            "Completed",
+        ),
+        (
+            &[
+                "neurobit", "create", "Tea", "--kind", "note", "--stage", "plan",
+            ],
+            "invalid",
+            "only Media",
+        ),
         (
             &["neurobit", "list", "--kind", "note", "--stage", "plan"],
             "invalid",

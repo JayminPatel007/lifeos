@@ -44,6 +44,8 @@ async fn create_bit(knowledge: &mut Knowledge, title: &str, kind: NeuroBitKind) 
         url: String::new(),
         body: "A long text".into(),
         topic_ids: vec![],
+        stage: None,
+        rating: None,
     };
     let reply = knowledge.create_neuro_bit(request).await.unwrap();
     reply.into_inner().neurobit.unwrap().id

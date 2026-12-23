@@ -48,10 +48,10 @@ pub enum NeurobitCommand {
         #[arg(value_parser = parse_id::<NeuroBitId>)]
         id: NeuroBitId,
     },
-    /// Create a NeuroBit. New Media is in the stage plan
+    /// Create a NeuroBit. New Media is in the stage plan, unless you name another
     ///
-    /// To rate Media that you finished, run `lifeos neurobit stage <ID> completed`
-    /// and then `lifeos neurobit rate`.
+    /// To save Media that you finished, add --stage completed, and --rating to
+    /// rate it.
     #[command(alias = "add")]
     Create(NewNeuroBit),
     /// Change a NeuroBit's title, URL, text, or Topics. Its kind never changes
@@ -111,6 +111,12 @@ pub struct NewNeuroBit {
     /// Where it is, such as https://example.com/sleep
     #[arg(long, value_parser = parse_url)]
     url: Option<Url>,
+    /// Where you are with Media: plan, viewing, or completed [default: plan]
+    #[arg(long, value_parser = |raw: &str| STAGES.parse(raw))]
+    stage: Option<pb::MediaStage>,
+    /// How good it was, for Media with --stage completed
+    #[arg(long, value_name = "1-5", value_parser = parse_rating, requires = "stage")]
+    rating: Option<Rating>,
     #[command(flatten)]
     body: BodyText,
     /// A Topic it links to. Repeat it for more, up to 5
@@ -225,6 +231,8 @@ impl NewNeuroBit {
             url: self.url.map_or_else(String::new, |url| url.as_str().into()),
             body: self.body.read()?.unwrap_or_default(),
             topic_ids: topic_flags::ids(&self.topics),
+            stage: self.stage.map(Into::into),
+            rating: self.rating.map(|rating| rating.get().into()),
         };
         let titles = topic::titles(server).await?;
         let reply = server

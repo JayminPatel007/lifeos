@@ -947,6 +947,8 @@ fn run(
                     url: bit.url().map_or("", Url::as_str).to_owned(),
                     body: bit.body().to_owned(),
                     topic_ids: topic_ids(bit.topics()),
+                    stage: None,
+                    rating: None,
                 };
                 let result = runtime.block_on(knowledge.create_neuro_bit(request));
                 Reply::NeuroBitCreated(bit.id(), result.map(drop).map_err(user_message))

@@ -223,6 +223,8 @@ async fn create_note(life: &LifeOs, title: &str) -> String {
             url: String::new(),
             body: String::new(),
             topic_ids: vec![],
+            stage: None,
+            rating: None,
         })
         .await
         .expect("CreateNeuroBit succeeds");

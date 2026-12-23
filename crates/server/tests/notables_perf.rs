@@ -103,6 +103,8 @@ async fn list_notables_p95_over_500_notables_is_within_budget() {
                 url: String::new(),
                 body: "A few lines of notes on what this taught and why it matters.".into(),
                 topic_ids: vec![],
+                stage: None,
+                rating: None,
             })
             .await
             .expect("seed CreateNeuroBit");

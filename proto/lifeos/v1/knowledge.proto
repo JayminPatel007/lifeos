@@ -35,13 +35,15 @@ service KnowledgeService {
   // that link to it are not here, but in ListInteractions. An unknown Topic
   // fails with NOT_FOUND.
   rpc GetTopicPage(GetTopicPageRequest) returns (GetTopicPageResponse);
-  // Stores a new NeuroBit at version 1. New Media is in Plan. The title is
-  // trimmed and must be 1 to 200 characters, the kind must be set, a url
-  // must be blank or an absolute http or https URL, and more than 5 Topics
-  // fail, each with INVALID_ARGUMENT. An unknown Topic fails with NOT_FOUND
-  // and nothing is stored. A retry with the same id and kind returns the
-  // stored NeuroBit as it is now. The same id with another kind fails with
-  // ALREADY_EXISTS.
+  // Stores a new NeuroBit at version 1. New Media is in `stage`, or in Plan
+  // when it is unset. Only Completed Media takes a rating: on other Media it
+  // fails with FAILED_PRECONDITION. The title is trimmed and must be 1 to 200
+  // characters, the kind must be set, a url must be blank or an absolute
+  // http or https URL, a rating must be 1 to 5, a Note or a Document takes
+  // no stage or rating, and more than 5 Topics fail, each with
+  // INVALID_ARGUMENT. An unknown Topic fails with NOT_FOUND and nothing is
+  // stored. A retry with the same id and kind returns the stored NeuroBit as
+  // it is now. The same id with another kind fails with ALREADY_EXISTS.
   rpc CreateNeuroBit(CreateNeuroBitRequest) returns (CreateNeuroBitResponse);
   // Replaces everything but the kind, which is fixed at create. Media needs
   // a stage. Plan moves to Viewing or Completed, Viewing to Completed, and
@@ -254,6 +256,10 @@ message CreateNeuroBitRequest {
   string url = 4;
   string body = 5;
   repeated string topic_ids = 6;
+  // Unset for Plan, and for a Note or a Document.
+  optional MediaStage stage = 7;
+  // Unset for no rating.
+  optional uint32 rating = 8;
 }
 
 message CreateNeuroBitResponse {

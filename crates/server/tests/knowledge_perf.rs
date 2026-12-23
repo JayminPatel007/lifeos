@@ -178,6 +178,8 @@ async fn topic_page_and_topic_list_p95_over_a_seeded_zone_are_within_budget() {
                 url: format!("https://example.com/seeded/{b}"),
                 body: "A few lines of notes on what this taught and why it matters.".into(),
                 topic_ids: links(b, 2),
+                stage: None,
+                rating: None,
             })
             .await
             .expect("seed CreateNeuroBit");

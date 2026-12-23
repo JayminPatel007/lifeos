@@ -174,7 +174,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action topics <id> --topic <id>` | Sets the Topics of an Action. `lifeos goal topics` does so for a Goal |
 | `lifeos neurobit list --kind media` | Lists the NeuroBits. `--stage` lists the Media at one stage |
 | `lifeos neurobit show <id>` | Shows a NeuroBit with its text |
-| `lifeos neurobit create "Why We Sleep" --kind media` | Creates a NeuroBit. `edit <id>` changes its title, URL, text, or Topics |
+| `lifeos neurobit create "Why We Sleep" --kind media` | Creates a NeuroBit. `--stage completed --rating 4` saves a book you finished. `edit <id>` changes its title, URL, text, or Topics |
 | `lifeos neurobit stage <id> completed` | Moves Media to another stage |
 | `lifeos neurobit rate <id> 4` | Rates completed Media, or clears its rating with `--no-rating` |
 | `lifeos person list` | Lists the People, with the day of the last interaction |
