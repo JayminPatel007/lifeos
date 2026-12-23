@@ -14,8 +14,8 @@ service FocusService {
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
   // Every open Action, whatever its Do Date, every Action completed or dropped
-  // from `from` to `to`, both included, and every dropped Action due on one of
-  // those days, by Do Date, then id. `to` before `from`, or
+  // from `from` to `to`, both included, and every Action with a Do Date or a
+  // passed day among those days, by Do Date, then id. `to` before `from`, or
   // more than 400 days, fail with INVALID_ARGUMENT.
   rpc ListActions(ListActionsRequest) returns (ListActionsResponse);
   // Links an open or done Action to `project_id`, or unlinks it when
@@ -23,7 +23,10 @@ service FocusService {
   // unknown id or `project_id` fails with NOT_FOUND.
   rpc LinkAction(LinkActionRequest) returns (LinkActionResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
-  // has succeeds and changes nothing. An unknown id fails with NOT_FOUND. A
+  // has succeeds and changes nothing. If its Do Date is `today` or later, it
+  // leaves that day and loses its star. An earlier day keeps the Action and
+  // the star, and becomes one of its passed days, until the Action moves back
+  // there. An unknown id fails with NOT_FOUND. A
   // done or dropped Action, or a Routine's Action moved to a day when the Routine has
   // another Action, fails with FAILED_PRECONDITION.
   rpc RescheduleAction(RescheduleActionRequest) returns (RescheduleActionResponse);
@@ -43,9 +46,9 @@ service FocusService {
   // Dropping a dropped Action succeeds and keeps the first day. A done Action
   // fails with FAILED_PRECONDITION, and an unknown id with NOT_FOUND.
   rpc DropAction(DropActionRequest) returns (DropActionResponse);
-  // Marks an open or dropped Action done on `on`, the client's local date.
-  // Completing a done Action succeeds and keeps its first completion date. An unknown id fails
-  // with NOT_FOUND.
+  // Marks an open or dropped Action done on `on`: the client's local date, or
+  // an earlier day it was done on. Completing a done Action succeeds and keeps
+  // the earlier of the two dates. An unknown id fails with NOT_FOUND.
   rpc CompleteAction(CompleteActionRequest) returns (CompleteActionResponse);
   // Makes a done or dropped Action open again with the Do Date it had. It
   // gets no star back. Reopening an open Action succeeds and changes nothing.
@@ -107,6 +110,10 @@ message Action {
   repeated string topic_ids = 8;
   // HH:MM on the client's clock, such as "15:30". Set when it has a time.
   optional string time = 9;
+  // The days that passed with the Action still open on them, before it was
+  // moved to another day, oldest first. Each keeps it as not done, unless it
+  // was completed by then, and keeps its star.
+  repeated string passed_days = 11;
 }
 
 message CreateActionRequest {
@@ -151,11 +158,15 @@ message ListActionsRequest {
 
 message ListActionsResponse {
   repeated Action actions = 1;
+  // The open Actions that are success Actions of their Do Date.
+  repeated string open_success_ids = 2;
 }
 
 message RescheduleActionRequest {
   string id = 1;
   string to = 2;
+  // The client's local date.
+  string today = 3;
 }
 
 message RescheduleActionResponse {

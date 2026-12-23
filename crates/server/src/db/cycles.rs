@@ -59,6 +59,17 @@ impl DailyEntryRepository for PgDailyEntries {
             .collect()
     }
 
+    async fn open_success(&self) -> Result<Vec<ActionId>, DbError> {
+        let ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT a.id FROM actions a \
+             JOIN daily_entry_stars s ON s.action_id = a.id AND s.date = a.do_date \
+             WHERE a.completed_on IS NULL AND a.dropped_on IS NULL",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids.into_iter().map(ActionId::from).collect())
+    }
+
     async fn save(&self, entry: &DailyEntry, loaded: i64) -> Result<DailyEntrySave, DbError> {
         let mut tx = self.pool.begin().await?;
         let saved = store_entry(&mut tx, entry, loaded).await?;
@@ -88,8 +99,8 @@ fn restore(
 /// Version 0 has no row, so its save is an INSERT that skips an existing
 /// row. Of two first saves, the second waits on the first's row and then
 /// skips it, so exactly one lands. A later save is an UPDATE that matches
-/// only the version it read. The star foreign key refuses an Action that
-/// is gone, has moved to another day, or was dropped that day.
+/// only the version it read. The star foreign keys refuse an Action that
+/// is gone, or that was moved or dropped before that day had passed.
 pub async fn store_entry(
     conn: &mut PgConnection,
     entry: &DailyEntry,
@@ -126,8 +137,9 @@ pub async fn store_entry(
         .await?;
     let success: Vec<Uuid> = entry.success().iter().copied().map(Uuid::from).collect();
     let starred = sqlx::query(
-        "INSERT INTO daily_entry_stars (date, action_id, position) \
-         SELECT $1, s.id, s.position::smallint \
+        "INSERT INTO daily_entry_stars (date, action_id, position, has_passed) \
+         SELECT $1, s.id, s.position::smallint, EXISTS ( \
+             SELECT FROM action_passed_days p WHERE p.action_id = s.id AND p.day = $1) \
          FROM unnest($2::uuid[]) WITH ORDINALITY AS s(id, position)",
     )
     .bind(entry.date())

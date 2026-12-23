@@ -66,6 +66,7 @@ async fn a_retried_create_returns_the_stored_action_and_stores_it_once() {
             priority: Priority::Urgent.into(),
             completed_on: None,
             dropped_on: None,
+            passed_days: vec![],
             project_id: None,
             routine_id: None,
             topic_ids: vec![],
@@ -312,6 +313,7 @@ async fn rescheduling_an_unknown_id_is_not_found() {
         .reschedule_action(RescheduleActionRequest {
             id: Uuid::now_v7().to_string(),
             to: TOMORROW.into(),
+            today: TODAY.into(),
         })
         .await
         .unwrap_err();
@@ -337,6 +339,7 @@ async fn bad_reschedule_fields_are_invalid_argument_naming_the_field() {
             .reschedule_action(RescheduleActionRequest {
                 id: id.into(),
                 to: to.into(),
+                today: TODAY.into(),
             })
             .await
             .unwrap_err();
@@ -347,6 +350,15 @@ async fn bad_reschedule_fields_are_invalid_argument_naming_the_field() {
             status.message()
         );
     }
+
+    let without_today = RescheduleActionRequest {
+        id: coffee.id.clone(),
+        to: TOMORROW.into(),
+        today: String::new(),
+    };
+    let status = focus.reschedule_action(without_today).await.unwrap_err();
+    assert_eq!(status.code(), Code::InvalidArgument);
+    assert!(status.message().starts_with("today: "), "{status:?}");
 
     assert_eq!(
         open_rows(&list(&mut focus, TODAY).await),
@@ -366,6 +378,7 @@ async fn rescheduling_a_done_action_is_failed_precondition_and_keeps_it_done() {
         .reschedule_action(RescheduleActionRequest {
             id: bank.id.clone(),
             to: TOMORROW.into(),
+            today: TODAY.into(),
         })
         .await
         .unwrap_err();
@@ -804,6 +817,7 @@ async fn reschedule(focus: &mut FocusServiceClient<Channel>, id: &str, to: &str)
         .reschedule_action(RescheduleActionRequest {
             id: id.into(),
             to: to.into(),
+            today: TODAY.into(),
         })
         .await
         .expect("RescheduleAction succeeds")

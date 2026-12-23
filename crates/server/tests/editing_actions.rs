@@ -191,6 +191,7 @@ async fn a_dropped_action_leaves_the_backlog_and_reopening_brings_it_back() {
     let moved = RescheduleActionRequest {
         id: shelves.id.clone(),
         to: TOMORROW.into(),
+        today: TODAY.into(),
     };
     let refused = focus.reschedule_action(moved).await.unwrap_err();
     assert_eq!(refused.code(), Code::FailedPrecondition, "{refused:?}");

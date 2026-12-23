@@ -19,7 +19,7 @@ service CycleService {
   // A save that changes something adds 1 to the version. A save equal to the
   // stored entry succeeds, changes nothing, and keeps the version.
   // NOT_FOUND when a success Action is not stored. FAILED_PRECONDITION when
-  // a success Action's Do Date is not the entry's date, or it was dropped
+  // a success Action was not on the entry's date, or was moved or dropped
   // before that day had passed. INVALID_ARGUMENT with more than 3 different
   // success Actions.
   rpc SaveDailyEntry(SaveDailyEntryRequest) returns (SaveDailyEntryResponse);
@@ -116,8 +116,8 @@ service CycleService {
 message DailyEntry {
   string date = 1;
   // The ids of 0 to 3 success Actions, in the order they were starred.
-  // Rescheduling an Action to another day removes it from here, and so does
-  // dropping it before this day has passed.
+  // Moving an Action to another day or dropping it removes it from here, but
+  // not after this day has passed.
   repeated string success_ids = 2;
   string reflection = 3;
   // The version to send as expected_version on the next save.
@@ -134,8 +134,8 @@ message GetDailyEntryResponse {
 
 message SaveDailyEntryRequest {
   string date = 1;
-  // In star order. Each must be an Action whose Do Date is `date`, open or
-  // done. A repeated id keeps its first place.
+  // In star order. Each must be an Action that is on `date`, open or done, or
+  // was when it passed. A repeated id keeps its first place.
   repeated string success_ids = 2;
   // Free text. The server trims it. It may be empty.
   string reflection = 3;
@@ -227,6 +227,7 @@ message WeeklyReview {
 message StarredAction {
   string id = 1;
   string title = 2;
+  // It was done by the end of that day.
   bool done = 3;
 }
 

@@ -386,6 +386,7 @@ async fn reschedule(focus: &mut Focus, id: &str, to: &str) {
         .reschedule_action(RescheduleActionRequest {
             id: id.into(),
             to: to.into(),
+            today: TODAY.into(),
         })
         .await
         .expect("RescheduleAction");

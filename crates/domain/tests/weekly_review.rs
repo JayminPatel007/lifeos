@@ -196,6 +196,7 @@ fn action(name: &str, do_date: NaiveDate, completed_on: Option<NaiveDate>) -> Ac
         ActionLink::None,
         TopicSet::empty(),
         None,
+        BTreeSet::new(),
     )
 }
 
@@ -286,6 +287,20 @@ fn each_day_shows_its_success_actions_in_star_order_with_titles_done_flags_and_r
         assert!(days[day].success.is_empty(), "day {day}");
         assert_eq!(days[day].reflection, "", "day {day}");
     }
+}
+
+#[test]
+fn a_success_action_done_after_its_day_was_not_done_that_day() {
+    let early = action("Early", date(13), Some(date(12)));
+    let late = action("Late", date(13), Some(date(14)));
+    let actions = [early.clone(), late.clone()];
+    let entries = [entry(date(13), &[&early, &late], "")];
+
+    let days = rollup(&actions, &entries).days;
+
+    let done: Vec<_> = days[2].success.iter().map(|s| s.done).collect();
+    assert_eq!(done, [true, false]);
+    assert_eq!(days[3].completed, 1);
 }
 
 #[test]

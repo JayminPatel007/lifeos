@@ -601,6 +601,7 @@ impl FocusZone {
                 Command::RescheduleAction {
                     id,
                     to: today + Days::new(1),
+                    today,
                 },
             ),
             RowEvent::OpenMoveTo => {
@@ -626,7 +627,7 @@ impl FocusZone {
                     return;
                 };
                 match NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d") {
-                    Ok(to) => (Request::Move, Command::RescheduleAction { id, to }),
+                    Ok(to) => (Request::Move, Command::RescheduleAction { id, to, today }),
                     Err(_) => {
                         *error = Some("Not a date".to_owned());
                         return;

@@ -100,9 +100,8 @@ impl DailyEntry {
         }
     }
 
-    /// Removes the star of an Action that moved to another day, or was
-    /// dropped before this one had passed. A star only ever names an Action
-    /// on the entry's day.
+    /// Removes the star of an Action that was moved or dropped before this
+    /// day had passed. A star only ever names an Action on the entry's day.
     pub fn unstar_if_gone(&mut self, action: &Action) {
         if !action.is_on(self.date) {
             self.unstar(action.id());
@@ -137,14 +136,15 @@ impl DailyEntry {
 
     /// Stars `action` without counting a version. True when it was not starred.
     fn add(&mut self, action: &Action) -> Result<bool, DailyEntryError> {
-        if action.do_date() != self.date {
-            return Err(DailyEntryError::WrongDay {
-                action: action.id(),
-                do_date: action.do_date(),
-            });
-        }
         if !action.is_on(self.date) {
-            return Err(DailyEntryError::Dropped(action.id()));
+            return Err(if action.do_date() == self.date {
+                DailyEntryError::Dropped(action.id())
+            } else {
+                DailyEntryError::WrongDay {
+                    action: action.id(),
+                    do_date: action.do_date(),
+                }
+            });
         }
         if self.success.contains(&action.id()) {
             return Ok(false);

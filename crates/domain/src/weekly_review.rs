@@ -187,6 +187,7 @@ impl WeeklyReview {
 pub struct StarredAction {
     pub id: ActionId,
     pub title: Title,
+    /// It was done by the end of the day it is starred on.
     pub done: bool,
 }
 
@@ -265,7 +266,7 @@ impl WeekRollup {
                     .map(|a| StarredAction {
                         id: a.id(),
                         title: a.title().clone(),
-                        done: matches!(a.state(), ActionState::Done { .. }),
+                        done: a.is_done_by(date),
                     })
                     .collect(),
                 reflection: entry.map(|e| e.reflection().to_owned()).unwrap_or_default(),

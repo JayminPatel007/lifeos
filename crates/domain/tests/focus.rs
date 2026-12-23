@@ -259,6 +259,6 @@ fn a_time_orders_actions_of_one_priority_and_day_and_survives_a_move() {
     assert_eq!(titles, ["Fire", "Standup", "Dentist", "Any time"]);
 
     let mut moved = at("Dentist", "15:30");
-    moved.reschedule(tomorrow()).unwrap();
+    moved.reschedule(tomorrow(), today()).unwrap();
     assert_eq!(moved.time(), Some(TimeOfDay::parse("15:30").unwrap()));
 }
