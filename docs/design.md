@@ -700,7 +700,7 @@ The side panel makes a new one. Unit and Decimals show only for Number. With eig
 
 ![Topics](design/knowledge-topics.png)
 
-Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroBits, People, and Remembrance, each with a count, and a way to add at the right.
+Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroBits, People, and Remembrance, each with a count, then the search field (section 9.13) and a way to add at the right.
 
 **List, x 0 to 680.** Rows are 48 high with the title, description, and counts of NeuroBits, People, interactions, and open Actions. A zero is blank. Three groups, each sorted by title:
 
@@ -792,6 +792,18 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 
 ![Mark notable](design/notable.png)
 
+### 9.13 Knowledge: Search
+
+For what you half remember. The build plan had left search out. There is no picture.
+
+**Field.** 120 to 240 wide and 36 high, with "Search", between the tabs and the way to add. ⌘F puts the cursor in it from any screen. While something is typed, what was found takes the place of the screen below. Return opens the first one. Escape, or going anywhere, ends the search.
+
+**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, and interactions. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions.
+
+**What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. An interaction has its Person's name and "Interaction, 28 Jan", and opens the Person. Those with every word in the title come first, then by kind: Topics, NeuroBits, People, and interactions, newest first.
+
+**Empty.** "Nothing here has all of these words."
+
 ## 10. Behavior on every screen
 
 **Saving.** Checkboxes, stars, status buttons, Topics, and Tracker values save at once. Forms save on their button or Enter. Free text saves as described on its screen. While saving, show the new state with "Saving…". If it fails, go back to the old state and say why.
@@ -820,6 +832,7 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
 | ⌘N | Focus the New Action field in Day, from any screen. The day is the one that **Add an Action** would plan for (section 9.1) |
+| ⌘F | Search Knowledge, from any screen |
 | ⌘⇧L | Switch between dark and light. The choice is remembered |
 
 **Where the cursor starts.** In the first field of a form. **Add one** and **Add an Action** put it in New Action, **End of day** in the reflection, **Open review** in the weekly notes, and **Add Pillar** in the new Pillar. After the Action menu or a dialog closes in Day, the keyboard is back on the selected Action. If that Action has left the list, the one that took its place is selected.
@@ -891,7 +904,6 @@ The owner chose Signal.
 | "Overdue" warnings for People | People have no contact schedule, so the chart shows the gap and does not judge it |
 | Reflections on the Week grid | They pushed the Goals off the screen. They are in the review drawer |
 | Showing the server version | It means nothing to the person using it. Only trouble is shown |
-| Search | Out of scope in the build plan |
 | A 720 × 520 minimum window | Seven days with titles do not fit |
 
 ## 13. Settled while writing
@@ -902,7 +914,7 @@ These were decided to complete this document. The owner has not reviewed them on
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Open review** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
 - **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
-- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, that an Action keeps its NeuroBit when dropped, and "show N, then more" limits.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, that an Action keeps its NeuroBit when dropped, what search looks in and its order, and "show N, then more" limits.
 
 One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
 

@@ -24,6 +24,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - A video, book, podcast, or course can have a text too, for who recommended it and why. Its form has the field, and the panel shows what you wrote. ([#105])
 - An interaction can have Topics of its own, up to 5, for what you talked about. The Topic's page lists it with its first line, and Topics counts it. Interactions you already have get none until you edit them. ([#106])
 - A NeuroBit has **Add an Action**, for the Action it is for, such as the page you write from a Note. The Action's row has the NeuroBit's icon, which opens it, and the NeuroBit lists its Actions under **Used in**. The Action's menu can choose a NeuroBit too. Moving, completing, or dropping the Action keeps the link, and ⌘Z takes back adding the Action or changing the link. ([#107])
+- Knowledge has a search field, for what you half remember. It looks through titles, texts, and interactions, and ⌘F opens it from any screen. ([#104])
 
 ### Changed
 
@@ -152,6 +153,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#101]: https://github.com/JayminPatel007/lifeos/issues/101
 [#102]: https://github.com/JayminPatel007/lifeos/issues/102
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
+[#104]: https://github.com/JayminPatel007/lifeos/issues/104
 [#105]: https://github.com/JayminPatel007/lifeos/issues/105
 [#106]: https://github.com/JayminPatel007/lifeos/issues/106
 [#107]: https://github.com/JayminPatel007/lifeos/issues/107

@@ -42,7 +42,7 @@ public final class AppStore {
         var text: TypedText?
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
-    enum KeyRequest: Equatable { case newAction, actionList, actionMenu(RecordID<Action>) }
+    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>) }
     /// What ⌘Z takes back at once: a saved change to an Action, or one that was made to many.
     private struct Step {
         struct Part {
@@ -100,6 +100,8 @@ public final class AppStore {
     var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
     var bitFilter: NeuroBit.Kind?
+    /// What is looked for in the Knowledge zone. While there is something, what was found takes the place of the screen.
+    var search = ""
     var dialog: Dialog? {
         didSet {
             if dialog != nil { dialogNumber += 1 }
@@ -249,6 +251,20 @@ public final class AppStore {
         }
     }
 
+    /// Puts the keyboard in the search field, from any screen.
+    func startSearch() {
+        let started = search
+        open(.knowledge)
+        (search, keyRequest) = (started, .search)
+    }
+    func open(_ hit: KnowledgeSearch.Hit) {
+        switch hit.item {
+        case .topic(let topic): go(.topic(topic.id))
+        case .neuroBit(let bit): open(bit.id)
+        case .person(let person), .interaction(_, let person): open(person.id)
+        }
+    }
+
     /// Selects an Action, and gives its list the keyboard.
     func select(_ action: RecordID<Action>?) {
         selection = action
@@ -280,13 +296,13 @@ public final class AppStore {
     }
     private func closeEverything() {
         if isReviewOpen { closeReview() }
-        (panels, dialog, isEndOfDayOpen) = ([], nil, false)
+        (panels, dialog, isEndOfDayOpen, search) = ([], nil, false, "")
     }
     /// Escape: closes the topmost thing. `false` when nothing was open.
     func closeTopmost() -> Bool {
         if !panels.isEmpty { closePanel() } else if dialog != nil { leaveForm() } else if isEndOfDayOpen {
             isEndOfDayOpen = false
-        } else if isReviewOpen { closeReview() } else if selection != nil { selection = nil } else { return false }
+        } else if isReviewOpen { closeReview() } else if !search.isEmpty { search = "" } else if selection != nil { selection = nil } else { return false }
         return true
     }
 

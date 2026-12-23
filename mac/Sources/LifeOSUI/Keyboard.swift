@@ -64,7 +64,7 @@ extension AppStore {
         }
     }
 
-    public enum Command: Int { case focus, alignment, cycles, knowledge, newAction, theme }
+    public enum Command: Int { case focus, alignment, cycles, knowledge, newAction, theme, search }
     public func perform(_ command: Command) {
         guard command == .theme || mayLeaveForm() else { return }
         switch command {
@@ -74,6 +74,7 @@ extension AppStore {
         case .knowledge: open(.knowledge)
         case .newAction: planAction()
         case .theme: switchTheme()
+        case .search: startSearch()
         }
     }
 

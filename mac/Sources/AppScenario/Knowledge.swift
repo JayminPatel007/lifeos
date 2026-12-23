@@ -136,5 +136,29 @@ extension Scenario {
         try app.type("Priya and Omar.", into: "Text", role: "AXTextArea")
         try app.press("Save")
         try await stored("the changed text") { try await bit("Working in Public")?.body == "Priya and Omar." }
+
+        print("something half remembered")
+        let search = "Search Knowledge"
+        try app.press("Day")
+        app.key(3, .maskCommand)
+        try app.wait("the cursor in the search field") { try app.isFocused(search) }
+        try app.type("costs film", into: search)
+        try app.see("Lena Fischer, Interaction, 28 Jan")
+        try check(!app.isShowing("Priya Nair, Interaction, 28 Jan"), "every word to be needed")
+        try app.type("run", into: search)
+        try app.see("Priya Nair, Person")
+        try shoot(app, "knowledge-search")
+        try app.type("pricing", into: search)
+        try app.see("\(pricing), Note")
+        app.key(36)
+        try app.see("Add an Action for \(pricing)")
+        try check(try app.text(in: search) == "", "the search to end when something opens")
+        try app.type("swimming pool", into: search)
+        try app.see("Nothing here has all of these words.")
+        app.key(53)
+        try app.see("Add an Action for \(pricing)")
+        try app.type("lab leith", into: search)
+        try app.press("Lena Fischer, Interaction, 28 Jan")
+        try check(try app.isSelected(lena), "an interaction to open its Person")
     }
 }
