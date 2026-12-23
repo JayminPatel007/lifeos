@@ -145,7 +145,7 @@ extension Scenario {
         }
         try app.gone("Create")
         try app.press("Week")
-        try app.press("Notes")
-        try typeBlind("Mornings work.", into: "Weekly notes", "on Notes", role: area)
+        try app.press("Open review")
+        try typeBlind("Mornings work.", into: "Weekly notes", "on Open review", role: area)
     }
 }

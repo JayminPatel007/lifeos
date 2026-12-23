@@ -134,7 +134,7 @@ extension Scenario {
         try app.press("Week")
         try app.press("Plan next week")
         try await stored("the step") { try await review().done.contains(.planNextWeek) }
-        try app.press("Notes")
+        try app.press("Open review")
         try app.type("Mornings work.", into: "Weekly notes", role: "AXTextArea")
         try app.press("Close weekly review")
         try await stored("the notes when the drawer closed") { try await review().notes == "Mornings work." }

@@ -74,6 +74,8 @@ public final class AppStore {
     private(set) var knowledge: KnowledgeData?
     private var daySnapshot: DaySnapshot?
     private var weekSnapshot: WeekSnapshot?
+    /// The week whose review shows beside the open one. Most often that is the same week.
+    private var reviewSnapshot: WeekSnapshot?
     private var yearSnapshot: YearSnapshot?
 
     private(set) var isUnreachable = false
@@ -154,6 +156,8 @@ public final class AppStore {
     var snapshot: DaySnapshot? { daySnapshot?.day == day ? daySnapshot : nil }
     var plan: DayPlan? { snapshot.map(DayPlan.init) }
     var week: WeekSnapshot? { if case .week(let monday) = place, weekSnapshot?.monday == monday { weekSnapshot } else { nil } }
+    /// The week that the review in the footer looks back on.
+    var reviewed: WeekSnapshot? { if case .week(let monday) = textPlace, reviewSnapshot?.monday == monday { reviewSnapshot } else { nil } }
     var year: YearSnapshot? {
         switch place {
         case .year(let year), .annualReview(let year): yearSnapshot?.review.year == year ? yearSnapshot : nil
@@ -164,7 +168,7 @@ public final class AppStore {
     func go(_ place: Place) {
         closeEverything()
         guard place != self.place else { return }
-        saveText(on: [self.place])
+        saveText(on: [textPlace])
         // Undo works where its effect can be seen.
         if case .day = place { notice = nil } else { forgetSteps() }
         lastPlace[self.place.zone] = self.place
@@ -192,11 +196,41 @@ public final class AppStore {
         saveTheme(theme)
     }
 
+    /// The day that a new Action is for: the open day, or the first day of the open week, unless that has passed.
+    private var dayToPlan: Day {
+        switch place {
+        case .day(let day), .week(let day): max(day, today)
+        default: today
+        }
+    }
     /// Opens Day with the New Action field ready for `project`.
     func planAction(for project: Project? = nil) {
-        go(.day(today))
+        go(.day(dayToPlan))
         draftProject = project?.id
         keyRequest = .newAction
+    }
+    func plan(_ goal: Goal, by step: NextStep) {
+        switch step {
+        case .addAction(let project): planAction(for: project)
+        case .activate(let project):
+            Task {
+                await change(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                    try await repository.set(.active, of: project.id)
+                }
+            }
+        case .resume(let routine):
+            Task {
+                await change(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                    try await repository.set(.active, of: routine.id)
+                }
+            }
+        case .setDays(let routine):
+            closePanels()
+            dialog = .routine(goal, editing: routine)
+        case .addProject:
+            closePanels()
+            dialog = .project(goal, editing: nil)
+        }
     }
 
     /// Selects an Action, and gives its list the keyboard.
@@ -226,7 +260,7 @@ public final class AppStore {
     func openReview() { isReviewOpen = true }
     func closeReview() {
         isReviewOpen = false
-        saveText(on: [place])
+        saveText(on: [textPlace])
     }
     private func closeEverything() {
         if isReviewOpen { closeReview() }
@@ -273,11 +307,14 @@ public final class AppStore {
         do throws(ServerRefusal) {
             try await repository.planRoutines(today: today)
             let life = try await repository.life(today: today, week: week)
-            var day: DaySnapshot?, weekly: WeekSnapshot?, yearly: YearSnapshot?
+            var day: DaySnapshot?, weekly: (open: WeekSnapshot, reviewed: WeekSnapshot)?, yearly: YearSnapshot?
             var known: KnowledgeData?, purpose: PillarsAndPurpose?, reviews: Set<Day>?
             switch place {
             case .day(let date): day = try await repository.day(date, in: life)
-            case .week(let monday): weekly = try await repository.week(monday, in: life)
+            case .week(let monday):
+                let open = try await repository.week(monday, in: life)
+                let reviewed = WeeklyReview.week(with: monday, today: today)
+                weekly = (open, reviewed == monday ? open : try await repository.week(reviewed, in: life))
             case .year(let year), .annualReview(let year): yearly = try await repository.year(year, in: life)
             case .duoCycle: if let cycle = life.duoCycle { reviews = try await repository.completedReviews(in: cycle) }
             case .overview: purpose = try await repository.pillars()
@@ -288,7 +325,7 @@ public final class AppStore {
             guard mine == generation else { return }
             self.life = life
             if let day { show(day, takingTheirs) }
-            if let weekly { show(weekly, takingTheirs) }
+            if let weekly { show(weekly.open, reviewed: weekly.reviewed, takingTheirs) }
             if let yearly { show(yearly, takingTheirs) }
             if let known { knowledge = known }
             if let purpose { pillars = purpose }
@@ -307,9 +344,9 @@ public final class AppStore {
         if let before = plan, fresh.day == day { selection = DayPlan(fresh).selection(selection, before: before) }
         daySnapshot = fresh
     }
-    private func show(_ fresh: WeekSnapshot, _ takingTheirs: Bool) {
-        if takingTheirs { weeklyNotes.accept(fresh.review) } else { weeklyNotes.refresh(fresh.review) }
-        weekSnapshot = fresh
+    private func show(_ fresh: WeekSnapshot, reviewed: WeekSnapshot, _ takingTheirs: Bool) {
+        if takingTheirs { weeklyNotes.accept(reviewed.review) } else { weeklyNotes.refresh(reviewed.review) }
+        (weekSnapshot, reviewSnapshot) = (fresh, reviewed)
     }
     private func show(_ fresh: YearSnapshot, _ takingTheirs: Bool) {
         if takingTheirs { annualTexts.accept(fresh.review) } else { annualTexts.refresh(fresh.review) }
@@ -322,7 +359,7 @@ public final class AppStore {
         let now = clock()
         if now != today {
             let wasToday = place == .day(today)
-            saveText(on: [place])
+            saveText(on: [textPlace])
             today = now
             if wasToday { place = .day(now) }
             await load()
@@ -618,15 +655,15 @@ public final class AppStore {
         }
     }
     var reflectionQuestion: String { day == today ? "How did today go?" : "How did the day go?" }
-    /// The open week's notes, as typed.
+    /// The notes of the week under review, as typed.
     var notes: String {
-        get { week.map { weeklyNotes.current($0.review).notes } ?? "" }
+        get { reviewed.map { weeklyNotes.current($0.review).notes } ?? "" }
         set {
-            guard let stored = week?.review else { return }
+            guard let stored = reviewed?.review else { return }
             var review = weeklyNotes.current(stored)
             review.write(newValue)
             weeklyNotes.type(review, over: stored)
-            textChanged(.record(place))
+            textChanged(.record(textPlace))
         }
     }
     /// The open year's review, as typed.
@@ -639,16 +676,21 @@ public final class AppStore {
         }
     }
 
+    /// The place that what is typed on the open screen belongs to.
+    private var textPlace: Place {
+        if case .week(let monday) = place { .week(WeeklyReview.week(with: monday, today: today)) } else { place }
+    }
+
     /// Whether the open screen's reflection, notes, or review is saved. `nil` once that is old news.
     var textStatus: String? {
         let isUnsaved =
-            switch place {
+            switch textPlace {
             case .day(let day): reflections.unsaved(day) != nil
             case .week(let monday): weeklyNotes.unsaved(monday) != nil
             case .annualReview(let year): annualTexts.unsaved(year) != nil
             default: false
             }
-        return isUnsaved ? "Not saved yet" : savedPlace == place ? "Saved" : nil
+        return isUnsaved ? "Not saved yet" : savedPlace == textPlace ? "Saved" : nil
     }
 
     private var placesWithText: [Place] {
@@ -667,7 +709,7 @@ public final class AppStore {
         textSave = next
         return next
     }
-    func saveOpenText() { saveText(on: [place]) }
+    func saveOpenText() { saveText(on: [textPlace]) }
 
     private func saveTextNow(on place: Place) async {
         switch place {
@@ -779,10 +821,10 @@ public final class AppStore {
 
     // MARK: Reviews
 
-    /// Changes the open week's review, with the typed notes.
+    /// Changes the review that the footer shows, with the typed notes.
     func changeReview(_ edit: (inout WeeklyReview) -> Void) async {
         await textSave?.value
-        guard let stored = week?.review else { return }
+        guard let stored = reviewed?.review else { return }
         var review = weeklyNotes.unsaved(stored.week) ?? stored
         edit(&review)
         await change { (repository, _) async throws(ServerRefusal) in

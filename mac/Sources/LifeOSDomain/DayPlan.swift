@@ -23,8 +23,9 @@ public struct DaySnapshot: Equatable, Sendable {
 /// The Day screen: what to do, in order, and what each Goal gets from it.
 public struct DayPlan: Equatable, Sendable {
     public struct Section: Equatable, Sendable {
+        public enum When: Sendable { case past, today, coming }
         public enum Kind: Hashable, Sendable {
-            case success(isToday: Bool), backlog, today, completed, planned, notDone, dropped
+            case success(When), backlog, today, completed, planned, notDone, dropped
         }
         public let kind: Kind
         public let actions: [Action]
@@ -33,7 +34,7 @@ public struct DayPlan: Equatable, Sendable {
 
         public var title: String {
             switch kind {
-            case .success(let isToday): isToday ? "Today a success if" : "A success if"
+            case .success(let when): when == .today ? "Today a success if" : "A success if"
             case .backlog: "Backlog"
             case .today: "Today"
             case .completed: "Completed"
@@ -43,7 +44,12 @@ public struct DayPlan: Equatable, Sendable {
             }
         }
         public var count: String {
-            if case .success = kind { "\(done) of \(actions.count) done" } else { "\(actions.count)" }
+            switch kind {
+            // Before its day, most often nothing is done yet.
+            case .success(.coming) where done == 0: "\(actions.count)"
+            case .success: "\(done) of \(actions.count) done"
+            default: "\(actions.count)"
+            }
         }
     }
 
@@ -137,7 +143,7 @@ public struct DayPlan: Equatable, Sendable {
         let starred = s.life.actions.filter { s.entry.isStarred($0.id) }
         // What is left to do comes before what is done.
         let success = section(
-            .success(isToday: s.day == s.today),
+            .success(s.day == s.today ? .today : s.day < s.today ? .past : .coming),
             ordered(starred.filter { !isDone($0) }) + ordered(starred.filter(isDone)))
         let otherOpen = ordered(open.filter { !s.entry.isStarred($0.id) })
         let otherDone = ordered(done.filter { !s.entry.isStarred($0.id) })
@@ -155,7 +161,7 @@ public struct DayPlan: Equatable, Sendable {
                 dropped,
             ]
         } else if s.day > s.today {
-            all = [section(.planned, ordered(open))]
+            all = [success, section(.planned, otherOpen)]
         } else {
             all = [
                 success,

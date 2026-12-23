@@ -11,7 +11,7 @@ struct DayScreen: View {
             DayHeader(store: store)
             if let snapshot = store.snapshot, let plan = store.plan {
                 Group {
-                    if snapshot.life.actions.isEmpty && plan.sections.isEmpty || plan.sections.isEmpty && plan.cards.isEmpty {
+                    if plan.sections.isEmpty && plan.cards.isEmpty && plan.withoutGoal.isEmpty {
                         empty
                     } else {
                         content(snapshot, plan)
@@ -25,10 +25,11 @@ struct DayScreen: View {
         }
     }
 
+    private var emptyTitle: String { "Nothing planned for \(store.day == store.today ? "today" : "this day")" }
+
     private var empty: some View {
-        let word = store.day == store.today ? "today" : "this day"
-        return EmptyScreen(
-            title: "Nothing planned for \(word)",
+        EmptyScreen(
+            title: emptyTitle,
             text: store.day < store.today
                 ? "No Action was due or done." : "Add the first Action above, or bring one in from a Goal."
         ) { TextButton(title: "Open the Alignment Zone", size: .page) { store.open(.alignment) } }
@@ -78,7 +79,7 @@ struct DayScreen: View {
                     .accessibilityHidden(true)
                     HStack(alignment: .top, spacing: DayLayout.curveGap) {
                         list(snapshot, plan)
-                        cards(plan, snapshot.alignment)
+                        cards(plan, snapshot.life)
                     }
                 }
                 .frame(width: width, alignment: .topLeading)
@@ -92,7 +93,14 @@ struct DayScreen: View {
     private func list(_ snapshot: DaySnapshot, _ plan: DayPlan) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if plan.sections.isEmpty {
-                Text("Nothing planned for this day.").type(13.5).foregroundStyle(theme.text3).padding(8)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(emptyTitle).type(15, 650)
+                    Text(
+                        store.day < store.today
+                            ? "No Action was due or done." : "Add the first Action above, or start from a Goal at the right."
+                    ).foregroundStyle(theme.text2)
+                }
+                .padding(8)
             }
             ForEach(plan.sections, id: \.kind) { section in
                 HStack(alignment: .bottom, spacing: 14) {
@@ -122,18 +130,28 @@ struct DayScreen: View {
         .background { ListStop(store: store) }
     }
 
-    private func cards(_ plan: DayPlan, _ alignment: LifeOSDomain.Alignment) -> some View {
+    private func cards(_ plan: DayPlan, _ life: LifeData) -> some View {
+        let alignment = life.alignment
         let selected = store.selection.flatMap { id in plan.actions.first { $0.id == id } }
         let hot = selected.flatMap { store.snapshot?.alignment.goal(servedBy: $0)?.id }
         return VStack(spacing: DayLayout.cardSpacing) {
             ForEach(plan.cards) { card in
+                let hasButton = card.isDry && store.day >= store.today
                 PlainButton(
                     [
                         card.goal.title, card.aspiration.title, card.status, "\(abs(card.daysToTarget)) \(card.daysText)",
                         card.measure,
                     ].compactMap { $0 }.joined(separator: ", ")
                 ) { store.open(card.goal) } label: {
-                    GoalCardView(card: card, isHot: card.id == hot, openDay: store.day)
+                    GoalCardView(card: card, isHot: card.id == hot, openDay: store.day, hasButton: hasButton)
+                }
+                // Beside the card's own button, because a button inside another cannot be pressed.
+                .overlay(alignment: .topLeading) {
+                    if hasButton {
+                        GoalPlanner(store: store, life: life, goal: card.goal, isShort: true)
+                            .frame(width: GoalCardView.textWidth, alignment: .trailing)
+                            .offset(x: GoalCardView.margin, y: 9)
+                    }
                 }
             }
             ForEach(plan.withoutGoal) { aspiration in
@@ -190,8 +208,10 @@ private struct DayHeader: View {
             HStack {
                 if let plan = store.plan, let alignment = store.snapshot?.alignment {
                     let serving = plan.counted.count { alignment.goal(servedBy: $0) != nil }
-                    Text("\(serving) of \(plan.counted.count) serve a Goal").type(13.5)
-                        .foregroundStyle(theme.text2).fixedSize()
+                    if !plan.counted.isEmpty {
+                        Text("\(serving) of \(plan.counted.count) serve a Goal").type(13.5)
+                            .foregroundStyle(theme.text2).fixedSize()
+                    }
                 }
             }
             // Holds its place while a day loads, so that New Action keeps its width.
@@ -319,7 +339,7 @@ private struct ActionRow: View {
 
     @ViewBuilder private var star: some View {
         let isOn = snapshot.entry.isStarred(action.id)
-        if action.isOn(snapshot.day), snapshot.day == store.today {
+        if action.isOn(snapshot.day), snapshot.day >= store.today, !action.isExpected {
             Button { Task { await store.toggleStar(action) } } label: {
                 Icon(glyph: .star, size: 15, filled: isOn).foregroundStyle(isOn ? theme.star : theme.text3)
                     .frame(width: 16).contentShape(.rect)
@@ -380,11 +400,15 @@ private struct GoalCardView: View {
     let card: DayPlan.GoalCard
     let isHot: Bool
     let openDay: Day
+    let hasButton: Bool
+    static let margin: CGFloat = 15.5
+    /// What the squares and the days to target leave.
+    static let textWidth: CGFloat = DayLayout.cardWidth - 2 * margin - 114
 
     var body: some View {
         GoalCardBox(
             small: card.aspiration.title, title: card.goal.title, status: card.status, hue: card.hue, isHot: isHot,
-            isDry: card.isDry, measure: card.measure
+            isDry: card.isDry, measure: card.measure, room: hasButton ? 78 : 0
         ) {
             VStack(alignment: .trailing, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

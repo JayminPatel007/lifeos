@@ -32,6 +32,38 @@ public enum Gap: Equatable, Sendable, Identifiable {
         case .aspirationWithoutGoal: nil
         }
     }
+
+    /// Which ones a count is of, so that the count can open the list of them.
+    public enum Scope: Equatable, Sendable {
+        case all, aspiration(RecordID<LifeAspiration>), stalledProjects, aspirationsWithoutGoal
+    }
+}
+
+/// What gets something planned for a Goal, by what the Goal has.
+public enum NextStep: Equatable, Sendable {
+    case addAction(Project)
+    case activate(Project), resume(Routine)
+    /// Its Routine is active, and comes on no day by itself.
+    case setDays(Routine)
+    case addProject
+
+    public var title: String {
+        switch self {
+        case .addAction: "Add an Action"
+        case .activate: "Activate Project"
+        case .resume: "Resume Routine"
+        case .setDays: "Set days"
+        case .addProject: "Add a Project"
+        }
+    }
+    /// What it is about, for a tooltip.
+    public var subject: String? {
+        switch self {
+        case .addAction(let project), .activate(let project): project.title
+        case .resume(let routine), .setDays(let routine): routine.title
+        case .addProject: nil
+        }
+    }
 }
 
 /// What every screen shares: what serves what, and what there is to do.
@@ -215,7 +247,32 @@ public struct LifeData: Equatable, Sendable {
         case .aspirationWithoutGoal(let a, _): a.id
         }
     }
-    public func gaps(in aspiration: LifeAspiration) -> [Gap] { gaps.filter { self.aspiration(of: $0) == aspiration.id } }
+    public func gaps(_ scope: Gap.Scope) -> [Gap] {
+        gaps.filter { gap in
+            switch scope {
+            case .all: true
+            case .aspiration(let id): aspiration(of: gap) == id
+            case .stalledProjects: if case .stalledProject = gap { true } else { false }
+            case .aspirationsWithoutGoal: if case .aspirationWithoutGoal = gap { true } else { false }
+            }
+        }
+    }
+    /// Whether nothing is planned for `goal` although it is under way.
+    public func isUnplanned(_ goal: Goal) -> Bool { gaps.contains(.unplannedGoal(goal)) }
+
+    /// An active Project comes first, and of those one with no next Action. What was
+    /// put on hold or paused was a choice, so it comes after what never began.
+    public func nextStep(for goal: Goal) -> NextStep {
+        let projects = alignment.projects.filter { $0.goal == goal.id }.sorted { $0.target < $1.target }
+        let routines = alignment.routines.filter { $0.goal == goal.id }
+        let active = projects.filter(\.isActive)
+        if let project = active.first(where: { open(in: $0).isEmpty }) ?? active.first { return .addAction(project) }
+        if let project = projects.first(where: { $0.status == .planned }) { return .activate(project) }
+        if let routine = routines.first(where: { $0.isActive && $0.days.isEmpty }) { return .setDays(routine) }
+        if let project = projects.first(where: { $0.status == .onHold }) { return .activate(project) }
+        if let routine = routines.first(where: { !$0.isActive }) { return .resume(routine) }
+        return .addProject
+    }
 
     // MARK: Notables
 

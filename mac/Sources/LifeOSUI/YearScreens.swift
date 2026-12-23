@@ -15,7 +15,18 @@ struct YearScreen: View {
                 Text(String(year)).type(18, 650)
                 IconButton(name: "Show \(year + 1)", glyph: .right, size: 26) { store.go(.year(year + 1)) }
                 Spacer()
-                Text("Where each Life Aspiration lands").foregroundStyle(theme.text2)
+                if let focus = store.year?.focus, !focus.isEmpty {
+                    let line = focus.split(whereSeparator: \.isNewline).joined(separator: " ")
+                    PlainButton("Focus for \(year): \(line)") { store.go(.annualReview(year - 1)) } label: {
+                        HStack(spacing: 8) {
+                            Text("Focus for \(String(year))").type(13.5, 650).fixedSize()
+                            Text(line).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                    .padding(.leading, 40).help(focus)
+                } else {
+                    Text("Where each Life Aspiration lands").foregroundStyle(theme.text2)
+                }
             }
             .modifier(HeaderBar(height: 46))
             if let snapshot = store.year {
@@ -256,6 +267,13 @@ struct AnnualReviewScreen: View {
                 TwoColumns {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
+                            if !snapshot.focus.isEmpty {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Focus for \(String(year))").type(14, 650)
+                                    Text(snapshot.focus).lineSpacing(3).textSelection(.enabled)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                             text("Highlights", "What went well this year?", $store.annual.highlights, snapshot)
                             text("Lessons", "What did this year teach you?", $store.annual.lessons, snapshot)
                             text("Next year’s focus", "What matters most next year?", $store.annual.nextFocus, snapshot)

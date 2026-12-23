@@ -121,12 +121,12 @@ extension Scenario {
         print("reviews")
         func notes() async throws -> String { try await repository.week(today.monday, in: life()).review.notes }
         try app.press("Week")
-        try app.press("Notes")
+        try app.press("Open review")
         try app.type("Mornings work.", into: "Weekly notes", role: "AXTextArea")
         try app.press("Next week")
         try await stored("the notes on going to another week") { try await notes() == "Mornings work." }
         try app.press("Previous week")
-        try app.press("Notes")
+        try app.press("Open review")
         try app.wait("the notes to be back") { try app.text(in: "Weekly notes", role: "AXTextArea") == "Mornings work." }
         try app.press("Close weekly review")
         func annual() async throws -> AnnualReview { try await repository.year(2027, in: life()).review }

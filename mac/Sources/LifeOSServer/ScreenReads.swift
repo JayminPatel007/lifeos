@@ -1,3 +1,4 @@
+import Foundation
 import GRPCCore
 import LifeOSDomain
 
@@ -92,13 +93,15 @@ extension GRPCRepository {
 
     public func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot {
         try await ask {
+            async let before = readFocus(for: year)
             let reply = try await cycles.getAnnualReview(.with { $0.year = Int32(year) }, options: Self.options)
             let review = reply.annualReview, rollup = reply.rollup
-            return YearSnapshot(
+            return try await YearSnapshot(
                 life: life,
                 review: AnnualReview(
                     year: year, highlights: review.highlights, lessons: review.lessons, nextFocus: review.nextFocus,
                     isComplete: review.completed, version: review.version),
+                focus: before,
                 actionsCompleted: Int(rollup.actionsCompleted),
                 goalsCompleted: try rollup.goalsCompleted.map { try RecordID(wire: $0.id) },
                 cycles: try rollup.duoCycles.map { try DuoCycle($0.duoCycle) },
@@ -109,6 +112,13 @@ extension GRPCRepository {
                         months: $0.months.map { $0.hasAverage ? Double($0.average) : nil })
                 })
         }
+    }
+
+    /// The first year has no review before it.
+    private func readFocus(for year: Int) async throws -> String {
+        guard year > 1 else { return "" }
+        return try await cycles.getAnnualReview(.with { $0.year = Int32(year - 1) }, options: Self.options)
+            .annualReview.nextFocus.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public func knowledge() async throws(ServerRefusal) -> KnowledgeData {
