@@ -66,9 +66,18 @@ public final class AppStore {
     var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
     var bitFilter: NeuroBit.Kind?
-    var dialog: Dialog? { didSet { if dialog != nil { dialogNumber += 1 } } }
+    var dialog: Dialog? {
+        didSet {
+            if dialog != nil { dialogNumber += 1 }
+            (isFormTyped, isAskingToDiscard) = (dialog?.startsTyped ?? false, false)
+        }
+    }
     /// Tells a form from the one before it, which may still be fading out with its text.
     private(set) var dialogNumber = 0
+    /// The open form has something in it that is not saved.
+    private var isFormTyped = false
+    /// The open form asks whether to throw that away.
+    private(set) var isAskingToDiscard = false
     private(set) var panels: [Panel] = []
     var isEndOfDayOpen = false
     private(set) var isReviewOpen = false
@@ -160,10 +169,27 @@ public final class AppStore {
     }
     /// Escape: closes the topmost thing. `false` when nothing was open.
     func closeTopmost() -> Bool {
-        if !panels.isEmpty { closePanel() } else if dialog != nil { dialog = nil } else if isEndOfDayOpen {
+        if !panels.isEmpty { closePanel() } else if dialog != nil { leaveForm() } else if isEndOfDayOpen {
             isEndOfDayOpen = false
         } else if isReviewOpen { closeReview() } else if selection != nil { selection = nil } else { return false }
         return true
+    }
+
+    /// Closes the form, or asks first when that would lose something. Asking a second time goes on with the form.
+    private func leaveForm() {
+        if isFormTyped { isAskingToDiscard.toggle() } else { dialog = nil }
+    }
+    func keepEditing() { isAskingToDiscard = false }
+    /// `false` when a form has to be answered first.
+    func mayLeaveForm() -> Bool {
+        guard dialog != nil, isFormTyped else { return true }
+        isAskingToDiscard = true
+        return false
+    }
+    func formChanged(_ number: Int, isTyped: Bool) {
+        // A closed form can still report while it fades out.
+        guard dialog != nil, number == dialogNumber else { return }
+        (isFormTyped, isAskingToDiscard) = (isTyped || dialog?.startsTyped == true, false)
     }
 
     // MARK: Loading

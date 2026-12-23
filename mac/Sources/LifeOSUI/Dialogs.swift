@@ -10,6 +10,14 @@ enum Dialog {
     case neuroBit(editing: NeuroBit?, topics: [RecordID<Topic>], title: String)
     case person(editing: Person?, name: String)
     case notable(Notable.Item, title: String, existing: Notable?)
+
+    /// Opens with a title that was typed in the field before it.
+    var startsTyped: Bool {
+        switch self {
+        case .topic(nil, let title), .neuroBit(nil, _, let title), .person(nil, let title): !title.isEmpty
+        default: false
+        }
+    }
 }
 
 struct DialogLayer: View {
@@ -37,6 +45,33 @@ struct DialogLayer: View {
             }
         }
         .transition(.opacity)
+    }
+}
+
+/// What is typed in a form. The store knows when it is no longer what the form
+/// opened with, so that Escape does not throw it away.
+private struct FormDraft<Value: Equatable, Content: View>: View {
+    private struct Typed { let opened: Value, form: Int, value: Value }
+    private let store: AppStore
+    private let opened: () -> Value
+    private let content: (Binding<Value>) -> Content
+    init(_ store: AppStore, _ opened: @autoclosure @escaping () -> Value, @ViewBuilder content: @escaping (Binding<Value>) -> Content) {
+        (self.store, self.opened, self.content) = (store, opened, content)
+    }
+    private var start: Typed {
+        let value = opened()
+        return Typed(opened: value, form: store.dialogNumber, value: value)
+    }
+    var body: some View {
+        Local(start) { $typed in
+            content(
+                Binding(
+                    get: { typed.value },
+                    set: {
+                        typed = Typed(opened: typed.opened, form: typed.form, value: $0)
+                        store.formChanged(typed.form, isTyped: $0 != typed.opened)
+                    }))
+        }
     }
 }
 
@@ -70,27 +105,42 @@ private struct DialogBox<Content: View>: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).type(20, 650).frame(height: 26).accessibilityAddTraits(.isHeader)
                 content(submit)
-                HStack(spacing: 8) {
-                    if let error = status.wrappedValue.error {
-                        ErrorLine(error)
-                    } else if !canSave, !missing.isEmpty {
-                        Text(missing).type(12.5).foregroundStyle(theme.text2)
-                    }
-                    Spacer(minLength: 0)
-                    TextButton(title: "Cancel", size: .page) { store.dialog = nil }
-                    if status.wrappedValue.isSaving {
-                        Text("Saving…").type(12.5).foregroundStyle(theme.text2).frame(height: 32)
-                    } else {
-                        TextButton(title: verb, size: .page, isPrimary: true, action: submit)
-                            .disabled(!canSave || store.isUnreachable)
-                    }
-                }
-                .padding(.top, 6)
+                if store.isAskingToDiscard { question } else { buttons(status.wrappedValue, submit) }
             }
             .type(13.5).padding(24).frame(width: width)
             .background(theme.panel, in: .rect(cornerRadius: 14))
             .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 1) }
         }
+    }
+
+    private func buttons(_ status: Status, _ submit: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            if let error = status.error {
+                ErrorLine(error)
+            } else if !canSave, !missing.isEmpty {
+                Text(missing).type(12.5).foregroundStyle(theme.text2)
+            }
+            Spacer(minLength: 0)
+            TextButton(title: "Cancel", size: .page) { store.dialog = nil }
+            if status.isSaving {
+                Text("Saving…").type(12.5).foregroundStyle(theme.text2).frame(height: 32)
+            } else {
+                TextButton(title: verb, size: .page, isPrimary: true, action: submit)
+                    .disabled(!canSave || store.isUnreachable)
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    /// In place of the buttons, after Escape in a form with something typed.
+    private var question: some View {
+        HStack(spacing: 8) {
+            Text("Discard what you typed?").type(13.5, 600)
+            Spacer(minLength: 0)
+            TextButton(title: "Discard ⌘D", size: .page, name: "Discard") { store.dialog = nil }
+            TextButton(title: "Keep editing", size: .page, isPrimary: true) { store.keepEditing() }
+        }
+        .padding(.top, 6)
     }
 }
 
@@ -162,7 +212,7 @@ private struct GoalForm: View {
     let store: AppStore
     let aspiration: LifeAspiration
     let editing: Goal?
-    private struct Draft {
+    private struct Draft: Equatable {
         var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, id: RecordID<Goal>
     }
     private var draft: Draft {
@@ -171,7 +221,7 @@ private struct GoalForm: View {
             aspiration: aspiration, id: editing?.id ?? RecordID())
     }
     var body: some View {
-        Local(draft) { $draft in
+        FormDraft(store, draft) { $draft in
             let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
             DialogBox(
                 store: store, title: editing == nil ? "New Goal" : "Edit Goal", verb: editing == nil ? "Create" : "Save",
@@ -226,9 +276,9 @@ private struct TopicsRow: View {
 private struct NewProject: View {
     let store: AppStore
     let goal: Goal
-    private struct Draft { var title = "", target = "", id = RecordID<Project>() }
+    private struct Draft: Equatable { var title = "", target = "", id = RecordID<Project>() }
     var body: some View {
-        Local(Draft()) { $draft in
+        FormDraft(store, Draft()) { $draft in
             let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
             DialogBox(
                 store: store, title: "New Project", verb: "Create", canSave: title != nil && target != nil,
@@ -257,12 +307,12 @@ private struct RoutineForm: View {
     let store: AppStore
     let goal: Goal
     let editing: Routine?
-    private struct Draft { var title: String, days: Weekdays, id: RecordID<Routine> }
+    private struct Draft: Equatable { var title: String, days: Weekdays, id: RecordID<Routine> }
     private var draft: Draft {
         Draft(title: editing?.title ?? "", days: editing?.days ?? Weekdays(), id: editing?.id ?? RecordID())
     }
     var body: some View {
-        Local(draft) { $draft in
+        FormDraft(store, draft) { $draft in
             let title = try? Title(draft.title)
             DialogBox(
                 store: store, title: editing == nil ? "New Routine" : "Edit Routine",
@@ -312,9 +362,9 @@ private struct PurposeForm: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let stored: PillarsAndPurpose
-    private struct Draft { var purpose: String, pillars: [String] }
+    private struct Draft: Equatable { var purpose: String, pillars: [String] }
     var body: some View {
-        Local(Draft(purpose: stored.purpose, pillars: stored.pillars)) { $draft in
+        FormDraft(store, Draft(purpose: stored.purpose, pillars: stored.pillars)) { $draft in
             let problems = PillarsAndPurpose.problems(in: draft.pillars)
             DialogBox(store: store, title: "Purpose and Pillars", width: 560, verb: "Save", canSave: problems.isEmpty) {
                 let new = PillarsAndPurpose(
@@ -358,7 +408,7 @@ private struct DuoCycleForm: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let editing: DuoCycle?
-    private struct Draft {
+    private struct Draft: Equatable {
         var start: String
         var priorities: [DuoCycle.Priority]
         var id = RecordID<DuoCycle>()
@@ -376,7 +426,7 @@ private struct DuoCycleForm: View {
     }
 
     var body: some View {
-        Local(draft) { $draft in
+        FormDraft(store, draft) { $draft in
             let existing = editing == nil ? [store.life?.duoCycle, store.life?.nextDuoCycle].compactMap { $0 } : []
             let startError: String? = {
                 do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: existing) } catch {
@@ -465,9 +515,9 @@ private struct TopicForm: View {
     let store: AppStore
     let editing: Topic?
     let title: String
-    private struct Draft { var title: String, details: String, id = RecordID<Topic>() }
+    private struct Draft: Equatable { var title: String, details: String, id = RecordID<Topic>() }
     var body: some View {
-        Local(Draft(title: editing?.title ?? title, details: editing?.details ?? "")) { $draft in
+        FormDraft(store, Draft(title: editing?.title ?? title, details: editing?.details ?? "")) { $draft in
             let taken = store.life?.topics.first {
                 $0.id != editing?.id && $0.title.lowercased() == trimmed(draft.title).lowercased()
             }
@@ -501,7 +551,7 @@ private struct NeuroBitForm: View {
     let editing: NeuroBit?
     let topics: [RecordID<Topic>]
     let title: String
-    private struct Draft {
+    private struct Draft: Equatable {
         var kind = KindName.media, title = "", url = "", body = ""
         var topics: [RecordID<Topic>] = []
         var id = RecordID<NeuroBit>()
@@ -514,7 +564,7 @@ private struct NeuroBitForm: View {
     }
 
     var body: some View {
-        Local(draft) { $draft in
+        FormDraft(store, draft) { $draft in
             let linkError = draft.kind == .note ? nil : NeuroBit.problem(withLink: draft.url)
             DialogBox(
                 store: store, title: editing == nil ? "New NeuroBit" : "Edit NeuroBit", width: 560,
@@ -577,9 +627,9 @@ private struct PersonForm: View {
     let store: AppStore
     let editing: Person?
     let name: String
-    private struct Draft { var name: String, note: String, topics: [RecordID<Topic>], id = RecordID<Person>() }
+    private struct Draft: Equatable { var name: String, note: String, topics: [RecordID<Topic>], id = RecordID<Person>() }
     var body: some View {
-        Local(Draft(name: editing?.name ?? name, note: editing?.note ?? "", topics: editing?.topics ?? [])) { $draft in
+        FormDraft(store, Draft(name: editing?.name ?? name, note: editing?.note ?? "", topics: editing?.topics ?? [])) { $draft in
             DialogBox(
                 store: store, title: editing == nil ? "New person" : "Edit person",
                 verb: editing == nil ? "Create" : "Save", canSave: !trimmed(draft.name).isEmpty
@@ -612,7 +662,7 @@ private struct NotableForm: View {
     let title: String
     let existing: Notable?
     var body: some View {
-        Local(existing?.note ?? "") { $note in
+        FormDraft(store, existing?.note ?? "") { $note in
             let isTooLong = trimmed(note).count > Notable.maxNote
             DialogBox(
                 store: store, title: existing == nil ? "Mark notable" : "Edit note", width: 480,

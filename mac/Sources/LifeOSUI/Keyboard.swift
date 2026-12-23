@@ -8,6 +8,12 @@ extension AppStore {
         let responder = window?.firstResponder
         let isTyping = responder is NSText
         let isPlain = event.modifierFlags.intersection([.command, .option, .control]).isEmpty
+        if isAskingToDiscard, event.modifierFlags.intersection([.command, .option, .control]) == .command,
+            event.charactersIgnoringModifiers == "d"
+        {
+            dialog = nil
+            return true
+        }
         guard isPlain else { return false }
         switch event.keyCode {
         case 53:
@@ -26,6 +32,7 @@ extension AppStore {
 
     public enum Command: Int { case focus, alignment, cycles, knowledge, newAction, theme }
     public func perform(_ command: Command) {
+        guard command == .theme || mayLeaveForm() else { return }
         switch command {
         case .focus: open(.focus)
         case .alignment: open(.alignment)
