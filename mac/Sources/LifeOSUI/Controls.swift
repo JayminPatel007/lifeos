@@ -292,6 +292,8 @@ struct Field: View {
     var height: CGFloat = 36
     /// Takes the keyboard when it appears.
     var startsFocused = false
+    /// Shows all of a long text, on as many lines as it takes. Return is still for `submit`.
+    var grows = false
     /// Whether the text is saved, at the right in the field.
     var status: String?
     /// Before `leave`, so that a closure after the parentheses is for Return.
@@ -301,7 +303,7 @@ struct Field: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField(name, text: $text, prompt: Text(prompt).foregroundStyle(theme.text3))
+            TextField(name, text: $text, prompt: Text(prompt).foregroundStyle(theme.text3), axis: grows ? .vertical : .horizontal)
                 .textFieldStyle(.plain).type(13.5).foregroundStyle(theme.text)
                 .focused($isFocused).accessibilityLabel(name)
                 .onSubmit {
@@ -310,7 +312,8 @@ struct Field: View {
                 }
             SaveStatus(text: status)
         }
-        .padding(.horizontal, height < 36 ? 7 : 12).frame(height: height)
+        .padding(.horizontal, height < 36 ? 7 : 12).padding(.vertical, grows ? 9 : 0)
+        .frame(minHeight: height, maxHeight: grows ? nil : height)
         .modifier(FieldBox(isFocused: isFocused, isInvalid: isInvalid))
         .startsFocused(startsFocused, $isFocused)
         .onChange(of: isFocused) { if !isFocused { leave?() } }

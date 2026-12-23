@@ -93,6 +93,11 @@ impl<R: NeuroBitRepository> NeuroBits<R> {
         Ok(bits)
     }
 
+    /// Every NeuroBit without its body, in `list` order.
+    pub async fn summaries(&self) -> Result<Vec<NeuroBitSummary>, NeuroBitsError> {
+        self.bits.summaries().await.map_err(storage)
+    }
+
     /// The NeuroBits a Topic page shows, in `list` order.
     pub async fn on_topic(&self, topic: TopicId) -> Result<Vec<NeuroBitSummary>, NeuroBitsError> {
         self.bits.on_topic(topic).await.map_err(storage)

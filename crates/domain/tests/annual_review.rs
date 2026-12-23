@@ -196,6 +196,7 @@ fn action(completed_on: Option<NaiveDate>) -> Action {
         Priority::P2,
         state,
         ActionLink::None,
+        None,
         TopicSet::empty(),
         None,
         BTreeSet::new(),

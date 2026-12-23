@@ -21,6 +21,8 @@ public protocol ActionRepository: Sendable {
     func reschedule(_ id: RecordID<Action>, to day: Day, today: Day) async throws(ServerRefusal)
     /// `nil` unlinks the Action.
     func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal)
+    /// `nil` when the Action needs none.
+    func use(_ bit: RecordID<NeuroBit>?, for action: RecordID<Action>) async throws(ServerRefusal)
     func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal)
     func addToday(_ routine: RecordID<Routine>, today: Day) async throws(ServerRefusal)
     /// Puts each Routine that comes on `today` on its list, once.

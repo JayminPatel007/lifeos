@@ -87,9 +87,10 @@ impl PeopleRpcs {
         let id = parse_interaction_id(&req.id)?;
         let person = parse_person_id("person_id", &req.person_id)?;
         let on = parse_date("on", &req.on)?;
+        let topics = parse_topic_set(&req.topic_ids)?;
         let interaction = self
             .zone
-            .add_interaction(id, person, on, &req.note)
+            .add_interaction(id, person, on, &req.note, topics)
             .await
             .map_err(status)?;
         Ok(pb::AddInteractionResponse {
@@ -103,9 +104,10 @@ impl PeopleRpcs {
     ) -> Result<pb::EditInteractionResponse, Status> {
         let id = parse_interaction_id(&req.id)?;
         let on = parse_date("on", &req.on)?;
+        let topics = parse_topic_set(&req.topic_ids)?;
         let interaction = self
             .zone
-            .edit_interaction(id, on, &req.note)
+            .edit_interaction(id, on, &req.note, topics)
             .await
             .map_err(status)?;
         Ok(pb::EditInteractionResponse {
@@ -176,5 +178,6 @@ fn interaction_to_proto(interaction: &Interaction) -> pb::Interaction {
         person_id: Uuid::from(interaction.person()).to_string(),
         on: format_date(interaction.on()),
         note: interaction.note().to_owned(),
+        topic_ids: topic_ids(interaction.topics()),
     }
 }

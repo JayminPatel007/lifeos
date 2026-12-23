@@ -87,6 +87,13 @@ impl NeuroBitRpcs {
         })
     }
 
+    pub async fn summaries(&self) -> Result<pb::ListNeuroBitSummariesResponse, Status> {
+        let bits = self.zone.summaries().await.map_err(status)?;
+        Ok(pb::ListNeuroBitSummariesResponse {
+            neurobits: bits.iter().map(summary_to_proto).collect(),
+        })
+    }
+
     /// The NeuroBits that a Topic page shows.
     pub async fn on_topic(&self, topic: TopicId) -> Result<Vec<pb::NeuroBitSummary>, Status> {
         let bits = self.zone.on_topic(topic).await.map_err(status)?;

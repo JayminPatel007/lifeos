@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionError, ActionId, ActionLink, ActionState, Priority, ProjectId, Title, TopicSet,
+    Action, ActionError, ActionId, ActionLink, ActionState, NeuroBitId, Priority, ProjectId, Title,
+    TopicSet,
 };
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -78,6 +79,7 @@ fn a_restored_action_keeps_its_stored_fields() {
         Priority::P3,
         done,
         link,
+        None,
         TopicSet::empty(),
         None,
         BTreeSet::new(),
@@ -371,6 +373,37 @@ fn a_create_that_differs_in_any_creation_field_does_not_match() {
     ] {
         assert!(!stored.matches_creation(&other), "{other:?}");
     }
+}
+
+#[test]
+fn an_action_keeps_its_neurobit_when_moved_done_dropped_and_reopened() {
+    let mut a = open_action(date(2027, 1, 11));
+    assert_eq!(a.neurobit(), None, "a new Action has none");
+    let note = NeuroBitId::new();
+    let project = ActionLink::Project(ProjectId::new());
+
+    a.use_neurobit(Some(note));
+    a.link_to(project);
+    a.reschedule(date(2027, 1, 13), date(2027, 1, 12)).unwrap();
+    assert_eq!(a.neurobit(), Some(note));
+    a.complete(date(2027, 1, 13));
+    assert_eq!(a.neurobit(), Some(note));
+    a.reopen();
+    a.drop_on(date(2027, 1, 13)).unwrap();
+    assert_eq!(a.neurobit(), Some(note));
+
+    a.use_neurobit(None);
+    assert_eq!((a.neurobit(), a.link()), (None, project));
+}
+
+#[test]
+fn a_create_with_another_neurobit_does_not_match() {
+    let mut stored = open_action(date(2027, 1, 11));
+    stored.use_neurobit(Some(NeuroBitId::new()));
+    let mut other = stored.clone();
+    assert!(stored.matches_creation(&other));
+    other.use_neurobit(None);
+    assert!(!stored.matches_creation(&other));
 }
 
 #[test]

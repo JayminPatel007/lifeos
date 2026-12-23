@@ -3,7 +3,7 @@ import Foundation
 import LifeOSDomain
 import LifeOSServer
 
-// AppScenario <dark|light|changes|editing|past-days|goals|planning|typing|keyboard|first-use> <server binary> <app binary> <database URL> <screenshot directory>
+// AppScenario <dark|light|changes|editing|past-days|goals|planning|typing|keyboard|knowledge|first-use> <server binary> <app binary> <database URL> <screenshot directory>
 // Run it with scripts/mac-e2e.sh, which also makes the databases.
 let arguments = CommandLine.arguments
 guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server> <app> <database> <screenshots>") }
@@ -65,6 +65,7 @@ do {
     case "planning": try await scenario.planning()
     case "typing": try await scenario.typing()
     case "keyboard": try await scenario.keyboard()
+    case "knowledge": try await scenario.knowledge()
     case "first-use": try await scenario.firstUse()
     default: throw Failure("there is no scenario “\(arguments[1])”")
     }

@@ -53,10 +53,10 @@ pub use project::{Project, ProjectError, ProjectHealth, ProjectStatus};
 pub use repository::{
     ActionInsert, ActionRepository, ActionUpdate, AnnualReviewRepository, ChildInsert,
     DailyEntryRepository, DailyEntrySave, DuoCycleInsert, DuoCycleRepository, DuoCycleSave,
-    GoalRepository, InteractionInsert, InteractionRepository, LifeAspirationRepository,
-    NeuroBitInsert, NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository,
-    PersonInsert, PersonRepository, PersonSave, PillarsRepository, ProjectRepository,
-    RoutineRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
+    GoalRepository, InteractionInsert, InteractionRepository, InteractionUpdate,
+    LifeAspirationRepository, NeuroBitInsert, NeuroBitRepository, NeuroBitSave, NotableInsert,
+    NotableRepository, PersonInsert, PersonRepository, PersonSave, PillarsRepository,
+    ProjectRepository, RoutineRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
     TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};

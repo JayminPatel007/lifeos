@@ -107,8 +107,20 @@ fn a_create_with_the_same_fields_is_a_retry_even_after_a_save() {
 #[test]
 fn an_interaction_note_may_be_empty_and_is_trimmed() {
     let person = PersonId::new();
-    let empty = Interaction::new(InteractionId::new(), person, date(3, 1), "   ");
-    let coffee = Interaction::new(InteractionId::new(), person, date(3, 1), " Coffee ");
+    let empty = Interaction::new(
+        InteractionId::new(),
+        person,
+        date(3, 1),
+        "   ",
+        TopicSet::empty(),
+    );
+    let coffee = Interaction::new(
+        InteractionId::new(),
+        person,
+        date(3, 1),
+        " Coffee ",
+        TopicSet::empty(),
+    );
 
     assert_eq!(empty.note(), "");
     assert_eq!(empty.on(), date(3, 1));
@@ -116,22 +128,33 @@ fn an_interaction_note_may_be_empty_and_is_trimmed() {
 }
 
 #[test]
-fn an_edit_replaces_the_date_and_note_and_keeps_the_person() {
+fn an_edit_replaces_the_date_note_and_topics_and_keeps_the_person() {
     let person = PersonId::new();
-    let mut interaction = Interaction::new(InteractionId::new(), person, date(3, 1), "Coffee");
+    let topics = |id| TopicSet::new([id]).unwrap();
+    let (running, pricing) = (topics(TopicId::new()), topics(TopicId::new()));
+    let mut interaction =
+        Interaction::new(InteractionId::new(), person, date(3, 1), "Coffee", running);
 
-    interaction.edit(date(3, 2), " Lunch ");
+    interaction.edit(date(3, 2), " Lunch ", pricing.clone());
 
     assert_eq!(interaction.on(), date(3, 2));
     assert_eq!(interaction.note(), "Lunch");
+    assert_eq!(interaction.topics(), &pricing);
     assert_eq!(interaction.person(), person);
 }
 
 #[test]
 fn the_person_page_lists_interactions_newest_first_then_latest_added_first() {
     let person = sam();
-    let at =
-        |on: NaiveDate, note: &str| Interaction::new(InteractionId::new(), person.id(), on, note);
+    let at = |on: NaiveDate, note: &str| {
+        Interaction::new(
+            InteractionId::new(),
+            person.id(),
+            on,
+            note,
+            TopicSet::empty(),
+        )
+    };
     let first_of_two = at(date(3, 5), "Run");
     let older = at(date(1, 9), "Call");
     let second_of_two = at(date(3, 5), "Dinner");

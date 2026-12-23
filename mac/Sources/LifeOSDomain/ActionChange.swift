@@ -9,6 +9,8 @@ public enum ActionChange: Equatable, Sendable {
     case setTime(TimeOfDay?)
     /// `nil` unlinks the Action.
     case link(RecordID<Project>?)
+    /// Puts a NeuroBit to use, or none.
+    case use(RecordID<NeuroBit>?)
     case toggle(RecordID<Topic>)
 
     /// The changes that bring back `action` as it is now, in order. None when this
@@ -35,6 +37,7 @@ public enum ActionChange: Equatable, Sendable {
             case .project(let current): (back, isChanged) = (.link(current), project != current)
             case .routine: return []
             }
+        case .use(let bit): (back, isChanged) = (.use(action.neuroBit), bit != action.neuroBit)
         case .toggle: return [self]
         }
         return isChanged ? [back] : []
@@ -60,6 +63,7 @@ extension ActionRepository {
         case .prioritize(let priority): try await prioritize(action.id, priority)
         case .setTime(let time): try await setTime(time, of: action.id)
         case .link(let project): try await link(action.id, to: project)
+        case .use(let bit): try await use(bit, for: action.id)
         case .toggle(let topic): try await setTopics(action.topics.toggling(topic), of: action.id)
         }
     }

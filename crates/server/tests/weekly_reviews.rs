@@ -659,6 +659,7 @@ async fn create(focus: &mut Focus, title: &str, do_date: &str, project: Option<&
             do_date: do_date.into(),
             priority: Priority::P1.into(),
             project_id: project.map(str::to_owned),
+            neurobit_id: None,
         })
         .await
         .expect("CreateAction");

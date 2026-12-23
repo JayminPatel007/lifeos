@@ -110,6 +110,7 @@ async fn create_action(c: &mut Clients, title: &str, do_date: &str) -> Action {
             do_date: do_date.into(),
             priority: Priority::P2.into(),
             project_id: None,
+            neurobit_id: None,
         })
         .await
         .expect("CreateAction succeeds")

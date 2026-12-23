@@ -232,6 +232,18 @@ private struct DayHeader: View {
                 .focused($isTyping)
                 .onSubmit { Task { await store.addAction() } }
                 .accessibilityLabel("New Action")
+            if let bit = store.life?.neuroBits.first(where: { $0.id == store.draftNeuroBit }) {
+                PlainButton("Leave out \(bit.title)") { store.draftNeuroBit = nil } label: {
+                    HStack(spacing: 6) {
+                        Icon(glyph: bit.kind.glyph)
+                        Text(bit.title).type(12.5, 550).lineLimit(1).truncationMode(.tail)
+                        Icon(glyph: .close, size: 11).foregroundStyle(theme.text2)
+                    }
+                    .padding(.horizontal, 8).frame(maxWidth: 190).frame(height: 24)
+                    .background(theme.panel, in: .rect(cornerRadius: 5))
+                }
+                .fixedSize().help("The Action is for \(bit.title). Click to leave that out.")
+            }
             InlineSelect(
                 store: store, name: "Priority", chosen: store.draftPriority.name,
                 choices: Priority.allCases.map { priority in
@@ -280,6 +292,11 @@ private struct ActionRow: View {
                     // In the row, because the next one starts right under it.
                     Text(failure.message).type(12.5).foregroundStyle(theme.error)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(failure.message)
+                }
+                if let bit = snapshot.life.neuroBit(of: action) {
+                    PlainButton("Open \(bit.title)") { store.open(bit.id) } label: {
+                        Icon(glyph: bit.kind.glyph, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
+                    }.help(bit.title)
                 }
                 if let time = action.time {
                     Text(time.text).type(13.5).monospacedDigit().foregroundStyle(theme.text2).fixedSize()

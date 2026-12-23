@@ -42,7 +42,7 @@ public final class AppStore {
         var text: TypedText?
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
-    enum KeyRequest: Equatable { case newAction, actionList, actionMenu(RecordID<Action>) }
+    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>) }
     /// What ⌘Z takes back at once: a saved change to an Action, or one that was made to many.
     private struct Step {
         struct Part {
@@ -100,6 +100,8 @@ public final class AppStore {
     var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
     var bitFilter: NeuroBit.Kind?
+    /// What is looked for in the Knowledge zone. While there is something, what was found takes the place of the screen.
+    var search = ""
     var dialog: Dialog? {
         didSet {
             if dialog != nil { dialogNumber += 1 }
@@ -125,6 +127,7 @@ public final class AppStore {
     var draftTitle = "" { didSet { if draftTitle != oldValue { newActionChanged() } } }
     var draftPriority = Priority.p2 { didSet { newActionChanged() } }
     var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
+    var draftNeuroBit: RecordID<NeuroBit>? { didSet { newActionChanged() } }
     private var reflections = Drafts<DailyEntry>()
     private var weeklyNotes = Drafts<WeeklyReview>()
     private var annualTexts = Drafts<AnnualReview>()
@@ -181,6 +184,14 @@ public final class AppStore {
         go(.aspiration(goal.aspiration))
         node = .goal(goal.id)
     }
+    func open(_ bit: RecordID<NeuroBit>) {
+        go(.neuroBits)
+        selectedBit = bit
+    }
+    func open(_ person: RecordID<Person>) {
+        go(.people)
+        selectedPerson = person
+    }
     func open(_ zone: Zone) {
         guard zone != place.zone else { return closeEverything() }
         switch zone {
@@ -209,6 +220,13 @@ public final class AppStore {
         draftProject = project?.id
         keyRequest = .newAction
     }
+    /// Opens Day with an Action ready that puts `bit` to use. It starts with the name of `bit`, unless something is typed.
+    func planAction(using bit: NeuroBit) {
+        planAction()
+        let named = life?.neuroBits.first { $0.id == draftNeuroBit }?.title
+        if draftTitle.allSatisfy(\.isWhitespace) || draftTitle == named { draftTitle = bit.title }
+        draftNeuroBit = bit.id
+    }
     func plan(_ goal: Goal, by step: NextStep) {
         switch step {
         case .addAction(let project): planAction(for: project)
@@ -230,6 +248,20 @@ public final class AppStore {
         case .addProject:
             closePanels()
             dialog = .project(goal, editing: nil)
+        }
+    }
+
+    /// Puts the keyboard in the search field, from any screen.
+    func startSearch() {
+        let started = search
+        open(.knowledge)
+        (search, keyRequest) = (started, .search)
+    }
+    func open(_ hit: KnowledgeSearch.Hit) {
+        switch hit.item {
+        case .topic(let topic): go(.topic(topic.id))
+        case .neuroBit(let bit): open(bit.id)
+        case .person(let person), .interaction(_, let person): open(person.id)
         }
     }
 
@@ -264,13 +296,13 @@ public final class AppStore {
     }
     private func closeEverything() {
         if isReviewOpen { closeReview() }
-        (panels, dialog, isEndOfDayOpen) = ([], nil, false)
+        (panels, dialog, isEndOfDayOpen, search) = ([], nil, false, "")
     }
     /// Escape: closes the topmost thing. `false` when nothing was open.
     func closeTopmost() -> Bool {
         if !panels.isEmpty { closePanel() } else if dialog != nil { leaveForm() } else if isEndOfDayOpen {
             isEndOfDayOpen = false
-        } else if isReviewOpen { closeReview() } else if selection != nil { selection = nil } else { return false }
+        } else if isReviewOpen { closeReview() } else if !search.isEmpty { search = "" } else if selection != nil { selection = nil } else { return false }
         return true
     }
 
@@ -327,7 +359,7 @@ public final class AppStore {
             if let day { show(day, takingTheirs) }
             if let weekly { show(weekly.open, reviewed: weekly.reviewed, takingTheirs) }
             if let yearly { show(yearly, takingTheirs) }
-            if let known { knowledge = known }
+            if let known { show(known) }
             if let purpose { pillars = purpose }
             if let reviews { completedReviews = reviews }
             (isUnreachable, loadFailure, failedPings) = (false, nil, 0)
@@ -337,7 +369,7 @@ public final class AppStore {
         }
     }
 
-    // Each keeps text that is typed but not saved.
+    // A snapshot with text keeps what is typed but not saved.
 
     private func show(_ fresh: DaySnapshot, _ takingTheirs: Bool) {
         if takingTheirs { reflections.accept(fresh.entry) } else { reflections.refresh(fresh.entry) }
@@ -347,6 +379,11 @@ public final class AppStore {
     private func show(_ fresh: WeekSnapshot, reviewed: WeekSnapshot, _ takingTheirs: Bool) {
         if takingTheirs { weeklyNotes.accept(reviewed.review) } else { weeklyNotes.refresh(reviewed.review) }
         (weekSnapshot, reviewSnapshot) = (fresh, reviewed)
+    }
+    /// A panel shows what was chosen, not the first in its list: a change to that item can put another first.
+    private func show(_ fresh: KnowledgeData) {
+        (selectedPerson, selectedBit) = (fresh.shown(selectedPerson), fresh.shown(selectedBit))
+        knowledge = fresh
     }
     private func show(_ fresh: YearSnapshot, _ takingTheirs: Bool) {
         if takingTheirs { annualTexts.accept(fresh.review) } else { annualTexts.refresh(fresh.review) }
@@ -443,7 +480,8 @@ public final class AppStore {
         do { title = try Title(draftTitle) } catch { return refuse(error.reason, typedIn: .newAction) }
         forgetTyping()
         let action = Action(
-            title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none)
+            title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
+            neuroBit: draftNeuroBit)
         let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
             try await repository.create(action)
         }
@@ -451,7 +489,7 @@ public final class AppStore {
             // Its Action has no row yet, so the header says it.
             refuse(refusal.message, typedIn: .newAction)
         } else {
-            (draftTitle, draftPriority, draftProject) = ("", .p2, nil)
+            (draftTitle, draftPriority, draftProject, draftNeuroBit) = ("", .p2, nil, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
             remember(Step(parts: [.init(action: action, back: [.drop(on: today)])]))
         }

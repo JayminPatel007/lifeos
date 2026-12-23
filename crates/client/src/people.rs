@@ -459,10 +459,12 @@ struct Sending {
     stored: bool,
 }
 
-/// What the user is typing for one interaction: the date and the note.
+/// What the user is typing for one interaction: the date and the note. Its
+/// Topics have no field here and stay as they are.
 struct InteractionForm {
     on: String,
     note: String,
+    topics: TopicSet,
     error: Option<String>,
 }
 
@@ -471,6 +473,7 @@ impl InteractionForm {
         InteractionForm {
             on: date.format("%Y-%m-%d").to_string(),
             note: String::new(),
+            topics: TopicSet::empty(),
             error: None,
         }
     }
@@ -478,6 +481,7 @@ impl InteractionForm {
     fn of(interaction: &Interaction) -> Self {
         InteractionForm {
             note: interaction.note().to_owned(),
+            topics: interaction.topics().clone(),
             ..InteractionForm::on(interaction.on())
         }
     }
@@ -775,8 +779,13 @@ impl PersonScreen {
                 let Some(on) = self.adding.parse() else {
                     return false;
                 };
-                let interaction =
-                    Interaction::new(InteractionId::new(), self.id, on, &self.adding.note);
+                let interaction = Interaction::new(
+                    InteractionId::new(),
+                    self.id,
+                    on,
+                    &self.adding.note,
+                    TopicSet::empty(),
+                );
                 self.send(
                     Command::AddInteraction(interaction.clone()),
                     interaction,
@@ -797,7 +806,8 @@ impl PersonScreen {
                 let Some(on) = form.parse() else {
                     return false;
                 };
-                let interaction = Interaction::new(*id, self.id, on, &form.note);
+                let interaction =
+                    Interaction::new(*id, self.id, on, &form.note, form.topics.clone());
                 self.editing = None;
                 self.send(
                     Command::EditInteraction(interaction.clone()),

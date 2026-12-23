@@ -584,7 +584,23 @@ private struct TopicForm: View {
 }
 
 private struct NeuroBitForm: View {
-    enum KindName: String, CaseIterable { case media = "Media", note = "Note", document = "Document" }
+    enum KindName: String, CaseIterable {
+        case media = "Media", note = "Note", document = "Document"
+        var titlePrompt: String {
+            switch self {
+            case .media: "A book, a course, a podcast…"
+            case .note: "What you worked out, in a few words"
+            case .document: "A guide, a contract, a plan…"
+            }
+        }
+        var textPrompt: String {
+            switch self {
+            case .media: "Why it is on your list, and who told you about it"
+            case .note: "In your own words"
+            case .document: "What it is for"
+            }
+        }
+    }
     let store: AppStore
     let editing: NeuroBit?
     let topics: [RecordID<Topic>]
@@ -614,7 +630,7 @@ private struct NeuroBitForm: View {
                 let bit = NeuroBit(
                     id: draft.id, title: trimmed(draft.title), kind: kind,
                     url: draft.kind == .note ? "" : trimmed(draft.url),
-                    body: draft.kind == .media ? (editing?.body ?? "") : trimmed(draft.body), topics: draft.topics,
+                    body: trimmed(draft.body), topics: draft.topics,
                     version: editing?.version ?? 0)
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(bit) } else { try await repository.save(bit) }
@@ -639,7 +655,7 @@ private struct NeuroBitForm: View {
                 }
                 FormRow(label: "Title", error: Title.problem(with: draft.title)) {
                     Field(
-                        name: "Title", text: $draft.title, prompt: "A book, a course, a podcast…",
+                        name: "Title", text: $draft.title, prompt: draft.kind.titlePrompt,
                         isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
                 if draft.kind != .note {
@@ -650,11 +666,9 @@ private struct NeuroBitForm: View {
                     }
                 }
                 TopicsRow(store: store, topics: $draft.topics)
-                if draft.kind != .media {
-                    FormRow(label: "Text") {
-                        TextArea(name: "Text", text: $draft.body, prompt: "In your own words", lines: 5, fills: true)
-                            .frame(height: 130)
-                    }
+                FormRow(label: "Text") {
+                    TextArea(name: "Text", text: $draft.body, prompt: draft.kind.textPrompt, lines: 5, fills: true)
+                        .frame(height: 130)
                 }
             }
         }

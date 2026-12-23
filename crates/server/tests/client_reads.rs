@@ -49,6 +49,7 @@ async fn list_actions_has_every_open_action_and_those_done_in_the_range() {
                 do_date: day.into(),
                 priority: Priority::P1.into(),
                 project_id: None,
+                neurobit_id: None,
             })
             .await
             .expect("CreateAction succeeds");
@@ -175,6 +176,7 @@ async fn list_interactions_starts_on_its_first_day() {
     for on in ["2027-01-09", "2027-01-10", "2027-01-20"] {
         knowledge
             .add_interaction(AddInteractionRequest {
+                topic_ids: vec![],
                 id: id(),
                 person_id: person_id.clone(),
                 on: on.into(),

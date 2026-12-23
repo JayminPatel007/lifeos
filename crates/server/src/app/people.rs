@@ -1,7 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
-    Interaction, InteractionId, InteractionInsert, InteractionRepository, Person, PersonId,
-    PersonInsert, PersonName, PersonPage, PersonRepository, PersonSave, TopicId, TopicSet,
+    Interaction, InteractionId, InteractionInsert, InteractionRepository, InteractionUpdate,
+    Person, PersonId, PersonInsert, PersonName, PersonPage, PersonRepository, PersonSave, TopicId,
+    TopicSet,
 };
 use uuid::Uuid;
 
@@ -20,7 +21,7 @@ pub enum PeopleError {
     NotFound(PersonId),
     #[error("the Person changed since version {0}")]
     Stale(i64),
-    /// A Topic that the Person's Topics name is not stored.
+    /// A Topic that the Person or the interaction names is not stored.
     #[error("no Topic with id {}", Uuid::from(*.0))]
     TopicNotFound(TopicId),
     #[error("an interaction with id {} already exists with different fields", Uuid::from(*.0))]
@@ -133,8 +134,9 @@ impl<P: PersonRepository, I: InteractionRepository> People<P, I> {
         person: PersonId,
         on: NaiveDate,
         note: &str,
+        topics: TopicSet,
     ) -> Result<Interaction, PeopleError> {
-        let interaction = Interaction::new(id, person, on, note);
+        let interaction = Interaction::new(id, person, on, note, topics);
         match self
             .interactions
             .insert(&interaction)
@@ -143,6 +145,7 @@ impl<P: PersonRepository, I: InteractionRepository> People<P, I> {
         {
             InteractionInsert::Stored => Ok(interaction),
             InteractionInsert::PersonMissing => Err(PeopleError::OwnerNotFound(person)),
+            InteractionInsert::TopicMissing(topic) => Err(PeopleError::TopicNotFound(topic)),
             InteractionInsert::IdTaken => match self.interactions.get(id).await.map_err(storage)? {
                 Some(stored) if stored == interaction => Ok(stored),
                 Some(_) => Err(PeopleError::InteractionAlreadyExists(id)),
@@ -151,12 +154,13 @@ impl<P: PersonRepository, I: InteractionRepository> People<P, I> {
         }
     }
 
-    /// Replaces the date and note. The last edit wins.
+    /// Replaces the date, note, and Topics. The last edit wins.
     pub async fn edit_interaction(
         &self,
         id: InteractionId,
         on: NaiveDate,
         note: &str,
+        topics: TopicSet,
     ) -> Result<Interaction, PeopleError> {
         let mut interaction = self
             .interactions
@@ -164,16 +168,16 @@ impl<P: PersonRepository, I: InteractionRepository> People<P, I> {
             .await
             .map_err(storage)?
             .ok_or(PeopleError::InteractionNotFound(id))?;
-        interaction.edit(on, note);
-        if self
+        interaction.edit(on, note, topics);
+        match self
             .interactions
             .update(&interaction)
             .await
             .map_err(storage)?
         {
-            Ok(interaction)
-        } else {
-            Err(PeopleError::InteractionNotFound(id))
+            InteractionUpdate::Stored => Ok(interaction),
+            InteractionUpdate::Missing => Err(PeopleError::InteractionNotFound(id)),
+            InteractionUpdate::TopicMissing(topic) => Err(PeopleError::TopicNotFound(topic)),
         }
     }
 }

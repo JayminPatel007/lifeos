@@ -279,6 +279,32 @@ async fn a_note_takes_no_stage_or_rating_and_media_needs_a_stage() {
 }
 
 #[tokio::test]
+async fn a_neurobit_of_any_kind_stores_its_text() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    for kind in [
+        NeuroBitKind::Media,
+        NeuroBitKind::Note,
+        NeuroBitKind::Document,
+    ] {
+        let created = CreateNeuroBitRequest {
+            body: "Priya told me about it".into(),
+            ..new_bit("Obviously Awesome", kind)
+        };
+        let bit = create(&mut c, created).await;
+        assert_eq!(bit.body, "Priya told me about it");
+        let saved = SaveNeuroBitRequest {
+            body: "Priya, for the pricing page".into(),
+            ..same(&bit)
+        };
+        save(&mut c, saved).await;
+        let listed = list(&mut c, Some(kind), None).await;
+        assert_eq!(listed[0].body, "Priya, for the pricing page");
+    }
+}
+
+#[tokio::test]
 async fn a_stale_save_is_aborted_and_changes_nothing() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());

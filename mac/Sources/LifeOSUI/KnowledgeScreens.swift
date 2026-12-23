@@ -16,17 +16,23 @@ struct KnowledgeScreen: View {
                     let notables = life.notables.count { $0.markedOn.year == remembered }
                     tab("Remembrance", notables, .remembrance(store.today.year), isOn: isRemembrance)
                     Spacer()
+                    SearchField(store: store, hits: hits(life, knowledge)).padding(.trailing, 6)
                     adder(life)
                 }
                 .padding(EdgeInsets(top: 6, leading: 24, bottom: 10, trailing: 24)).frame(height: 57)
                 .padding(.bottom, 1).overlay(alignment: .bottom) { theme.line.frame(height: 1) }
-                screen(life, knowledge)
+                if store.search.allSatisfy(\.isWhitespace) { screen(life, knowledge) } else {
+                    SearchResults(store: store, hits: hits(life, knowledge))
+                }
             }
         } else {
             Unloaded(store: store, what: "what you know") { BlockSkeleton() }
         }
     }
 
+    private func hits(_ life: LifeData, _ knowledge: KnowledgeData) -> [KnowledgeSearch.Hit] {
+        KnowledgeSearch(store.search, topics: life.topics, in: knowledge).hits
+    }
     private var isTopics: Bool {
         switch store.place {
         case .topics, .topic: true
@@ -94,6 +100,67 @@ extension NeuroBit.Kind {
         case .media: .media
         case .note: .note
         case .document: .document
+        }
+    }
+}
+
+// MARK: Search
+
+/// Return opens the first one found, and Escape ends the search.
+private struct SearchField: View {
+    @Environment(\.theme) private var theme
+    @FocusState private var isFocused: Bool
+    @Bindable var store: AppStore
+    let hits: [KnowledgeSearch.Hit]
+    var body: some View {
+        HStack(spacing: 9) {
+            Icon(glyph: .search).foregroundStyle(theme.text3)
+            TextField("Search Knowledge", text: $store.search, prompt: Text("Search").foregroundStyle(theme.text3))
+                .textFieldStyle(.plain).type(13.5).focused($isFocused).accessibilityLabel("Search Knowledge")
+                .onSubmit { if let first = hits.first { store.open(first) } }
+        }
+        .padding(.horizontal, 12).frame(minWidth: 120, maxWidth: 240).frame(height: 36)
+        .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
+        .answers(.search, of: store) { isFocused = true }
+    }
+}
+
+/// Where did I write that? `docs/design.md` section 9.13.
+private struct SearchResults: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let hits: [KnowledgeSearch.Hit]
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                Heading("Found", hits.count).padding(.leading, 10).padding(.bottom, 6)
+                if hits.isEmpty { Text("Nothing here has all of these words.").foregroundStyle(theme.text3).padding(.leading, 10) }
+                ForEach(hits) { row($0) }
+            }.padding(EdgeInsets(top: 14, leading: 14, bottom: 20, trailing: 14))
+        }.scrollIndicators(.never)
+    }
+
+    private func row(_ hit: KnowledgeSearch.Hit) -> some View {
+        let (glyph, what): (Icon.Glyph, String) =
+            switch hit.item {
+            case .topic: (.books, "Topic")
+            case .neuroBit(let bit): (bit.kind.glyph, bit.kind.name)
+            case .person: (.person, "Person")
+            case .interaction(let interaction, _): (.interaction, "Interaction, \(interaction.on.short(today: store.today))")
+            }
+        return Hovering { hovering in
+            PlainButton("\(hit.title), \(what)") { store.open(hit) } label: {
+                HStack(alignment: .top, spacing: 11) {
+                    Icon(glyph: glyph, size: 16).foregroundStyle(theme.text3).frame(height: 18)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(hit.title).type(13.5, 600).frame(height: 18)
+                        if !hit.excerpt.isEmpty { Text(hit.excerpt).foregroundStyle(theme.text2) }
+                    }.lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(what).type(12.5).foregroundStyle(theme.text2).fixedSize().frame(height: 18)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(hovering ? theme.panel : .clear, in: .rect(cornerRadius: 6))
+            }
         }
     }
 }
@@ -192,6 +259,7 @@ private struct TopicsScreen: View {
                     HStack(spacing: 0) {
                         count(.books, row.neuroBits, "NeuroBits")
                         count(.person, row.people, "People")
+                        count(.interaction, row.interactions, "Interactions")
                         count(.action, row.openActions, "Open Actions")
                     }
                     Circle().fill(theme.hue(hues.count == 1 ? hues.first! : nil)).frame(width: 10, height: 10)
@@ -221,8 +289,7 @@ private struct TopicsScreen: View {
             if viewing.isEmpty { Text("Nothing in progress.").foregroundStyle(theme.text3) }
             ForEach(viewing.prefix(3)) { bit in
                 PlainButton("Open \(bit.title)") {
-                    store.go(.neuroBits)
-                    store.selectedBit = bit.id
+                    store.open(bit.id)
                 } label: {
                     HStack(spacing: 9) {
                         Icon(glyph: .media, size: 16).foregroundStyle(theme.text2)
@@ -234,8 +301,10 @@ private struct TopicsScreen: View {
                 }
             }
             Spacer(minLength: 0)
-            PlainButton { store.go(.neuroBits) } label: {
-                Text("\(planned) more planned").foregroundStyle(theme.text3).fixedSize()
+            if planned > 0 {
+                PlainButton { store.go(.neuroBits) } label: {
+                    Text("\(planned) more planned").foregroundStyle(theme.text3).fixedSize()
+                }
             }
         }
         .modifier(FooterBar(height: 58))
@@ -276,7 +345,7 @@ private struct TopicPage: View {
     private static let limit = 8
 
     private enum Line {
-        case bit(NeuroBit), person(Person), goal(Goal), open(Action), done(Action), more(String, Int)
+        case bit(NeuroBit), person(Person), talk(Interaction, with: Person), goal(Goal), open(Action), done(Action), more(String, Int)
         var height: CGFloat { if case .goal = self { 86 } else { TopicPage.row } }
     }
     private struct Section { let title: String, count: Int, lines: [Line], gap: CGFloat }
@@ -326,12 +395,14 @@ private struct TopicPage: View {
             section("Notes", bits.filter { $0.kind == .note }.map(Line.bit)),
             section("Documents", bits.filter { $0.kind == .document }.map(Line.bit)),
             section("People", knowledge.people.filter { $0.topics.contains(topic.id) }.map(Line.person)),
+            section(
+                "Interactions",
+                knowledge.interactions(about: topic.id).compactMap { talk in
+                    knowledge.people.first { $0.id == talk.person }.map { .talk(talk, with: $0) }
+                }),
         ])
-        let actions = life.actions.filter { $0.topics.contains(topic.id) }
         let goals = life.alignment.goals.filter { $0.topics.contains(topic.id) && $0.isAhead }
-        let recent = actions.filter { ($0.completedOn ?? .init(iso: "0001-01-01")!) >= life.today.adding(-30) }
-            .sorted { $0.completedOn! > $1.completedOn! }
-        let open = LifeData.inOrder(actions.filter(\.isOpen))
+        let (open, recent) = life.openAndDoneLately { $0.topics.contains(topic.id) }
         let served = place([
             section(goals.count == 1 ? "Goal" : "Goals", goals.map(Line.goal), gap: 0),
             section("Open Actions", open.map(Line.open), gap: 10),
@@ -430,8 +501,7 @@ private struct TopicPage: View {
                     Text(bit.stage?.name ?? bit.site).type(12.5).foregroundStyle(theme.text2)
                 }
             } open: {
-                store.go(.neuroBits)
-                store.selectedBit = bit.id
+                store.open(bit.id)
             }
         case .person(let person):
             let last = knowledge.interactions(with: person.id).first
@@ -439,8 +509,13 @@ private struct TopicPage: View {
                 Text(last.map { "Last spoke \($0.on.short(today: life.today))" } ?? "No interactions yet").type(12.5)
                     .foregroundStyle(theme.text2)
             } open: {
-                store.go(.people)
-                store.selectedPerson = person.id
+                store.open(person.id)
+            }
+        case .talk(let talk, let person):
+            ListRow(glyph: .interaction, title: talk.firstLine.isEmpty ? "No note" : talk.firstLine) {
+                Text("\(person.name), \(talk.on.short(today: life.today))").type(12.5).foregroundStyle(theme.text2)
+            } open: {
+                store.open(person.id)
             }
         case .goal(let goal):
             PlainButton("\(goal.title), \(goal.status.name)") { store.open(goal) } label: {
@@ -451,22 +526,7 @@ private struct TopicPage: View {
                 ) {}.frame(height: 74)
             }
         case .open(let action), .done(let action):
-            HStack(spacing: 11) {
-                if action.isDone {
-                    Icon(glyph: .check, size: 16).foregroundStyle(theme.done)
-                } else {
-                    Checkbox(
-                        name: "Complete \(action.title.text)", isOn: false,
-                        isSaving: store.saving.contains(action.id.uuid)
-                    ) { Task { await store.toggleDone(action) } }.disabled(store.isUnreachable)
-                }
-                Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
-                    .foregroundStyle(action.isDone ? theme.text2 : theme.text).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                let day = action.completedOn ?? action.doDate
-                Text(day == life.today && !action.isDone ? "Today" : day.short(today: life.today)).type(12.5)
-                    .foregroundStyle(action.isOverdue(on: life.today) ? theme.attention : theme.text2)
-            }.padding(.horizontal, 10).frame(height: Self.row)
+            ActionLine(store: store, action: action).padding(.horizontal, 10)
         case .more(let title, let count):
             PlainButton("\(count) more \(title)") { expanded.wrappedValue.insert(title) } label: {
                 Text("\(count) more").foregroundStyle(theme.text2).padding(.leading, 38).frame(height: Self.row)
@@ -495,7 +555,32 @@ private struct ListRow<Trailing: View>: View {
                 .padding(.horizontal, 10).frame(height: 32)
                 .background(isSelected ? theme.raised : hovering ? theme.panel : .clear, in: .rect(cornerRadius: 6))
             }
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
+    }
+}
+
+/// An Action under what it is about, 32 high.
+private struct ActionLine: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let action: Action
+    var body: some View {
+        HStack(spacing: 11) {
+            if action.isDone {
+                Icon(glyph: .check, size: 16).foregroundStyle(theme.done)
+            } else {
+                Checkbox(
+                    name: "Complete \(action.title.text)", isOn: false, isSaving: store.saving.contains(action.id.uuid)
+                ) { Task { await store.toggleDone(action) } }.disabled(store.isUnreachable)
+            }
+            Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
+                .foregroundStyle(action.isDone ? theme.text2 : theme.text).lineLimit(1).truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            let day = action.completedOn ?? action.doDate
+            Text(day == store.today && !action.isDone ? "Today" : day.short(today: store.today)).type(12.5)
+                .foregroundStyle(action.isOverdue(on: store.today) ? theme.attention : theme.text2)
+        }.frame(height: 32)
     }
 }
 
@@ -560,10 +645,7 @@ private struct NeuroBitsScreen: View {
     }
     private var notes: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .note } }
     private var documents: [NeuroBit] { knowledge.neuroBits.filter { $0.kind == .document } }
-    private var selected: NeuroBit? {
-        let media = NeuroBit.Stage.allCases.flatMap { stage in knowledge.neuroBits.filter { $0.stage == stage } }
-        return knowledge.neuroBits.first { $0.id == store.selectedBit } ?? (media + notes + documents).first
-    }
+    private var selected: NeuroBit? { knowledge.neuroBits.first { $0.id == store.selectedBit } }
 
     var body: some View {
         TwoColumns(hasRule: false) {
@@ -738,6 +820,15 @@ private struct NeuroBitsScreen: View {
             FactRow(label: "Topics") { TopicTags(store: store, topics: bit.topics) }
             NotableRow(store: store, item: .neuroBit(bit.id), title: bit.title)
             if let failure = store.failure, failure.subject == bit.id.uuid { ErrorLine(failure.message) }
+            HStack {
+                Text("Used in").type(14, 650)
+                Spacer()
+                TextButton(title: "Add an Action", name: "Add an Action for \(bit.title)") { store.planAction(using: bit) }
+                    .disabled(store.isUnreachable)
+            }.padding(.top, 12)
+            let uses = life.openAndDoneLately { $0.neuroBit == bit.id }
+            if uses.open.isEmpty && uses.done.isEmpty { Text("No Action lately.").foregroundStyle(theme.text3) }
+            VStack(spacing: 0) { ForEach(uses.open + uses.done) { ActionLine(store: store, action: $0) } }
             Text("Feeds").type(14, 650).padding(.top, 12)
             if goals.isEmpty { Text("No Goal uses its Topics yet.").foregroundStyle(theme.attention) }
             ForEach(goals) { goal in
@@ -772,10 +863,7 @@ private struct PeopleScreen: View {
     private static let days = 84
     private static let left: CGFloat = 222, row: CGFloat = 66
 
-    private var selected: Person? {
-        let people = knowledge.quietestFirst
-        return people.first { $0.id == store.selectedPerson } ?? people.first
-    }
+    private var selected: Person? { knowledge.people.first { $0.id == store.selectedPerson } }
 
     var body: some View {
         if knowledge.people.isEmpty {
@@ -914,7 +1002,7 @@ private struct NewInteraction: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let person: Person
-    private struct Draft: Equatable { var date: String?, note = "" }
+    private struct Draft: Equatable { var date: String?, note = "", topics: [RecordID<Topic>] = [] }
     var body: some View {
         Kept(
             store: store, name: "Interaction with \(person.name)", id: person.id.text, initial: Draft(),
@@ -925,7 +1013,8 @@ private struct NewInteraction: View {
             let add = {
                 guard let day, !isBad else { return }
                 let interaction = Interaction(
-                    person: person.id, on: day, note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines))
+                    person: person.id, on: day, note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines),
+                    topics: draft.topics)
                 Task {
                     let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                         try await repository.add(interaction)
@@ -933,7 +1022,7 @@ private struct NewInteraction: View {
                     finish(refusal)
                 }
             }
-            HStack(spacing: 11) {
+            HStack(alignment: .firstTextBaseline, spacing: 11) {
                 if draft.date != nil {
                     TextField(
                         "Interaction date", text: Binding(get: { draft.date ?? "" }, set: { draft.date = $0 }),
@@ -948,13 +1037,21 @@ private struct NewInteraction: View {
                 }
                 TextField(
                     "What you talked about", text: $draft.note,
-                    prompt: Text("What you talked about").foregroundStyle(theme.text3)
+                    prompt: Text("What you talked about").foregroundStyle(theme.text3), axis: .vertical
                 )
                 .textFieldStyle(.plain).onSubmit(add).accessibilityLabel("What you talked about")
             }
-            .type(13.5).padding(.horizontal, 12).frame(height: 36).background(theme.raised, in: .rect(cornerRadius: 8))
-            .disabled(store.isUnreachable)
+            .type(13.5).padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: 36)
+            .background(theme.raised, in: .rect(cornerRadius: 8)).disabled(store.isUnreachable)
             if isBad { ErrorLine("Write a date up to today as YYYY-MM-DD.") }
+            // Out of the way until there is something to give a Topic.
+            if !draft.note.isEmpty || !draft.topics.isEmpty {
+                TopicPicker(topics: store.life?.topics ?? [], chosen: draft.topics) { draft.topics = draft.topics.toggling($0) }
+                HStack {
+                    Spacer()
+                    TextButton(title: "Add", name: "Add interaction", action: add).disabled(isBad || store.isUnreachable)
+                }
+            }
         }
     }
 }
@@ -964,9 +1061,9 @@ private struct InteractionRow: View {
     let store: AppStore
     let interaction: Interaction
     let isFirst: Bool
-    private struct Draft: Equatable { var date: String, note: String }
+    private struct Draft: Equatable { var date: String, note: String, topics: [RecordID<Topic>] }
     var body: some View {
-        let stored = Draft(date: interaction.on.iso, note: interaction.note)
+        let stored = Draft(date: interaction.on.iso, note: interaction.note, topics: interaction.topics)
         Kept(
             store: store, name: "Interaction \(interaction.on.short(today: store.today))", id: interaction.id.text,
             initial: Draft?.none, isTyped: { $0 != nil && $0 != stored }
@@ -979,7 +1076,7 @@ private struct InteractionRow: View {
                             guard let day, let draft else { return }
                             let edited = Interaction(
                                 id: interaction.id, person: interaction.person, on: day,
-                                note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines))
+                                note: draft.note.trimmingCharacters(in: .whitespacesAndNewlines), topics: draft.topics)
                             Task {
                                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                                     try await repository.edit(edited)
@@ -993,7 +1090,10 @@ private struct InteractionRow: View {
                         ).frame(width: 130)
                         Field(
                             name: "Edited note", text: Binding(get: { draft?.note ?? "" }, set: { draft?.note = $0 }),
-                            startsFocused: true, submit: save)
+                            startsFocused: true, grows: true, submit: save)
+                        TopicPicker(topics: store.life?.topics ?? [], chosen: draft?.topics ?? []) { topic in
+                            draft?.topics = (draft?.topics ?? []).toggling(topic)
+                        }
                         HStack(spacing: 6) {
                             Spacer()
                             TextButton(title: "Cancel", action: { finish(nil) })
@@ -1007,10 +1107,15 @@ private struct InteractionRow: View {
                         HStack(alignment: .top, spacing: 0) {
                             Text(interaction.on.short(today: store.today)).type(13.5, 600).foregroundStyle(theme.text2)
                                 .frame(width: 62, alignment: .leading)
-                            Text(interaction.note.isEmpty ? "No note" : interaction.note)
-                                .foregroundStyle(interaction.note.isEmpty ? theme.text3 : theme.text)
-                                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(interaction.note.isEmpty ? "No note" : interaction.note)
+                                    .foregroundStyle(interaction.note.isEmpty ? theme.text3 : theme.text)
+                                if let life = store.life, !interaction.topics.isEmpty {
+                                    Text(titles(of: interaction.topics, in: life)).type(12.5).foregroundStyle(theme.text2)
+                                }
+                            }
+                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }.disabled(store.isUnreachable)
                 }
@@ -1192,11 +1297,9 @@ private struct RemembranceScreen: View {
                 store.open(action?.completedOn ?? action?.doDate ?? notable.markedOn)
                 store.selection = id
             case .neuroBit(let id):
-                store.go(.neuroBits)
-                store.selectedBit = id
+                store.open(id)
             case .person(let id):
-                store.go(.people)
-                store.selectedPerson = id
+                store.open(id)
             }
         }
     }

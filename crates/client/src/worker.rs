@@ -1042,6 +1042,7 @@ fn run(
                     person_id: Uuid::from(interaction.person()).to_string(),
                     on: format_date(interaction.on()),
                     note: interaction.note().to_owned(),
+                    topic_ids: topic_ids(interaction.topics()),
                 };
                 let result = runtime.block_on(knowledge.add_interaction(request));
                 Reply::InteractionSaved(
@@ -1055,6 +1056,7 @@ fn run(
                     id: Uuid::from(interaction.id()).to_string(),
                     on: format_date(interaction.on()),
                     note: interaction.note().to_owned(),
+                    topic_ids: topic_ids(interaction.topics()),
                 };
                 let result = runtime.block_on(knowledge.edit_interaction(request));
                 Reply::InteractionSaved(
@@ -1207,6 +1209,7 @@ fn create_request(action: &Action) -> pb::CreateActionRequest {
             ActionLink::None | ActionLink::Routine(_) => None,
             ActionLink::Project(id) => Some(Uuid::from(id).to_string()),
         },
+        neurobit_id: action.neurobit().map(|bit| Uuid::from(bit).to_string()),
     }
 }
 
@@ -1267,6 +1270,8 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         (None, Some(routine)) => ActionLink::Routine(RoutineId::from(parse_uuid(&routine)?)),
         (None, None) => ActionLink::None,
     };
+    let neurobit = action.neurobit_id.as_deref().map(parse_uuid).transpose()?;
+    let neurobit = neurobit.map(NeuroBitId::from);
     Ok(Action::restore(
         ActionId::from(id),
         title,
@@ -1274,6 +1279,7 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         priority,
         state,
         link,
+        neurobit,
         parse_topics(&action.topic_ids)?,
         action
             .time
@@ -1930,6 +1936,7 @@ fn parse_person_page(response: pb::GetPersonResponse) -> Result<PersonPage, Stri
                 PersonId::from(parse_uuid(&i.person_id)?),
                 parse_date(&i.on)?,
                 &i.note,
+                parse_topics(&i.topic_ids)?,
             ))
         })
         .collect::<Result<_, String>>()?;

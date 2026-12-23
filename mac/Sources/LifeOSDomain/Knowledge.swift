@@ -1,7 +1,7 @@
 import Foundation
 
 public struct Topic: Identifiable, Equatable, Sendable {
-    /// The most that one Goal, Action, NeuroBit, or Person can have.
+    /// The most that one Goal, Action, NeuroBit, Person, or interaction can have.
     public static let maxPerItem = 5
     public let id: RecordID<Topic>
     public let title: String
@@ -119,14 +119,30 @@ public struct NeuroBit: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A NeuroBit where only its name shows.
+public struct NeuroBitSummary: Identifiable, Equatable, Sendable {
+    public let id: RecordID<NeuroBit>
+    public let title: String
+    public let kind: NeuroBit.Kind
+    public init(id: RecordID<NeuroBit>, title: String, kind: NeuroBit.Kind) {
+        (self.id, self.title, self.kind) = (id, title, kind)
+    }
+}
+
 public struct Interaction: Identifiable, Equatable, Sendable {
     public let id: RecordID<Interaction>
     public let person: RecordID<Person>
     public let on: Day
     public let note: String
-    public init(id: RecordID<Interaction> = RecordID(), person: RecordID<Person>, on: Day, note: String) {
-        (self.id, self.person, self.on, self.note) = (id, person, on, note)
+    /// What you talked about. The Person has Topics of their own.
+    public let topics: [RecordID<Topic>]
+    public init(
+        id: RecordID<Interaction> = RecordID(), person: RecordID<Person>, on: Day, note: String,
+        topics: [RecordID<Topic>] = []
+    ) {
+        (self.id, self.person, self.on, self.note, self.topics) = (id, person, on, note, topics)
     }
+    public var firstLine: String { note.split(whereSeparator: \.isNewline).first.map(String.init) ?? "" }
 }
 
 public struct Person: Identifiable, Equatable, Sendable {
@@ -159,6 +175,10 @@ public struct KnowledgeData: Equatable, Sendable {
     }
 
     public func interactions(with person: RecordID<Person>) -> [Interaction] { interactions[person] ?? [] }
+    /// The ones that link to `topic`, newest first.
+    public func interactions(about topic: RecordID<Topic>) -> [Interaction] {
+        people.flatMap { interactions(with: $0.id) }.filter { $0.topics.contains(topic) }.sorted { $0.on > $1.on }
+    }
 
     /// The one not spoken to for the longest first. Never comes before that.
     public var quietestFirst: [Person] {
@@ -171,6 +191,17 @@ public struct KnowledgeData: Equatable, Sendable {
             case (let x?, let y?): (x, a.name) < (y, b.name)
             }
         }
+    }
+
+    /// The Person to show: `chosen` while there is one, or else the one not spoken to for the longest.
+    public func shown(_ chosen: RecordID<Person>?) -> RecordID<Person>? {
+        people.contains { $0.id == chosen } ? chosen : quietestFirst.first?.id
+    }
+    /// The NeuroBit to show: `chosen` while there is one, or else the first in the order of the screen.
+    public func shown(_ chosen: RecordID<NeuroBit>?) -> RecordID<NeuroBit>? {
+        if neuroBits.contains(where: { $0.id == chosen }) { return chosen }
+        let media = NeuroBit.Stage.allCases.lazy.compactMap { stage in neuroBits.first { $0.stage == stage } }
+        return (media.first ?? neuroBits.first { $0.kind == .note } ?? neuroBits.first)?.id
     }
 
     /// "8 weeks ago", for a gap of `days`.
@@ -186,7 +217,7 @@ public struct TopicsPlan: Equatable, Sendable {
         public let topic: Topic
         /// Active Goals.
         public let goals: [Goal]
-        public let neuroBits, people, openActions: Int
+        public let neuroBits, people, interactions, openActions: Int
     }
     public struct Section: Identifiable, Equatable, Sendable {
         public let id: String
@@ -196,7 +227,7 @@ public struct TopicsPlan: Equatable, Sendable {
     public struct Card: Identifiable, Equatable, Sendable {
         public var id: RecordID<Goal> { goal.id }
         public let goal: Goal
-        /// "6 NeuroBits, 2 people to draw on"
+        /// "6 NeuroBits, 2 people, 1 interaction to draw on"
         public let status: String
     }
 
@@ -212,6 +243,7 @@ public struct TopicsPlan: Equatable, Sendable {
                 topic: topic, goals: active.filter { $0.topics.contains(topic.id) },
                 neuroBits: knowledge.neuroBits.count { $0.topics.contains(topic.id) },
                 people: knowledge.people.count { $0.topics.contains(topic.id) },
+                interactions: knowledge.interactions(about: topic.id).count,
                 openActions: life.actions.count { $0.isOpen && $0.topics.contains(topic.id) })
         }
         sections = [
@@ -227,8 +259,10 @@ public struct TopicsPlan: Equatable, Sendable {
             let shares = { (topics: [RecordID<Topic>]) in topics.contains(where: goal.topics.contains) }
             let bits = knowledge.neuroBits.count { shares($0.topics) }
             let people = knowledge.people.count { shares($0.topics) }
+            let talks = Set(goal.topics.flatMap { knowledge.interactions(about: $0) }.map(\.id)).count
             let parts = [
                 "\(bits) NeuroBit\(bits == 1 ? "" : "s")", people == 0 ? nil : people == 1 ? "1 person" : "\(people) people",
+                talks == 0 ? nil : "\(talks) interaction\(talks == 1 ? "" : "s")",
             ]
             return Card(goal: goal, status: parts.compactMap { $0 }.joined(separator: ", ") + " to draw on")
         }

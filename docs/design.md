@@ -323,7 +323,7 @@ A text area has 10 of vertical padding and a line height of 20. A date field is 
 
 An error lasts as long as what it is about. When the text changes, the error goes, or follows the text if the app can tell that it is still wrong. A form that closes takes its error with it. Something that may be a mistake and is still allowed is said in `attention` under the field, with no outline.
 
-The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. An error is at its right, and the field gives it room.
+The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. An error is at its right, and the field gives it room.
 
 ### Checkbox
 
@@ -361,7 +361,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Action row
 
-29 high, radius 6. From the left: checkbox, star, title, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
+29 high, radius 6. From the left: checkbox, star, title, the icon of the NeuroBit it puts to use, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
 
 | State | Look |
 |---|---|
@@ -489,6 +489,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | The star | Adds or removes the success star |
 | A Goal card | Opens its Life Aspiration with the Goal selected |
 | The row menu | Opens the Action menu |
+| The NeuroBit icon | Opens the NeuroBit |
 
 **Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
@@ -521,6 +522,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
 - **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
+- **Choose a NeuroBit** sets the one that the Action puts to use, from all of them by title, or "No NeuroBit". The row then has its icon and name. It is a row and not a field, so that the menu still fits a window 780 high.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
 - **Done on 28 Jan** completes an overdue Action on its Do Date, for one that was done and not checked off. An Action completed after its Do Date has it too.
 - **Drop** lets the Action go. A done Action does not have it.
@@ -698,19 +700,19 @@ The side panel makes a new one. Unit and Decimals show only for Number. With eig
 
 ![Topics](design/knowledge-topics.png)
 
-Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroBits, People, and Remembrance, each with a count, and a way to add at the right.
+Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroBits, People, and Remembrance, each with a count, then the search field (section 9.13) and a way to add at the right.
 
-**List, x 0 to 680.** Rows are 48 high with the title, description, and counts of NeuroBits, People, and open Actions. A zero is blank. Three groups, each sorted by title:
+**List, x 0 to 680.** Rows are 48 high with the title, description, and counts of NeuroBits, People, interactions, and open Actions. A zero is blank. Three groups, each sorted by title:
 
 1. **Feeding a Goal**: linked to an active Goal.
 2. **Open Actions only**.
 3. **Resting**: no Goal or open Action uses these.
 
-**Goals, x 790 to 1152.** In the order of Week. Every active Goal with a Topic, as an 84 high card with "6 NeuroBits, 2 people to draw on". Count each item once, even when two Topics share it. Below, each Goal that is active or not started and has no Topic gets a dry card with **Choose Topics**.
+**Goals, x 790 to 1152.** In the order of Week. Every active Goal with a Topic, as an 84 high card with "6 NeuroBits, 2 people, 1 interaction to draw on". Count each item once, even when two Topics share it. Below, each Goal that is active or not started and has no Topic gets a dry card with **Choose Topics**.
 
 **Curves.** One per Topic and Goal. The Topic's dot takes the hue of its Goal's aspiration. If its Goals belong to different aspirations, the dot is `none` and each curve keeps its own hue.
 
-**Footer.** "Viewing now", with up to three Media, then "3 more planned", which opens NeuroBits. "Nothing in progress." when empty.
+**Footer.** "Viewing now", with up to three Media, then "3 more planned", which opens NeuroBits and is left out at zero. "Nothing in progress." when empty.
 
 **New Topic** is a field. Enter opens the Topic dialog with the title filled in, a description field, and **Create**. A taken name says "Another Topic is named Running."
 
@@ -722,7 +724,7 @@ Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroB
 
 **Header.** Back, the title, the description, and **Edit**, which opens the Topic dialog with **Save**.
 
-**Left, x 0 to 470, "What you know".** Media, Notes, Documents, and People, in 32 high rows. At the right of a row is the rating, or the stage, or the link's site. A person shows "Last spoke 19 Jan".
+**Left, x 0 to 470, "What you know".** Media, Notes, Documents, People, and interactions, in 32 high rows. At the right of a row is the rating, or the stage, or the link's site. A person shows "Last spoke 19 Jan". An interaction shows its first line, with "Priya Nair, 28 Jan" at the right, newest first, and opens its Person.
 
 **Middle.** The Topic, 148 × 68, with a 2 point outline.
 
@@ -738,7 +740,7 @@ A section shows eight rows, then "4 more", which expands it in place. When nothi
 
 A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan, Viewing, and Completed, with a 3 point rule under each heading in `line`, `text`, and `done`. Notes and Documents are 32 high rows in two columns below. Filtered to one kind, they become cards that also show the text and the link. Lists sort by title.
 
-**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, and the Goals its Topics feed. The first item is selected when the screen opens. **Edit** at the top right opens the form with the kind fixed.
+**Side panel, 366 wide.** The selected item: kind and stage, title, stage buttons, rating, text, link, Topics, Notable, **Used in**, and the Goals its Topics feed. The first item is selected when the screen opens, and stays selected when a change puts another first. **Edit** at the top right opens the form with the kind fixed.
 
 | Stage | Buttons |
 |---|---|
@@ -746,11 +748,21 @@ A filter of All, Media, Notes, and Documents. Media sits in three columns, Plan,
 | Viewing | Complete |
 | Completed | Rewatch, which clears the rating |
 
+**Used in** lists the open Actions that put the NeuroBit to use, with working checkboxes, then the ones done in the last 30 days. "No Action lately." when there are none. A dropped Action is not in it. **Add an Action** opens Day, on today, with the NeuroBit in New Action and its title filled in to change. What is already typed there stays. Return adds the Action, and ⌘Z drops it, as with any new Action.
+
 Empty columns read "Nothing planned", "Nothing in progress", and "Nothing finished yet".
 
-**New NeuroBit.** 560 wide. Kind, Title, Link, Topics, and Text. Text shows for a Note or a Document. Link shows for Media or a Document.
+**New NeuroBit.** 560 wide. Kind, Title, Link, Topics, and Text. Link shows for Media or a Document. The hints in Title and Text are for the kind:
+
+| Kind | Title | Text |
+|---|---|---|
+| Media | "A book, a course, a podcast…" | "Why it is on your list, and who told you about it" |
+| Note | "What you worked out, in a few words" | "In your own words" |
+| Document | "A guide, a contract, a plan…" | "What it is for" |
 
 ![New NeuroBit](design/bitnew.png)
+
+The picture is from before Media had a text.
 
 ### 9.11 Knowledge: People
 
@@ -760,7 +772,7 @@ One row of 66 per person, with the one you have not spoken to for the longest at
 
 If the last conversation is older than the chart, the whole line is dotted with "5 months ago". If older ones exist, the solid line starts at the left edge.
 
-**Side panel.** Name, note, Topics, Notable, and interactions, newest first. Adding one takes the date, today by default, and a note that may be empty. Click the date to change it. Click an interaction to edit its date and note in place, with **Save** and **Cancel**. An interaction cannot be deleted.
+**Side panel.** Name, note, Topics, Notable, and interactions, newest first. The first person is selected when the screen opens, and stays selected when a new interaction moves them down the list. Adding an interaction takes the date, today by default, and a note that may be empty. The field grows with the note, also while editing one. Return saves, and Option-Return starts a new line. Once something is typed, the Topic picker and **Add** show under the field. The Topics are what you talked about, and the row shows them under the note. Click the date to change it. Click an interaction to edit its date, note, and Topics in place, with **Save** and **Cancel**. An interaction cannot be deleted.
 
 **Edit** and **New person** open a dialog with Name, Note, and Topics.
 
@@ -779,6 +791,18 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 **Mark notable.** A 480 wide dialog with one optional line of at most 200 characters.
 
 ![Mark notable](design/notable.png)
+
+### 9.13 Knowledge: Search
+
+For what you half remember. The build plan had left search out. There is no picture.
+
+**Field.** 120 to 240 wide and 36 high, with "Search", between the tabs and the way to add. ⌘F puts the cursor in it from any screen. While something is typed, what was found takes the place of the screen below. Return opens the first one. Escape, or going anywhere, ends the search.
+
+**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, and interactions. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions.
+
+**What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. An interaction has its Person's name and "Interaction, 28 Jan", and opens the Person. Those with every word in the title come first, then by kind: Topics, NeuroBits, People, and interactions, newest first.
+
+**Empty.** "Nothing here has all of these words."
 
 ## 10. Behavior on every screen
 
@@ -808,6 +832,7 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
 | ⌘N | Focus the New Action field in Day, from any screen. The day is the one that **Add an Action** would plan for (section 9.1) |
+| ⌘F | Search Knowledge, from any screen |
 | ⌘⇧L | Switch between dark and light. The choice is remembered |
 
 **Where the cursor starts.** In the first field of a form. **Add one** and **Add an Action** put it in New Action, **End of day** in the reflection, **Open review** in the weekly notes, and **Add Pillar** in the new Pillar. After the Action menu or a dialog closes in Day, the keyboard is back on the selected Action. If that Action has left the list, the one that took its place is selected.
@@ -834,8 +859,9 @@ Most of the design uses data the client already has. These reads are new. Editin
 | Interactions of every Person in the last 84 days | People |
 | The last done Action of each Project and Routine, however long ago | Day (cards), Life Aspiration |
 | Every Tracker over the four weeks up to a day | Day (cards), Life Aspiration |
+| The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 
-Only the Tracker that a Goal names is a new stored field. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+Three links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 
@@ -878,7 +904,6 @@ The owner chose Signal.
 | "Overdue" warnings for People | People have no contact schedule, so the chart shows the gap and does not judge it |
 | Reflections on the Week grid | They pushed the Goals off the screen. They are in the review drawer |
 | Showing the server version | It means nothing to the person using it. Only trouble is shown |
-| Search | Out of scope in the build plan |
 | A 720 × 520 minimum window | Seven days with titles do not fit |
 
 ## 13. Settled while writing
@@ -889,7 +914,7 @@ These were decided to complete this document. The owner has not reviewed them on
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Open review** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
 - **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
-- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, and "show N, then more" limits.
+- **Rules without a source:** the keyboard shortcuts, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, that an Action keeps its NeuroBit when dropped, what search looks in and its order, and "show N, then more" limits.
 
 One known flaw: in Week, a title over about 20 characters in a 150 wide column is cut off with "…". "Clean the kitchen shelves" shows it.
 

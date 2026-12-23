@@ -174,6 +174,7 @@ impl FocusApi {
             do_date: do_date.to_owned(),
             priority: priority.into(),
             project_id: project_id.map(str::to_owned),
+            neurobit_id: None,
         };
         self.runtime
             .block_on(self.client.create_action(request))
@@ -751,6 +752,7 @@ impl KnowledgeApi {
 
     pub fn add_interaction(&mut self, person_id: &str, on: &str, note: &str) {
         let request = AddInteractionRequest {
+            topic_ids: vec![],
             id: Uuid::now_v7().to_string(),
             person_id: person_id.to_owned(),
             on: on.to_owned(),

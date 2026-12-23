@@ -21,6 +21,10 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - You can star the success Actions of a coming day. Moving or dropping one before its day takes its star. ([#101])
 - A Goal with nothing planned has a button for its next step, in Week, on its card in Day, on its Life Aspiration's screen, and under **Needs attention**. It adds an Action for a Project of the Goal, or first activates or adds what that needs. In a coming week, the Action is for its Monday. ([#98])
 - Year and the annual review show the focus that the review of the year before set. ([#131])
+- A video, book, podcast, or course can have a text too, for who recommended it and why. Its form has the field, and the panel shows what you wrote. ([#105])
+- An interaction can have Topics of its own, up to 5, for what you talked about. The Topic's page lists it with its first line, and Topics counts it. Interactions you already have get none until you edit them. ([#106])
+- A NeuroBit has **Add an Action**, for the Action it is for, such as the page you write from a Note. The Action's row has the NeuroBit's icon, which opens it, and the NeuroBit lists its Actions under **Used in**. The Action's menu can choose a NeuroBit too. Moving, completing, or dropping the Action keeps the link, and ⌘Z takes back adding the Action or changing the link. ([#107])
+- Knowledge has a search field, for what you half remember. It looks through titles, texts, and interactions, and ⌘F opens it from any screen. ([#104])
 
 ### Changed
 
@@ -47,6 +51,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - New Action is as wide as the header has room for, so you see more of what you type. ([#90])
 - A Tracker number that is at least five times your usual one is saved, and the app says beside it what is usual, as in "Usually about 6.8 h". ([#113])
 - A form says when the target you type for a Goal or a Project is in the past. You can still use it. ([#114])
+- The field for an interaction, also when you edit one, grows with its text, so you see all of it. Return still saves, and Option-Return starts a new line. ([#96])
 
 ### Fixed
 
@@ -62,6 +67,8 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - A Routine of a Goal that is not active is drawn quiet and says "Starts with the Goal", in place of **Add today**. ([#122])
 - Day shows your Goals as soon as one is active, also before the first Action. ([#87])
 - The weekly review stays on this week when you open next week to plan it, and says which week it is of. ([#94])
+- Adding an interaction, or changing what the panel shows in NeuroBits, no longer jumps to another Person or NeuroBit. The next interaction is saved on the Person you see. ([#82])
+- The form for a new Note or Document no longer suggests "A book, a course, a podcast…" as its title. Each kind has a hint of its own. ([#97])
 
 ## [1.1.0] - 2026-12-23
 
@@ -124,6 +131,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#61]: https://github.com/JayminPatel007/lifeos/issues/61
 [#62]: https://github.com/JayminPatel007/lifeos/issues/62
 [#81]: https://github.com/JayminPatel007/lifeos/issues/81
+[#82]: https://github.com/JayminPatel007/lifeos/issues/82
 [#83]: https://github.com/JayminPatel007/lifeos/issues/83
 [#84]: https://github.com/JayminPatel007/lifeos/issues/84
 [#85]: https://github.com/JayminPatel007/lifeos/issues/85
@@ -137,12 +145,18 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#93]: https://github.com/JayminPatel007/lifeos/issues/93
 [#94]: https://github.com/JayminPatel007/lifeos/issues/94
 [#95]: https://github.com/JayminPatel007/lifeos/issues/95
+[#96]: https://github.com/JayminPatel007/lifeos/issues/96
+[#97]: https://github.com/JayminPatel007/lifeos/issues/97
 [#98]: https://github.com/JayminPatel007/lifeos/issues/98
 [#99]: https://github.com/JayminPatel007/lifeos/issues/99
 [#100]: https://github.com/JayminPatel007/lifeos/issues/100
 [#101]: https://github.com/JayminPatel007/lifeos/issues/101
 [#102]: https://github.com/JayminPatel007/lifeos/issues/102
 [#103]: https://github.com/JayminPatel007/lifeos/issues/103
+[#104]: https://github.com/JayminPatel007/lifeos/issues/104
+[#105]: https://github.com/JayminPatel007/lifeos/issues/105
+[#106]: https://github.com/JayminPatel007/lifeos/issues/106
+[#107]: https://github.com/JayminPatel007/lifeos/issues/107
 [#108]: https://github.com/JayminPatel007/lifeos/issues/108
 [#109]: https://github.com/JayminPatel007/lifeos/issues/109
 [#111]: https://github.com/JayminPatel007/lifeos/issues/111

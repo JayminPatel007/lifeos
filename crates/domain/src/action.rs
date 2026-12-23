@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 
-use crate::{ActionId, ProjectId, RoutineId, TimeOfDay, Title, TopicSet};
+use crate::{ActionId, NeuroBitId, ProjectId, RoutineId, TimeOfDay, Title, TopicSet};
 
 /// Declared in Focus Zone sort order, so the derived `Ord` is that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -53,6 +53,7 @@ pub struct Action {
     priority: Priority,
     state: ActionState,
     link: ActionLink,
+    neurobit: Option<NeuroBitId>,
     topics: TopicSet,
     time: Option<TimeOfDay>,
     /// Never holds the Do Date.
@@ -60,7 +61,8 @@ pub struct Action {
 }
 
 impl Action {
-    /// A new Action is open and has no Topics, no time, and no passed days.
+    /// A new Action is open and has no NeuroBit, no Topics, no time, and no
+    /// passed days.
     pub fn create(
         id: ActionId,
         title: Title,
@@ -75,6 +77,7 @@ impl Action {
             priority,
             ActionState::Open,
             link,
+            None,
             TopicSet::empty(),
             None,
             BTreeSet::new(),
@@ -91,6 +94,7 @@ impl Action {
         priority: Priority,
         state: ActionState,
         link: ActionLink,
+        neurobit: Option<NeuroBitId>,
         topics: TopicSet,
         time: Option<TimeOfDay>,
         mut passed_days: BTreeSet<NaiveDate>,
@@ -103,6 +107,7 @@ impl Action {
             priority,
             state,
             link,
+            neurobit,
             topics,
             time,
             passed_days,
@@ -131,6 +136,11 @@ impl Action {
 
     pub fn link(&self) -> ActionLink {
         self.link
+    }
+
+    /// The NeuroBit that the Action puts to use.
+    pub fn neurobit(&self) -> Option<NeuroBitId> {
+        self.neurobit
     }
 
     pub fn topics(&self) -> &TopicSet {
@@ -162,8 +172,8 @@ impl Action {
         matches!(self.state, ActionState::Done { completed_on } if completed_on <= day)
     }
 
-    /// True when `other` carries the id, title, Do Date, priority and link
-    /// that created `self`, so a create of `other` is a retry of that create.
+    /// True when `other` carries the id, title, Do Date, priority, link and
+    /// NeuroBit that created `self`, so a create of `other` is a retry of it.
     /// The state, the Topics and the time are not compared: a retry after
     /// one of them changed still matches.
     pub fn matches_creation(&self, other: &Action) -> bool {
@@ -172,6 +182,7 @@ impl Action {
             && self.do_date == other.do_date
             && self.priority == other.priority
             && self.link == other.link
+            && self.neurobit == other.neurobit
     }
 
     /// Moves the Do Date to `to`. A move before the old Do Date has passed is a
@@ -239,6 +250,12 @@ impl Action {
     /// Sets or clears what the Action belongs to, open or done.
     pub fn link_to(&mut self, link: ActionLink) {
         self.link = link;
+    }
+
+    /// Sets or clears the NeuroBit that the Action puts to use, whatever the
+    /// state. It sits beside the link and the Topics.
+    pub fn use_neurobit(&mut self, neurobit: Option<NeuroBitId>) {
+        self.neurobit = neurobit;
     }
 
     /// Replaces the Topics, open or done. The Topics sit beside the link:

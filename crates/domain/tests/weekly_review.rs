@@ -194,6 +194,7 @@ fn action(name: &str, do_date: NaiveDate, completed_on: Option<NaiveDate>) -> Ac
         Priority::P1,
         state,
         ActionLink::None,
+        None,
         TopicSet::empty(),
         None,
         BTreeSet::new(),

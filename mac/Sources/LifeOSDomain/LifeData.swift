@@ -82,6 +82,8 @@ public struct LifeData: Equatable, Sendable {
     /// Active ones in order, then archived ones.
     public let trackers: [Tracker]
     public let topics: [Topic]
+    /// By title, for the names of the ones that Actions put to use.
+    public let neuroBits: [NeuroBitSummary]
     /// Newest first.
     public let notables: [Notable]
     /// For each Project and Routine, the Action that was done last, latest first.
@@ -98,14 +100,14 @@ public struct LifeData: Equatable, Sendable {
 
     public init(
         today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycle: DuoCycle? = nil,
-        nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [], notables: [Notable] = [],
-        lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
+        nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [],
+        neuroBits: [NeuroBitSummary] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
             (today, alignment, actions, duoCycle, nextDuoCycle)
         (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
-        (self.lastDone, self.recentTrackers) = (lastDone, recentTrackers)
+        (self.lastDone, self.recentTrackers, self.neuroBits) = (lastDone, recentTrackers, neuroBits)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
         var byGoal: [RecordID<Goal>: [Action]] = [:], byProject: [RecordID<Project>: [Action]] = [:]
         for action in actions.sorted(by: { ($0.doDate, $0.priority, $0.title.text) < ($1.doDate, $1.priority, $1.title.text) }) {
@@ -222,6 +224,16 @@ public struct LifeData: Equatable, Sendable {
         }
         return actions.sorted { key($0) < key($1) }
     }
+
+    /// The open ones that match, in order, and the ones done in the 30 days that end today, latest first.
+    /// A dropped one is in neither.
+    public func openAndDoneLately(_ matches: (Action) -> Bool) -> (open: [Action], done: [Action]) {
+        let matching = actions.filter(matches)
+        let done = matching.filter { $0.completedOn.map { $0 > today.adding(-30) } ?? false }
+        return (Self.inOrder(matching.filter(\.isOpen)), done.sorted { $0.completedOn! > $1.completedOn! })
+    }
+    /// The NeuroBit that `action` puts to use.
+    public func neuroBit(of action: Action) -> NeuroBitSummary? { neuroBits.first { $0.id == action.neuroBit } }
 
     // MARK: What is missing
 

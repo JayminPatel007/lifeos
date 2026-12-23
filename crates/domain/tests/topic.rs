@@ -26,6 +26,7 @@ fn action(title: &str, do_date: NaiveDate, priority: Priority, state: ActionStat
         priority,
         state,
         ActionLink::None,
+        None,
         TopicSet::empty(),
         None,
         BTreeSet::new(),

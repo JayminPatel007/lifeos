@@ -21,7 +21,7 @@ These are wrong against the design or plainly broken. They are ordered by how of
 | 5 | New DuoCycle, start date not a Monday | "Try 8 March" for 2 March, the next Monday | "Try 1 March", the Monday before (section 8, Messages) |
 | 6 | Long lists, every screen | Every row is drawn, even off screen. Day takes 0.5 to 0.6 s with 200 Actions | "Fixed-height rows draw only what is visible. Skip any curve whose row is off screen" (section 10) |
 | 7 | Alignment Zone tabs, with seven or more Life Aspirations | The tabs run off the right edge. They scroll sideways, but nothing shows there are more, and the "why" text at the right is pushed out | Not drawn. The design has four aspirations |
-| 8 | Places with nothing to count | "0 of 0" and "0 more": "0 of 0 priorities achieved" in an empty year, "0 more planned" under Topics | Not drawn. Hiding a count of nothing reads better |
+| 8 | Places with nothing to count | "0 of 0 priorities achieved" in an empty year | Not drawn. Hiding a count of nothing reads better |
 | 9 | Year, a past year | "0 days left in 2026" | Not drawn. Something like "2026 is over" fits better |
 | 10 | NeuroBits, filtered to one kind | The side panel keeps the item chosen before, even when it is not in the filter, such as a Media item under Notes | The first item of the filter, chosen when the screen opens (section 9.10) |
 | 11 | NeuroBits, with none | Empty columns with "Nothing planned" and a sentence in the side panel | Possibly the centered empty state of section 8: title, sentence, and **New NeuroBit** |
@@ -45,6 +45,9 @@ Here the app follows the doc's text, or adds something small. Each is a choice f
 | DuoCycle header | "1 of 3 achieved" | "1 of 3 achieved, Locked since 11 January" | Small addition |
 | Life Aspiration footer | No ⋯ | ⋯ before **Add a Goal** | Holds the less used actions |
 | NeuroBits side panel | No **Edit** | **Edit** | Section 9.10 asks for it |
+| NeuroBits side panel | No **Used in** | **Used in** and **Add an Action** | A Note can say which Action it is for (section 9.10) |
+| New NeuroBit: Media | No **Text** | **Text** | For who recommended it, and why |
+| Topics: counts | NeuroBits, people, open Actions | Interactions too | An interaction can have Topics |
 | Week footer | "Weekly review 2 of 5", **Notes**, "1 Project with no next Action" | The week too, **Open review**, "1 to fix" | The review stays on this week when next week is open, and the count opens a list. The drawer has the count in full |
 | Week footer | Step titles wrap on two lines | Some fit on one | Spacing only |
 

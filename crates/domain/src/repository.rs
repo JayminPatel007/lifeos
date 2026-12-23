@@ -20,6 +20,8 @@ pub enum ActionInsert {
     IdTaken,
     /// The Project or Routine the Action links to is not stored. Nothing changed.
     LinkMissing,
+    /// The NeuroBit the Action puts to use is not stored. Nothing changed.
+    NeuroBitMissing(NeuroBitId),
     /// The Routine the Action links to already has an Action on its Do Date
     /// that is not dropped. Nothing changed.
     RoutineDayTaken,
@@ -33,6 +35,8 @@ pub enum ActionUpdate {
     Stale,
     /// The Project or Routine the Action links to is not stored. Nothing changed.
     LinkMissing,
+    /// The NeuroBit the Action puts to use is not stored. Nothing changed.
+    NeuroBitMissing(NeuroBitId),
     /// The Routine the Action links to already has another Action on its
     /// Do Date that is not dropped. Nothing changed.
     RoutineDayTaken,
@@ -49,8 +53,8 @@ pub trait ActionRepository {
     -> impl Future<Output = Result<Option<Action>, Self::Error>> + Send;
 
     /// Stores a new Action, which has no Topics yet. Changes nothing when
-    /// its id is taken, its link is not stored, or its Routine already has
-    /// an Action on its Do Date.
+    /// its id is taken, its link or NeuroBit is not stored, or its Routine
+    /// already has an Action on its Do Date.
     fn insert(
         &self,
         action: &Action,
@@ -588,6 +592,9 @@ pub trait NeuroBitRepository {
     /// Every NeuroBit, by title with case ignored, then creation order.
     fn list(&self) -> impl Future<Output = Result<Vec<NeuroBit>, Self::Error>> + Send;
 
+    /// Every NeuroBit in `list` order, without its body.
+    fn summaries(&self) -> impl Future<Output = Result<Vec<NeuroBitSummary>, Self::Error>> + Send;
+
     /// The NeuroBits that link to `topic`, in `list` order, without their
     /// bodies.
     fn on_topic(
@@ -661,6 +668,18 @@ pub enum InteractionInsert {
     IdTaken,
     /// The Person it belongs to is not stored. Nothing changed.
     PersonMissing,
+    /// The Interaction links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
+}
+
+/// What happened when a changed Interaction was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InteractionUpdate {
+    Stored,
+    /// No Interaction has the id. Nothing changed.
+    Missing,
+    /// The Interaction links to this Topic, which is not stored. Nothing changed.
+    TopicMissing(TopicId),
 }
 
 /// Loads and stores whole `Interaction` aggregates. None is ever deleted.
@@ -672,18 +691,19 @@ pub trait InteractionRepository {
         id: InteractionId,
     ) -> impl Future<Output = Result<Option<Interaction>, Self::Error>> + Send;
 
-    /// Stores a new Interaction. A taken id wins over a missing Person.
+    /// Stores a new Interaction with its Topics. A taken id wins over a
+    /// missing Person or Topic.
     fn insert(
         &self,
         interaction: &Interaction,
     ) -> impl Future<Output = Result<InteractionInsert, Self::Error>> + Send;
 
-    /// Stores `interaction` over the stored one with its id. The last update
-    /// wins. Returns `false` and changes nothing when none has the id.
+    /// Stores `interaction` and its Topics over the stored one with its id.
+    /// The last update wins.
     fn update(
         &self,
         interaction: &Interaction,
-    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<InteractionUpdate, Self::Error>> + Send;
 
     /// Every Interaction of `person`, in no set order.
     fn of_person(

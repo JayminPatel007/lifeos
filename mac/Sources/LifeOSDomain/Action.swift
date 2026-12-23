@@ -35,6 +35,8 @@ public struct Action: Identifiable, Equatable, Sendable {
     /// The day it was let go. An Action is done, dropped, or open.
     public let droppedOn: Day?
     public let link: Link
+    /// What it puts to use, beside its link and its Topics.
+    public let neuroBit: RecordID<NeuroBit>?
     public let topics: [RecordID<Topic>]
     public let time: TimeOfDay?
     /// The days that passed with it still open on them, before it was moved.
@@ -44,12 +46,12 @@ public struct Action: Identifiable, Equatable, Sendable {
 
     public init(
         id: RecordID<Action> = RecordID(), title: Title, doDate: Day, priority: Priority,
-        completedOn: Day? = nil, droppedOn: Day? = nil, link: Link = .none, topics: [RecordID<Topic>] = [],
-        time: TimeOfDay? = nil, passedDays: Set<Day> = []
+        completedOn: Day? = nil, droppedOn: Day? = nil, link: Link = .none, neuroBit: RecordID<NeuroBit>? = nil,
+        topics: [RecordID<Topic>] = [], time: TimeOfDay? = nil, passedDays: Set<Day> = []
     ) {
         (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link, self.topics) =
             (id, title, doDate, priority, completedOn, link, topics)
-        (self.droppedOn, self.time, self.passedDays) = (droppedOn, time, passedDays)
+        (self.droppedOn, self.neuroBit, self.time, self.passedDays) = (droppedOn, neuroBit, time, passedDays)
         isExpected = false
     }
 
@@ -58,7 +60,7 @@ public struct Action: Identifiable, Equatable, Sendable {
         guard let title = try? Title(routine.title) else { return nil }
         id = routine.id.expectedAction(on: day)
         (self.title, doDate, priority, completedOn, droppedOn) = (title, day, .p2, nil, nil)
-        (link, topics, time, passedDays, isExpected) = (.routine(routine.id), [], nil, [], true)
+        (link, neuroBit, topics, time, passedDays, isExpected) = (.routine(routine.id), nil, [], nil, [], true)
     }
 
     public var isDone: Bool { completedOn != nil }
@@ -91,7 +93,7 @@ public struct Action: Identifiable, Equatable, Sendable {
     public func moved(to day: Day, today: Day) -> Action {
         Action(
             id: id, title: title, doDate: day, priority: priority, completedOn: completedOn, droppedOn: droppedOn,
-            link: link, topics: topics, time: time,
+            link: link, neuroBit: neuroBit, topics: topics, time: time,
             passedDays: passedDays.union(doDate < today ? [doDate] : []).subtracting([day]))
     }
 }

@@ -636,13 +636,20 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
         topics: [running.id, house.id], createdOn: thursday)
     let task = Action(title: try! Title("t"), doDate: thursday, priority: .p1, topics: [idle.id])
     let both = NeuroBit(title: "Book", kind: .note, topics: [running.id, house.id])
+    let anika = Person(name: "Anika", topics: [running.id])
     let plan = TopicsPlan(
         w.life([task], goals: [goal, w.sleep], topics: [running, idle, house, Topic(title: "Resting")]),
         KnowledgeData(
-            neuroBits: [both], people: [Person(name: "Anika", topics: [running.id])], interactions: []))
+            neuroBits: [both], people: [anika],
+            interactions: [
+                Interaction(person: anika.id, on: thursday.adding(-3), note: "Shoes\nand a race", topics: [house.id, running.id]),
+                Interaction(person: anika.id, on: thursday, note: "", topics: [idle.id]),
+                Interaction(person: anika.id, on: thursday, note: "Mum"),
+            ]))
     #expect(plan.sections.map(\.id) == ["Feeding a Goal", "Open Actions only", "Resting"])
     #expect(plan.sections[0].rows.map(\.topic.title) == ["House", "running"])
-    #expect(plan.cards.map(\.status) == ["1 NeuroBit, 1 person to draw on"], "an item counts once")
+    #expect(plan.cards.map(\.status) == ["1 NeuroBit, 1 person, 1 interaction to draw on"], "an item counts once")
+    #expect(plan.sections.flatMap(\.rows).map(\.interactions) == [1, 1, 1, 0], "not those of its People")
     #expect(plan.withoutTopic == [w.sleep])
 }
 
@@ -672,6 +679,68 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     #expect(data.quietestFirst.map(\.name) == ["Anika", "Cy", "Zoe", "Ben"])
     #expect(data.interactions(with: people[0].id).map(\.on) == [thursday, thursday.adding(-80)])
     #expect([20, 57, 160].map(KnowledgeData.ago) == ["2 weeks ago", "8 weeks ago", "5 months ago"])
+}
+
+@Test func whatAPanelShowsStaysWhenAChangePutsAnotherFirst() {
+    let people = ["Lena", "Tom"].map { Person(name: $0) }
+    let spokeToTom = Interaction(person: people[1].id, on: thursday.adding(-70), note: "")
+    var data = KnowledgeData(neuroBits: [], people: people, interactions: [spokeToTom])
+    let shown = data.shown(RecordID<Person>?.none)
+    #expect(shown == people[0].id, "the one not spoken to for the longest")
+    data = KnowledgeData(
+        neuroBits: [], people: people,
+        interactions: [spokeToTom, Interaction(person: people[0].id, on: thursday, note: "")])
+    #expect(data.shown(shown) == people[0].id)
+    #expect(data.shown(RecordID<Person>()) == people[1].id, "a Person that is not there")
+
+    var film = NeuroBit(title: "Film", kind: .media(.plan, rating: nil))
+    let book = NeuroBit(title: "Book", kind: .media(.viewing, rating: nil)), note = NeuroBit(title: "A note", kind: .note)
+    let bit = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: []).shown(RecordID<NeuroBit>?.none)
+    #expect(bit == film.id, "Plan comes first")
+    film.move(to: .completed)
+    let moved = KnowledgeData(neuroBits: [note, book, film], people: [], interactions: [])
+    #expect(moved.shown(bit) == film.id && moved.shown(RecordID<NeuroBit>?.none) == book.id)
+}
+
+@Test func anInteractionIsAboutItsOwnTopicsAndNotItsPersons() {
+    let pricing = RecordID<Topic>(), product = RecordID<Topic>()
+    let people = ["Omar", "Priya"].map { Person(name: $0, topics: [product]) }
+    func talk(_ who: Int, _ days: Int, _ note: String, _ topics: [RecordID<Topic>]) -> Interaction {
+        Interaction(person: people[who].id, on: thursday.adding(-days), note: note, topics: topics)
+    }
+    let data = KnowledgeData(
+        neuroBits: [], people: people,
+        interactions: [talk(0, 9, "One price\nin large type", [pricing]), talk(1, 2, "Per project", [pricing]), talk(1, 1, "", [])])
+    #expect(data.interactions(about: pricing).map(\.firstLine) == ["Per project", "One price"], "newest first")
+    #expect(data.interactions(about: product).isEmpty)
+}
+
+@Test func aNeuroBitListsWhatPutsItToUse() {
+    let note = RecordID<NeuroBit>()
+    func using(
+        _ title: String, _ priority: Priority = .p2, due: Day = thursday, done: Day? = nil, dropped: Day? = nil
+    ) -> Action {
+        Action(
+            title: try! Title(title), doDate: due, priority: priority, completedOn: done, droppedOn: dropped, neuroBit: note)
+    }
+    let life = World().life([
+        using("later"), using("first", .p1, due: thursday.adding(4)), using("dropped", dropped: thursday),
+        using("a month ago", done: thursday.adding(-30)), using("done", done: thursday.adding(-29)),
+        using("done today", done: thursday), action("other"),
+    ])
+    let uses = life.openAndDoneLately { $0.neuroBit == note }
+    #expect(uses.open.map(\.title.text) == ["first", "later"])
+    #expect(uses.done.map(\.title.text) == ["done today", "done"])
+}
+
+@Test func anActionKeepsItsNeuroBitWhenItMoves() {
+    let note = RecordID<NeuroBit>(), other = RecordID<NeuroBit>()
+    let task = Action(title: try! Title("Write the page"), doDate: thursday, priority: .p1, neuroBit: note)
+    #expect(task.moved(to: thursday.adding(2), today: thursday).neuroBit == note)
+    #expect(ActionChange.use(other).undone(for: task) == [.use(note)])
+    #expect(ActionChange.use(nil).undone(for: task) == [.use(note)])
+    #expect(ActionChange.use(note).undone(for: task) == [])
+    #expect(!ActionChange.use(nil).canTakeStar(of: task, today: thursday))
 }
 
 // MARK: Small rules
