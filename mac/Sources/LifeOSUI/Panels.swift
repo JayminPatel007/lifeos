@@ -157,7 +157,7 @@ private struct ChoiceList: View {
     var body: some View {
         let height =
             CGFloat(choices.count) * Self.row + CGFloat(choices.indices.count(where: startsGoal)) * Self.heading + 12
-        let rows = VStack(spacing: 0) {
+        let rows = LazyVStack(spacing: 0) {
             ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
                 if let goal = choice.goal, startsGoal(index) {
                     HStack(spacing: 8) {

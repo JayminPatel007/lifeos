@@ -9,6 +9,8 @@ struct DayLayout {
     /// In a narrow window, the curves give up their room before the list does.
     static func curveGap(_ width: CGFloat) -> CGFloat { min(max(width - cardWidth - listWidth, 60), 140) }
     static let rowHeight: CGFloat = 29
+    /// The row of the list that is at `y`, headings included.
+    static func row(at y: CGFloat) -> Int { Int((y / rowHeight).rounded(.down)) }
     static let cardHeight: CGFloat = 78
     /// What a card with a Tracker is higher.
     static let measureHeight: CGFloat = 20

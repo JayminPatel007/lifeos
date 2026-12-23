@@ -686,7 +686,7 @@ private struct NeuroBitsScreen: View {
             HStack(alignment: .top, spacing: 14) {
                 ForEach(NeuroBit.Stage.allCases, id: \.self) { stage in
                     let bits = knowledge.neuroBits.filter { $0.stage == stage }
-                    VStack(alignment: .leading, spacing: 0) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 7) {
                             Text(stage.name).type(13.5, 600).foregroundStyle(stage == .viewing ? theme.text : theme.text2)
                             Text("\(bits.count)").foregroundStyle(theme.text3)
@@ -707,7 +707,7 @@ private struct NeuroBitsScreen: View {
     }
 
     private func rows(_ title: String, _ bits: [NeuroBit]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             Heading(title, bits.count).padding(.bottom, 6)
             ForEach(bits) { bit in
                 ListRow(glyph: bit.kind.glyph, title: bit.title, isSelected: bit.id == selected?.id) {
@@ -720,7 +720,7 @@ private struct NeuroBitsScreen: View {
     }
 
     private func cards(_ title: String, _ bits: [NeuroBit]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             Heading(title, bits.count).padding(.bottom, 6)
             ForEach(bits) { card($0, isLong: true) }
         }

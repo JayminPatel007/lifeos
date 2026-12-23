@@ -8,6 +8,7 @@ actor FakeServer {
     enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, reschedule, life }
 
     let today: Day
+    let alignment: Alignment
     private(set) var actions: [Action]
     private(set) var cycle: DuoCycle?
     private(set) var trackers: [Tracker]
@@ -18,10 +19,12 @@ actor FakeServer {
     private var held: [Request: [CheckedContinuation<Void, Never>]] = [:]
 
     init(
-        today: Day, actions: [Action] = [], cycle: DuoCycle? = nil, trackers: [Tracker] = [], bits: [NeuroBit] = [],
+        today: Day, alignment: Alignment = Alignment(aspirations: [], goals: [], projects: [], routines: []),
+        actions: [Action] = [], cycle: DuoCycle? = nil, trackers: [Tracker] = [], bits: [NeuroBit] = [],
         entries: [DailyEntry] = []
     ) {
-        (self.today, self.actions, self.cycle, self.trackers, self.bits) = (today, actions, cycle, trackers, bits)
+        (self.today, self.alignment, self.actions) = (today, alignment, actions)
+        (self.cycle, self.trackers, self.bits) = (cycle, trackers, bits)
         self.entries = Dictionary(uniqueKeysWithValues: entries.map { ($0.date, $0) })
     }
 
@@ -53,8 +56,7 @@ extension FakeServer: ScreenReader {
     func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
         await arrive(.life)
         return LifeData(
-            today: today, alignment: Alignment(aspirations: [], goals: [], projects: [], routines: []), actions: actions,
-            duoCycle: cycle, trackers: trackers)
+            today: today, alignment: alignment, actions: actions, duoCycle: cycle, trackers: trackers)
     }
     func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
         DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day))

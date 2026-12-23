@@ -16,7 +16,6 @@ These are wrong against the design or plainly broken. They are ordered by how of
 | # | Where | What is wrong | What the design wants |
 |---|---|---|---|
 | 4 | While loading, or when loading fails | The header says "0 DuoCycles under way" and "Pick a Monday", as if there were none | The header as it will be, or shapes in `raised` where it will be (`loading.png`, `error.png`) |
-| 6 | Long lists, every screen | Every row is drawn, even off screen. Day takes 0.5 to 0.6 s with 200 Actions | "Fixed-height rows draw only what is visible. Skip any curve whose row is off screen" (section 10) |
 | 8 | Places with nothing to count | "0 of 0 priorities achieved" in an empty year | Not drawn. Hiding a count of nothing reads better |
 | 9 | Year, a past year | "0 days left in 2026" | Not drawn. Something like "2026 is over" fits better |
 | 10 | NeuroBits, filtered to one kind | The side panel keeps the item chosen before, even when it is not in the filter, such as a Media item under Notes | The first item of the filter, chosen when the screen opens (section 9.10) |
