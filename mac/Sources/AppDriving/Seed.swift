@@ -2,7 +2,7 @@ import LifeOSDomain
 import LifeOSServer
 
 /// Fills an empty server with the life that the design was drawn with.
-func seed(_ server: GRPCRepository, today: Day) async throws {
+package func seed(_ server: GRPCRepository, today: Day) async throws {
     let monday = today.monday, year = Day(year: today.year, month: 1, day: 1)!
     func date(_ text: String) -> Day { Day(iso: "2027-\(text)")! }
 

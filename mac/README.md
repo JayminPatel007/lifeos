@@ -10,7 +10,9 @@ The Swift client, which will replace `crates/client`. It has every screen of [`d
 | `LifeOS` | The app |
 | `ServerSupervision` | The rules that keep an installed server running |
 | `ServerMenu` | The menu bar icon that runs the server of an installed app. See [`docs/releasing.md`](../docs/releasing.md) |
-| `AppScenario` | The end-to-end scenarios, which drive the app through macOS Accessibility |
+| `AppDriving` | Drives the app through macOS Accessibility, and fills a server with the sample life |
+| `AppScenario` | The end-to-end scenarios |
+| `AppSession` | Uses a running app one step at a time, for `scripts/user-test.sh` |
 
 It needs macOS 15 and the Command Line Tools. Xcode is optional: `@State` ships only with Xcode, so the views do without it. With the server running, from the repository root:
 
@@ -34,6 +36,12 @@ The scenarios run at the same time, each with its own database, server, and app.
 | `first-use` | Empty screens, and building a life from nothing |
 
 They need Accessibility permission for your terminal, in System Settings > Privacy & Security, and an unlocked screen.
+
+## Simulated users
+
+In Claude Code, `/user-test 3` sends three agents to use the app as different people would, and files GitHub issues for what they run into. Words after the number give them something to look at: `/user-test 4 weekly review`. Names send certain people: `/user-test planner returner`. Up to five can run at once. Each has its own database, server, and app in the background. The screen must stay unlocked.
+
+The skill is in [`.claude/skills/user-test`](../.claude/skills/user-test/SKILL.md), with a file for each person in `personas/`. `scripts/user-test.sh help` lists what an agent can do in the app, and every step and screenshot stays in `artifacts/user-test/`.
 
 If Xcode is installed but its license is not accepted, `swift` and `git` refuse to run. Accept it with `sudo xcodebuild -license`, or use the Command Line Tools with `export DEVELOPER_DIR=/Library/Developer/CommandLineTools`.
 

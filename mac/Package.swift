@@ -29,8 +29,12 @@ let package = Package(
         .target(name: "ServerSupervision"),
         // The menu bar icon that runs the server of an installed app.
         .executableTarget(name: "ServerMenu", dependencies: ["ServerSupervision", "LifeOSServer"]),
-        // Seeds a server, then drives the built app from outside.
-        .executableTarget(name: "AppScenario", dependencies: ["LifeOSServer"]),
+        // Seeds a server, and drives the built app from outside.
+        .target(name: "AppDriving", dependencies: ["LifeOSServer"]),
+        // The end-to-end scenarios.
+        .executableTarget(name: "AppScenario", dependencies: ["AppDriving", "LifeOSServer"]),
+        // One step at a time in an app that is already running, for scripts/user-test.sh.
+        .executableTarget(name: "AppSession", dependencies: ["AppDriving", "LifeOSServer"]),
         .testTarget(name: "LifeOSDomainTests", dependencies: ["LifeOSDomain"]),
         .testTarget(name: "ServerSupervisionTests", dependencies: ["ServerSupervision"]),
     ]

@@ -14,7 +14,8 @@ enum Installed {
 /// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--background] [--snapshot file.png]
 ///
 /// `--today` fixes the date, `--background` never takes focus, and
-/// `--snapshot` writes the window's content on SIGUSR1. Scenarios use these.
+/// `--snapshot` writes the window's content on SIGUSR1, and scrolls on SIGUSR2.
+/// Scenarios and the user-test skill use these.
 struct Options {
     var host = "127.0.0.1", port = Installed.serverPort
     var today: Day?
@@ -147,7 +148,7 @@ Task {
     }
 }
 
-var signalSource: (any DispatchSourceSignal)?
+var signalSource: (any DispatchSourceSignal)?, scrollSource: (any DispatchSourceSignal)?
 if let url = options.snapshot {
     signal(SIGUSR1, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
@@ -162,6 +163,31 @@ if let url = options.snapshot {
     }
     source.resume()
     signalSource = source
+
+    // macOS scrolls no window on another Space from outside, so the app does it.
+    // `file.png.scroll` says where, from the bottom left of the window, and how far: "x y dx dy".
+    signal(SIGUSR2, SIG_IGN)
+    let scroll = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+    scroll.setEventHandler {
+        MainActor.assumeIsolated {
+            let numbers = (try? String(contentsOf: url.appendingPathExtension("scroll"), encoding: .utf8))?
+                .split(separator: " ").compactMap { Double($0) } ?? []
+            guard numbers.count == 4, let view = window.contentView else { return }
+            let point = NSPoint(x: numbers[0], y: view.isFlipped ? view.bounds.height - numbers[1] : numbers[1])
+            @MainActor func inner(_ next: NSView) -> NSScrollView? {
+                guard !next.isHidden, next.convert(next.bounds, to: view).contains(point) else { return nil }
+                return next.subviews.reversed().compactMap { inner($0) }.first ?? next as? NSScrollView
+            }
+            guard let area = inner(view) else { return }
+            var bounds = area.contentView.bounds
+            bounds.origin.x += numbers[2]
+            bounds.origin.y += area.contentView.isFlipped ? numbers[3] : -numbers[3]
+            area.contentView.scroll(to: area.contentView.constrainBoundsRect(bounds).origin)
+            area.reflectScrolledClipView(area.contentView)
+        }
+    }
+    scroll.resume()
+    scrollSource = scroll
 }
 
 app.run()

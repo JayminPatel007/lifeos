@@ -1,3 +1,5 @@
+import AppDriving
+
 /// Starts with nothing, as a new user does, and builds a small life by hand.
 extension Scenario {
     func firstUse() async throws {

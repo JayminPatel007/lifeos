@@ -1,19 +1,44 @@
 import ApplicationServices
 import Foundation
 
-struct Failure: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
+package struct Failure: Error, CustomStringConvertible {
+    package let description: String
+    package init(_ description: String) { self.description = description }
 }
 
 /// The real app in its own process, driven through macOS Accessibility: the
 /// same names and actions VoiceOver uses.
-final class AppDriver {
-    private let process = Process()
-    private let element: AXUIElement
+package final class AppDriver {
+    private let pid: pid_t
+    /// Nil for an app that something else started.
+    private let process: Process?
+    let element: AXUIElement
     private let snapshotFile: URL
 
-    init(binary: String, arguments: [String]) throws {
+    package convenience init(binary: String, arguments: [String]) throws {
+        try Self.checkAccess()
+        let file = FileManager.default.temporaryDirectory.appending(path: "lifeos-\(UUID().uuidString).png")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = arguments + ["--background", "--snapshot", file.path]
+        try process.run()
+        self.init(pid: process.processIdentifier, process: process, snapshotFile: file)
+    }
+
+    /// Joins an app that is already running, started with `--snapshot snapshotFile`.
+    package convenience init(attachedTo pid: pid_t, snapshotFile: URL) throws {
+        try Self.checkAccess()
+        self.init(pid: pid, process: nil, snapshotFile: snapshotFile)
+    }
+
+    private init(pid: pid_t, process: Process?, snapshotFile: URL) {
+        (self.pid, self.process, self.snapshotFile) = (pid, process, snapshotFile)
+        element = AXUIElementCreateApplication(pid)
+    }
+
+    private var isRunning: Bool { process?.isRunning ?? (kill(pid, 0) == 0) }
+
+    package static func checkAccess() throws {
         guard AXIsProcessTrusted() else {
             throw Failure(
                 "This terminal may not control other apps. Allow it in System Settings > Privacy & Security > Accessibility.")
@@ -23,22 +48,17 @@ final class AppDriver {
         guard session?["CGSSessionScreenIsLocked"] as? Bool != true else {
             throw Failure("The screen is locked. Unlock it, then run this again.")
         }
-        snapshotFile = FileManager.default.temporaryDirectory.appending(path: "lifeos-\(UUID().uuidString).png")
-        process.executableURL = URL(fileURLWithPath: binary)
-        process.arguments = arguments + ["--background", "--snapshot", snapshotFile.path]
-        try process.run()
-        element = AXUIElementCreateApplication(process.processIdentifier)
     }
 
-    func quit() {
-        process.terminate()
-        process.waitUntilExit()
+    package func quit() {
+        process?.terminate()
+        process?.waitUntilExit()
         try? FileManager.default.removeItem(at: snapshotFile)
     }
 
     // MARK: Finding
 
-    private func attribute(_ element: AXUIElement, _ name: String) -> Any? {
+    func attribute(_ element: AXUIElement, _ name: String) -> Any? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
@@ -47,8 +67,15 @@ final class AppDriver {
         [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute].compactMap { attribute(element, $0) as? String }
     }
 
+    /// macOS lists only the windows of the current Space. The main window is still
+    /// there when the person at this Mac has gone to another, such as a full-screen app.
+    func openWindows() -> [AXUIElement] {
+        let listed = (attribute(element, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        return listed.isEmpty ? attribute(element, kAXMainWindowAttribute).map { [$0 as! AXUIElement] } ?? [] : listed
+    }
+
     private func search(_ matches: (AXUIElement) -> Bool) -> AXUIElement? {
-        var queue = (attribute(element, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        var queue = openWindows()
         while !queue.isEmpty {
             let next = queue.removeFirst()
             if matches(next) { return next }
@@ -58,7 +85,7 @@ final class AppDriver {
     }
 
     /// Every name on screen, to explain a failure.
-    func names() -> [String] {
+    package func names() -> [String] {
         var found: [String] = []
         _ = search { found += texts($0).filter { !$0.isEmpty }; return false }
         return found
@@ -75,10 +102,10 @@ final class AppDriver {
         return match!
     }
 
-    func wait(_ what: String, seconds: Double = 10, until condition: () throws -> Bool) throws {
+    package func wait(_ what: String, seconds: Double = 10, until condition: () throws -> Bool) throws {
         let deadline = Date().addingTimeInterval(seconds)
         while try !condition() {
-            guard process.isRunning else { throw Failure("the app quit while waiting for \(what)") }
+            guard isRunning else { throw Failure("the app quit while waiting for \(what)") }
             guard Date() < deadline else {
                 throw Failure("timed out waiting for \(what). On screen: \(names().filter { !$0.hasPrefix("Open ") || !$0.contains("day, ") }.joined(separator: " | "))")
             }
@@ -86,15 +113,15 @@ final class AppDriver {
         }
     }
 
-    func see(_ text: String) throws { _ = try find(text) }
-    func isShowing(_ text: String) -> Bool { search { texts($0).contains(text) } != nil }
-    func value(of name: String) throws -> String? {
+    package func see(_ text: String) throws { _ = try find(text) }
+    package func isShowing(_ text: String) -> Bool { search { texts($0).contains(text) } != nil }
+    package func value(of name: String) throws -> String? {
         attribute(try find(name), kAXValueAttribute) as? String
     }
 
     // MARK: Acting
 
-    func press(_ name: String) throws {
+    package func press(_ name: String) throws {
         // A button is disabled while its last change saves.
         try wait("“\(name)” to be enabled") { try isEnabled(name) }
         let result = AXUIElementPerformAction(try find(name, role: kAXButtonRole), kAXPressAction as CFString)
@@ -104,42 +131,49 @@ final class AppDriver {
     }
 
     /// Types into a field and presses Return.
-    func enter(_ text: String, into name: String) throws {
+    package func enter(_ text: String, into name: String) throws {
         try type(text, into: name)
         key(36)
     }
 
     /// Sends one key to the app, and never to another.
-    func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
+    package func key(_ code: CGKeyCode, _ flags: CGEventFlags = []) {
         for isDown in [true, false] {
             let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
             event?.flags = flags
-            event?.postToPid(process.processIdentifier)
+            send(event)
         }
     }
 
-    func isEnabled(_ name: String) throws -> Bool {
+    func send(_ event: CGEvent?) { event?.postToPid(pid) }
+
+    package func isEnabled(_ name: String) throws -> Bool {
         attribute(try find(name, role: kAXButtonRole), kAXEnabledAttribute) as? Bool ?? false
     }
-    func gone(_ text: String) throws { try wait("“\(text)” to go") { !isShowing(text) } }
+    package func gone(_ text: String) throws { try wait("“\(text)” to go") { !isShowing(text) } }
 
     /// Types into a field or a text area.
-    func type(_ text: String, into name: String, role: String = kAXTextFieldRole) throws {
+    package func type(_ text: String, into name: String, role: String = kAXTextFieldRole) throws {
         let field = try find(name, role: role)
         AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue)
         let result = AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, text as CFString)
         guard result == .success else { throw Failure("could not type into “\(name)”: error \(result.rawValue)") }
     }
 
+    /// Scrolls what is at a point, through the app's own hook.
+    func scrollContent(atX x: Double, fromBottom y: Double, dx: Double, dy: Double) throws {
+        try "\(x) \(y) \(dx) \(dy)".write(to: snapshotFile.appendingPathExtension("scroll"), atomically: true, encoding: .utf8)
+        kill(pid, SIGUSR2)
+    }
+
     /// Saves what the window shows, at twice the point size on a Retina display.
-    func snapshot(to file: URL) throws {
+    package func snapshot(to file: URL) throws {
         // Lets hover and focus changes settle.
         Thread.sleep(forTimeInterval: 0.3)
         try? FileManager.default.removeItem(at: snapshotFile)
-        kill(process.processIdentifier, SIGUSR1)
+        kill(pid, SIGUSR1)
         try wait("the snapshot") { FileManager.default.fileExists(atPath: snapshotFile.path) }
         try? FileManager.default.removeItem(at: file)
         try FileManager.default.copyItem(at: snapshotFile, to: file)
-        print("  saved \(file.lastPathComponent)")
     }
 }
