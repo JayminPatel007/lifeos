@@ -532,6 +532,12 @@ public final class AppStore {
     }
     func numberError(for tracker: Tracker) -> String? { typedNumbers[NumberKey(day: day, tracker: tracker.id)]?.error }
 
+    /// What the stored number usually is, when it looks like a slip.
+    func usualNumber(for tracker: Tracker) -> String? {
+        guard let snapshot, typedNumbers[NumberKey(day: day, tracker: tracker.id)] == nil else { return nil }
+        return tracker.usual(ratherThan: snapshot.values[tracker.id], after: snapshot.earlier[tracker.id] ?? [])
+    }
+
     /// An error follows the text, but a new one waits for the save, so that half a number is not an error.
     func typeNumber(_ text: String, for tracker: Tracker) {
         guard text != numberText(for: tracker) else { return }

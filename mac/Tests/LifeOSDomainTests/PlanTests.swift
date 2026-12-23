@@ -449,6 +449,25 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     #expect(Tracker(name: "Steps", kind: .number(unit: "", decimals: 0)).padded("7") == "7")
 }
 
+@Test func aNumberFarAboveTheUsualOneLooksLikeASlip() {
+    let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1))
+    func usual(_ value: TrackedValue?, _ earlier: String...) -> String? {
+        sleep.usual(ratherThan: value, after: earlier.map(TrackedValue.number))
+    }
+    #expect(usual(.number("75"), "6.8", "6.2", "7.6") == "6.8 h")
+    #expect(usual(.number("45"), "7", "7.5", "8") == "7.5 h")
+    #expect(usual(.number("9.5"), "6.8", "6.2", "7.6") == nil)
+    #expect(usual(nil, "6.8", "6.2", "7.6") == nil)
+    // An earlier slip does not make the next one usual.
+    #expect(usual(.number("75"), "74", "6.2", "7.6", "7") == "7.0 h")
+    // Two days are too few to tell, and days with none do not count.
+    #expect(usual(.number("75"), "6.8", "6.2") == nil)
+    #expect(usual(.number("3"), "0", "0", "0", "0", "2.5") == nil)
+    #expect(usual(.number("-40"), "-4.5", "-5", "-6") == "-5.0 h")
+    let energy = Tracker(name: "Energy", kind: .scale)
+    #expect(energy.usual(ratherThan: .scale(5), after: [.scale(1), .scale(1), .scale(1)]) == nil)
+}
+
 @Test func anEmptyTitleIsNoProblemYet() {
     #expect(Title.problem(with: "") == nil)
     #expect(Title.problem(with: "  ") == Title.Invalid.empty.reason)

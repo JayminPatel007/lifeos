@@ -49,9 +49,12 @@ extension GRPCRepository {
         try await ask {
             async let entry = cycles.getDailyEntry(.with { $0.date = day.iso }, options: Self.options)
             async let values = cycles.listValues(
-                .with { ($0.from, $0.to) = (day.iso, day.iso) }, options: Self.options)
+                .with { ($0.from, $0.to) = (day.adding(-DaySnapshot.earlierDays).iso, day.iso) }, options: Self.options)
+            let entries = try await values.entries
             return try await DaySnapshot(
-                life: life, day: day, entry: DailyEntry(entry.dailyEntry), values: read(values.entries))
+                life: life, day: day, entry: DailyEntry(entry.dailyEntry), values: read(entries.filter { $0.on == day.iso }),
+                earlier: Dictionary(grouping: entries.filter { $0.on != day.iso }) { try RecordID(wire: $0.trackerID) }
+                    .mapValues { $0.compactMap { TrackedValue($0.value) } })
         }
     }
 
