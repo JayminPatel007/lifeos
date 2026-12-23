@@ -1,0 +1,66 @@
+# Changelog
+
+What changed for someone who uses LifeOS, newest first. Versions follow [Semantic Versioning](https://semver.org), and the layout follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). [GLOSSARY.md](GLOSSARY.md) defines the terms.
+
+## [Unreleased]
+
+## [1.1.0] - 2026-12-23
+
+This release changes the database. Going back to 1.0.0 needs the backup that the install made. See [docs/releasing.md](docs/releasing.md#go-back).
+
+### Added
+
+- A Routine can have days of the week. It comes on the list by itself on those days, and coming days show it ahead of time. Existing Routines have no days until you edit them. ([#48])
+- An Action can have a time, such as 15:30. You set it in the Action's menu, and the Day shows it. There are no reminders. ([#60])
+- You can edit a Goal's title, target, Topics, and Life Aspiration. ([#53])
+- You can edit the next DuoCycle before it starts. ([#52])
+- **Move to** has a **Today** button for an Action from another day. ([#49])
+- A Life Aspiration with a Goal that has not started offers to activate it. ([#58])
+
+### Changed
+
+- Forms and **Move to** read dates such as "1 May" and "tomorrow". Forms say what they still need. The dates of interactions still need YYYY-MM-DD. ([#61])
+- A past day keeps its starred Actions under **A success if**. ([#51])
+- Once a Routine with days has come round again, its missed Action leaves the Backlog. ([#48])
+- Before the first DuoCycle, the strip at the top explains what one is. ([#62])
+- An empty Overview says where to add a Goal. ([#59])
+
+### Fixed
+
+- A Tracker error goes away as soon as the number is right, and a typed number is no longer erased by pressing another control. ([#46])
+- The message about a fourth star no longer covers the next Action. ([#47])
+- **Move to** shows an error for a date it cannot read. ([#50])
+- The DuoCycle and the Alignment Zone agree on what a Routine has planned. ([#54])
+- A Goal's line in the DuoCycle starts on the day the Goal was created, not weeks earlier. ([#55])
+- The Year counts the priorities of a DuoCycle only once it has begun. ([#56])
+- The Week shows its Actions when there is no Goal. ([#57])
+
+## [1.0.0] - 2026-12-22
+
+The first release: a native Mac app and its server, which starts at login and has an icon in the menu bar.
+
+- **Focus Zone:** each day's Actions and Backlog, up to three success Actions, and the End of day with Trackers and a reflection.
+- **Alignment Zone:** Pillars and Purpose, and Life Aspirations with their Goals, Projects, and Routines.
+- **Cycles:** the Week, DuoCycle, and Year, with weekly and annual reviews.
+- **Knowledge:** Topics, NeuroBits, People, and Notables to remember.
+
+[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.1.0...main
+[1.1.0]: https://github.com/JayminPatel007/lifeos/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/JayminPatel007/lifeos/releases/tag/v1.0.0
+[#46]: https://github.com/JayminPatel007/lifeos/issues/46
+[#47]: https://github.com/JayminPatel007/lifeos/issues/47
+[#48]: https://github.com/JayminPatel007/lifeos/issues/48
+[#49]: https://github.com/JayminPatel007/lifeos/issues/49
+[#50]: https://github.com/JayminPatel007/lifeos/issues/50
+[#51]: https://github.com/JayminPatel007/lifeos/issues/51
+[#52]: https://github.com/JayminPatel007/lifeos/issues/52
+[#53]: https://github.com/JayminPatel007/lifeos/issues/53
+[#54]: https://github.com/JayminPatel007/lifeos/issues/54
+[#55]: https://github.com/JayminPatel007/lifeos/issues/55
+[#56]: https://github.com/JayminPatel007/lifeos/issues/56
+[#57]: https://github.com/JayminPatel007/lifeos/issues/57
+[#58]: https://github.com/JayminPatel007/lifeos/issues/58
+[#59]: https://github.com/JayminPatel007/lifeos/issues/59
+[#60]: https://github.com/JayminPatel007/lifeos/issues/60
+[#61]: https://github.com/JayminPatel007/lifeos/issues/61
+[#62]: https://github.com/JayminPatel007/lifeos/issues/62
