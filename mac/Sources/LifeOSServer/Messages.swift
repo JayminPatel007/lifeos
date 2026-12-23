@@ -186,6 +186,13 @@ extension WeeklyReview {
             notes: m.notes, isComplete: m.completed, version: m.version)
     }
 }
+extension AnnualReview {
+    init(_ m: Lifeos_V1_AnnualReview) {
+        self.init(
+            year: Int(m.year), highlights: m.highlights, lessons: m.lessons, nextFocus: m.nextFocus,
+            isComplete: m.completed, version: m.version)
+    }
+}
 
 // MARK: Trackers
 

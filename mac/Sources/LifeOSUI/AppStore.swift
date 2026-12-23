@@ -133,8 +133,10 @@ public final class AppStore {
     private var annualTexts = Drafts<AnnualReview>()
     private var typedNumbers: [NumberKey: TypedNumber] = [:]
     private(set) var kept: [String: KeptText] = [:]
-    /// The last save of typed text. The next one waits for it, so that both have the newest version.
-    private var textSave: Task<Void, Never>?
+    /// The last save of a day or a review. The next one waits for it, so that both have the newest version.
+    private var recordSave: Task<Void, Never>?
+    /// A review is being completed, so its text takes no more typing.
+    private(set) var isCompleting = false
     /// The server was away when text should have been saved.
     private var textWaitsForServer = false
     /// Where text was saved a moment ago.
@@ -562,8 +564,9 @@ public final class AppStore {
 
     /// Stars or unstars. In the Backlog, it brings the Action to today with a star.
     func toggleStar(_ action: Action) async {
-        guard !saving.contains(action.id.uuid) else { return }
-        await textSave?.value
+        await inTurn { [self] in await toggleStarNow(action) }.value
+    }
+    private func toggleStarNow(_ action: Action) async {
         failure = nil
         guard let before = snapshot?.entry else { return }
         var entry = before
@@ -585,10 +588,40 @@ public final class AppStore {
                 back = move.undone(for: action)
                 step = Step(parts: [.init(action: action, back: back)], entry: before)
             }
-            try await repository.save(entry)
+            didStore(try await repository.save(entry))
             step = Step(parts: [.init(action: action, back: back)], entry: before)
         }
         if let step { remember(step) }
+    }
+
+    /// Does `work` once every save before it has ended. A change to an Action can
+    /// take its star from a day, so `work` waits for those too.
+    private func inTurn(_ work: @escaping () async -> Void) -> Task<Void, Never> {
+        let last = recordSave
+        let next = Task {
+            await last?.value
+            while let subject = saving.first { await end(of: subject) }
+            await work()
+        }
+        recordSave = next
+        return next
+    }
+
+    // Until the screen has loaded again, it shows what the server says it stored,
+    // so that what comes next goes over that.
+
+    private func didStore(_ entry: DailyEntry) {
+        daySnapshot?.didStore(entry)
+        reflections.refresh(entry)
+    }
+    private func didStore(_ review: WeeklyReview) {
+        weekSnapshot?.didStore(review)
+        reviewSnapshot?.didStore(review)
+        weeklyNotes.refresh(review)
+    }
+    private func didStore(_ review: AnnualReview) {
+        yearSnapshot?.didStore(review)
+        annualTexts.refresh(review)
     }
 
     // MARK: Undo
@@ -602,8 +635,9 @@ public final class AppStore {
     /// Takes back the last change, and selects its Action.
     func undo() async {
         guard canUndo else { return }
-        while let subject = saving.first { await end(of: subject) }
-        await textSave?.value
+        await inTurn { [self] in await undoNow() }.value
+    }
+    private func undoNow() async {
         guard let step = steps.popLast() else { return }
         let ids = step.parts.map(\.action.id)
         // The open menu may be about another Action.
@@ -619,7 +653,7 @@ public final class AppStore {
             let stored = try await repository.day(earlier.date, in: life).entry
             var entry = stored
             for id in ids { entry.restoreStar(of: id, from: earlier) }
-            if entry != stored { try await repository.save(entry) }
+            if entry != stored { didStore(try await repository.save(entry)) }
         }
         stepNumber += 1
         let shown = plan?.actions.first { ids.contains($0.id) }?.id
@@ -739,13 +773,7 @@ public final class AppStore {
     /// Saves what is typed on `places`, in order. It works from the drafts, so the screen may close meanwhile.
     @discardableResult
     func saveText(on places: [Place]) -> Task<Void, Never> {
-        let last = textSave
-        let next = Task {
-            await last?.value
-            for place in places { await saveTextNow(on: place) }
-        }
-        textSave = next
-        return next
+        inTurn { [self] in for place in places { await saveTextNow(on: place) } }
     }
     func saveOpenText() { saveText(on: [textPlace]) }
 
@@ -757,22 +785,21 @@ public final class AppStore {
             }
             if let entry = reflections.unsaved(day) {
                 await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
-                    try await repository.save(entry)
-                    reflections.didSave(entry)
+                    let stored = try await repository.save(entry)
+                    reflections.didSave(entry, as: stored)
+                    didStore(stored)
                 }
             }
         case .week(let monday):
             if let review = weeklyNotes.unsaved(monday) {
                 await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
-                    try await repository.save(review)
-                    weeklyNotes.didSave(review)
+                    try await store(review, with: repository)
                 }
             }
         case .annualReview(let year):
             if let review = annualTexts.unsaved(year) {
                 await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
-                    try await repository.save(review)
-                    annualTexts.didSave(review)
+                    try await store(review, with: repository)
                 }
             }
         default: break
@@ -860,27 +887,37 @@ public final class AppStore {
     // MARK: Reviews
 
     /// Changes the review that the footer shows, with the typed notes.
-    func changeReview(_ edit: (inout WeeklyReview) -> Void) async {
-        await textSave?.value
-        guard let stored = reviewed?.review else { return }
-        var review = weeklyNotes.unsaved(stored.week) ?? stored
-        edit(&review)
-        await change { (repository, _) async throws(ServerRefusal) in
-            try await repository.save(review)
-            weeklyNotes.didSave(review)
-        }
+    func changeReview(_ edit: @escaping (inout WeeklyReview) -> Void) async {
+        await inTurn { [self] in
+            guard let stored = reviewed?.review else { return }
+            var review = weeklyNotes.unsaved(stored.week) ?? stored
+            edit(&review)
+            isCompleting = review.isComplete
+            await change { [review] (repository, _) async throws(ServerRefusal) in try await store(review, with: repository) }
+            isCompleting = false
+        }.value
+    }
+    private func store(_ review: WeeklyReview, with repository: any LifeOSRepository) async throws(ServerRefusal) {
+        let stored = try await repository.save(review)
+        weeklyNotes.didSave(review, as: stored)
+        didStore(stored)
     }
 
     /// Changes the open year's review, with the typed text.
-    func changeAnnual(_ edit: (inout AnnualReview) -> Void) async {
-        await textSave?.value
-        guard let stored = year?.review else { return }
-        var review = annualTexts.unsaved(stored.year) ?? stored
-        edit(&review)
-        await change { (repository, _) async throws(ServerRefusal) in
-            try await repository.save(review)
-            annualTexts.didSave(review)
-        }
+    func changeAnnual(_ edit: @escaping (inout AnnualReview) -> Void) async {
+        await inTurn { [self] in
+            guard let stored = year?.review else { return }
+            var review = annualTexts.unsaved(stored.year) ?? stored
+            edit(&review)
+            isCompleting = review.isComplete
+            await change { [review] (repository, _) async throws(ServerRefusal) in try await store(review, with: repository) }
+            isCompleting = false
+        }.value
+    }
+    private func store(_ review: AnnualReview, with repository: any LifeOSRepository) async throws(ServerRefusal) {
+        let stored = try await repository.save(review)
+        annualTexts.didSave(review, as: stored)
+        didStore(stored)
     }
 
     // MARK: Notables

@@ -32,10 +32,11 @@ struct WeekLayout {
         let calendar = width - Chart.gutter
         widths = (0..<7).map { day in
             guard let today else { return calendar / 7 }
-            let past = CGFloat(today) * 84, coming = CGFloat(6 - today)
+            // In a narrow window, today leaves the other days what a past one takes.
+            let past = CGFloat(today) * 84, coming = CGFloat(6 - today), open = min(220, calendar - 6 * 84)
             if day < today { return 84 }
-            if day == today { return coming == 0 ? calendar - past : 220 }
-            return (calendar - past - 220) / coming
+            if day == today { return coming == 0 ? calendar - past : open }
+            return (calendar - past - open) / coming
         }
         var x = Chart.gutter
         starts = widths.map { width in defer { x += width }; return x }
@@ -383,6 +384,7 @@ private struct ReviewSteps: View {
     let store: AppStore
     let week: WeekSnapshot
     let isWide: Bool
+    var isShort = false
 
     var body: some View {
         ForEach(ReviewStep.allCases, id: \.self) { step in
@@ -391,7 +393,8 @@ private struct ReviewSteps: View {
                 Checkbox(name: step.title, isOn: isOn) { Task { await store.changeReview { $0.toggle(step) } } }
                     .disabled(week.review.isComplete || store.isUnreachable)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(step.title).foregroundStyle(isOn ? (isWide ? theme.text2 : theme.text3) : theme.text)
+                    Text(isShort ? step.shortTitle : step.title)
+                        .foregroundStyle(isOn ? (isWide ? theme.text2 : theme.text3) : theme.text).help(isShort ? step.title : "")
                     if let finding {
                         GapCount(
                             store: store, gaps: week.life.gaps(finding.scope), scope: finding.scope,
@@ -431,8 +434,16 @@ private struct WeekFooter: View {
     /// The one that the review is of.
     let week: WeekSnapshot
     var body: some View {
+        GeometryReader { space in
+            // In a narrow window, the whole titles take more lines than there is height for.
+            content(isShort: space.size.width < 1150).frame(height: space.size.height)
+        }
+        .modifier(FooterBar(height: 74))
+    }
+
+    private func content(isShort: Bool) -> some View {
         let done = week.review.done.count, reflections = week.reflections.count
-        HStack(spacing: 20) {
+        return HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Weekly review").type(14, 650)
                 Group {
@@ -440,7 +451,7 @@ private struct WeekFooter: View {
                     if done > 0 { Text("\(done) of \(ReviewStep.allCases.count)") }
                 }.type(12.5).foregroundStyle(theme.text2)
             }.fixedSize()
-            ReviewSteps(store: store, week: week, isWide: false)
+            ReviewSteps(store: store, week: week, isWide: false, isShort: isShort)
             VStack(spacing: 3) {
                 TextButton(title: "Open review") { store.openReview() }
                 if reflections > 0 {
@@ -449,7 +460,6 @@ private struct WeekFooter: View {
             }.fixedSize()
             ReviewButton(store: store, review: week.review).disabled(store.isUnreachable)
         }
-        .modifier(FooterBar(height: 74))
     }
 }
 
@@ -464,18 +474,23 @@ struct ReviewDrawer: View {
                 Spacer()
                 IconButton(name: "Close weekly review", glyph: .close) { store.closeReview() }
             }
-            Text(subtitle).foregroundStyle(theme.text2)
-            VStack(alignment: .leading, spacing: 0) { ReviewSteps(store: store, week: week, isWide: true) }
-            Text("What you wrote").type(14, 650).padding(.top, 8)
-            let written = week.reflections
-            if written.isEmpty { Text("No reflections this week.").foregroundStyle(theme.text3) }
-            ForEach(written, id: \.day) { day, text in
-                HStack(alignment: .top, spacing: 0) {
-                    Text(day.weekdayShort).type(13.5, 600).foregroundStyle(theme.text2)
-                        .frame(width: 44, alignment: .leading)
-                    Text(text).fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            // Notes and the buttons stay, however much was written.
+            FittingScroll(margin: 4) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(subtitle).foregroundStyle(theme.text2)
+                    VStack(alignment: .leading, spacing: 0) { ReviewSteps(store: store, week: week, isWide: true) }
+                    Text("What you wrote").type(14, 650).padding(.top, 8)
+                    let written = week.reflections
+                    if written.isEmpty { Text("No reflections this week.").foregroundStyle(theme.text3) }
+                    ForEach(written, id: \.day) { day, text in
+                        HStack(alignment: .top, spacing: 0) {
+                            Text(day.weekdayShort).type(13.5, 600).foregroundStyle(theme.text2)
+                                .frame(width: 44, alignment: .leading)
+                            Text(text).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.layoutPriority(1)
             HStack {
                 Text("Notes").type(14, 650)
                 Spacer()
@@ -483,7 +498,7 @@ struct ReviewDrawer: View {
             }.padding(.top, 8)
             TextArea(
                 name: "Weekly notes", text: $store.notes, prompt: "What did this week teach you?", fills: true,
-                isReadOnly: week.review.isComplete, startsFocused: true, leave: store.saveOpenText
+                isReadOnly: week.review.isComplete || store.isCompleting, startsFocused: true, leave: store.saveOpenText
             )
             .frame(minHeight: 70)
             HStack(spacing: 8) {

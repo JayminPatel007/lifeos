@@ -20,14 +20,14 @@ It needs macOS 15 and the Command Line Tools. Xcode is optional: `@State` ships 
 swift run --package-path mac LifeOS
 ```
 
-The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last.
+The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last. `--zoom 150` opens it at 150%, from 100 to 200, and leaves the size you chose yourself as it is.
 
 ```sh
-swift test --package-path mac    # the rules
+swift test --package-path mac    # the rules, and the contrast of the colors
 scripts/mac-e2e.sh               # the app against the real server, with screenshots in artifacts/e2e/mac
 ```
 
-The scenarios run at the same time, each with its own database, server, and app. Name one to run it alone, as in `scripts/mac-e2e.sh changes`.
+The scenarios run eight at a time, each with its own database, server, and app. Name one to run it alone, as in `scripts/mac-e2e.sh changes`.
 
 | Scenario | Checks |
 | --- | --- |
@@ -39,6 +39,8 @@ The scenarios run at the same time, each with its own database, server, and app.
 | `planning` | Planning ahead and reviewing: from a Goal to its first Action, the stars of a coming day, the review beside next week, and from each count to what it counts |
 | `typing` | Leaving typed text in every way, from another screen to quitting, and that none is lost. Also what the app says about a wrong or unlikely value, and when it stops |
 | `keyboard` | The cursor in the field where typing is expected, Tab in reading order, and moving an Action without the mouse |
+| `knowledge` | Interactions, NeuroBits and the Actions they are for, and finding what is half remembered |
+| `zoom` | The keys that change the size, and that nothing is cut off at the largest size in the smallest window, on every screen and in its menus and forms |
 | `first-use` | Empty screens, and building a life from nothing |
 
 They need Accessibility permission for your terminal, in System Settings > Privacy & Security, and an unlocked screen.

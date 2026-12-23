@@ -263,7 +263,7 @@ struct DuoCycleScreen: View {
                 .frame(maxWidth: .infinity).frame(height: 30)
                 .background {
                     RoundedRectangle(cornerRadius: 6).fill(isDone ? theme.done : .clear)
-                        .strokeBorder(isDone ? .clear : isCurrent ? theme.text : theme.line, lineWidth: isCurrent ? 2 : 1)
+                        .strokeBorder(isDone ? .clear : isCurrent ? theme.text : theme.text3, lineWidth: isCurrent ? 2 : 1)
                 }
                 Text(week.short).type(12).foregroundStyle(theme.text3).lineLimit(1)
             }

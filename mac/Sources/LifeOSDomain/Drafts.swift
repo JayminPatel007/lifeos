@@ -60,13 +60,15 @@ public struct Drafts<Record: Written>: Equatable, Sendable {
     }
     public var unsavedKeys: [Record.Key] { drafts.keys.filter { unsaved($0) != nil } }
 
-    /// Forgets what was saved, and keeps what was typed since.
-    public mutating func didSave(_ saved: Record) {
+    /// Forgets what was saved, and moves what was typed since onto what the server `stored`.
+    /// Without that, the next save would have the version before this one, and be refused.
+    public mutating func didSave(_ saved: Record, as stored: Record) {
         guard let draft = drafts[saved.key] else { return }
         if trimmed(draft.record.texts) == trimmed(saved.texts) {
             drafts[saved.key] = nil
         } else {
-            drafts[saved.key]?.began = saved.texts
+            drafts[saved.key]?.began = stored.texts
+            refresh(stored)
         }
     }
 

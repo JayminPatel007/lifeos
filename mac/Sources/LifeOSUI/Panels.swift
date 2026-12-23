@@ -57,7 +57,7 @@ struct PanelLayer: View {
         }
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
             for view in subviews {
-                let size = view.sizeThatFits(.unspecified)
+                let size = view.sizeThatFits(ProposedViewSize(width: nil, height: bounds.height - 16))
                 let below = anchor.maxY + 4
                 let y = below + size.height <= bounds.height - 8 ? below : max(8, anchor.minY - 4 - size.height)
                 let x = min(max(8, anchor.minX), bounds.width - 8 - size.width)
@@ -71,7 +71,7 @@ private struct PanelBox<Content: View>: View {
     @Environment(\.theme) private var theme
     @ViewBuilder let content: Content
     var body: some View {
-        content
+        FittingScroll { content }.clipShape(.rect(cornerRadius: 12))
             .background(theme.panel, in: .rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.text3, lineWidth: 1) }
             // Clicks between the controls stay in the menu.

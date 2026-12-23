@@ -37,7 +37,7 @@ struct DayScreen: View {
 
     /// Shapes where the rows and cards will be.
     private var skeleton: some View {
-        HStack(alignment: .top, spacing: DayLayout.curveGap) {
+        HStack(alignment: .top, spacing: DayLayout.curveGap(1152)) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array([0.62, 0.48, 0.55, 0, 0.4, 0.58, 0.51, 0.44, 0.6].enumerated()), id: \.offset) { _, share in
                     HStack(spacing: 12) {
@@ -77,7 +77,7 @@ struct DayScreen: View {
                         }
                     }
                     .accessibilityHidden(true)
-                    HStack(alignment: .top, spacing: DayLayout.curveGap) {
+                    HStack(alignment: .top, spacing: DayLayout.curveGap(width)) {
                         list(snapshot, plan)
                         cards(plan, snapshot.life)
                     }
@@ -145,6 +145,7 @@ struct DayScreen: View {
                 ) { store.open(card.goal) } label: {
                     GoalCardView(card: card, isHot: card.id == hot, openDay: store.day, hasButton: hasButton)
                 }
+                .accessibilityValue(card.weekText)
                 // Beside the card's own button, because a button inside another cannot be pressed.
                 .overlay(alignment: .topLeading) {
                     if hasButton {
@@ -203,7 +204,7 @@ private struct DayHeader: View {
             }
             if store.day < store.today { Spacer(minLength: 0) } else { newAction.padding(.leading, 14) }
             if let failure = store.failure, failure.subject == nil, store.dialog == nil {
-                Text(failure.message).type(13.5).foregroundStyle(theme.error).lineLimit(1).layoutPriority(1)
+                Text(failure.message).type(13.5).foregroundStyle(theme.error).lineLimit(1).layoutPriority(1).help(failure.message)
             }
             HStack {
                 if let plan = store.plan, let alignment = store.snapshot?.alignment {
@@ -227,11 +228,9 @@ private struct DayHeader: View {
         let alignment = store.snapshot?.alignment
         return HStack(spacing: 11) {
             Icon(glyph: .plus).foregroundStyle(theme.text3)
-            TextField("New Action", text: $store.draftTitle, prompt: Text("New Action").foregroundStyle(theme.text3))
-                .textFieldStyle(.plain).type(13.5).foregroundStyle(theme.text)
+            PlainField(name: "New Action", text: $store.draftTitle, prompt: "New Action").type(13.5)
                 .focused($isTyping)
                 .onSubmit { Task { await store.addAction() } }
-                .accessibilityLabel("New Action")
             if let bit = store.life?.neuroBits.first(where: { $0.id == store.draftNeuroBit }) {
                 PlainButton("Leave out \(bit.title)") { store.draftNeuroBit = nil } label: {
                     HStack(spacing: 6) {
@@ -254,7 +253,7 @@ private struct DayHeader: View {
                 chosen: alignment?.projects.first { $0.id == store.draftProject && $0.isActive }?.title ?? "No project",
                 choices: alignment.map { Choice.projects($0, chosen: store.draftProject) { store.draftProject = $0 } } ?? [])
         }
-        .padding(.horizontal, 12).frame(minWidth: 300, maxWidth: .infinity).frame(height: 36)
+        .padding(.horizontal, 12).frame(minWidth: 200, maxWidth: .infinity).frame(height: 36)
         .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
         .answers(.newAction, of: store) { isTyping = true }
         .disabled(store.isUnreachable)
@@ -361,13 +360,13 @@ private struct ActionRow: View {
                 Icon(glyph: .star, size: 15, filled: isOn).foregroundStyle(isOn ? theme.star : theme.text3)
                     .frame(width: 16).contentShape(.rect)
             }
-            .buttonStyle(.plain).disabled(store.isUnreachable)
+            .buttonStyle(AsDrawn()).disabled(store.isUnreachable)
             .accessibilityLabel("Star \(action.title.text)").accessibilityValue(isOn ? "on" : "off")
         } else if snapshot.day == store.today, snapshot.life.openSuccess.contains(action.id) {
             Button { Task { await store.toggleStar(action) } } label: {
                 Icon(glyph: .star, size: 15).foregroundStyle(theme.star).frame(width: 16).contentShape(.rect)
             }
-            .buttonStyle(.plain).disabled(store.isUnreachable)
+            .buttonStyle(AsDrawn()).disabled(store.isUnreachable)
             .help("A success Action of \(action.doDate.short(today: store.today)). Star it for today.")
             .accessibilityLabel("Star \(action.title.text) for today")
             .accessibilityValue("was a success Action")
@@ -419,47 +418,51 @@ private struct GoalCardView: View {
     let openDay: Day
     let hasButton: Bool
     static let margin: CGFloat = 15.5
-    /// What the squares and the days to target leave.
-    static let textWidth: CGFloat = DayLayout.cardWidth - 2 * margin - 114
+    private static let square: CGFloat = 14, gap: CGFloat = 3
+    /// What the squares leave.
+    static let textWidth: CGFloat = DayLayout.cardWidth - 2 * margin - 12 - (7 * square + 6 * gap)
 
     var body: some View {
         GoalCardBox(
             small: card.aspiration.title, title: card.goal.title, status: card.status, hue: card.hue, isHot: isHot,
             isDry: card.isDry, measure: card.measure, room: hasButton ? 78 : 0
         ) {
-            VStack(alignment: .trailing, spacing: 6) {
+            VStack(alignment: .trailing, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("\(abs(card.daysToTarget))").type(20, 700)
                     Text(card.daysText).type(12).foregroundStyle(card.isLate ? theme.attention : theme.text2)
                 }.fixedSize().frame(height: 24)
-                HStack(spacing: 3) {
+                HStack(spacing: Self.gap) {
                     ForEach(card.squares.indices, id: \.self) { index in
-                        square(card.squares[index], isOpenDay: index == openDay.weekday)
+                        let isOpenDay = index == openDay.weekday
+                        VStack(spacing: 4) {
+                            Text(Weekdays.names[index].prefix(1)).type(12, isOpenDay ? 700 : 400)
+                                .foregroundStyle(isOpenDay ? theme.text : theme.text2).fixedSize().frame(width: Self.square, height: 11)
+                            square(card.squares[index]).frame(width: Self.square, height: Self.square)
+                                .overlay {
+                                    if isOpenDay {
+                                        RoundedRectangle(cornerRadius: 5.5).strokeBorder(theme.text, lineWidth: 1.5).padding(-2.5)
+                                    }
+                                }
+                        }
                     }
                 }
+                .help(card.weekText)
             }
         }
         .frame(width: DayLayout.cardWidth, height: DayLayout.height(of: card))
     }
 
-    private func square(_ square: DayPlan.Square, isOpenDay: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 3)
-        let fill: Color =
-            switch square {
-            case .empty: theme.raised
-            case .planned: .clear
-            case .done(1): theme.edge(card.hue)
-            case .done(2): theme.strong(card.hue)
-            case .done: theme.hue(card.hue)
-            }
-        return shape.fill(fill)
-            .overlay { if square == .planned { shape.strokeBorder(theme.hue(card.hue), lineWidth: 1.5) } }
-            .overlay {
-                if isOpenDay {
-                    RoundedRectangle(cornerRadius: 5.5).strokeBorder(theme.text, lineWidth: 1.5).padding(-2.5)
-                }
-            }
-            .frame(width: 12, height: 12)
+    /// Each kind has a shape of its own, so that none is told by its color alone.
+    @ViewBuilder private func square(_ square: DayPlan.Square) -> some View {
+        switch square {
+        case .empty: RoundedRectangle(cornerRadius: 3).strokeBorder(theme.text3, lineWidth: 1)
+        // As a planned Action looks on a calendar.
+        case .planned: Circle().strokeBorder(theme.hue(card.hue), lineWidth: 2.5).padding(1)
+        case .done(let count):
+            RoundedRectangle(cornerRadius: 3).fill(theme.hue(card.hue))
+                .overlay { Text(count > 9 ? "9+" : "\(count)").type(12, 700).foregroundStyle(theme.onHue).fixedSize() }
+        }
     }
 }
 
@@ -547,10 +550,12 @@ struct TrackerInput: View {
                     PlainButton("\(tracker.name) \(n)") {
                         Task { await store.record(.scale(n), for: tracker) }
                     } label: {
-                        Dots(point: point).dot(n <= point).scaleEffect((isLarge ? 17 : 15) / 9)
-                            .frame(width: isLarge ? 17 : 15, height: isLarge ? 17 : 15)
+                        Dot(isOn: n <= point, size: isLarge ? 17 : 15)
                     }
                     .accessibilityAddTraits(n == point ? .isSelected : [])
+                }
+                if isLarge, let words = text(of: snapshot.values[tracker.id], tracker) {
+                    Text(words).foregroundStyle(theme.text2).padding(.leading, 3)
                 }
             }
         case .yesNo:
@@ -573,9 +578,8 @@ private struct NumberField: View {
     let save: () -> Void
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: isLarge ? 6 : 5)
-        TextField(name, text: $text, prompt: Text(prompt).foregroundStyle(theme.text3))
-            .textFieldStyle(.plain).multilineTextAlignment(.trailing).foregroundStyle(theme.text)
-            .focused($isFocused).onSubmit(save).accessibilityLabel(name)
+        PlainField(name: name, text: $text, prompt: prompt, alignment: .trailing)
+            .focused($isFocused).onSubmit(save)
             .onChange(of: isFocused) { if !isFocused { save() } }
             .padding(.horizontal, 7).frame(width: isLarge ? 54 : 46, height: isLarge ? 28 : 26)
             .background(theme.raised, in: shape)
@@ -599,33 +603,37 @@ struct EndOfDayPanel: View {
                 Text("End of day").type(20, 650)
                 Text(snapshot.day.long(today: store.today)).type(20).foregroundStyle(theme.text3)
             }.frame(height: 26)
-            let trackers = snapshot.life.activeTrackers
-            if trackers.isEmpty { Text("No Trackers yet.").foregroundStyle(theme.text3) }
-            LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 36), GridItem(.flexible())], alignment: .leading, spacing: 6
-            ) {
-                ForEach(trackers) { tracker in
-                    HStack(spacing: 8) {
-                        Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        // At its full width, so that words after a number stay clear of the ×.
-                        TrackerInput(store: store, snapshot: snapshot, tracker: tracker, isLarge: true).fixedSize()
-                        let hasValue = snapshot.values[tracker.id] != nil || store.numberError(for: tracker) != nil
-                        PlainButton("Clear \(tracker.name)") { Task { await store.record(nil, for: tracker) } } label: {
-                            Icon(glyph: .close).foregroundStyle(theme.text3).frame(width: 18, height: 28)
+            FittingScroll(margin: 4) {
+                VStack(alignment: .leading, spacing: 14) {
+                    let trackers = snapshot.life.activeTrackers
+                    if trackers.isEmpty { Text("No Trackers yet.").foregroundStyle(theme.text3) }
+                    LazyVGrid(
+                        columns: [GridItem(.flexible(), spacing: 36), GridItem(.flexible())], alignment: .leading, spacing: 6
+                    ) {
+                        ForEach(trackers) { tracker in
+                            HStack(spacing: 8) {
+                                Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                // At its full width, so that words after a number stay clear of the ×.
+                                TrackerInput(store: store, snapshot: snapshot, tracker: tracker, isLarge: true).fixedSize()
+                                let hasValue = snapshot.values[tracker.id] != nil || store.numberError(for: tracker) != nil
+                                PlainButton("Clear \(tracker.name)") { Task { await store.record(nil, for: tracker) } } label: {
+                                    Icon(glyph: .close).foregroundStyle(theme.text3).frame(width: 18, height: 28)
+                                }
+                                .opacity(hasValue ? 1 : 0).disabled(!hasValue).accessibilityHidden(!hasValue)
+                            }
+                            .frame(height: 34)
                         }
-                        .opacity(hasValue ? 1 : 0).disabled(!hasValue).accessibilityHidden(!hasValue)
                     }
-                    .frame(height: 34)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(store.reflectionQuestion).type(14, 650)
+                            Spacer()
+                            SaveStatus(text: store.textStatus)
+                        }
+                        TextArea(name: "Long reflection", text: $store.reflection, lines: 4, startsFocused: true, leave: store.saveOpenText)
+                    }
                 }
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(store.reflectionQuestion).type(14, 650)
-                    Spacer()
-                    SaveStatus(text: store.textStatus)
-                }
-                TextArea(name: "Long reflection", text: $store.reflection, lines: 4, startsFocused: true, leave: store.saveOpenText)
             }
             HStack(spacing: 8) {
                 PlainButton { store.go(.trackers) } label: {

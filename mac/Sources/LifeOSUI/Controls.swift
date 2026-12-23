@@ -95,6 +95,8 @@ struct TextButton: View {
     var glyph: Icon.Glyph?
     /// What a screen reader says, when the title alone is not enough.
     var name: String?
+    /// Takes all the width there is.
+    var fills = false
     let action: () -> Void
 
     private var height: CGFloat {
@@ -116,16 +118,18 @@ struct TextButton: View {
                     Text(title).type(12.5, 600)
                 }
                 .fixedSize()
-                .foregroundStyle(isPrimary ? theme.onAccent : theme.text)
+                // One that is off looks the same whether or not it is primary, and can still be read.
+                .foregroundStyle(!isEnabled ? theme.text3 : isPrimary ? theme.onAccent : theme.text)
                 .padding(.horizontal, size == .page ? 16 : 10)
-                .frame(height: height)
+                .frame(maxWidth: fills ? .infinity : nil).frame(height: height)
                 .background(
-                    isPrimary ? (isHot ? theme.accentHover : theme.accent) : (isHot ? theme.raisedHover : theme.raised),
+                    isPrimary && isEnabled
+                        ? (isHot ? theme.accentHover : theme.accent) : (isHot ? theme.raisedHover : theme.raised),
                     in: .rect(cornerRadius: 6)
                 )
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain).opacity(isEnabled ? 1 : 0.45)
+            .buttonStyle(AsDrawn())
             .animation(.linear(duration: 0.08), value: isHot)
             .accessibilityLabel(name ?? title)
         }
@@ -142,27 +146,37 @@ struct IconButton: View {
     var body: some View {
         Hovering { hovering in
             Button(action: action) {
-                Icon(glyph: glyph).foregroundStyle(theme.text).frame(width: size, height: size)
+                Icon(glyph: glyph).foregroundStyle(isEnabled ? theme.text : theme.text3).frame(width: size, height: size)
                     .background(hovering && isEnabled ? theme.raisedHover : theme.raised, in: .rect(cornerRadius: 6))
                     .contentShape(.rect)
             }
-            .buttonStyle(.plain).opacity(isEnabled ? 1 : 0.45)
+            .buttonStyle(AsDrawn())
             .animation(.linear(duration: 0.08), value: hovering)
             .accessibilityLabel(name)
         }
     }
 }
 
+/// Leaves the look to the label. The plain style makes a button that is off so pale that it cannot be read.
+struct AsDrawn: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
 /// Anything that can be clicked and draws itself. It takes the size of its label.
 struct PlainButton<Label: View>: View {
     let name: String?
+    /// The label shows by itself that the button is off.
+    let drawsOff: Bool
     let action: () -> Void
     @ViewBuilder let label: Label
-    init(_ name: String? = nil, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
-        (self.name, self.action, self.label) = (name, action, label())
+    init(_ name: String? = nil, drawsOff: Bool = false, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        (self.name, self.drawsOff, self.action, self.label) = (name, drawsOff, action, label())
     }
     var body: some View {
-        let button = Button(action: action) { label.contentShape(.rect) }.buttonStyle(.plain)
+        let button = Button(action: action) { label.contentShape(.rect) }
+        if drawsOff { named(button.buttonStyle(AsDrawn())) } else { named(button.buttonStyle(.plain)) }
+    }
+    @ViewBuilder private func named(_ button: some View) -> some View {
         if let name { button.accessibilityLabel(name) } else { button }
     }
 }
@@ -179,6 +193,7 @@ struct MenuButton<Label: View>: View {
 
 struct Checkbox: View {
     @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
     let name: String
     let isOn: Bool
     var isSaving = false
@@ -188,13 +203,13 @@ struct Checkbox: View {
             Button(action: action) {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(isOn ? theme.done : .clear)
-                    .strokeBorder(isOn ? theme.done : hovering ? theme.text : theme.text3, lineWidth: 1.5)
+                    .strokeBorder(isOn ? theme.done : hovering && isEnabled ? theme.text : theme.text3, lineWidth: 1.5)
                     .overlay { if isOn { Icon(glyph: .check, size: 11).foregroundStyle(theme.bg) } }
                     .frame(width: 16, height: 16)
                     // The clickable area is 28 square, and the layout stays 16.
                     .padding(6).contentShape(.rect).padding(-6)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(AsDrawn())
             .opacity(isSaving ? 0.45 : 1)
             .disabled(isSaving)
             .accessibilityLabel(name)
@@ -205,6 +220,7 @@ struct Checkbox: View {
 
 struct SegmentedControl<Value: Hashable>: View {
     @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
     struct Size {
         let height, padding, radius, track, weight, chosenWeight: CGFloat
         static var large: Size { Size(height: 28, padding: 16, radius: 6, track: 8, weight: 500, chosenWeight: 650) }
@@ -224,13 +240,13 @@ struct SegmentedControl<Value: Hashable>: View {
             ForEach(segments, id: \.value) { segment in
                 let isOn = segment.value == chosen
                 Hovering { hovering in
-                    PlainButton(name.isEmpty ? segment.title : "\(name) \(segment.title)") {
+                    PlainButton(name.isEmpty ? segment.title : "\(name) \(segment.title)", drawsOff: true) {
                         choose(segment.value)
                     } label: {
                         Text(segment.title).type(13.5, isOn ? size.chosenWeight : size.weight).fixedSize()
-                            .foregroundStyle(isOn ? theme.onAccent : hovering ? theme.text : theme.text2)
+                            .foregroundStyle(isOn ? theme.onAccent : hovering && isEnabled ? theme.text : theme.text2)
                             .padding(.horizontal, size.padding).frame(height: size.height)
-                            .background(isOn ? theme.accent : .clear, in: .rect(cornerRadius: size.radius))
+                            .background(isOn ? (isEnabled ? theme.accent : theme.text2) : .clear, in: .rect(cornerRadius: size.radius))
                     }
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
@@ -243,14 +259,20 @@ struct SegmentedControl<Value: Hashable>: View {
 
 /// Up to five, such as an energy of 3.
 struct Dots: View {
-    @Environment(\.theme) private var theme
     let point: Int
+    var body: some View {
+        HStack(spacing: 4) { ForEach(1...5, id: \.self) { Dot(isOn: $0 <= point) } }
+    }
+}
+
+/// Full up to the point that was chosen, and a ring after it.
+struct Dot: View {
+    @Environment(\.theme) private var theme
+    let isOn: Bool
     var size: CGFloat = 9
     var body: some View {
-        HStack(spacing: 4) { ForEach(1...5, id: \.self) { dot($0 <= point) } }
-    }
-    func dot(_ isOn: Bool) -> some View {
-        Circle().fill(isOn ? theme.accent : .clear).strokeBorder(isOn ? theme.accent : theme.text3, lineWidth: 1)
+        Circle().fill(isOn ? theme.accent : .clear)
+            .strokeBorder(isOn ? theme.accent : theme.text3, lineWidth: size > 9 ? 1.5 : 1)
             .frame(width: size, height: size)
     }
 }
@@ -268,6 +290,31 @@ struct Stars: View {
 }
 
 // MARK: Fields
+
+/// Text to type in, without a box. It draws its placeholder itself: the system gives one a gray
+/// of its own, whatever color it is asked for, and an even paler one while the field has the keyboard.
+struct PlainField: View {
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+    let name: String
+    @Binding var text: String
+    let prompt: String
+    var axis = Axis.horizontal
+    var alignment = TextAlignment.leading
+    var color: Color?
+    var body: some View {
+        TextField(name, text: $text, prompt: Text(verbatim: ""), axis: axis)
+            .textFieldStyle(.plain).multilineTextAlignment(alignment)
+            .foregroundStyle(isEnabled ? color ?? theme.text : theme.text2)
+            .frame(maxWidth: .infinity)
+            .background(alignment: alignment == .trailing ? .topTrailing : .topLeading) {
+                if text.isEmpty {
+                    Text(prompt).foregroundStyle(theme.text3).lineLimit(1).truncationMode(.tail).accessibilityHidden(true)
+                }
+            }
+            .accessibilityLabel(name).accessibilityHint(prompt == name ? "" : prompt)
+    }
+}
 
 /// A field's box: 36 high on `raised`, with the ring and the outline of its state.
 struct FieldBox: ViewModifier {
@@ -303,9 +350,8 @@ struct Field: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField(name, text: $text, prompt: Text(prompt).foregroundStyle(theme.text3), axis: grows ? .vertical : .horizontal)
-                .textFieldStyle(.plain).type(13.5).foregroundStyle(theme.text)
-                .focused($isFocused).accessibilityLabel(name)
+            PlainField(name: name, text: $text, prompt: prompt, axis: grows ? .vertical : .horizontal)
+                .type(13.5).focused($isFocused)
                 .onSubmit {
                     submit()
                     if leave != nil { isFocused = false }
@@ -432,14 +478,13 @@ struct AddField: View {
         Kept(store: store, name: name, initial: "", isTyped: { !$0.isEmpty }) { text, finish in
             HStack(spacing: 11) {
                 Icon(glyph: .plus).foregroundStyle(theme.text3)
-                TextField(name, text: text, prompt: Text(name).foregroundStyle(theme.text3))
-                    .textFieldStyle(.plain).type(13.5).focused($isFocused).accessibilityLabel(name)
+                PlainField(name: name, text: text, prompt: name).type(13.5).focused($isFocused)
                     .onSubmit {
                         submit(text.wrappedValue)
                         finish(nil)
                     }
             }
-            .padding(.horizontal, 12).frame(width: 330, height: 36)
+            .padding(.horizontal, 12).frame(minWidth: 200, maxWidth: 330).frame(height: 36)
             .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
         }
     }
@@ -471,23 +516,22 @@ struct TopicPicker: View {
         if topics.isEmpty { Text("No Topics yet.").foregroundStyle(theme.text3).frame(height: 28) }
         Flow(spacing: 6) {
             ForEach(topics) { topic in
-                let isOn = chosen.contains(topic.id)
-                PlainButton(topic.title) {
+                let isOn = chosen.contains(topic.id), isOff = !isOn && chosen.count >= Topic.maxPerItem
+                PlainButton(topic.title, drawsOff: true) {
                     toggle(topic.id)
                 } label: {
                     HStack(spacing: 6) {
                         if isOn { Icon(glyph: .check, size: 13) }
                         Text(topic.title).type(13, isOn ? 600 : 400).lineLimit(1)
                     }
-                    .foregroundStyle(isOn ? theme.onAccent : theme.text2)
+                    .foregroundStyle(isOn ? theme.onAccent : isOff ? theme.text3 : theme.text2)
                     .padding(.horizontal, 11).frame(height: 28)
                     .background {
                         RoundedRectangle(cornerRadius: 6).fill(isOn ? theme.accent : .clear)
-                            .strokeBorder(isOn ? .clear : theme.text3, lineWidth: 1)
+                            .strokeBorder(isOn ? .clear : isOff ? theme.line : theme.text3, lineWidth: 1)
                     }
                 }
-                .disabled(!isOn && chosen.count >= Topic.maxPerItem)
-                .opacity(!isOn && chosen.count >= Topic.maxPerItem ? 0.45 : 1)
+                .disabled(isOff)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
@@ -533,6 +577,25 @@ struct Flow: Layout {
             (row, widest) = (max(row, size.height), max(widest, x - spacing))
         }
         return (points, CGSize(width: widest, height: y + row))
+    }
+}
+
+/// As high as its content, and never higher than the room there is. What does not fit scrolls.
+struct FittingScroll<Content: View>: View {
+    /// Room around the content for the focus rings, which a part that scrolls would cut off.
+    var margin: CGFloat = 0
+    @ViewBuilder let content: Content
+    var body: some View {
+        Fitting { ScrollView(.vertical) { content.padding(margin) }.scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true) }.padding(-margin)
+    }
+    private struct Fitting: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            let whole = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return CGSize(width: whole.width, height: min(whole.height, proposal.height ?? .infinity))
+        }
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        }
     }
 }
 

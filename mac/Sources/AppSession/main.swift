@@ -12,7 +12,7 @@ import LifeOSServer
 let keyCodes: [String: CGKeyCode] = [
     "return": 36, "tab": 48, "space": 49, "delete": 51, "escape": 53, "left": 123, "right": 124, "down": 125, "up": 126,
     "a": 0, "c": 8, "v": 9, "x": 7, "z": 6, "l": 37, "n": 45, "1": 18, "2": 19, "3": 20, "4": 21, "f": 3, "k": 40,
-    "s": 1, "w": 13, ",": 43, "=": 24, "-": 27,
+    "s": 1, "w": 13, ",": 43, "=": 24, "-": 27, "0": 29,
 ]
 
 /// `cmd+shift+l` as a key and its modifiers.

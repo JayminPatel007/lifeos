@@ -108,12 +108,13 @@ private struct DialogBox<Content: View>: View {
             }
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).type(20, 650).frame(height: 26).accessibilityAddTraits(.isHeader)
-                content(submit)
+                FittingScroll(margin: 4) { VStack(alignment: .leading, spacing: 14) { content(submit) } }
                 if store.isAskingToDiscard { question } else { buttons(isSaving, submit) }
             }
             .type(13.5).padding(24).frame(width: width)
             .background(theme.panel, in: .rect(cornerRadius: 14))
             .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.line, lineWidth: 1) }
+            .padding(.vertical, 12)
         }
     }
 
@@ -505,7 +506,7 @@ private struct DuoCycleForm: View {
                     Field(
                         name: "Starts", text: $draft.start, prompt: "1 March", isInvalid: startError != nil,
                         startsFocused: editing == nil, submit: submit
-                    ).disabled(editing != nil).opacity(editing == nil ? 1 : 0.45)
+                    ).disabled(editing != nil)
                 }
                 ForEach(0..<DuoCycle.maxPriorities, id: \.self) { index in
                     let priority = draft.priorities[index]

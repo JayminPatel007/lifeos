@@ -25,6 +25,7 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - An interaction can have Topics of its own, up to 5, for what you talked about. The Topic's page lists it with its first line, and Topics counts it. Interactions you already have get none until you edit them. ([#106])
 - A NeuroBit has **Add an Action**, for the Action it is for, such as the page you write from a Note. The Action's row has the NeuroBit's icon, which opens it, and the NeuroBit lists its Actions under **Used in**. The Action's menu can choose a NeuroBit too. Moving, completing, or dropping the Action keeps the link, and ⌘Z takes back adding the Action or changing the link. ([#107])
 - Knowledge has a search field, for what you half remember. It looks through titles, texts, and interactions, and ⌘F opens it from any screen. ([#104])
+- Everything can be larger: **Zoom In** ⌘+, **Zoom Out** ⌘−, and **Actual Size** ⌘0 in the new View menu, up to twice the size on a large screen. LifeOS remembers it. The window can also be smaller than before. ([#129])
 
 ### Changed
 
@@ -52,12 +53,16 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - A Tracker number that is at least five times your usual one is saved, and the app says beside it what is usual, as in "Usually about 6.8 h". ([#113])
 - A form says when the target you type for a Goal or a Project is in the past. You can still use it. ([#114])
 - The field for an interaction, also when you edit one, grows with its text, so you see all of it. Return still saves, and Option-Return starts a new line. ([#96])
+- The days of the week on a Goal's card have their letters, and each shows how many Actions were done, a ring for planned ones, or an empty square. Before, they were faint shades that nothing explained. ([#120])
+- A button that you cannot press yet has plain gray text that can be read, instead of a pale copy of its colors. ([#121])
+- Placeholders, and in the light theme the stars, have more contrast. ([#129])
 
 ### Fixed
 
 - The Action menu stays open after you set a time, so you can set the date too. ([#93])
 - A reflection or a Tracker number is no longer lost when you go to another screen or quit before pressing Return. If the server is away, it is saved once the server is back. ([#81])
 - Review text is no longer lost when you go to another week or year while writing. ([#109])
+- In the light theme, the circles of a scale such as Energy are filled up to the value you chose. They looked empty there. The End of day panel also says it in words, such as "4 of 5". ([#110])
 - A half-typed interaction, Topic, Person, Tracker, or Life Aspiration is still there when you come back to its screen. ([#81])
 - ⌘N and **Add one** put the cursor in New Action from every screen. ([#83])
 - Forms open with the cursor in their first field. ([#111])
@@ -159,6 +164,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#107]: https://github.com/JayminPatel007/lifeos/issues/107
 [#108]: https://github.com/JayminPatel007/lifeos/issues/108
 [#109]: https://github.com/JayminPatel007/lifeos/issues/109
+[#110]: https://github.com/JayminPatel007/lifeos/issues/110
 [#111]: https://github.com/JayminPatel007/lifeos/issues/111
 [#112]: https://github.com/JayminPatel007/lifeos/issues/112
 [#113]: https://github.com/JayminPatel007/lifeos/issues/113
@@ -168,6 +174,8 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#117]: https://github.com/JayminPatel007/lifeos/issues/117
 [#118]: https://github.com/JayminPatel007/lifeos/issues/118
 [#119]: https://github.com/JayminPatel007/lifeos/issues/119
+[#120]: https://github.com/JayminPatel007/lifeos/issues/120
+[#121]: https://github.com/JayminPatel007/lifeos/issues/121
 [#122]: https://github.com/JayminPatel007/lifeos/issues/122
 [#123]: https://github.com/JayminPatel007/lifeos/issues/123
 [#124]: https://github.com/JayminPatel007/lifeos/issues/124
@@ -175,6 +183,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#126]: https://github.com/JayminPatel007/lifeos/issues/126
 [#127]: https://github.com/JayminPatel007/lifeos/issues/127
 [#128]: https://github.com/JayminPatel007/lifeos/issues/128
+[#129]: https://github.com/JayminPatel007/lifeos/issues/129
 [#130]: https://github.com/JayminPatel007/lifeos/issues/130
 [#131]: https://github.com/JayminPatel007/lifeos/issues/131
 [#132]: https://github.com/JayminPatel007/lifeos/issues/132

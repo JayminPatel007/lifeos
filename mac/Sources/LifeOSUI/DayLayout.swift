@@ -6,7 +6,8 @@ import LifeOSDomain
 struct DayLayout {
     static let listWidth: CGFloat = 650
     static let cardWidth: CGFloat = 362
-    static let curveGap: CGFloat = 140
+    /// In a narrow window, the curves give up their room before the list does.
+    static func curveGap(_ width: CGFloat) -> CGFloat { min(max(width - cardWidth - listWidth, 60), 140) }
     static let rowHeight: CGFloat = 29
     static let cardHeight: CGFloat = 78
     /// What a card with a Tracker is higher.
@@ -29,7 +30,7 @@ struct DayLayout {
     /// `width` is the content width. The Action list takes what is over 1152.
     init(plan: DayPlan, alignment: Alignment, entry: DailyEntry, selection: RecordID<Action>?, width: CGFloat) {
         let cardsX = width - Self.cardWidth
-        let listEnd = cardsX - Self.curveGap
+        let listEnd = cardsX - Self.curveGap(width)
         let selectedGoal = plan.actions.first { $0.id == selection }.flatMap(alignment.goal(servedBy:))?.id
         var middles: [CGFloat] = [], top = Self.cardsTop
         for card in plan.cards {
