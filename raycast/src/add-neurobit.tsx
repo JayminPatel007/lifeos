@@ -1,14 +1,25 @@
 import { Action, ActionPanel, Form, Icon } from "@raycast/api";
 import { useForm, usePromise } from "@raycast/utils";
-import { KIND_TITLES, urlProblem } from "./knowledge-model.ts";
-import { NEUROBIT_KINDS, titleProblem, type NeuroBitKind } from "./lifeos.ts";
+import { canRate, KIND_TITLES, mediaFields, STAGE_TITLES, urlProblem } from "./knowledge-model.ts";
+import {
+  MEDIA_STAGES,
+  NEUROBIT_KINDS,
+  titleProblem,
+  type MediaStage,
+  type NeuroBitKind,
+} from "./lifeos.ts";
 import { useCreate } from "./saving.ts";
 import { DevelopmentNote, FailedFields, lifeos, Reload, screenTitle } from "./screen.tsx";
 import { TopicPicker, topicsProblem } from "./topic-picker.tsx";
 
+const RATINGS = [5, 4, 3, 2, 1];
+
 interface Values {
   title: string;
   kind: string;
+  stage: string;
+  /** Empty for none. */
+  rating: string;
   url: string;
   body: string;
   topicIds: string[];
@@ -19,20 +30,39 @@ export default function AddNeuroBit() {
   const create = useCreate();
 
   const { handleSubmit, itemProps, setValue, focus } = useForm<Values>({
-    initialValues: { title: "", kind: "media", url: "", body: "", topicIds: [] },
+    initialValues: {
+      title: "",
+      kind: "media",
+      stage: "plan",
+      rating: "",
+      url: "",
+      body: "",
+      topicIds: [],
+    },
     validation: { title: titleProblem, url: urlProblem, topicIds: topicsProblem },
-    async onSubmit({ kind, ...fields }) {
+    async onSubmit({ kind: rawKind, stage, rating, ...fields }) {
+      const kind = rawKind as NeuroBitKind;
       const added = await create(fields.title, (id) =>
-        lifeos.addNeuroBit({ id, kind: kind as NeuroBitKind, ...fields }),
+        lifeos.addNeuroBit({
+          id,
+          kind,
+          ...fields,
+          ...mediaFields(kind, stage as MediaStage, rating),
+        }),
       );
       if (!added) return;
       setValue("title", "");
+      setValue("stage", "plan");
+      setValue("rating", "");
       setValue("url", "");
       setValue("body", "");
       setValue("topicIds", []);
       focus("title");
     },
   });
+
+  const isMedia = itemProps.kind.value === "media";
+  const isRatable = isMedia && canRate({ stage: itemProps.stage.value as MediaStage });
 
   return (
     <Form
@@ -47,15 +77,26 @@ export default function AddNeuroBit() {
     >
       <DevelopmentNote />
       <Form.TextField title="Title" placeholder="Why We Sleep" {...itemProps.title} />
-      <Form.Dropdown
-        title="Kind"
-        info="It never changes. New Media is in Plan."
-        {...itemProps.kind}
-      >
+      <Form.Dropdown title="Kind" info="It never changes." {...itemProps.kind}>
         {NEUROBIT_KINDS.map((kind) => (
           <Form.Dropdown.Item key={kind} value={kind} title={KIND_TITLES[kind]} />
         ))}
       </Form.Dropdown>
+      {isMedia && (
+        <Form.Dropdown title="Stage" {...itemProps.stage}>
+          {MEDIA_STAGES.map((stage) => (
+            <Form.Dropdown.Item key={stage} value={stage} title={STAGE_TITLES[stage]} />
+          ))}
+        </Form.Dropdown>
+      )}
+      {isRatable && (
+        <Form.Dropdown title="Rating" {...itemProps.rating}>
+          <Form.Dropdown.Item value="" title="None" />
+          {RATINGS.map((stars) => (
+            <Form.Dropdown.Item key={stars} value={String(stars)} title={"★".repeat(stars)} />
+          ))}
+        </Form.Dropdown>
+      )}
       <Form.TextField title="URL" placeholder="Optional" {...itemProps.url} />
       <Form.TextArea
         title="Text"

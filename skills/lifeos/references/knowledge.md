@@ -4,6 +4,7 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 
 | Command | Does |
 | --- | --- |
+| `lifeos search '<words>'` | Finds Topics, NeuroBits, People, and interactions with every word in the title or the text |
 | `lifeos topic list` | Lists every Topic with its id, and how many Goals, Actions, NeuroBits, and People link to it |
 | `lifeos topic show <id>` | Shows a Topic and everything that links to it |
 | `lifeos topic create '<title>'` | Creates a Topic. `--description '<text>'` |
@@ -12,7 +13,7 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 | `lifeos goal topics <id>` | Changes the Topics of a Goal, with the Topic flags below |
 | `lifeos neurobit list` | Lists the NeuroBits. `--kind <media, note, document>`, and for Media `--stage <plan, viewing, completed>` |
 | `lifeos neurobit show <id>` | Shows a NeuroBit with its text, the `body` |
-| `lifeos neurobit create '<title>' --kind <kind>` | Creates a NeuroBit. `--url <url>`, `--body '<text>'`, `--topic <id>` |
+| `lifeos neurobit create '<title>' --kind <kind>` | Creates a NeuroBit. `--url <url>`, `--body '<text>'`, `--topic <id>`, and for Media `--stage <plan, viewing, completed>` and, when completed, `--rating <1-5>` |
 | `lifeos neurobit edit <id>` | Changes its `--title`, `--url` or `--no-url`, `--body`, or Topics. Its kind never changes |
 | `lifeos neurobit stage <id> <viewing, completed>` | Moves Media to another stage |
 | `lifeos neurobit rate <id> <1-5>` | Rates completed Media. `--no-rating` in place of the number clears the rating |
@@ -53,6 +54,7 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 }
 ```
 
+- `search` prints `hits`, those with the words in the title first. Each has `kind` (`topic`, `neurobit`, `person`, or `interaction`), `id`, `title`, and `excerpt`, a line of the text. An interaction has the Person's name as its `title`, and also `person_id` and `on`. Run `show` for the whole text, or `person show <person_id>` for an interaction.
 - `topic show` prints `topic`, `goals`, `open_actions`, `recent_done` (the last 30 days), `neurobits`, `people`, and `interactions`, which have no notes there.
 - `person show` prints `person`, with `name`, `note`, `topics`, and `version`, and `interactions`, newest first. After a change there are no `interactions`.
 - `action topics` and `goal topics` print the changed `action` or `goal`, with its `topic_ids`.
@@ -63,18 +65,19 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 
 ## Rules
 
-- People, interactions, and notes are private. Read them only when the request needs them, and do not copy them into other tools or files. `person list` is enough to find an id.
+- When the user half remembers something, use `search` with one or two words of it. It does not look through Actions, Goals, or reflections.
+- People, interactions, and notes are private. Read them only when the request needs them, and do not copy them into other tools or files. `person list` is enough to find an id. `search` also shows lines of them.
 - Ask before you remove a Notable mark. Its note goes with it, and marking the item again puts it on the new day.
 - Ask before you replace a text that the user wrote. To add to it, use `--append`.
 - To rewrite a NeuroBit's or a Person's text, read it with `show`, and save it with `--if-version` and that `version`. Topics and interactions have no version, so read them right before you edit.
 - Look in `topic list` before you create a Topic. Two cannot have the same title. Two People can share a name, so ask which one the user means.
-- An article, a book, or a video is `media`, also one to read or watch later. New Media is in the stage `plan`.
+- An article, a book, or a video is `media`, also one to read or watch later. New Media is in the stage `plan`, unless `--stage` says otherwise.
 - Media goes to `viewing` or `completed`, and from `completed` back to `viewing`, which clears its rating. Tell the user so first. Nothing goes back to `plan`.
 - When an `--append` exits 3, it may have landed. Read the thing before you run it again, or the paragraph is there twice.
 - `lifeos` cannot delete a Topic, a NeuroBit, a Person, or an interaction. Say so.
 
 ## Examples
 
-"I finished Why We Sleep, four stars." Run `lifeos neurobit list --kind media --prod --json`, find its id, and run `lifeos neurobit stage <id> completed --prod --json` and then `lifeos neurobit rate <id> 4 --prod --json`.
+"I finished Why We Sleep, four stars." Run `lifeos neurobit list --kind media --prod --json`, find its id, and run `lifeos neurobit stage <id> completed --prod --json` and then `lifeos neurobit rate <id> 4 --prod --json`. If it is not there, run `lifeos neurobit create 'Why We Sleep' --kind media --stage completed --rating 4 --prod --json`.
 
 "I had coffee with Ana." Run `lifeos person list --prod --json`, find their id, and run `lifeos interaction add <id> --note 'Had coffee' --prod --json`.

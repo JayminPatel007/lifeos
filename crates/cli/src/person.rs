@@ -180,7 +180,7 @@ pub async fn names(server: &Server) -> Result<HashMap<String, String>, Error> {
         .collect())
 }
 
-async fn list(server: &Server) -> Result<Vec<pb::PersonSummary>, Error> {
+pub async fn list(server: &Server) -> Result<Vec<pb::PersonSummary>, Error> {
     let request = pb::ListPeopleRequest {};
     let reply = server.call(server.knowledge().list_people(request)).await?;
     Ok(reply.people)

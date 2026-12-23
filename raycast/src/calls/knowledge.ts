@@ -2,7 +2,7 @@ import { z } from "zod";
 import { longText, only, titled, type Answer, type Run } from "../cli.ts";
 
 export const NEUROBIT_KINDS = ["media", "note", "document"] as const;
-const MEDIA_STAGES = ["plan", "viewing", "completed"] as const;
+export const MEDIA_STAGES = ["plan", "viewing", "completed"] as const;
 
 const neurobitSummary = titled.extend({
   kind: z.enum(NEUROBIT_KINDS),
@@ -58,6 +58,15 @@ const notable = z.object({
   note: z.string(),
 });
 
+const searchHit = titled.extend({
+  /** An interaction has the Person's name as its title. */
+  kind: z.enum(["topic", "neurobit", "person", "interaction"]),
+  /** A line of its text, or empty. */
+  excerpt: z.string(),
+  person_id: z.string().nullable(),
+  on: z.string().nullable(),
+});
+
 const oneNeuroBit = only("neurobit", neurobit);
 const oneNotable = only("notable", notable);
 
@@ -69,6 +78,7 @@ export type ListedPerson = z.infer<typeof listedPerson>;
 export type PersonPage = z.infer<typeof personPage>;
 export type ListedTopic = z.infer<typeof listedTopic>;
 export type TopicPage = z.infer<typeof topicPage>;
+export type SearchHit = z.infer<typeof searchHit>;
 export type Notable = z.infer<typeof notable>;
 export type NotableKind = "neurobit" | "person";
 
@@ -79,6 +89,10 @@ export interface NewNeuroBit {
   url: string;
   body: string;
   topicIds: string[];
+  /** Only for Media, which is otherwise in Plan. */
+  stage?: MediaStage;
+  /** Only for completed Media. */
+  rating?: number;
 }
 
 export interface NewInteraction {
@@ -108,6 +122,8 @@ export function knowledgeCalls(run: Run) {
     person: (id: string) => run(personPage, ["person", "show", id]),
     topics: () => run(only("topics", z.array(listedTopic)), ["topic", "list"]),
     topic: (id: string) => run(topicPage, ["topic", "show", id]),
+    /** What has every word of `words` in its title or text, the best first. */
+    search: (words: string) => run(only("hits", z.array(searchHit)), ["search", "--", words]),
     notables: () => run(only("notables", z.array(notable)), ["notable", "list"]),
 
     /**
@@ -122,6 +138,8 @@ export function knowledgeCalls(run: Run) {
         [
           ...["neurobit", "create", "--id", sent.id, "--kind", sent.kind],
           ...(sent.url.trim() ? [`--url=${sent.url.trim()}`] : []),
+          ...(sent.stage ? ["--stage", sent.stage] : []),
+          ...(sent.rating ? ["--rating", String(sent.rating)] : []),
           ...args,
           ...topicFlags(sent.topicIds),
           ...["--", sent.title],
@@ -166,6 +184,8 @@ function isAsSent(stored: NeuroBit, sent: NewNeuroBit): boolean {
     stored.title === sent.title.trim() &&
     (stored.url ?? "") === sent.url.trim() &&
     stored.body === sent.body.trim() &&
+    stored.stage === (sent.stage ?? (sent.kind === "media" ? "plan" : null)) &&
+    stored.rating === (sent.rating ?? null) &&
     ids(stored.topics.map((topic) => topic.id)) === ids(sent.topicIds)
   );
 }

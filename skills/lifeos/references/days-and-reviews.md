@@ -116,7 +116,9 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
       }
     ],
     "aspirations_without_goal": 1,
+    "unserved_aspirations": [{ "id": "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", "title": "Learn Spanish" }],
     "stalled_projects": 0,
+    "projects_without_action": [],
     "duo_cycle": { "id": "0198b1c2-2222-7a10-9c44-5a1f0e6b2d71", "week": 1 },
     "trackers": [
       {
@@ -130,7 +132,7 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
 }
 ```
 
-- `aspirations_without_goal` counts Life Aspirations with no active Goal. `stalled_projects` counts Active Projects with no open Action. Both are as of now, also for a past week.
+- `unserved_aspirations` are the Life Aspirations with no active Goal, and `aspirations_without_goal` counts them. `projects_without_action` are the Active Projects with no open Action, and `stalled_projects` counts them. All are as of now, also for a past week.
 - `average` and `value` are exact text. Do not round them. A Yes/No Tracker has `yes_days` in place of an `average`.
 
 ### Do a weekly review with the user
@@ -139,10 +141,10 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
 2. Run `weekly-review show`. Say what was done, which Success Actions were not, and what the Trackers say.
 3. Go through each step that is not done, in order. Check it off with `weekly-review check <step>` once the user says that it is done.
    - `pillars`: run `lifeos pillars show`, and ask how the week fits them. This is their thinking, not yours.
-   - `aspirations-without-goal`: if there are any, compare `lifeos aspiration list` with `lifeos goal list --status active`. Name each active one without a Goal, and ask what to aim for.
-   - `stalled-projects`: if there are any, compare `lifeos projects` with the open Actions of `lifeos action list`. Ask for a next Action for each Project that has none, and add it with `lifeos action add --project <id>`.
+   - `aspirations-without-goal`: name each of the `unserved_aspirations`, and ask what to aim for.
+   - `stalled-projects`: ask for a next Action for each of the `projects_without_action`, and add it with `lifeos action add '<title>' --project <id>`.
    - `duo-cycle-priorities`: run `lifeos duo-cycle show`, and ask how each priority goes. Mark one achieved only when the user says so.
-   - `plan-next-week`: run `lifeos action list --to <next Sunday>`, and add or move Actions as the user decides.
+   - `plan-next-week`: run `lifeos action list --from <next Monday> --to <next Sunday> --days-only`, and add or move Actions as the user decides.
 4. Ask what to note, and save it with `weekly-review edit --append`.
 5. Show the notes and the steps, and ask whether to complete the review. If they say yes, run `weekly-review complete --if-version <version>` with the `version` of what you showed. Steps can stay open.
 

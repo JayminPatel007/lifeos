@@ -825,7 +825,7 @@ impl NewForm {
             Ok(NeuroBit::create(
                 NeuroBitId::new(),
                 title,
-                self.segment,
+                self.segment.new_kind(),
                 url,
                 body,
                 topics,

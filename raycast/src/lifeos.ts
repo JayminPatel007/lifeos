@@ -14,6 +14,7 @@ export {
   PRIORITIES,
   timeProblem,
   titleProblem,
+  type ListedAction,
   type NewAction,
   type OpenAction,
 } from "./calls/actions.ts";
@@ -27,7 +28,7 @@ export {
   type ShownGoal,
 } from "./calls/alignment.ts";
 export type * from "./calls/cycles.ts";
-export { NEUROBIT_KINDS } from "./calls/knowledge.ts";
+export { MEDIA_STAGES, NEUROBIT_KINDS } from "./calls/knowledge.ts";
 export type * from "./calls/knowledge.ts";
 export { valueText, type Tracker } from "./calls/trackers.ts";
 

@@ -947,6 +947,8 @@ fn run(
                     url: bit.url().map_or("", Url::as_str).to_owned(),
                     body: bit.body().to_owned(),
                     topic_ids: topic_ids(bit.topics()),
+                    stage: None,
+                    rating: None,
                 };
                 let result = runtime.block_on(knowledge.create_neuro_bit(request));
                 Reply::NeuroBitCreated(bit.id(), result.map(drop).map_err(user_message))
@@ -1453,16 +1455,29 @@ fn parse_rollup(
             Uuid::from(entry.tracker())
         )));
     }
+    let aspirations_without_goal =
+        parse_rollup_items(rollup.unserved_aspirations).map_err(unreadable)?;
+    let stalled_projects =
+        parse_rollup_items(rollup.projects_without_action).map_err(unreadable)?;
     Ok(WeekRollupView {
         rollup: WeekRollup {
             days,
-            aspirations_without_goal: rollup.aspirations_without_goal,
-            stalled_projects: rollup.stalled_projects,
+            aspirations_without_goal,
+            stalled_projects,
             duo_cycle,
             trackers,
         },
         lineup,
     })
+}
+
+fn parse_rollup_items<Id: From<Uuid>>(
+    items: Vec<pb::RollupItem>,
+) -> Result<Vec<(Id, Title)>, String> {
+    items
+        .into_iter()
+        .map(|item| Ok((parse_uuid(&item.id)?.into(), parse_title(&item.title)?)))
+        .collect()
 }
 
 /// A summary of a Tracker the lineup holds, with the tally its kind has.

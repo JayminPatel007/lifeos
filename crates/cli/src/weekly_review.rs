@@ -261,7 +261,11 @@ struct RollupView {
     /// Monday to Sunday.
     days: Vec<DayView>,
     aspirations_without_goal: u32,
+    /// Those that `aspirations_without_goal` counts.
+    unserved_aspirations: Vec<Titled>,
     stalled_projects: u32,
+    /// Those that `stalled_projects` counts.
+    projects_without_action: Vec<Titled>,
     duo_cycle: Option<CycleWeek>,
     trackers: Vec<TrackerRollup>,
 }
@@ -320,7 +324,9 @@ impl RollupView {
                 .map(|day| DayView::new(day, names))
                 .collect::<Result<_, _>>()?,
             aspirations_without_goal: rollup.aspirations_without_goal,
+            unserved_aspirations: named(rollup.unserved_aspirations),
             stalled_projects: rollup.stalled_projects,
+            projects_without_action: named(rollup.projects_without_action),
             duo_cycle: rollup.duo_cycle_id.map(|id| CycleWeek {
                 id,
                 week: rollup.duo_cycle_week,
@@ -330,6 +336,12 @@ impl RollupView {
                 .collect::<Result<_, _>>()?,
         })
     }
+}
+
+fn named(items: Vec<pb::RollupItem>) -> Vec<Titled> {
+    (items.into_iter())
+        .map(|pb::RollupItem { id, title }| Titled { id, title })
+        .collect()
 }
 
 impl DayView {
@@ -399,10 +411,24 @@ impl View for WeeklyReviewView {
 
 impl RollupView {
     fn text(&self) -> String {
-        let mut text = format!(
-            "\nLife Aspirations with no active Goal: {}\nProjects with no next Action: {}\n",
-            self.aspirations_without_goal, self.stalled_projects
-        );
+        let mut text = "\n".to_owned();
+        for (heading, count, items) in [
+            (
+                "Life Aspirations with no active Goal",
+                self.aspirations_without_goal,
+                &self.unserved_aspirations,
+            ),
+            (
+                "Projects with no next Action",
+                self.stalled_projects,
+                &self.projects_without_action,
+            ),
+        ] {
+            text += &format!("{heading}: {count}\n");
+            for Titled { id, title } in items {
+                text += &format!("  {id}  {}\n", OneLine(title));
+            }
+        }
         if let Some(CycleWeek { week, .. }) = &self.duo_cycle {
             text += &format!("Week of the DuoCycle: {week}\n");
         }

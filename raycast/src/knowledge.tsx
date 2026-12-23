@@ -6,6 +6,7 @@ import { NeuroBitActions, PersonActions } from "./knowledge-actions.tsx";
 import {
   FILTERS,
   filtered,
+  found,
   KIND_TITLES,
   linkCounts,
   markOf,
@@ -20,6 +21,7 @@ import {
   type ListedTopic,
   type NeuroBitKind,
   type Notable,
+  type SearchHit,
   type Titled,
 } from "./lifeos.ts";
 import { EmptyActions, FailedList, lifeos, Reload, screenTitle } from "./screen.tsx";
@@ -33,14 +35,29 @@ const KIND_ICONS: Record<NeuroBitKind, Icon> = {
 const readEverything = () =>
   all(lifeos.neurobits(), lifeos.people(), lifeos.topics(), lifeos.notables());
 
+/** With no words, there is nothing to look for, and the screen lists everything. */
+async function search(query: string) {
+  const hits = query.trim() ? await lifeos.search(query.trim()) : undefined;
+  return { query, hits };
+}
+
 const titlesOf = (topics: Titled[]) => topics.map(({ title }) => title);
 
 export default function SearchKnowledge() {
   const [filter, setFilter] = useState<Filter>("all");
-  const { data: answer, isLoading, revalidate } = usePromise(readEverything);
+  const [query, setQuery] = useState("");
+  const everything = usePromise(readEverything);
+  // It keeps the last hits until the next ones are there.
+  const searched = usePromise(search, [query]);
+  const answer = everything.data;
+
+  function revalidate() {
+    everything.revalidate();
+    searched.revalidate();
+  }
   const reload = <Reload reload={revalidate} />;
 
-  const neurobitItem = (neurobit: ListedNeuroBit, notables: Notable[]) => {
+  const neurobitItem = (neurobit: ListedNeuroBit, notables: Notable[], excerpt?: string) => {
     const { id, title, kind, stage, rating, topics } = neurobit;
     const mark = markOf(notables, "neurobit", id);
     return (
@@ -48,8 +65,7 @@ export default function SearchKnowledge() {
         key={id}
         icon={{ value: KIND_ICONS[kind], tooltip: KIND_TITLES[kind] }}
         title={title}
-        subtitle={titlesOf(topics).join(", ")}
-        keywords={titlesOf(topics)}
+        subtitle={excerpt || titlesOf(topics).join(", ")}
         accessories={[
           ...notableAccessory(mark),
           ...(rating === null
@@ -73,7 +89,7 @@ export default function SearchKnowledge() {
     );
   };
 
-  const personItem = (person: ListedPerson, notables: Notable[]) => {
+  const personItem = (person: ListedPerson, notables: Notable[], excerpt?: string) => {
     const { id, name, last_interaction, topics } = person;
     const mark = markOf(notables, "person", id);
     return (
@@ -81,8 +97,7 @@ export default function SearchKnowledge() {
         key={id}
         icon={Icon.Person}
         title={name}
-        subtitle={titlesOf(topics).join(", ")}
-        keywords={titlesOf(topics)}
+        subtitle={excerpt || titlesOf(topics).join(", ")}
         accessories={[
           ...notableAccessory(mark),
           ...(last_interaction
@@ -105,11 +120,12 @@ export default function SearchKnowledge() {
     );
   };
 
-  const topicItem = (topic: ListedTopic) => (
+  const topicItem = (topic: ListedTopic, excerpt?: string) => (
     <List.Item
       key={topic.id}
       icon={Icon.Hashtag}
       title={topic.title}
+      subtitle={excerpt}
       accessories={[{ text: linkCounts(topic) }]}
       actions={
         <ActionPanel>
@@ -125,13 +141,44 @@ export default function SearchKnowledge() {
     />
   );
 
+  const interactionItem = ({ id, title, excerpt, person_id, on }: SearchHit) => (
+    <List.Item
+      key={id}
+      icon={Icon.SpeechBubble}
+      title={title}
+      subtitle={excerpt}
+      accessories={on ? [{ text: dateInWords(on) }] : []}
+      actions={
+        <ActionPanel>
+          {person_id && (
+            <Action.Push
+              title="Open Person"
+              icon={Icon.Eye}
+              target={<PersonPage id={person_id} />}
+              onPop={revalidate}
+            />
+          )}
+          {reload}
+        </ActionPanel>
+      }
+    />
+  );
+
   const sections = () => {
     if (!answer) return null;
     if (!answer.ok) {
       return <FailedList error={answer.error} cannot="Cannot show Knowledge" reload={revalidate} />;
     }
     const [neurobits, people, topics, notables] = answer.value;
-    const shown = filtered({ neurobits, people, topics }, filter);
+    const { query = "", hits } = searched.data ?? {};
+    if (hits?.ok === false) {
+      return <FailedList error={hits.error} cannot="Cannot search" reload={revalidate} />;
+    }
+    const everyone = { neurobits, people, topics };
+    const matches = hits && found(everyone, hits.value, query);
+    const shown = filtered(matches ?? everyone, filter);
+    const excerptOf = ({ id }: { id: string }) => matches?.excerpts.get(id);
+    const talks = filter === "all" || filter === "people" ? (matches?.interactions ?? []) : [];
     return (
       <>
         <List.EmptyView
@@ -140,21 +187,27 @@ export default function SearchKnowledge() {
           actions={<EmptyActions reload={revalidate} />}
         />
         <List.Section title="NeuroBits">
-          {shown.neurobits.map((neurobit) => neurobitItem(neurobit, notables))}
+          {shown.neurobits.map((neurobit) => neurobitItem(neurobit, notables, excerptOf(neurobit)))}
         </List.Section>
         <List.Section title="People">
-          {shown.people.map((person) => personItem(person, notables))}
+          {shown.people.map((person) => personItem(person, notables, excerptOf(person)))}
         </List.Section>
-        <List.Section title="Topics">{shown.topics.map(topicItem)}</List.Section>
+        <List.Section title="Interactions">{talks.map(interactionItem)}</List.Section>
+        <List.Section title="Topics">
+          {shown.topics.map((topic) => topicItem(topic, excerptOf(topic)))}
+        </List.Section>
       </>
     );
   };
 
   return (
     <List
-      isLoading={isLoading}
+      isLoading={everything.isLoading || searched.isLoading}
+      filtering={false}
+      throttle
+      onSearchTextChange={setQuery}
       navigationTitle={screenTitle("Search Knowledge")}
-      searchBarPlaceholder="Search NeuroBits, People, and Topics"
+      searchBarPlaceholder="Search titles, texts, and interactions"
       searchBarAccessory={
         <List.Dropdown
           tooltip="Kind"

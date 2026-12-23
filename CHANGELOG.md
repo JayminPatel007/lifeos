@@ -16,10 +16,15 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - With `lifeos` and its skill, you can also work with your Knowledge: create and edit Topics, NeuroBits, People, and interactions, see everything that links to a Topic, move Media along and rate it, and mark what mattered as Notable. Actions and Goals can change their Topics. ([#161])
 - The Raycast extension does more. **Today** stars Actions and changes their title, priority, time, Project, NeuroBit, Topics, and day. Three new commands go through your Goals and Projects, run your Routines, and log today's Tracker values. See [raycast/README.md](raycast/README.md). ([#161])
 - In Raycast, you can write a day's reflection, mark a DuoCycle priority achieved, do a weekly review, search your Knowledge, add a NeuroBit, and log an interaction. Two more widgets show today's Trackers and the DuoCycle. A text that changed elsewhere while you typed is never overwritten. ([#161])
+- `lifeos action list --project <id>` lists the Actions of one Project, and `--days-only` leaves out the open Actions of other days, such as to see next week alone. ([#170])
+- `lifeos search <words>` finds what you half remember in your Knowledge. It looks through titles, texts, and interactions, as the search field of the app does, and answers with ids. ([#171])
+- `lifeos neurobit create` takes `--stage` and `--rating`, so one command saves a book you already finished. ([#172])
+- In Raycast, **Weekly Review** names what has no active Goal or no next Action, **Search Knowledge** also finds words in texts and interactions, **Add NeuroBit** takes a stage and a rating, and a Project shows its open Actions. ([#169], [#170], [#171], [#172])
 
 ### Changed
 
 - When you come back to the app, it shows what another program or window changed meanwhile. What you have typed and not saved stays. ([#157])
+- `lifeos weekly-review show` names the Life Aspirations with no active Goal and the Projects with no next Action, each with its id. Before, it only counted them. ([#169])
 
 ## [1.3.0] - 2026-12-24
 
@@ -240,3 +245,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#155]: https://github.com/JayminPatel007/lifeos/issues/155
 [#157]: https://github.com/JayminPatel007/lifeos/issues/157
 [#161]: https://github.com/JayminPatel007/lifeos/issues/161
+[#169]: https://github.com/JayminPatel007/lifeos/issues/169
+[#170]: https://github.com/JayminPatel007/lifeos/issues/170
+[#171]: https://github.com/JayminPatel007/lifeos/issues/171
+[#172]: https://github.com/JayminPatel007/lifeos/issues/172

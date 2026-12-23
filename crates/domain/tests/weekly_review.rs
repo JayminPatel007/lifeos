@@ -340,7 +340,7 @@ fn project(of: &Goal, status: ProjectStatus) -> Project {
 }
 
 #[test]
-fn counts_active_aspirations_with_no_active_goal_and_active_projects_with_no_open_action() {
+fn names_active_aspirations_with_no_active_goal_and_active_projects_with_no_open_action() {
     let lonely = aspiration(Activity::Active);
     let only_done_goal = aspiration(Activity::Active);
     let healthy = aspiration(Activity::Active);
@@ -353,6 +353,8 @@ fn counts_active_aspirations_with_no_active_goal_and_active_projects_with_no_ope
     let stalled = project(&goals[1], ProjectStatus::Active);
     let moving = project(&goals[1], ProjectStatus::Active);
     let paused = project(&goals[1], ProjectStatus::OnHold);
+    let without_goal = [&lonely, &only_done_goal].map(|a| (a.id(), a.title().clone()));
+    let without_action = [(stalled.id(), stalled.title().clone())];
     let open_actions: OpenActionCounts = [(moving.id(), 2), (paused.id(), 0)].into();
 
     let rollup = WeekRollup::build(
@@ -370,8 +372,8 @@ fn counts_active_aspirations_with_no_active_goal_and_active_projects_with_no_ope
         },
     );
 
-    assert_eq!(rollup.aspirations_without_goal, 2);
-    assert_eq!(rollup.stalled_projects, 1);
+    assert_eq!(rollup.aspirations_without_goal, without_goal);
+    assert_eq!(rollup.stalled_projects, without_action);
     assert_eq!(rollup.duo_cycle, None);
 }
 

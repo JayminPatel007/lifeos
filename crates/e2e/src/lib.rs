@@ -676,6 +676,8 @@ impl KnowledgeApi {
             url: url.to_owned(),
             body: body.to_owned(),
             topic_ids: topic_ids.iter().map(|id| (*id).to_owned()).collect(),
+            stage: None,
+            rating: None,
         };
         self.runtime
             .block_on(self.client.create_neuro_bit(request))

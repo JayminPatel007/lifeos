@@ -223,6 +223,8 @@ async fn create_note(life: &LifeOs, title: &str) -> String {
             url: String::new(),
             body: String::new(),
             topic_ids: vec![],
+            stage: None,
+            rating: None,
         })
         .await
         .expect("CreateNeuroBit succeeds");
@@ -366,6 +368,63 @@ async fn list_has_every_open_action_and_the_others_of_the_days() {
         (&json!("2027-02-01"), &json!("2027-02-01"))
     );
     assert_eq!(titles(&ahead["actions"]), ["Swim", "Race"]);
+}
+
+#[tokio::test]
+async fn list_can_leave_out_other_days_and_other_projects() {
+    let life = LifeOs::start().await;
+    let goal = life.create_goal().await;
+    let base = life.create_project(&goal, "Build a base").await;
+    let race = life.create_project(&goal, "Pick a race").await;
+    let add = |title: &str, day: &str, more: &[&str]| {
+        id_of(&life.json(&[&["action", "add", title, "--do", day], more].concat()))
+    };
+    let of_base: &[&str] = &["--project", &base];
+    add("Backlog", YESTERDAY, of_base);
+    add("Today", TODAY, &[]);
+    let done = add("Done early", "2027-03-01", of_base);
+    life.json(&["action", "complete", &done, "--on", TOMORROW]);
+    let dropped = add("Dropped", "2027-01-13", &[]);
+    life.json(&["action", "drop", &dropped]);
+    add("First day", TOMORROW, &[]);
+    add("Last day", "2027-01-18", of_base);
+    add("Day after", "2027-01-19", of_base);
+    let days: &[&str] = &["--from", TOMORROW, "--to", "2027-01-18"];
+
+    for (flags, expected) in [
+        (
+            [days, &["--days-only"]].concat(),
+            &["First day", "Dropped", "Last day", "Done early"] as &[&str],
+        ),
+        (
+            [days, of_base].concat(),
+            &["Backlog", "Last day", "Day after", "Done early"],
+        ),
+        (
+            [days, of_base, &["--days-only"]].concat(),
+            &["Last day", "Done early"],
+        ),
+        (vec!["--days-only"], &["Today", "Dropped"]),
+        (vec!["--project", &race], &[]),
+    ] {
+        let list = life.json(&[&["action", "list"], flags.as_slice()].concat());
+        assert_eq!(titles(&list["actions"]), expected, "{flags:?}");
+    }
+
+    let none = life.run(&["action", "list", "--project", &race]).stdout;
+    assert_eq!(
+        none,
+        format!("No open Actions of this Project, and no others from {TODAY} to {TODAY}.\n")
+    );
+    let past = ["--to", "2026-12-01", "--from", "2026-12-01", "--days-only"];
+    let none = life.run(&[&["action", "list"], &past as &[&str]].concat());
+    assert_eq!(none.stdout, "No Actions from 2026-12-01 to 2026-12-01.\n");
+    let unknown = Uuid::new_v4().to_string();
+    let refused = life.run(&["action", "list", "--project", &unknown, "--json"]);
+    assert_eq!(
+        (refused.exit, &refused.error()["code"]),
+        (4, &json!("not_found"))
+    );
 }
 
 #[tokio::test]

@@ -1,6 +1,6 @@
 import { Action, ActionPanel, Form } from "@raycast/api";
 import { FormValidation, useForm, usePromise } from "@raycast/utils";
-import { PRIORITIES, titleProblem } from "./lifeos.ts";
+import { PRIORITIES, titleProblem, type Titled } from "./lifeos.ts";
 import { useCreate } from "./saving.ts";
 import { isDevelopment, lifeos, screenTitle } from "./screen.tsx";
 import { label } from "./words.ts";
@@ -13,12 +13,20 @@ interface Values {
 }
 
 export default function AddAction() {
+  return <AddActionForm />;
+}
+
+/** `project` is the one to start with, which need not be active. */
+export function AddActionForm({ project }: { project?: Titled }) {
   const { data: projects, isLoading } = usePromise(lifeos.activeProjects);
+  const active = projects?.ok ? projects.value : [];
+  const choices =
+    project && !active.some(({ id }) => id === project.id) ? [project, ...active] : active;
 
   const create = useCreate();
 
   const { handleSubmit, itemProps, setValue, focus } = useForm<Values>({
-    initialValues: { doDate: new Date(), priority: "p2" },
+    initialValues: { doDate: new Date(), priority: "p2", projectId: project?.id ?? "" },
     validation: { title: titleProblem, doDate: FormValidation.Required },
     async onSubmit({ title, doDate, priority, projectId }) {
       if (!doDate) return;
@@ -54,10 +62,9 @@ export default function AddAction() {
       </Form.Dropdown>
       <Form.Dropdown title="Project" {...itemProps.projectId}>
         <Form.Dropdown.Item value="" title="No Project" />
-        {projects?.ok &&
-          projects.value.map(({ id, title }) => (
-            <Form.Dropdown.Item key={id} value={id} title={title} />
-          ))}
+        {choices.map(({ id, title }) => (
+          <Form.Dropdown.Item key={id} value={id} title={title} />
+        ))}
       </Form.Dropdown>
       {projects?.ok === false && (
         <Form.Description title="No Projects" text={projects.error.message} />

@@ -24,7 +24,7 @@ For anything else, read the file for it first. Each has its commands, their answ
 | Pillars, Purpose, Life Aspirations, Goals, Projects, or Routines | [references/alignment.md](references/alignment.md) |
 | What would make a day a success, a day's reflection, the DuoCycle and its priorities, or a weekly or annual review | [references/days-and-reviews.md](references/days-and-reviews.md) |
 | A Tracker, or a value to record or look up, such as hours of sleep | [references/trackers.md](references/trackers.md) |
-| Topics, something to watch or read, a Note or Document, a Person, or what mattered | [references/knowledge.md](references/knowledge.md) |
+| Something half remembered, Topics, something to watch or read, a Note or Document, a Person, or what mattered | [references/knowledge.md](references/knowledge.md) |
 
 - A date is `today`, `tomorrow`, or `YYYY-MM-DD`. An id is a full UUID.
 - Put text in single quotes, so that the shell leaves `$` and backticks alone. Write an apostrophe in it as `'\''`, as in `'Call mum'\''s doctor'`.

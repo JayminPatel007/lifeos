@@ -97,6 +97,27 @@ impl NeuroBitSegment {
             NeuroBitSegment::Document => NeuroBitKind::Document,
         }
     }
+
+    /// As `new_kind`, for Media that was started or finished before it is
+    /// saved. With neither a stage nor a rating it is `new_kind`.
+    pub fn new_kind_at(
+        self,
+        stage: Option<MediaStage>,
+        rating: Option<Rating>,
+    ) -> Result<NeuroBitKind, NeuroBitError> {
+        if stage.is_none() && rating.is_none() {
+            return Ok(self.new_kind());
+        }
+        if self != NeuroBitSegment::Media {
+            return Err(NeuroBitError::NotMedia);
+        }
+        Ok(NeuroBitKind::Media(match (stage, rating) {
+            (Some(MediaStage::Completed), rating) => MediaState::Completed { rating },
+            (_, Some(_)) => return Err(NeuroBitError::NotCompleted),
+            (Some(MediaStage::Viewing), None) => MediaState::Viewing,
+            (Some(MediaStage::Plan) | None, None) => MediaState::Plan,
+        }))
+    }
 }
 
 /// Which NeuroBits a list shows. A stage filter shows only Media.
@@ -231,16 +252,16 @@ pub struct NeuroBit {
 }
 
 impl NeuroBit {
-    /// A new NeuroBit is at version 1, and new Media is in Plan.
+    /// A new NeuroBit is at version 1. Its segment gives its kind.
     pub fn create(
         id: NeuroBitId,
         title: Title,
-        segment: NeuroBitSegment,
+        kind: NeuroBitKind,
         url: Option<Url>,
         body: &str,
         topics: TopicSet,
     ) -> Self {
-        Self::restore(id, title, segment.new_kind(), url, body, topics, 1)
+        Self::restore(id, title, kind, url, body, topics, 1)
     }
 
     /// The body is kept as written, so a Note's layout survives.

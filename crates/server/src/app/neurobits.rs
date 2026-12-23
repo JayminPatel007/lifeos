@@ -1,6 +1,6 @@
 use domain::{
-    NeuroBit, NeuroBitError, NeuroBitFilter, NeuroBitId, NeuroBitInsert, NeuroBitRepository,
-    NeuroBitRevision, NeuroBitSave, NeuroBitSegment, NeuroBitSummary, Title, TopicId, TopicSet,
+    NeuroBit, NeuroBitError, NeuroBitFilter, NeuroBitId, NeuroBitInsert, NeuroBitKind,
+    NeuroBitRepository, NeuroBitRevision, NeuroBitSave, NeuroBitSummary, Title, TopicId, TopicSet,
     Url,
 };
 use uuid::Uuid;
@@ -38,12 +38,12 @@ impl<R: NeuroBitRepository> NeuroBits<R> {
         &self,
         id: NeuroBitId,
         title: Title,
-        segment: NeuroBitSegment,
+        kind: NeuroBitKind,
         url: Option<Url>,
         body: &str,
         topics: TopicSet,
     ) -> Result<NeuroBit, NeuroBitsError> {
-        let bit = NeuroBit::create(id, title, segment, url, body, topics);
+        let bit = NeuroBit::create(id, title, kind, url, body, topics);
         match self.bits.insert(&bit).await.map_err(storage)? {
             NeuroBitInsert::Stored => Ok(bit),
             NeuroBitInsert::TopicMissing(topic) => Err(NeuroBitsError::TopicNotFound(topic)),

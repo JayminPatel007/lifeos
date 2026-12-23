@@ -8,7 +8,7 @@ fn bit(segment: NeuroBitSegment) -> NeuroBit {
     NeuroBit::create(
         NeuroBitId::new(),
         Title::parse("Born to Run").unwrap(),
-        segment,
+        segment.new_kind(),
         None,
         "",
         TopicSet::empty(),
@@ -49,6 +49,51 @@ fn new_media_starts_in_plan_at_version_1() {
         bit(NeuroBitSegment::Document).kind(),
         NeuroBitKind::Document
     );
+}
+
+#[test]
+fn new_media_can_start_at_any_stage_and_only_completed_media_with_a_rating() {
+    use NeuroBitSegment::{Document, Media, Note};
+    let four = Some(rating(4));
+    let completed = |rating| Ok(NeuroBitKind::Media(MediaState::Completed { rating }));
+    for (segment, stage, rating, kind) in [
+        (Media, None, None, Ok(NeuroBitKind::Media(MediaState::Plan))),
+        (
+            Media,
+            Some(MediaStage::Plan),
+            None,
+            Ok(NeuroBitKind::Media(MediaState::Plan)),
+        ),
+        (
+            Media,
+            Some(MediaStage::Viewing),
+            None,
+            Ok(NeuroBitKind::Media(MediaState::Viewing)),
+        ),
+        (Media, Some(MediaStage::Completed), None, completed(None)),
+        (Media, Some(MediaStage::Completed), four, completed(four)),
+        (Media, None, four, Err(NeuroBitError::NotCompleted)),
+        (
+            Media,
+            Some(MediaStage::Viewing),
+            four,
+            Err(NeuroBitError::NotCompleted),
+        ),
+        (Note, None, None, Ok(NeuroBitKind::Note)),
+        (
+            Note,
+            Some(MediaStage::Plan),
+            None,
+            Err(NeuroBitError::NotMedia),
+        ),
+        (Document, None, four, Err(NeuroBitError::NotMedia)),
+    ] {
+        assert_eq!(
+            segment.new_kind_at(stage, rating),
+            kind,
+            "{segment:?} {stage:?} {rating:?}"
+        );
+    }
 }
 
 #[test]
@@ -318,7 +363,7 @@ fn a_retry_matches_its_creation_after_a_save() {
     let as_note = NeuroBit::create(
         media.id(),
         media.title().clone(),
-        NeuroBitSegment::Note,
+        NeuroBitKind::Note,
         None,
         "",
         TopicSet::empty(),

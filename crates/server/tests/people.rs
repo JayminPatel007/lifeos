@@ -706,6 +706,8 @@ async fn list_topics_counts_linked_goals_actions_neurobits_and_people() {
                 url: String::new(),
                 body: String::new(),
                 topic_ids,
+                stage: None,
+                rating: None,
             })
             .await
             .expect("CreateNeuroBit succeeds");

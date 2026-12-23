@@ -34,6 +34,8 @@ fn new_bit(title: &str, kind: NeuroBitKind) -> CreateNeuroBitRequest {
         url: String::new(),
         body: String::new(),
         topic_ids: Vec::new(),
+        stage: None,
+        rating: None,
     }
 }
 
@@ -407,6 +409,52 @@ async fn repeating_a_create_is_idempotent_and_bad_creates_store_nothing() {
         "title",
     );
     assert_eq!(list(&mut c, None, None).await, [first]);
+}
+
+#[tokio::test]
+async fn media_can_be_created_completed_and_rated_and_nothing_else_can() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let at = |kind, stage: Option<MediaStage>, rating| CreateNeuroBitRequest {
+        stage: stage.map(Into::into),
+        rating,
+        ..new_bit("Born to Run", kind)
+    };
+    let (media, note) = (NeuroBitKind::Media, NeuroBitKind::Note);
+    let completed = Some(MediaStage::Completed);
+
+    for (request, code, field) in [
+        (at(media, None, Some(4)), Code::FailedPrecondition, "rating"),
+        (
+            at(media, Some(MediaStage::Viewing), Some(4)),
+            Code::FailedPrecondition,
+            "rating",
+        ),
+        (
+            at(media, completed, Some(6)),
+            Code::InvalidArgument,
+            "rating",
+        ),
+        (
+            at(media, Some(MediaStage::Unspecified), None),
+            Code::InvalidArgument,
+            "stage",
+        ),
+        (at(note, completed, None), Code::InvalidArgument, "kind"),
+        (at(note, None, Some(4)), Code::InvalidArgument, "kind"),
+    ] {
+        assert_status(try_create(&mut c, request).await, code, field);
+    }
+    assert_eq!(list(&mut c, None, None).await, []);
+
+    let request = at(media, completed, Some(4));
+    let book = create(&mut c, request.clone()).await;
+
+    assert_eq!(book.stage(), MediaStage::Completed);
+    assert_eq!((book.rating, book.version), (Some(4), 1));
+    assert_eq!(create(&mut c, request).await, book);
+    assert_eq!(list(&mut c, None, completed).await, [book]);
 }
 
 #[tokio::test]

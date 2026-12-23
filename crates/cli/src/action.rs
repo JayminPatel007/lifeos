@@ -8,10 +8,12 @@ use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
 
+use crate::alignment;
 use crate::args::parse_id;
-use crate::date::{Day, parse_day};
+use crate::date::{Day, parse_date, parse_day};
 use crate::error::Error;
 use crate::priority;
+use crate::project;
 use crate::server::Server;
 use crate::text::OneLine;
 use crate::topic_flags::{self, RequiredTopicFlags};
@@ -29,7 +31,8 @@ pub enum ActionCommand {
     /// List every open Action, and the others of some days
     ///
     /// Every open Action is listed, whatever its Do Date. Beside them come the
-    /// Actions that were done, dropped, or due from --from to --to.
+    /// Actions that were done, dropped, or due from --from to --to. With
+    /// --days-only, an open Action is listed only if it is due on those days.
     List {
         /// The first day [default: today, or --to when that is earlier]
         #[arg(long, value_name = "DATE", value_parser = parse_day)]
@@ -37,6 +40,12 @@ pub enum ActionCommand {
         /// The last day [default: today, or --from when that is later]
         #[arg(long, value_name = "DATE", value_parser = parse_day)]
         to: Option<Day>,
+        /// Leave out the open Actions of other days
+        #[arg(long)]
+        days_only: bool,
+        /// Only those of this Project, with an id from `lifeos project list`
+        #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]
+        project: Option<ProjectId>,
     },
     /// Add an Action
     #[command(alias = "create")]
@@ -175,15 +184,21 @@ impl ActionCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         let mut focus = server.focus();
         match self {
-            ActionCommand::List { from, to } => {
+            ActionCommand::List {
+                from,
+                to,
+                days_only,
+                project,
+            } => {
                 let from = from.map(|day| day.date(today));
                 let to = to.map(|day| day.date(today));
-                list(
-                    server,
-                    from.unwrap_or_else(|| to.map_or(today, |to| to.min(today))),
-                    to.unwrap_or_else(|| from.map_or(today, |from| from.max(today))),
-                )
-                .await
+                let filter = Filter {
+                    from: from.unwrap_or_else(|| to.map_or(today, |to| to.min(today))),
+                    to: to.unwrap_or_else(|| from.map_or(today, |from| from.max(today))),
+                    days_only,
+                    project,
+                };
+                list(server, filter).await
             }
             ActionCommand::Add(new) => new.add(server, today).await,
             ActionCommand::Complete { id, on } => {
@@ -343,15 +358,52 @@ pub fn changed(change: Change, action: Option<pb::Action>) -> Result<Answer, Err
     Ok(ChangedView::new(change, action)?.into())
 }
 
-async fn list(server: &Server, from: NaiveDate, to: NaiveDate) -> Result<Answer, Error> {
+/// What `lifeos action list` asks for.
+#[derive(Debug, Clone, Copy)]
+struct Filter {
+    from: NaiveDate,
+    to: NaiveDate,
+    days_only: bool,
+    project: Option<ProjectId>,
+}
+
+impl Filter {
+    /// Whether to keep an Action that `ListActions` answers for the days. An
+    /// Action that is not open is there because of one of them.
+    fn keeps(&self, action: &pb::Action) -> Result<bool, Error> {
+        let of_project = self.project.is_none_or(|id| {
+            action.project_id.as_deref() == Some(Uuid::from(id).to_string().as_str())
+        });
+        if !of_project || !self.days_only || !is_open(action) {
+            return Ok(of_project);
+        }
+        let due = parse_date(&action.do_date)
+            .map_err(|_| Error::unreadable("an Action with a date it cannot have"))?;
+        Ok((self.from..=self.to).contains(&due))
+    }
+}
+
+fn is_open(action: &pb::Action) -> bool {
+    action.completed_on.is_none() && action.dropped_on.is_none()
+}
+
+async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
     let (mut alignment, mut neurobits, mut topics) =
         (server.alignment(), server.knowledge(), server.knowledge());
     let (actions, alignment, neurobits, topics) = tokio::try_join!(
-        server.list_actions(from, to),
+        server.list_actions(filter.from, filter.to),
         server.call(alignment.list_alignment(pb::ListAlignmentRequest {})),
         server.call(neurobits.list_neuro_bit_summaries(pb::ListNeuroBitSummariesRequest {})),
         server.call(topics.list_topics(pb::ListTopicsRequest {})),
     )?;
+    if let Some(id) = filter.project {
+        alignment::find(
+            project::NAMES,
+            id,
+            alignment.projects.iter().collect(),
+            |project| &project.id,
+        )?;
+    }
     let titles = Titles {
         projects: (alignment.projects.into_iter())
             .map(|project| (project.id, project.title))
@@ -367,12 +419,21 @@ async fn list(server: &Server, from: NaiveDate, to: NaiveDate) -> Result<Answer,
             .map(|topic| (topic.id, topic.title))
             .collect(),
     };
+    let mut listed = Vec::new();
+    for action in actions.actions {
+        if filter.keeps(&action)? {
+            listed.push(ListedAction::new(
+                action,
+                &actions.open_success_ids,
+                &titles,
+            )?);
+        }
+    }
     Ok(ActionsView {
-        from,
-        to,
-        actions: (actions.actions.into_iter())
-            .map(|action| ListedAction::new(action, &actions.open_success_ids, &titles))
-            .collect::<Result<_, _>>()?,
+        from: filter.from,
+        to: filter.to,
+        actions: listed,
+        filter,
     }
     .into())
 }
@@ -392,6 +453,8 @@ struct ActionsView {
     to: NaiveDate,
     /// By Do Date.
     actions: Vec<ListedAction>,
+    #[serde(skip)]
+    filter: Filter,
 }
 
 #[derive(Debug, Serialize)]
@@ -416,8 +479,7 @@ impl ListedAction {
             topics: (action.topic_ids.iter())
                 .map(|id| titled(id, &titles.topics))
                 .collect::<Result<_, _>>()?,
-            starred: (action.completed_on.is_none() && action.dropped_on.is_none())
-                .then(|| starred.contains(&action.id)),
+            starred: is_open(&action).then(|| starred.contains(&action.id)),
             action: ActionView::new(action)?,
         })
     }
@@ -426,10 +488,16 @@ impl ListedAction {
 impl View for ActionsView {
     fn text(&self) -> String {
         if self.actions.is_empty() {
-            return format!(
-                "No open Actions, and no others from {} to {}.",
-                self.from, self.to
-            );
+            let of = match self.filter.project {
+                Some(_) => " of this Project",
+                None => "",
+            };
+            let (from, to) = (self.from, self.to);
+            return if self.filter.days_only {
+                format!("No Actions{of} from {from} to {to}.")
+            } else {
+                format!("No open Actions{of}, and no others from {from} to {to}.")
+            };
         }
         let mut text = String::new();
         for ListedAction {

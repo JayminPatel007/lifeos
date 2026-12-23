@@ -260,12 +260,18 @@ message TrackerSummary {
   optional uint32 yes_days = 4;
 }
 
+// A Life Aspiration or a Project where only its name is shown.
+message RollupItem {
+  string id = 1;
+  string title = 2;
+}
+
 message WeekRollup {
   // Seven days, Monday to Sunday.
   repeated DayRollup days = 1;
-  // Active Life Aspirations with no active Goal, as of now.
+  // How many `unserved_aspirations` there are.
   uint32 aspirations_without_goal = 2;
-  // Active Projects with no open Action, as of now.
+  // How many `projects_without_action` there are.
   uint32 stalled_projects = 3;
   // The DuoCycle that holds the week. Unset when none does.
   optional string duo_cycle_id = 4;
@@ -274,6 +280,11 @@ message WeekRollup {
   // Every active Tracker, and each archived one with a value in the week:
   // the active ones by position, then the archived ones by name.
   repeated TrackerSummary trackers = 6;
+  // Active Life Aspirations with no active Goal, as of now, in creation order.
+  repeated RollupItem unserved_aspirations = 7;
+  // Active Projects with no open Action, as of now, by title with case
+  // ignored, then id.
+  repeated RollupItem projects_without_action = 8;
 }
 
 message GetWeeklyReviewRequest {

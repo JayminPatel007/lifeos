@@ -128,7 +128,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
 | `lifeos action move <id> --to tomorrow` | Moves an open Action to another day |
 | `lifeos action drop <id>` | Drops an open Action |
-| `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to` |
+| `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to`. `--days-only` leaves out the open ones of other days, and `--project <id>` lists one Project's |
 | `lifeos action rename <id> "Buy oat milk"` | Changes an Action's title |
 | `lifeos action priority <id> p1` | Changes its priority |
 | `lifeos action time <id> 15:30` | Sets its time of day, or clears it with `--no-time` |
@@ -167,13 +167,14 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names. `clear` removes it |
 | `lifeos tracker values --from <date> --to <date>` | Lists every value of those days |
 | `lifeos tracker summary --from <date> --to <date>` | Shows each Tracker's average, or its yes days |
+| `lifeos search "heart rate"` | Finds what has those words in your Knowledge: Topics, NeuroBits, People, and interactions |
 | `lifeos topic list` | Lists every Topic, and how much links to it |
 | `lifeos topic show <id>` | Shows a Topic and everything that links to it |
 | `lifeos topic create "Running"` | Creates a Topic. `edit <id>` changes its title or description |
 | `lifeos action topics <id> --topic <id>` | Sets the Topics of an Action. `lifeos goal topics` does so for a Goal |
 | `lifeos neurobit list --kind media` | Lists the NeuroBits. `--stage` lists the Media at one stage |
 | `lifeos neurobit show <id>` | Shows a NeuroBit with its text |
-| `lifeos neurobit create "Why We Sleep" --kind media` | Creates a NeuroBit. `edit <id>` changes its title, URL, text, or Topics |
+| `lifeos neurobit create "Why We Sleep" --kind media` | Creates a NeuroBit. `--stage completed --rating 4` saves a book you finished. `edit <id>` changes its title, URL, text, or Topics |
 | `lifeos neurobit stage <id> completed` | Moves Media to another stage |
 | `lifeos neurobit rate <id> 4` | Rates completed Media, or clears its rating with `--no-rating` |
 | `lifeos person list` | Lists the People, with the day of the last interaction |

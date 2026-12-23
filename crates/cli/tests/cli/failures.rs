@@ -101,6 +101,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["tracker", "values", "--from", TODAY, "--to", TODAY],
     &["tracker", "summary", "--from", TODAY, "--to", TODAY],
     // Knowledge
+    &["search", "Sleep"],
     &["topic", "list"],
     &["topic", "show", ID],
     &["topic", "create", "Running"],
@@ -208,6 +209,15 @@ fn a_wrong_argument_says_what_to_type() {
         (&["goal", "list", "--status", "planned"], "dropped"),
         (&["goal", "tracker", ID], "TRACKER"),
         (&["goal", "tracker", ID, ID, "--no-tracker"], "--no-tracker"),
+        (
+            &[
+                "neurobit", "create", "Tea", "--kind", "media", "--rating", "4",
+            ],
+            "--stage",
+        ),
+        (&["search"], "WORDS"),
+        (&["search", " "], "a word to look for"),
+        (&["search", "heart", "rate"], "quotes"),
         (&["project", "create", "Base", "--target", TODAY], "--goal"),
         (&["project", "edit", ID], "--target"),
         (&["project", "status", ID, "dropped"], "on-hold"),

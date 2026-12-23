@@ -28,10 +28,18 @@ const openAction = titled.extend({
   topic_ids: z.array(z.string()),
 });
 
+const listedAction = titled.extend({
+  state: z.enum(["open", "done", "dropped"]),
+  do_date: z.string(),
+  time: z.string().nullable(),
+  priority: z.enum(PRIORITIES),
+});
+
 const action = only("action", titled);
 const day = only("day", z.object({ success: z.array(titled) }));
 
 export type OpenAction = z.infer<typeof openAction>;
+export type ListedAction = z.infer<typeof listedAction>;
 
 export interface NewAction {
   /** The same id and fields, sent twice, add one Action. */
@@ -48,6 +56,14 @@ export function actionCalls(run: Run) {
   return {
     /** The open Actions of the Backlog and today, in the server's order. */
     today: () => run(only("open", z.array(openAction)), ["today"]),
+    /** The open Actions of a Project by Do Date. The CLI also lists what ended today. */
+    projectActions: (projectId: string) =>
+      run(
+        only("actions", z.array(listedAction)).transform((actions) =>
+          actions.filter(({ state }) => state === "open"),
+        ),
+        ["action", "list", "--project", projectId],
+      ),
     activeProjects: () => run(only("projects", z.array(titled)), ["projects"]),
     add: ({ id, title, doDate, priority, projectId }: NewAction) =>
       run(action, [

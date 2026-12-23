@@ -109,6 +109,8 @@ async fn seed_items(c: &mut Clients) -> Items {
             url: String::new(),
             body: String::new(),
             topic_ids: vec![],
+            stage: None,
+            rating: None,
         })
         .await
         .expect("CreateNeuroBit succeeds");

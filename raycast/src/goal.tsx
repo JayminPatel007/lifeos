@@ -17,6 +17,7 @@ import {
   type Project,
   type ShownGoal,
 } from "./lifeos.ts";
+import { ProjectActions } from "./project-actions.tsx";
 import { RoutineItem } from "./routine-item.tsx";
 import { Empty, lifeos, Reload, screenTitle } from "./screen.tsx";
 import { change } from "./toasts.ts";
@@ -109,6 +110,12 @@ export function GoalScreen({
                       icon={Icon.Pencil}
                       shortcut={Keyboard.Shortcut.Common.Edit}
                       target={<ProjectForm goalId={id} project={project} reload={reload} />}
+                    />
+                    <Action.Push
+                      title="Show Actions"
+                      icon={Icon.List}
+                      shortcut={Keyboard.Shortcut.Common.Open}
+                      target={<ProjectActions project={project} />}
                     />
                     <ProjectStatusActions project={project} reload={reload} />
                     {more}

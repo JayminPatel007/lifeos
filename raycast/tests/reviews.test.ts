@@ -16,7 +16,9 @@ const ID = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 const rollup: WeekRollup = {
   days: [],
   aspirations_without_goal: 2,
+  unserved_aspirations: [],
   stalled_projects: 0,
+  projects_without_action: [],
   duo_cycle: { week: 3 },
   trackers: [],
 };
