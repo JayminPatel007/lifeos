@@ -192,6 +192,7 @@ extension GRPCRepository {
                 }, options: Self.options)
         }
         if !goal.topics.isEmpty { try await setTopics(goal.topics, of: goal.id) }
+        if goal.tracker != nil { try await measure(goal.id, by: goal.tracker) }
     }
 
     public func save(_ goal: Goal) async throws(ServerRefusal) {
@@ -203,6 +204,17 @@ extension GRPCRepository {
                 }, options: Self.options)
         }
         try await setTopics(goal.topics, of: goal.id)
+        try await measure(goal.id, by: goal.tracker)
+    }
+
+    private func measure(_ goal: RecordID<Goal>, by tracker: RecordID<Tracker>?) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.setGoalTracker(
+                .with {
+                    $0.goalID = goal.text
+                    if let tracker { $0.trackerID = tracker.text }
+                }, options: Self.options)
+        }
     }
 
     public func create(_ project: Project) async throws(ServerRefusal) {

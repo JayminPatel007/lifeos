@@ -1770,6 +1770,11 @@ fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
         status,
         parse_topics(&goal.topic_ids)?,
         parse_date(&goal.created_on)?,
+        goal.tracker_id
+            .as_deref()
+            .map(parse_uuid)
+            .transpose()?
+            .map(TrackerId::from),
     ))
 }
 

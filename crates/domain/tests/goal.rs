@@ -1,6 +1,6 @@
 use GoalStatus::{Active, Completed, Dropped, NotStarted};
 use chrono::NaiveDate;
-use domain::{Goal, GoalError, GoalId, GoalStatus, LifeAspirationId, Title, TopicSet};
+use domain::{Goal, GoalError, GoalId, GoalStatus, LifeAspirationId, Title, TopicSet, TrackerId};
 
 const ALL: [GoalStatus; 4] = [NotStarted, Active, Completed, Dropped];
 
@@ -27,6 +27,7 @@ fn goal_in(status: GoalStatus) -> Goal {
         status,
         TopicSet::empty(),
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
+        None,
     )
 }
 
@@ -164,4 +165,23 @@ fn an_edit_moves_a_goal_and_keeps_its_status_and_first_day() {
         (g.status(), g.created_on()),
         (GoalStatus::Completed, first_day)
     );
+}
+
+#[test]
+fn a_goal_names_at_most_one_tracker_whatever_its_status() {
+    let (sleep, energy) = (TrackerId::new(), TrackerId::new());
+    for status in ALL {
+        let mut goal = goal_in(status);
+        let created = goal.clone();
+        assert_eq!(goal.tracker(), None);
+        for tracker in [Some(sleep), Some(energy), None] {
+            goal.measure_by(tracker);
+            assert_eq!(goal.tracker(), tracker);
+            assert_eq!(goal.status(), status);
+            assert!(
+                goal.matches_creation(&created),
+                "a retried create still matches"
+            );
+        }
+    }
 }

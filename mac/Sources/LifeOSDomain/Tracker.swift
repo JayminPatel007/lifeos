@@ -129,7 +129,7 @@ public struct Tracker: Identifiable, Equatable, Sendable {
     }
 }
 
-/// One Tracker over a week or a year.
+/// One Tracker over a period, such as a week or a year.
 public struct TrackerSummary: Equatable, Sendable {
     public let tracker: RecordID<Tracker>
     public let daysRecorded: Int
@@ -144,5 +144,32 @@ public struct TrackerSummary: Equatable, Sendable {
         if daysRecorded == 0 { return "" }
         if let yesDays { return "\(yesDays) of \(daysRecorded)" }
         return average.map(tracker.text(ofNumber:)) ?? ""
+    }
+}
+
+/// Every Tracker over the four weeks that end on one day: how a Goal that names one is going.
+/// Whole weeks, so that each weekday counts the same.
+public struct RecentTrackers: Equatable, Sendable {
+    public static let weeks = 4
+    public let until: Day
+    private let summaries: [TrackerSummary]
+    public init(until: Day, summaries: [TrackerSummary]) { (self.until, self.summaries) = (until, summaries) }
+
+    public static func days(until day: Day) -> ClosedRange<Day> { day.adding(1 - weeks * 7)...day }
+
+    /// "Sleep 7.0 h on average in the last 4 weeks", "Energy 3.3 of 5 on average in …",
+    /// or "Ran 12 of 20 days in …"
+    func text(for tracker: Tracker, today: Day) -> String {
+        let period = until == today ? "in the last \(Self.weeks) weeks" : "in the \(Self.weeks) weeks to \(until.short(today: today))"
+        let name = tracker.isArchived ? "\(tracker.name), archived," : tracker.name
+        guard let summary = summaries.first(where: { $0.tracker == tracker.id }), summary.daysRecorded > 0 else {
+            return "\(tracker.name), \(tracker.isArchived ? "archived, " : "")nothing recorded \(period)"
+        }
+        let figure = summary.text(for: tracker)
+        return switch tracker.kind {
+        case .number: "\(name) \(figure) on average \(period)"
+        case .scale: "\(name) \(figure) of 5 on average \(period)"
+        case .yesNo: "\(name) \(figure) day\(summary.daysRecorded == 1 ? "" : "s") \(period)"
+        }
     }
 }

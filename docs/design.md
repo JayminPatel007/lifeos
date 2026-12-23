@@ -319,7 +319,7 @@ A screen has at most one primary button, and so does an open dialog. The excepti
 | Error | 1.5 point `error` outline inside the edge, and the reason below in `error` with the warning icon |
 | Disabled | 45% |
 
-A text area has 10 of vertical padding and a line height of 20. A date field is 180 wide. A select is a field with a caret, and opens a menu of 30 point rows with the chosen one checked.
+A text area has 10 of vertical padding and a line height of 20. A date field is 180 wide. A select is a field with a caret, and opens a menu of 30 point rows with the chosen one checked. A select of Projects groups them under their Goals: a 28 high heading with an 8 point dot in the hue and the Goal's title, then its Projects. Over 420 high, the menu scrolls.
 
 An error lasts as long as what it is about. When the text changes, the error goes, or follows the text if the app can tell that it is still wrong. A form that closes takes its error with it. Something that may be a mistake and is still allowed is said in `attention` under the field, with no outline.
 
@@ -379,7 +379,11 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 
 ### Goal card
 
-362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and seven day squares. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned".
+362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and seven day squares. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned". With nothing today, it says when something was last done: "Nothing today, last done Wed" in this week, and "Nothing done since 12 Sep" before it.
+
+The days to target count from the open day, not from today. Once the target has passed they read "3 days late", in `attention`.
+
+A Goal that names a Tracker has a fourth line across the card, in `text`, and is 98 high: "Sleep 7.0 h on average in the last 4 weeks". On a past day it reads "in the 4 weeks to 26 Jan". The other cards stay 78.
 
 | State | Look |
 |---|---|
@@ -500,7 +504,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Priority:** a select of all eight.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
-- **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.
+- **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
 - **Done on 28 Jan** completes an overdue Action on its Do Date, for one that was done and not checked off. An Action completed after its Do Date has it too.
@@ -520,7 +524,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 **Columns.** The gutter is 230. In the current week a past day is 84, today is 220, and the coming days share the rest equally. If no days are left, today takes the rest. In any other week all seven are equal.
 
-**Rows, in this order:** each active Goal, grouped by Life Aspiration in creation order. A Life Aspiration with no active Goal, with **Add a Goal** in today's column. Last, "Upkeep", with every Action not linked to a Goal. A row is at least 60 high, and otherwise 25 per chip plus 12.
+**Rows, in this order:** each active Goal, grouped by Life Aspiration in creation order, then by target. Every screen but Day lists Goals in this order. A Life Aspiration with no active Goal, with **Add a Goal** in today's column. Last, "Upkeep", with every Action not linked to a Goal. A row is at least 60 high, and otherwise 25 per chip plus 12.
 
 - The Goal's line runs at the height of the first chip. It is solid up to the last day with an Action and dotted after.
 - Past days show done and not-done squares. Today and later days show chips.
@@ -608,7 +612,7 @@ The left column has Highlights, Lessons, and Next year's focus, each six lines a
 The first tab. It has no time strip.
 
 - **Purpose** at 26, at most 900 wide. **Edit** opens it.
-- **Pillars** as quiet blocks, 30 high.
+- **Pillars** in one line, 30 high, as plain text at weight 600, because they cannot be pressed. **Edit** opens them with the Purpose.
 - **Life Aspirations**, 58 high each: title, why it matters, active Goals, and "2 to fix", "Nothing left out", or "Inactive".
 - **New Life Aspiration**, with a title and why it matters. Enter creates it.
 
@@ -630,14 +634,15 @@ The first tab. It has no time strip.
 |---|---|
 | Active Project with Actions | Solid to its last planned Action, then dotted to its target. Hollow dots for Actions, and the first one named with "+2" |
 | Active Project without | Dotted `attention` line, "No next Action", and **Add one** |
-| Active Routine | A dot for each day it is on until the end of the DuoCycle, and **Add today**. Once added, "Added for today" in `done` |
+| Active Routine | A dot for each day it is on until the end of the DuoCycle, and **Add today**. Once added, "Added for today" in `done`. When it has coming days, the dots run 13 above the middle of the row and the words are under them, so that no day is covered |
+| Active Routine of a Goal that is not active | Quiet, like a paused one, and with no **Add today**. "Starts with the Goal" before the Goal is active, and "Stopped with the Goal" after |
 | Planned, On hold, or Paused | Dotted line and its status in `text_3` |
 | Completed | "Completed" in `text_3`, no line |
 | Goal | A 3 point tick across all its rows at the target, with the date |
 
 **Add one** opens Day with the New Action field focused and the Project already chosen.
 
-**Footer, 58 high.** The selected Goal, Project, or Routine: its title, kind, status, and target. At the right are its actions.
+**Footer, 58 high.** The selected Goal, Project, or Routine, in two lines of 18. The first has its title, kind, status, and target. The second, in `text_2`, says how it is going: "Last done Tue 26 Jan, Open a savings account", or "Nothing done yet". A Goal that names a Tracker has its measure before that, in the words of its card. At the right are its actions.
 
 | Item | Status | Buttons |
 |---|---|---|
@@ -662,7 +667,7 @@ The first tab. It has no time strip.
 
 | Form | Fields |
 |---|---|
-| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." A target that has passed is allowed, and the line under it says so: "Saturday, 1 March 2025. That is in the past." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
+| New Goal | Title, Target, Topics (optional), Tracker (optional, a select of the active ones, not there while there are none). "3 to 12 months away works best." A target that has passed is allowed, and the line under it says so: "Saturday, 1 March 2025. That is in the past." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
 | New Project | Title, Target, with the same words about a past one. The Goal is named under the title. **Edit** opens the same form filled in. The Project stays under its Goal |
 | New Routine | Title, and the days of the week it comes on, as seven toggles of 46 × 28. No day is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is named under the title. **Edit** opens the same form filled in |
 
@@ -686,7 +691,7 @@ Every Knowledge screen starts with a 58 high bar. It has the tabs Topics, NeuroB
 2. **Open Actions only**.
 3. **Resting**: no Goal or open Action uses these.
 
-**Goals, x 790 to 1152.** Every active Goal with a Topic, as an 84 high card with "6 NeuroBits, 2 people to draw on". Count each item once, even when two Topics share it. Below, each Goal that is active or not started and has no Topic gets a dry card with **Choose Topics**.
+**Goals, x 790 to 1152.** In the order of Week. Every active Goal with a Topic, as an 84 high card with "6 NeuroBits, 2 people to draw on". Count each item once, even when two Topics share it. Below, each Goal that is active or not started and has no Topic gets a dry card with **Choose Topics**.
 
 **Curves.** One per Topic and Goal. The Topic's dot takes the hue of its Goal's aspiration. If its Goals belong to different aspirations, the dot is `none` and each curve keeps its own hue.
 
@@ -812,8 +817,10 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The number of things to fix per Life Aspiration | Tabs, Overview, DuoCycle |
 | The active Goals of every Topic, in one read | Topics, NeuroBit panel |
 | Interactions of every Person in the last 84 days | People |
+| The last done Action of each Project and Routine, however long ago | Day (cards), Life Aspiration |
+| Every Tracker over the four weeks up to a day | Day (cards), Life Aspiration |
 
-None of these needs a new stored field. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+Only the Tracker that a Goal names is a new stored field. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 

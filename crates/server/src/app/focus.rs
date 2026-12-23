@@ -273,14 +273,16 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
     }
 
     /// Every open Action, and every Action that `days` show. Beside them, the
-    /// open ones that are success Actions of their Do Date.
+    /// open ones that are success Actions of their Do Date, and what was last
+    /// done for each Project and Routine.
     pub async fn list_actions(
         &self,
         days: RangeInclusive<NaiveDate>,
-    ) -> Result<(Vec<Action>, Vec<ActionId>), FocusError> {
+    ) -> Result<(Vec<Action>, Vec<ActionId>, Vec<Action>), FocusError> {
         let actions = self.actions.open_or_on(days).await.map_err(storage)?;
         let open_success = self.entries.open_success().await.map_err(storage)?;
-        Ok((actions, open_success))
+        let last_done = self.actions.last_done().await.map_err(storage)?;
+        Ok((actions, open_success, last_done))
     }
 }
 
@@ -441,6 +443,10 @@ mod tests {
             &self,
             _: std::ops::RangeInclusive<NaiveDate>,
         ) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change never lists Actions")
+        }
+
+        async fn last_done(&self) -> Result<Vec<Action>, Infallible> {
             unreachable!("a change never lists Actions")
         }
     }

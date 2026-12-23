@@ -35,7 +35,9 @@ Here the app follows the doc's text, or adds something small. Each is a choice f
 
 | Where | Image | App | Why |
 |---|---|---|---|
-| Week and Year: Goals inside a Life Aspiration | Creation order: Run, then Sleep | By target: Sleep, then Run | The doc says aspirations go in creation order, but not Goals. The Life Aspiration tree orders by status, then target |
+| Week, Year, DuoCycle, and Topics: Goals inside a Life Aspiration | Creation order: Run, then Sleep. In Topics, the order of the Topics that feed them | By target: Sleep, then Run | One order everywhere, so that a Goal is in the same place. In Topics, more curves cross |
+| Overview: Pillars | Blocks in `raised` | Plain text | The blocks looked like buttons and could not be pressed |
+| Life Aspiration: dots of a Routine with days | In the middle of the row, with **Add today** over them | Along the top of the row, with **Add today** under them | The button covered one of the days |
 | Life Aspiration: Projects of a Goal | Creation order | By target, completed ones last | The doc gives no order |
 | Topics, the Topic picker, and NeuroBits lists | Not alphabetical | Alphabetical | The doc says "sorted by title" |
 | A Topic page: People | Mum, then Lena | Lena, then Mum | Alphabetical. The doc gives no order |

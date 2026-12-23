@@ -9,6 +9,8 @@ struct DayLayout {
     static let curveGap: CGFloat = 140
     static let rowHeight: CGFloat = 29
     static let cardHeight: CGFloat = 78
+    /// What a card with a Tracker is higher.
+    static let measureHeight: CGFloat = 20
     static let shortCardHeight: CGFloat = 52
     static let cardSpacing: CGFloat = 10
     static let cardsTop: CGFloat = 2
@@ -22,11 +24,18 @@ struct DayLayout {
 
     let curves: [Curve]
 
+    static func height(of card: DayPlan.GoalCard) -> CGFloat { cardHeight + (card.measure == nil ? 0 : measureHeight) }
+
     /// `width` is the content width. The Action list takes what is over 1152.
     init(plan: DayPlan, alignment: Alignment, entry: DailyEntry, selection: RecordID<Action>?, width: CGFloat) {
         let cardsX = width - Self.cardWidth
         let listEnd = cardsX - Self.curveGap
         let selectedGoal = plan.actions.first { $0.id == selection }.flatMap(alignment.goal(servedBy:))?.id
+        var middles: [CGFloat] = [], top = Self.cardsTop
+        for card in plan.cards {
+            middles.append(top + Self.height(of: card) / 2)
+            top += Self.height(of: card) + Self.cardSpacing
+        }
         var curves: [Curve] = []
         var y: CGFloat = 0
         for section in plan.sections {
@@ -38,12 +47,10 @@ struct DayLayout {
                 guard let goal = alignment.goal(servedBy: action),
                     let index = plan.cards.firstIndex(where: { $0.id == goal.id })
                 else { continue }
-                let cardMiddle =
-                    Self.cardsTop + CGFloat(index) * (Self.cardHeight + Self.cardSpacing) + Self.cardHeight / 2
                 curves.append(
                     Curve(
                         start: CGPoint(x: listEnd, y: y + Self.rowHeight / 2),
-                        end: CGPoint(x: cardsX, y: cardMiddle),
+                        end: CGPoint(x: cardsX, y: middles[index]),
                         hue: plan.cards[index].hue,
                         width: action.id == selection ? 4.5 : entry.isStarred(action.id) ? 3 : 2,
                         opacity: selectedGoal != nil && selectedGoal != goal.id ? 0.45 : action.isDone(by: entry.date) ? 0.6 : 1))

@@ -61,13 +61,14 @@ private struct World {
     }
     func life(
         _ actions: [Action] = [], openSuccess: [Action] = [], goals: [Goal]? = nil, duoCycle: DuoCycle? = nil,
-        topics: [Topic] = []
+        topics: [Topic] = [], trackers: [Tracker] = [], lastDone: [Action] = [], recent: RecentTrackers? = nil
     ) -> LifeData {
         LifeData(
             today: thursday,
             alignment: Alignment(
                 aspirations: [health, home], goals: goals ?? [sleep, run], projects: [project], routines: []),
-            actions: actions, openSuccess: Set(openSuccess.map(\.id)), duoCycle: duoCycle, topics: topics)
+            actions: actions, openSuccess: Set(openSuccess.map(\.id)), duoCycle: duoCycle, trackers: trackers,
+            topics: topics, lastDone: lastDone, recentTrackers: recent)
     }
     func plan(day: Day = thursday, _ actions: [Action], starred: [Action] = []) -> DayPlan {
         DayPlan(
@@ -117,7 +118,143 @@ private struct World {
     #expect(plan.cards[0].squares == [.empty, .done(2), .empty, .planned, .empty, .empty, .empty])
     #expect(plan.cards[1].isDry && plan.cards[1].status == "Nothing today")
     #expect(plan.withoutGoal == [w.home])
-    #expect(w.plan(two).cards.first { $0.goal == w.run }?.status == "Nothing today, last moved Tue")
+}
+
+@Test func aGoalWithNothingTodaySaysWhenSomethingWasLastDone() {
+    let w = World(), link = Action.Link.project(w.project.id)
+    func status(_ day: Day?, on open: Day = thursday) -> String? {
+        let life = w.life(lastDone: day.map { [action("a", on: $0, done: $0, link)] } ?? [])
+        return DayPlan(DaySnapshot(life: life, day: open, entry: DailyEntry(date: open)))
+            .cards.first { $0.goal == w.run }?.status
+    }
+    #expect(status(thursday.adding(-2)) == "Nothing today, last done Tue")
+    #expect(status(thursday.monday) == "Nothing today, last done Mon")
+    #expect(status(thursday.monday.adding(-1)) == "Nothing done since 24 Jan")
+    #expect(status(Day(iso: "2025-11-02")!) == "Nothing done since 2 Nov 2025")
+    #expect(status(nil) == "Nothing today")
+    #expect(status(thursday.adding(-2), on: thursday.adding(1)) == "Nothing this day")
+}
+
+@Test func daysToTargetCountFromTheOpenDay() {
+    let w = World(), target = w.run.target
+    func text(_ day: Day) -> String? {
+        w.plan(day: day, []).cards.first { $0.goal == w.run }.map { "\(abs($0.daysToTarget)) \($0.daysText)" }
+    }
+    #expect(text(thursday) == "153 days to target")
+    #expect(text(thursday.adding(1)) == "152 days to target")
+    #expect(text(thursday.adding(-3)) == "156 days to target")
+    #expect(text(target.adding(-1)) == "1 day to target")
+    #expect(text(target) == "0 days to target")
+    #expect(text(target.adding(1)) == "1 day late")
+    #expect(text(target.adding(9)) == "9 days late")
+}
+
+@Test func whatWasLastDoneIsKnownForAGoalAndForWhatServesIt() {
+    let w = World(), routine = spanish(w, [])
+    let ran = action("Spanish", done: thursday.adding(-3), .routine(routine.id))
+    let step = action("Step", done: thursday.adding(-90), .project(w.project.id))
+    let life = LifeData(
+        today: thursday,
+        alignment: Alignment(
+            aspirations: [w.health], goals: [w.run, w.sleep], projects: [w.project], routines: [routine]),
+        actions: [], lastDone: [action("Upkeep", done: thursday), ran, step])
+    #expect(life.lastDone(for: w.run) == ran, "the later of its Project’s and its Routine’s")
+    #expect(life.lastDone(in: w.project) == step)
+    #expect(life.lastDone(of: routine) == ran)
+    #expect(life.lastDone(for: w.sleep) == nil)
+}
+
+@Test func aGoalSaysWhatItsTrackerSays() {
+    let w = World()
+    let hours = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1)), energy = Tracker(name: "Energy", kind: .scale)
+    let ran = Tracker(name: "Ran", kind: .yesNo), old = hours.with(isArchived: true)
+    func text(
+        _ tracker: Tracker, _ days: Int, _ average: String?, yes: Int? = nil, _ status: Goal.Status = .active, on day: Day = thursday
+    ) -> String? {
+        let goal = Goal(
+            id: RecordID(), aspiration: w.health.id, title: "G", target: w.run.target, status: status, createdOn: thursday,
+            tracker: tracker.id)
+        let recent = RecentTrackers(
+            until: day,
+            summaries: [TrackerSummary(tracker: tracker.id, daysRecorded: days, average: average, yesDays: yes)])
+        return w.life(goals: [goal], trackers: [tracker]).measure(of: goal, in: recent)
+    }
+    #expect(text(hours, 20, "7") == "Sleep 7.0 h on average in the last 4 weeks")
+    #expect(text(energy, 20, "3.3") == "Energy 3.3 of 5 on average in the last 4 weeks")
+    #expect(text(ran, 20, nil, yes: 12) == "Ran 12 of 20 days in the last 4 weeks")
+    #expect(text(ran, 1, nil, yes: 1) == "Ran 1 of 1 day in the last 4 weeks")
+    #expect(text(hours, 0, nil) == "Sleep, nothing recorded in the last 4 weeks")
+    #expect(text(hours, 20, "7", on: thursday.adding(-2)) == "Sleep 7.0 h on average in the 4 weeks to 26 Jan")
+    #expect(text(old, 5, "7") == "Sleep, archived, 7.0 h on average in the last 4 weeks")
+    #expect(text(old, 0, nil) == "Sleep, archived, nothing recorded in the last 4 weeks")
+    #expect(text(hours, 20, "7", .notStarted) != nil)
+    #expect(text(hours, 20, "7", .completed) == nil && text(hours, 20, "7", .dropped) == nil)
+    #expect(w.life(trackers: [hours]).measure(of: w.run, in: RecentTrackers(until: thursday, summaries: [])) == nil)
+    #expect(RecentTrackers.days(until: thursday) == Day(iso: "2027-01-01")!...thursday)
+}
+
+@Test func aPastDayDoesNotShowWhatTrackersSayToday() {
+    let w = World(), recent = RecentTrackers(until: thursday, summaries: [])
+    let life = w.life(recent: recent)
+    func shown(_ day: Day) -> RecentTrackers? {
+        DaySnapshot(life: life, day: day, entry: DailyEntry(date: day)).recentTrackers
+    }
+    #expect(shown(thursday) == recent && shown(thursday.adding(3)) == recent)
+    #expect(shown(thursday.adding(-1)) == nil)
+}
+
+@Test func goalsHaveOneOrderByLifeAspirationThenTarget() {
+    let w = World(), topic = Topic(title: "Zen"), first = Topic(title: "Art")
+    func goal(_ title: String, _ aspiration: LifeAspiration, _ target: Int, _ topic: Topic) -> Goal {
+        Goal(
+            id: RecordID(), aspiration: aspiration.id, title: title, target: thursday.adding(target), status: .active,
+            topics: [topic.id], createdOn: thursday)
+    }
+    let goals = [
+        goal("Home soon", w.home, 5, first), goal("Health soon", w.health, 10, topic), goal("Home later", w.home, 20, first),
+        goal("Health later", w.health, 30, first),
+    ]
+    let order = ["Health soon", "Health later", "Home soon", "Home later"]
+    let life = w.life(goals: goals, topics: [topic, first])
+    #expect(life.alignment.activeGoals.map(\.title) == order)
+    #expect(TopicsPlan(life, KnowledgeData(neuroBits: [], people: [], interactions: [])).cards.map(\.goal.title) == order)
+}
+
+@Test func projectsAreGroupedUnderTheirGoals() {
+    let w = World()
+    func project(_ title: String, _ goal: Goal, _ status: Project.Status = .active) -> Project {
+        Project(id: RecordID(), goal: goal.id, title: title, target: thursday, status: status)
+    }
+    let plan = project("Plan", w.run), bed = project("Bed", w.sleep), shoes = project("Shoes", w.run, .completed)
+    let alignment = Alignment(
+        aspirations: [w.health], goals: [w.run, w.sleep], projects: [plan, bed, shoes], routines: [])
+    #expect(alignment.projectGroups().map(\.goal) == [w.sleep, w.run])
+    #expect(alignment.projectGroups().map(\.projects) == [[bed], [plan]])
+    #expect(alignment.projectGroups(with: shoes.id).last?.projects == [plan, shoes], "the one an Action has")
+}
+
+@Test func aRoutineStandsStillWithItsGoal() {
+    let w = World()
+    func state(_ status: Goal.Status, _ routine: Routine.Status = .active, _ actions: (Routine) -> [Action] = { _ in [] })
+        -> (LifeData.RoutineState, isActive: Bool)
+    {
+        let goal = Goal(
+            id: RecordID(), aspiration: w.health.id, title: "G", target: w.run.target, status: status, createdOn: thursday)
+        let routine = Routine(id: RecordID(), goal: goal.id, title: "R", status: routine, days: Weekdays(iso: [5]))
+        let life = LifeData(
+            today: thursday,
+            alignment: Alignment(aspirations: [w.health], goals: [goal], projects: [], routines: [routine]),
+            actions: actions(routine))
+        #expect(life.planned(of: routine).filter(\.isExpected).isEmpty == !life.alignment.isRunning(routine))
+        return (life.state(of: routine), AspirationPlan(life, w.health).goals[0].isActive(.routine(routine)))
+    }
+    #expect(state(.active) == (.notAdded, true))
+    #expect(state(.active, .active) { [action("R", on: thursday, Action.Link.routine($0.id))] } == (.added, true))
+    #expect(state(.active, .active) { [action("R", done: thursday, Action.Link.routine($0.id))] } == (.done, true))
+    #expect(state(.active, .paused) == (.paused, false))
+    #expect(state(.notStarted) == (.waiting(.notStarted), false))
+    #expect(LifeData.RoutineState.waiting(.notStarted).text == "Starts with the Goal")
+    #expect(LifeData.RoutineState.waiting(.completed).text == "Stopped with the Goal")
 }
 
 @Test func aGoalCardTellsTodayFromWhatIsOverdue() {

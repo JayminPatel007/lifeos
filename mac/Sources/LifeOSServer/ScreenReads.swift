@@ -10,6 +10,7 @@ extension GRPCRepository {
             async let trackers = cycles.listTrackers(.init(), options: Self.options)
             async let topics = knowledgeZone.listTopics(.init(), options: Self.options)
             async let notables = knowledgeZone.listNotables(.init(), options: Self.options)
+            async let recent = readRecentTrackers(until: today)
             // The server lists DuoCycles by the year they start in.
             async let thisYear = readCycles(startingIn: today.year)
             async let nextYear = readCycles(startingIn: today.year + 1)
@@ -20,11 +21,18 @@ extension GRPCRepository {
                 duoCycle: duoCycle.hasDuoCycle ? DuoCycle(duoCycle.duoCycle) : nil,
                 nextDuoCycle: (thisYear + nextYear).filter { $0.start > today }.min { $0.start < $1.start },
                 trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
-                notables: notables.notables.map(Notable.init))
+                notables: notables.notables.map(Notable.init), lastDone: actions.lastDone, recentTrackers: recent)
         }
     }
 
-    private typealias Actions = (all: [Action], openSuccess: Set<RecordID<Action>>)
+    private func readRecentTrackers(until day: Day) async throws -> RecentTrackers {
+        let days = RecentTrackers.days(until: day)
+        let reply = try await cycles.summarizeTrackers(
+            .with { ($0.from, $0.to) = (days.lowerBound.iso, days.upperBound.iso) }, options: Self.options)
+        return RecentTrackers(until: day, summaries: try reply.trackers.map(TrackerSummary.init))
+    }
+
+    private typealias Actions = (all: [Action], openSuccess: Set<RecordID<Action>>, lastDone: [Action])
 
     /// Every open Action, and what was on a day of the last nine weeks, which
     /// hold a whole DuoCycle, or of `week`.
@@ -34,13 +42,16 @@ extension GRPCRepository {
         async let old = readActions(from: week, to: week.adding(6))
         let known = try await recent
         let ids = Set(known.all.map(\.id))
-        return try await (known.all + old.all.filter { !ids.contains($0.id) }, known.openSuccess)
+        return try await (known.all + old.all.filter { !ids.contains($0.id) }, known.openSuccess, known.lastDone)
     }
 
     private func readActions(from: Day, to: Day) async throws -> Actions {
         let reply = try await focus.listActions(
             .with { ($0.from, $0.to) = (from.iso, to.iso) }, options: Self.options)
-        return (try reply.actions.map(Action.init), Set(try reply.openSuccessIds.map { try RecordID(wire: $0) }))
+        return (
+            try reply.actions.map(Action.init), Set(try reply.openSuccessIds.map { try RecordID(wire: $0) }),
+            try reply.lastDone.map(Action.init)
+        )
     }
 
     private func readCycles(startingIn year: Int) async throws -> [DuoCycle] {
@@ -53,11 +64,13 @@ extension GRPCRepository {
             async let entry = cycles.getDailyEntry(.with { $0.date = day.iso }, options: Self.options)
             async let values = cycles.listValues(
                 .with { ($0.from, $0.to) = (day.adding(-DaySnapshot.earlierDays).iso, day.iso) }, options: Self.options)
+            async let recent = day < life.today ? readRecentTrackers(until: day) : nil
             let entries = try await values.entries
             return try await DaySnapshot(
                 life: life, day: day, entry: DailyEntry(entry.dailyEntry), values: read(entries.filter { $0.on == day.iso }),
                 earlier: Dictionary(grouping: entries.filter { $0.on != day.iso }) { try RecordID(wire: $0.trackerID) }
-                    .mapValues { $0.compactMap { TrackedValue($0.value) } })
+                    .mapValues { $0.compactMap { TrackedValue($0.value) } },
+                recentTrackers: recent)
         }
     }
 

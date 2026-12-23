@@ -1,3 +1,6 @@
+use std::ops::RangeInclusive;
+
+use chrono::NaiveDate;
 use domain::{
     Decimal, Decimals, ScaleValue, TrackedValue, Tracker, TrackerEntry, TrackerError, TrackerId,
     TrackerKind, TrackerName, TrackerRevision, TrackerSummary, TrackerTally, Unit,
@@ -14,7 +17,7 @@ use crate::db::trackers::{PgTrackerEntries, PgTrackers};
 
 type Zone = Trackers<PgTrackers, PgTrackerEntries>;
 
-/// The most days one `ListValues` reads: a leap year.
+/// The most days one `ListValues` or `SummarizeTrackers` reads: a leap year.
 const MAX_LISTED_DAYS: i64 = 366;
 
 /// The Tracker RPCs of `CycleService`. Each takes the request message and
@@ -110,26 +113,42 @@ impl TrackerRpcs {
         &self,
         req: pb::ListValuesRequest,
     ) -> Result<pb::ListValuesResponse, Status> {
-        let from = parse_date("from", &req.from)?;
-        let to = parse_date("to", &req.to)?;
-        if to < from {
-            return Err(invalid("to", format!("{to} is before {from}")));
-        }
-        if (to - from).num_days() >= MAX_LISTED_DAYS {
-            return Err(invalid(
-                "to",
-                format!("a list covers at most {MAX_LISTED_DAYS} days"),
-            ));
-        }
-        let entries = self
-            .zone
-            .values(from..=to)
-            .await
-            .map_err(|e| status(e, "id"))?;
+        let days = parse_days(&req.from, &req.to)?;
+        let entries = self.zone.values(days).await.map_err(|e| status(e, "id"))?;
         Ok(pb::ListValuesResponse {
             entries: entries.iter().map(entry_to_proto).collect(),
         })
     }
+
+    pub async fn summarize(
+        &self,
+        req: pb::SummarizeTrackersRequest,
+    ) -> Result<pb::SummarizeTrackersResponse, Status> {
+        let days = parse_days(&req.from, &req.to)?;
+        let summaries = self
+            .zone
+            .summaries(days)
+            .await
+            .map_err(|e| status(e, "id"))?;
+        Ok(pb::SummarizeTrackersResponse {
+            trackers: summaries.iter().map(summary_to_proto).collect(),
+        })
+    }
+}
+
+fn parse_days(from: &str, to: &str) -> Result<RangeInclusive<NaiveDate>, Status> {
+    let from = parse_date("from", from)?;
+    let to = parse_date("to", to)?;
+    if to < from {
+        return Err(invalid("to", format!("{to} is before {from}")));
+    }
+    if (to - from).num_days() >= MAX_LISTED_DAYS {
+        return Err(invalid(
+            "to",
+            format!("a list covers at most {MAX_LISTED_DAYS} days"),
+        ));
+    }
+    Ok(from..=to)
 }
 
 fn parse_name(raw: &str) -> Result<TrackerName, Status> {

@@ -102,13 +102,11 @@ struct OverviewScreen: View {
                     .padding(.bottom, 16)
             }
             if !pillars.pillars.isEmpty {
-                HStack(spacing: 10) {
-                    Text("Pillars").foregroundStyle(theme.text2).padding(.trailing, 8)
-                    ForEach(pillars.pillars, id: \.self) {
-                        Text($0).type(14, 600).lineLimit(1).padding(.horizontal, 13).frame(height: 30)
-                            .background(theme.raised, in: .rect(cornerRadius: 7))
-                    }
+                HStack(spacing: 20) {
+                    Text("Pillars").foregroundStyle(theme.text2)
+                    ForEach(pillars.pillars, id: \.self) { Text($0).type(14, 600).lineLimit(1) }
                 }
+                .frame(height: 30)
             }
         }
     }
@@ -304,12 +302,10 @@ struct AspirationScreen: View {
             ForEach(goals, id: \.branch.goal.id) { goal in
                 goalNode(goal, hue, life, selected)
                 goalLabel(goal, calendar)
-                if goal.branch.children.isEmpty, goal.branch.goal.isActive || goal.branch.goal.status == .notStarted {
-                    emptySlot(goal)
-                }
+                if goal.branch.children.isEmpty, goal.branch.goal.isAhead { emptySlot(goal) }
                 ForEach(Array(goal.branch.children.enumerated()), id: \.offset) { index, child in
                     let middle = goal.y + CGFloat(index) * Self.row + Self.row / 2
-                    childNode(child, hue, selected).at(234, middle - 15, 204, 30)
+                    childNode(child, hue, isActive: goal.branch.isActive(child), selected).at(234, middle - 15, 204, 30)
                     label(child, of: goal.branch.goal, life, calendar, middle)
                 }
             }
@@ -320,7 +316,7 @@ struct AspirationScreen: View {
     private func draw(
         _ goal: Placed, _ life: LifeData, _ color: Color, _ calendar: AspirationCalendar, in context: GraphicsContext
     ) {
-        let isLive = goal.branch.goal.isActive || goal.branch.goal.status == .notStarted
+        let isLive = goal.branch.goal.isAhead
         let target = calendar.x(max(goal.branch.goal.target, life.today)), quiet = color.opacity(0.4)
         if isLive, !calendar.isBeyond(goal.branch.goal.target) {
             context.tick(
@@ -333,9 +329,10 @@ struct AspirationScreen: View {
         }
         for (index, child) in goal.branch.children.enumerated() {
             let y = goal.y + CGFloat(index) * Self.row + Self.row / 2, today = calendar.todayX
+            let isActive = goal.branch.isActive(child)
             context.curve(
-                CGPoint(x: 196, y: goal.middle), CGPoint(x: 234, y: y), child.isActive ? color : quiet,
-                width: child.isActive ? 2.5 : 1.5)
+                CGPoint(x: 196, y: goal.middle), CGPoint(x: 234, y: y), isActive ? color : quiet,
+                width: isActive ? 2.5 : 1.5)
             switch child {
             case .project(let project):
                 guard project.status != .completed else { continue }
@@ -362,16 +359,26 @@ struct AspirationScreen: View {
                     context.tick(end, y - 8, y + 8, isLate ? theme.attention : color)
                 }
             case .routine(let routine):
-                guard routine.isActive else {
-                    context.line(438, target, y: y, color, dotted: true)
+                guard isActive else {
+                    if isLive { context.line(438, target, y: y, color, dotted: true) }
                     continue
                 }
-                for action in life.planned(of: routine) where action.doDate < calendar.end {
-                    let x = calendar.x(action.doDate)
+                let y = y - Self.lift(dots(of: routine, life, calendar), calendar)
+                for day in dots(of: routine, life, calendar) {
+                    let x = calendar.x(day)
                     context.fill(Path(ellipseIn: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)), with: .color(color))
                 }
             }
         }
+    }
+
+    /// The days that `routine` comes on, in the weeks of the calendar.
+    private func dots(of routine: Routine, _ life: LifeData, _ calendar: AspirationCalendar) -> [Day] {
+        life.planned(of: routine).map(\.doDate).filter { $0 < calendar.end }
+    }
+    /// How far the dots go up, so that what the row says is under them and covers none.
+    private static func lift(_ dots: [Day], _ calendar: AspirationCalendar) -> CGFloat {
+        dots.contains { $0 > calendar.today } ? 13 : 0
     }
 
     // MARK: Nodes
@@ -426,16 +433,16 @@ struct AspirationScreen: View {
         }
     }
 
-    private func childNode(_ child: AspirationPlan.Child, _ hue: Hue, _ selected: AppStore.Node?) -> some View {
+    private func childNode(_ child: AspirationPlan.Child, _ hue: Hue, isActive: Bool, _ selected: AppStore.Node?) -> some View {
         let isProject = if case .project = child { true } else { false }
         return PlainButton("\(isProject ? "Project" : "Routine") \(child.title)") { store.node = node(child) } label: {
             HStack(spacing: 8) {
                 Icon(glyph: isProject ? .project : .routine)
-                Text(child.title).type(13, child.isActive ? 650 : 500).lineLimit(1).truncationMode(.tail)
+                Text(child.title).type(13, isActive ? 650 : 500).lineLimit(1).truncationMode(.tail)
             }
-            .foregroundStyle(child.isActive ? theme.text : theme.text2)
+            .foregroundStyle(isActive ? theme.text : theme.text2)
             .padding(.horizontal, 12.5).frame(width: 204, height: 30, alignment: .leading)
-            .background { box(hue, isActive: child.isActive, isSelected: selected == node(child)) }
+            .background { box(hue, isActive: isActive, isSelected: selected == node(child)) }
         }
         .help(child.title)
     }
@@ -462,7 +469,7 @@ struct AspirationScreen: View {
 
     @ViewBuilder private func goalLabel(_ placed: Placed, _ calendar: AspirationCalendar) -> some View {
         let goal = placed.branch.goal
-        if goal.isActive || goal.status == .notStarted {
+        if goal.isAhead {
             let isLate = goal.target < store.today
             let text = isLate ? late(goal.target, store.today) : goal.target.short(today: store.today)
             let x = calendar.x(max(goal.target, store.today)) + 7, width = Fonts.width(text, 12.5)
@@ -527,14 +534,17 @@ struct AspirationScreen: View {
                 }
             }
         case .routine(let routine):
+            let state = life.state(of: routine), isLifted = Self.lift(dots(of: routine, life, calendar), calendar) > 0
             Group {
-                if !routine.isActive {
-                    Text("Paused").foregroundStyle(theme.text3)
-                } else if let action = life.todaysAction(of: routine) {
-                    HStack(spacing: 6) {
-                        Icon(glyph: .check)
-                        Text(action.isDone ? "Done today" : "Added for today")
-                    }.type(13.5).foregroundStyle(theme.done)
+                if let text = state.text {
+                    if state == .added || state == .done {
+                        HStack(spacing: 6) {
+                            Icon(glyph: .check)
+                            Text(text)
+                        }.type(13.5).foregroundStyle(theme.done)
+                    } else {
+                        Text(text).foregroundStyle(theme.text3)
+                    }
                 } else {
                     TextButton(title: "Add today", name: "Add \(routine.title) today") {
                         Task {
@@ -545,7 +555,7 @@ struct AspirationScreen: View {
                     }.disabled(store.isUnreachable || store.saving.contains(routine.id.uuid))
                 }
             }
-            .type(12.5).fixedSize().patch(theme.panel).at(today + 14, y - 12, nil, 24)
+            .type(12.5).fixedSize().patch(theme.panel).at(today + 14, isLifted ? y - 7 : y - 12, nil, 24)
         }
     }
 
@@ -572,6 +582,7 @@ struct AspirationScreen: View {
                     ]
                     details(
                         goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
+                        [life.measure(of: goal, in: life.recentTrackers), lastDone(life.lastDone(for: goal), life)],
                         [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
                     ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
                 }
@@ -580,6 +591,7 @@ struct AspirationScreen: View {
                     details(
                         project.title,
                         "Project, \(project.status.name), target \(project.target.short(today: life.today))",
+                        [lastDone(life.lastDone(in: project), life)],
                         [
                             Verb(title: "Edit") {
                                 guard let goal = life.alignment.goal(project.goal) else { return }
@@ -598,7 +610,11 @@ struct AspirationScreen: View {
                 if let routine = life.alignment.routines.first(where: { $0.id == id }) {
                     details(
                         routine.title,
-                        "Routine, \(routine.status.name), \(routine.days.isEmpty ? "added by hand" : routine.days.summary)",
+                        [
+                            "Routine", routineState(life.state(of: routine)),
+                            routine.days.isEmpty ? "added by hand" : routine.days.summary,
+                        ].joined(separator: ", "),
+                        [lastDone(life.lastDone(of: routine), life, named: false)],
                         [
                             Verb(title: "Edit") {
                                 guard let goal = life.alignment.goal(routine.goal) else { return }
@@ -623,16 +639,41 @@ struct AspirationScreen: View {
 
     private func save(_ id: UUID, _ work: @escaping AppStore.Work) { Task { await store.change(id, work) } }
 
-    @ViewBuilder private func details(
-        _ title: String, _ state: String, _ verbs: [Verb], id: UUID, @ViewBuilder more: () -> some View
-    ) -> some View {
-        Text(title).type(13.5, 650).lineLimit(1).truncationMode(.tail).help(title)
-        if let failure = store.failure, failure.subject == id {
-            ErrorLine(failure.message)
-        } else {
-            Text(state).foregroundStyle(theme.text3).fixedSize()
+    private func routineState(_ state: LifeData.RoutineState) -> String {
+        if case .waiting = state, let text = state.text { text.prefix(1).lowercased() + text.dropFirst() } else {
+            state == .paused ? "Paused" : "Active"
         }
-        Spacer(minLength: 0)
+    }
+
+    /// "Last done Tue 26 Jan, Open a savings account"
+    private func lastDone(_ action: Action?, _ life: LifeData, named: Bool = true) -> String {
+        guard let action, let day = action.completedOn else { return "Nothing done yet" }
+        let when = day == life.today ? "today" : "\(day.weekdayShort) \(day.short(today: life.today))"
+        return "Last done \(when)\(named ? ", \(action.title.text)" : "")"
+    }
+
+    /// `facts` say how it is going, in a line under the name.
+    @ViewBuilder private func details(
+        _ title: String, _ state: String, _ facts: [String?], _ verbs: [Verb], id: UUID, @ViewBuilder more: () -> some View
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 20) {
+                Text(title).type(13.5, 650).lineLimit(1).truncationMode(.tail).help(title)
+                if let failure = store.failure, failure.subject == id {
+                    ErrorLine(failure.message)
+                } else {
+                    Text(state).foregroundStyle(theme.text3).fixedSize()
+                }
+            }
+            .frame(height: 18)
+            HStack(spacing: 20) {
+                ForEach(facts.compactMap { $0 }, id: \.self) { fact in
+                    Text(fact).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail).help(fact)
+                }
+            }
+            .frame(height: 18)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         HStack(spacing: 6) {
             if store.saving.contains(id) { Text("Saving…").foregroundStyle(theme.text2) } else {
                 ForEach(verbs, id: \.title) { verb in

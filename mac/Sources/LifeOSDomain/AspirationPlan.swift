@@ -8,17 +8,18 @@ public struct AspirationPlan: Equatable, Sendable {
             case .routine(let routine): routine.title
             }
         }
-        public var isActive: Bool {
-            switch self {
-            case .project(let project): project.isActive
-            case .routine(let routine): routine.isActive
-            }
-        }
     }
     public struct Branch: Equatable, Sendable {
         public let goal: Goal
         /// Projects by target with the completed ones last, then Routines.
         public let children: [Child]
+        /// A Routine is as quiet as its Goal.
+        public func isActive(_ child: Child) -> Bool {
+            switch child {
+            case .project(let project): project.isActive
+            case .routine(let routine): routine.isActive && goal.isActive
+            }
+        }
     }
     /// By status, then target.
     public let goals: [Branch]

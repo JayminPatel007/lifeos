@@ -456,7 +456,7 @@ pub enum TrackerTally {
     YesDays(u32),
 }
 
-/// One Tracker over a period of a roll-up.
+/// One Tracker over a period, such as the days of a roll-up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TrackerSummary {
     pub tracker: TrackerId,
@@ -465,6 +465,22 @@ pub struct TrackerSummary {
 }
 
 impl TrackerSummary {
+    /// Each Tracker of `lineup` over `days`, as a roll-up of those days shows
+    /// it. `entries` may hold other days too.
+    pub fn over(
+        lineup: &TrackerLineup,
+        entries: &[TrackerEntry],
+        days: RangeInclusive<NaiveDate>,
+    ) -> Vec<Self> {
+        rollup_trackers(lineup, entries, days)
+            .into_iter()
+            .map(|(tracker, entries)| {
+                let values: Vec<TrackedValue> = entries.iter().map(TrackerEntry::value).collect();
+                Self::of(tracker, &values)
+            })
+            .collect()
+    }
+
     /// Summarizes `values`, the Tracker's values in one period.
     pub fn of(tracker: &Tracker, values: &[TrackedValue]) -> Self {
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);

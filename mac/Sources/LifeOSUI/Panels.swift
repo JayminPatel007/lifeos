@@ -5,7 +5,25 @@ struct Choice: Identifiable {
     let id = UUID()
     let title: String
     var isOn = false
+    /// The Goal that a Project serves. The list names it once, over its first choice.
+    var goal: Goal?
     let run: @MainActor () -> Void
+    struct Goal: Equatable { let title: String, hue: Hue? }
+
+    /// "No project", then the Projects under their Goals.
+    @MainActor static func projects(
+        _ alignment: LifeOSDomain.Alignment, chosen: RecordID<Project>?, choose: @escaping @MainActor (RecordID<Project>?) -> Void
+    ) -> [Choice] {
+        [Choice(title: "No project", isOn: chosen == nil) { choose(nil) }]
+            + alignment.projectGroups(with: chosen).flatMap { group in
+                group.projects.map { project in
+                    Choice(
+                        title: project.title, isOn: project.id == chosen,
+                        goal: Goal(title: group.goal.title, hue: alignment.hue(of: group.goal))
+                    ) { choose(project.id) }
+                }
+            }
+    }
 }
 
 /// A menu that opens under a control.
@@ -122,9 +140,25 @@ private struct ChoiceList: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let choices: [Choice]
+    private static let row: CGFloat = 30, heading: CGFloat = 28, mostHeight: CGFloat = 420
+
+    private func startsGoal(_ index: Int) -> Bool {
+        choices[index].goal != nil && (index == 0 || choices[index].goal != choices[index - 1].goal)
+    }
+
     var body: some View {
+        let height =
+            CGFloat(choices.count) * Self.row + CGFloat(choices.indices.count(where: startsGoal)) * Self.heading + 12
         let rows = VStack(spacing: 0) {
-            ForEach(choices) { choice in
+            ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                if let goal = choice.goal, startsGoal(index) {
+                    HStack(spacing: 8) {
+                        Circle().fill(theme.hue(goal.hue)).frame(width: 8, height: 8)
+                        Text(goal.title).type(12.5, 600).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                    }
+                    .padding(.horizontal, 10).padding(.top, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.heading).help(goal.title)
+                }
                 Hovering { hovering in
                     PlainButton(choice.title) {
                         store.closePanel()
@@ -135,15 +169,16 @@ private struct ChoiceList: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             if choice.isOn { Icon(glyph: .check) }
                         }
-                        .padding(.horizontal, 10).frame(height: 30)
+                        .padding(.leading, choice.goal == nil ? 10 : 26).padding(.trailing, 10).frame(height: Self.row)
                         .background(hovering ? theme.raised : .clear, in: .rect(cornerRadius: 6))
                     }
+                    .accessibilityHint(choice.goal.map { "Serves \($0.title)" } ?? "")
                 }
             }
         }
         .padding(6)
-        // About ten rows, then it scrolls.
-        Group { if choices.count > 10 { ScrollView { rows }.frame(height: 312) } else { rows } }.frame(width: 236)
+        Group { if height > Self.mostHeight { ScrollView { rows }.frame(height: Self.mostHeight) } else { rows } }
+            .frame(width: choices.contains { $0.goal != nil } ? 280 : 236)
     }
 }
 
@@ -283,10 +318,7 @@ private struct ActionMenu: View {
             SelectField(
                 store: store, name: "Project of \(action.title.text)",
                 chosen: life.alignment.projects.first { $0.id == current }?.title ?? "No project",
-                choices: [Choice(title: "No project", isOn: current == nil) { change(.link(nil)) }]
-                    + life.alignment.projects.filter { $0.isActive || $0.id == current }.map { project in
-                        Choice(title: project.title, isOn: project.id == current) { change(.link(project.id)) }
-                    })
+                choices: Choice.projects(life.alignment, chosen: current) { change(.link($0)) })
         }
     }
 }

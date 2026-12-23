@@ -52,6 +52,10 @@ public struct LifeData: Equatable, Sendable {
     public let topics: [Topic]
     /// Newest first.
     public let notables: [Notable]
+    /// For each Project and Routine, the Action that was done last, latest first.
+    public let lastDone: [Action]
+    /// The Trackers over the four weeks up to today.
+    public let recentTrackers: RecentTrackers?
     /// Earliest target first, then Life Aspirations with no active Goal.
     public private(set) var gaps: [Gap] = []
 
@@ -62,12 +66,14 @@ public struct LifeData: Equatable, Sendable {
 
     public init(
         today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycle: DuoCycle? = nil,
-        nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [], notables: [Notable] = []
+        nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [], notables: [Notable] = [],
+        lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
             (today, alignment, actions, duoCycle, nextDuoCycle)
         (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
+        (self.lastDone, self.recentTrackers) = (lastDone, recentTrackers)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
         var byGoal: [RecordID<Goal>: [Action]] = [:], byProject: [RecordID<Project>: [Action]] = [:]
         for action in actions.sorted(by: { ($0.doDate, $0.priority, $0.title.text) < ($1.doDate, $1.priority, $1.title.text) }) {
@@ -110,7 +116,7 @@ public struct LifeData: Equatable, Sendable {
                 if case .routine(let id) = action.link, !action.isDropped { Slot(routine: id, day: action.doDate) } else { nil }
             })
         let days = (1...182).map(today.adding)
-        return alignment.routines.filter { $0.isActive && !$0.days.isEmpty && alignment.goal($0.goal)?.isActive == true }
+        return alignment.routines.filter { !$0.days.isEmpty && alignment.isRunning($0) }
             .flatMap { routine in
                 days.filter { routine.days.includes($0) && !taken.contains(Slot(routine: routine.id, day: $0)) }
                     .compactMap { Action(expectedOf: routine, on: $0) }
@@ -131,6 +137,44 @@ public struct LifeData: Equatable, Sendable {
     public func todaysAction(of routine: Routine) -> Action? {
         actions.first { $0.link == .routine(routine.id) && $0.isOn(today) }
     }
+    /// What a Routine does today.
+    public enum RoutineState: Equatable, Sendable {
+        case paused
+        /// It stands still, because its Goal is not active.
+        case waiting(Goal.Status)
+        case notAdded, added, done
+
+        /// What the calendar says. `nil` when an Action can be added.
+        public var text: String? {
+            switch self {
+            case .paused: "Paused"
+            case .waiting(.notStarted): "Starts with the Goal"
+            case .waiting: "Stopped with the Goal"
+            case .notAdded: nil
+            case .added: "Added for today"
+            case .done: "Done today"
+            }
+        }
+    }
+    public func state(of routine: Routine) -> RoutineState {
+        if !routine.isActive { return .paused }
+        if let goal = alignment.goal(routine.goal), !goal.isActive { return .waiting(goal.status) }
+        return todaysAction(of: routine).map { $0.isDone ? .done : .added } ?? .notAdded
+    }
+
+    // MARK: What was last done
+
+    public func lastDone(for goal: Goal) -> Action? { lastDone.first { alignment.goal(servedBy: $0)?.id == goal.id } }
+    public func lastDone(in project: Project) -> Action? { lastDone.first { $0.link == .project(project.id) } }
+    public func lastDone(of routine: Routine) -> Action? { lastDone.first { $0.link == .routine(routine.id) } }
+
+    /// What the Tracker of `goal` says in `recent`, such as "Sleep 7.0 h on average in the
+    /// last 4 weeks". `nil` without a Tracker, and once the Goal is over.
+    public func measure(of goal: Goal, in recent: RecentTrackers?) -> String? {
+        guard goal.isAhead, let recent, let tracker = trackers.first(where: { $0.id == goal.tracker }) else { return nil }
+        return recent.text(for: tracker, today: today)
+    }
+
     /// The Actions of `routine` from today on, stored or expected.
     public func planned(of routine: Routine) -> [Action] {
         actions.filter { $0.link == .routine(routine.id) && $0.doDate >= today && !$0.isDropped }

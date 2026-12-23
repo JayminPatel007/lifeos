@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 use chrono::NaiveDate;
 use domain::{
     TrackedValue, Tracker, TrackerEntry, TrackerEntryRepository, TrackerError, TrackerId,
-    TrackerKind, TrackerLineup, TrackerName, TrackerRepository, TrackerRevision,
+    TrackerKind, TrackerLineup, TrackerName, TrackerRepository, TrackerRevision, TrackerSummary,
 };
 
 /// The Tracker use cases. Callers pass already-parsed domain values.
@@ -89,6 +89,16 @@ impl<R: TrackerRepository, E: TrackerEntryRepository> Trackers<R, E> {
         days: RangeInclusive<NaiveDate>,
     ) -> Result<Vec<TrackerEntry>, TrackersError> {
         self.entries.in_days(days).await.map_err(storage)
+    }
+
+    /// Each Tracker over `days`. See `TrackerSummary::over`.
+    pub async fn summaries(
+        &self,
+        days: RangeInclusive<NaiveDate>,
+    ) -> Result<Vec<TrackerSummary>, TrackersError> {
+        let lineup = self.list().await?;
+        let entries = self.values(days.clone()).await?;
+        Ok(TrackerSummary::over(&lineup, &entries, days))
     }
 
     async fn tracker(&self, id: TrackerId) -> Result<Tracker, TrackersError> {

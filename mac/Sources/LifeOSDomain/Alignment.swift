@@ -76,14 +76,18 @@ public struct Goal: Identifiable, Equatable, Sendable {
     public let status: Status
     public let topics: [RecordID<Topic>]
     public let createdOn: Day
+    /// What measures it.
+    public let tracker: RecordID<Tracker>?
     public init(
         id: RecordID<Goal>, aspiration: RecordID<LifeAspiration>, title: String, target: Day, status: Status,
-        topics: [RecordID<Topic>] = [], createdOn: Day
+        topics: [RecordID<Topic>] = [], createdOn: Day, tracker: RecordID<Tracker>? = nil
     ) {
-        (self.id, self.aspiration, self.title, self.target, self.status, self.topics, self.createdOn) =
-            (id, aspiration, title, target, status, topics, createdOn)
+        (self.id, self.aspiration, self.title, self.target, self.status, self.topics, self.createdOn, self.tracker) =
+            (id, aspiration, title, target, status, topics, createdOn, tracker)
     }
     public var isActive: Bool { status == .active }
+    /// Active, or not started yet.
+    public var isAhead: Bool { isActive || status == .notStarted }
     public var changes: [Change<Status>] {
         switch status {
         case .notStarted: [Change(verb: "Activate", status: .active), Change(verb: "Drop", status: .dropped)]
@@ -155,13 +159,18 @@ public enum Hue: Int, CaseIterable, Sendable {
 public struct Alignment: Equatable, Sendable {
     /// In creation order.
     public let aspirations: [LifeAspiration]
-    /// By target.
+    /// By Life Aspiration in creation order, then by target. Every screen that lists
+    /// Goals keeps this order, so that a Goal is found in the same place.
     public let goals: [Goal]
     public let projects: [Project]
     public let routines: [Routine]
 
     public init(aspirations: [LifeAspiration], goals: [Goal], projects: [Project], routines: [Routine]) {
-        (self.aspirations, self.goals, self.projects, self.routines) = (aspirations, goals, projects, routines)
+        let place = Dictionary(uniqueKeysWithValues: aspirations.enumerated().map { ($1.id, $0) })
+        self.goals = goals.sorted {
+            (place[$0.aspiration] ?? .max, $0.target) < (place[$1.aspiration] ?? .max, $1.target)
+        }
+        (self.aspirations, self.projects, self.routines) = (aspirations, projects, routines)
     }
 
     public func goal(_ id: RecordID<Goal>?) -> Goal? { goals.first { $0.id == id } }
@@ -186,10 +195,24 @@ public struct Alignment: Equatable, Sendable {
     }
     public func hue(of goal: Goal?) -> Hue? { goal.flatMap { hue(of: $0.aspiration) } }
 
-    /// Active Goals of active Life Aspirations, grouped in creation order.
-    public var activeGoals: [Goal] {
-        aspirations.filter(\.isActive).flatMap { a in goals.filter { $0.aspiration == a.id && $0.isActive } }
+    /// Active Goals of active Life Aspirations.
+    public var activeGoals: [Goal] { goals.filter { $0.isActive && aspiration(of: $0)?.isActive == true } }
+
+    /// A Goal, and the Projects under it that an Action can be for.
+    public struct ProjectGroup: Equatable, Sendable {
+        public let goal: Goal
+        public let projects: [Project]
     }
+    /// The active Projects under their Goals, with `current` also when it is not active.
+    public func projectGroups(with current: RecordID<Project>? = nil) -> [ProjectGroup] {
+        goals.map { goal in
+            ProjectGroup(
+                goal: goal, projects: projects.filter { $0.goal == goal.id && ($0.isActive || $0.id == current) })
+        }.filter { !$0.projects.isEmpty }
+    }
+
+    /// Whether `routine` is running. It stands still while its Goal is not active.
+    public func isRunning(_ routine: Routine) -> Bool { routine.isActive && goal(routine.goal)?.isActive == true }
 
     /// The Goal to begin with when `aspiration` has no active one.
     public func nextGoal(of aspiration: RecordID<LifeAspiration>) -> Goal? {

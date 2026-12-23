@@ -19,6 +19,11 @@ service AlignmentService {
   // Projects, Routines, and Topics stay with it. The last write wins.
   // NOT_FOUND when the Goal or the aspiration is not stored.
   rpc EditGoal(EditGoalRequest) returns (EditGoalResponse);
+  // Names the Tracker that measures a Goal, whatever its status, or names
+  // none when `tracker_id` is unset. An archived Tracker can be named too.
+  // Repeating it succeeds and changes nothing. NOT_FOUND when the Goal or
+  // the Tracker is not stored.
+  rpc SetGoalTracker(SetGoalTrackerRequest) returns (SetGoalTrackerResponse);
   // Stores a Planned Project. NOT_FOUND when the Goal is not stored.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
   // Changes a Project's title and target, whatever its status. It stays under
@@ -100,6 +105,8 @@ message Goal {
   repeated string topic_ids = 6;
   // The day it was created, as the client's calendar had it.
   string created_on = 7;
+  // The Tracker that measures the Goal. Unset for none.
+  optional string tracker_id = 8;
 }
 
 message Project {
@@ -143,6 +150,15 @@ message EditGoalRequest {
 }
 
 message EditGoalResponse {
+  Goal goal = 1;
+}
+
+message SetGoalTrackerRequest {
+  string goal_id = 1;
+  optional string tracker_id = 2;
+}
+
+message SetGoalTrackerResponse {
   Goal goal = 1;
 }
 
