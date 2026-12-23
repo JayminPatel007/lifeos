@@ -20,6 +20,10 @@ extension Scenario {
 
         print("Actions without a Goal")
         try app.press("Focus Zone")
+        try app.see("A DuoCycle is eight weeks toward one to three priorities. Start one, and the days left show here.")
+        try app.press("New DuoCycle")
+        try app.press("Cancel")
+        try app.gone("Cancel")
         try app.enter("Water the plants", into: "New Action")
         try app.see("Water the plants, P2")
         try app.press("Day after")
