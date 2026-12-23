@@ -1,0 +1,134 @@
+import { dateInWords } from "./dates.ts";
+import type {
+  ListedNeuroBit,
+  ListedPerson,
+  ListedTopic,
+  MediaStage,
+  NeuroBit,
+  NeuroBitKind,
+  Notable,
+  NotableKind,
+  PersonPage,
+  TopicPage,
+} from "./lifeos.ts";
+import { plain } from "./plain.ts";
+
+export const KIND_TITLES: Record<NeuroBitKind, string> = {
+  media: "Media",
+  note: "Note",
+  document: "Document",
+};
+
+export const STAGE_TITLES: Record<MediaStage, string> = {
+  plan: "Plan",
+  viewing: "Viewing",
+  completed: "Completed",
+};
+
+/** The same table as the server's. Nothing goes back to Plan. */
+const NEXT_STAGES: Record<MediaStage, MediaStage[]> = {
+  plan: ["viewing", "completed"],
+  viewing: ["completed"],
+  completed: ["viewing"],
+};
+
+type Staged = Pick<ListedNeuroBit, "stage">;
+
+export function nextStages({ stage }: Staged): MediaStage[] {
+  return stage === null ? [] : NEXT_STAGES[stage];
+}
+
+export function canRate({ stage }: Staged): boolean {
+  return stage === "completed";
+}
+
+/** Why LifeOS would not take this as a URL. Blank means none. */
+export function urlProblem(url = ""): string | undefined {
+  const trimmed = url.trim();
+  if (trimmed === "") return undefined;
+  const isWeb = /^https?:\/\//i.test(trimmed) && URL.canParse(trimmed);
+  return isWeb ? undefined : "A URL starts with http:// or https://";
+}
+
+export function markOf(
+  notables: Notable[],
+  kind: NotableKind,
+  itemId: string,
+): Notable | undefined {
+  return notables.find(({ item }) => item.kind === kind && item.id === itemId);
+}
+
+export const FILTERS = {
+  all: "All",
+  neurobits: "NeuroBits",
+  people: "People",
+  topics: "Topics",
+} as const;
+export type Filter = keyof typeof FILTERS;
+
+export interface Collections {
+  neurobits: ListedNeuroBit[];
+  people: ListedPerson[];
+  topics: ListedTopic[];
+}
+
+export function filtered(collections: Collections, filter: Filter): Collections {
+  if (filter === "all") return collections;
+  return { neurobits: [], people: [], topics: [], [filter]: collections[filter] };
+}
+
+/** How much links to a Topic, without what nothing of links to it. */
+export function linkCounts({ goals, actions, neurobits, people }: ListedTopic): string {
+  return [
+    counted(goals, "Goal", "Goals"),
+    counted(actions, "Action", "Actions"),
+    counted(neurobits, "NeuroBit", "NeuroBits"),
+    counted(people, "Person", "People"),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+const counted = (count: number, one: string, many: string) =>
+  count === 0 ? "" : `${count} ${count === 1 ? one : many}`;
+
+export function neurobitMarkdown({ title, body }: NeuroBit): string {
+  return `# ${plain(title)}\n\n${plain(body) || "No text."}`;
+}
+
+export function personMarkdown({ person, interactions }: PersonPage): string {
+  const entries = interactions.map(({ on, note, topics }) => {
+    const about = topics.length ? `\n\nAbout ${titles(topics)}` : "";
+    return `### ${dateInWords(on)}\n\n${plain(note) || "No note."}${about}`;
+  });
+  return [
+    `# ${plain(person.name)}`,
+    plain(person.note) || "No note.",
+    "## Interactions",
+    ...(entries.length ? entries : ["None yet."]),
+  ].join("\n\n");
+}
+
+export function topicMarkdown({ topic, ...linked }: TopicPage): string {
+  const sections: [string, string[]][] = [
+    ["Goals", linked.goals.map(({ title, status }) => `${plain(title)} (${plain(status)})`)],
+    ["Open Actions", linked.open_actions.map((a) => dated(a.title, a.do_date))],
+    ["Done in the last 30 days", linked.recent_done.map((a) => dated(a.title, a.completed_on))],
+    ["NeuroBits", linked.neurobits.map(({ title, kind }) => `${plain(title)} (${kind})`)],
+    ["People", linked.people.map((person) => dated(person.name, person.last_interaction))],
+    ["Interactions", linked.interactions.map(({ person, on }) => dated(person.title, on))],
+  ];
+  const linkedSections = sections
+    .filter(([, lines]) => lines.length > 0)
+    .map(([heading, lines]) => `## ${heading}\n\n${lines.map((line) => `- ${line}`).join("\n")}`);
+  return [
+    `# ${plain(topic.title)}`,
+    ...(topic.description ? [plain(topic.description)] : []),
+    ...(linkedSections.length ? linkedSections : ["Nothing links to it."]),
+  ].join("\n\n");
+}
+
+const dated = (title: string, day: string | null) =>
+  day === null ? plain(title) : `${plain(title)}, ${dateInWords(day)}`;
+
+const titles = (topics: { title: string }[]) => topics.map(({ title }) => plain(title)).join(", ");

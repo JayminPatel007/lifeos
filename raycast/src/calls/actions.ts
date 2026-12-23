@@ -81,8 +81,6 @@ export function actionCalls(run: Run) {
         ...["action", "topics", id],
         ...(topicIds.length ? topicIds.flatMap((topic) => ["--topic", topic]) : ["--no-topics"]),
       ]),
-    topicChoices: () => run(only("topics", z.array(titled)), ["topic", "list"]),
-    neurobitChoices: () => run(only("neurobits", z.array(titled)), ["neurobit", "list"]),
 
     /** A star belongs to the Action's Do Date. */
     star: ({ id, do_date }: OpenAction) => run(day, ["day", "star", id, "--on", do_date]),

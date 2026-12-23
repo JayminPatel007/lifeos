@@ -10,7 +10,7 @@ import {
   type OpenAction,
   type Project,
 } from "../src/lifeos.ts";
-import { errorOf, startLifeOs, valueOf } from "./real-server.ts";
+import { errorOf, startLifeOs, TODAY, valueOf } from "./real-server.ts";
 
 const { lifeos, cli, sql } = await startLifeOs();
 
@@ -21,7 +21,6 @@ const PROJECT = randomUUID();
 const [RUNNING, WRITING] = [randomUUID(), randomUUID()];
 const NEUROBIT = randomUUID();
 const [SLEEP, ENERGY, RAN] = [randomUUID(), randomUUID(), randomUUID()];
-const TODAY = "2027-01-11";
 const ODD_TITLE = `--no-days "it" & $(whoami) 🏔️`;
 
 cli("aspiration", "create", "Health", "--id", ASPIRATION);
@@ -197,11 +196,17 @@ test("each change of an Action changes that and nothing else", async () => {
 });
 
 test("the choices of an Action have ids and titles", async () => {
-  assert.deepEqual(valueOf(await lifeos.topicChoices()), [
-    { id: RUNNING, title: "Running" },
-    { id: WRITING, title: "Writing" },
-  ]);
-  assert.deepEqual(valueOf(await lifeos.neurobitChoices()), [{ id: NEUROBIT, title: "Pacing" }]);
+  assert.deepEqual(
+    valueOf(await lifeos.topics()).map(({ id, title }) => ({ id, title })),
+    [
+      { id: RUNNING, title: "Running" },
+      { id: WRITING, title: "Writing" },
+    ],
+  );
+  assert.deepEqual(
+    valueOf(await lifeos.neurobits()).map(({ id, title }) => ({ id, title })),
+    [{ id: NEUROBIT, title: "Pacing" }],
+  );
 });
 
 test("the star of a Backlog Action brings it to today, unless today is full", async () => {

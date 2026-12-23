@@ -1,8 +1,8 @@
 import { openExtensionPreferences, showToast, Toast } from "@raycast/api";
 import type { Answer, LifeOs, LifeOsError, OpenAction } from "./lifeos.ts";
 
-/** Runs one change of the thing with this title, and says in a toast how it went. */
-export async function change({
+/** Runs one change of what has this `title`, and says in a toast how it went. */
+export async function change<A extends Answer<unknown>>({
   title,
   run,
   done,
@@ -11,12 +11,12 @@ export async function change({
   undo,
 }: {
   title: string;
-  run: () => Promise<Answer<unknown>>;
+  run: () => Promise<A>;
   done: string;
   failed: string;
   explain?: (error: LifeOsError) => string;
   undo?: () => void;
-}): Promise<Answer<unknown>> {
+}): Promise<A> {
   const toast = await showToast({ style: Toast.Style.Animated, title });
   const answer = await run();
   if (answer.ok) {

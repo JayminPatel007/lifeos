@@ -28,7 +28,10 @@ function sql(statements: string, on: string) {
   );
 }
 
-/** Its today is 2027-01-11, a Monday. It stops and leaves nothing when the tests end. */
+/** The day that the CLI takes for today, a Monday. */
+export const TODAY = "2027-01-11";
+
+/** It stops and leaves nothing when the tests end. */
 export async function startLifeOs() {
   const database = `lifeos_test_${randomUUID().replaceAll("-", "")}`;
   sql(`CREATE DATABASE ${database}`, "lifeos");
@@ -59,7 +62,7 @@ export async function startLifeOs() {
   }
 
   const path = join(binaries, "lifeos");
-  const flags = ["--server", await address(), "--today", "2027-01-11"];
+  const flags = ["--server", await address(), "--today", TODAY];
   return {
     lifeos: lifeOsAt({ path, server: flags }),
     /** For what the extension itself cannot do. */
