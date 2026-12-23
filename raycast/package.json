@@ -1,0 +1,90 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "lifeos",
+  "title": "LifeOS",
+  "description": "See and change your day in LifeOS",
+  "icon": "icon.png",
+  "author": "lifeos",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Productivity"
+  ],
+  "private": true,
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "commands": [
+    {
+      "name": "add-action",
+      "title": "Add Action",
+      "subtitle": "LifeOS",
+      "description": "Add an Action to LifeOS",
+      "mode": "view"
+    },
+    {
+      "name": "today",
+      "title": "Today",
+      "subtitle": "LifeOS",
+      "description": "Complete, move, and drop the Actions of today and the Backlog",
+      "mode": "view"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "today",
+      "title": "Today",
+      "description": "The open Actions of today and the Backlog",
+      "interval": "15m"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "instance",
+      "title": "Which LifeOS",
+      "description": "Production is your own data. Development is for work on LifeOS itself.",
+      "type": "dropdown",
+      "required": false,
+      "default": "development",
+      "data": [
+        {
+          "title": "Development",
+          "value": "development"
+        },
+        {
+          "title": "Production",
+          "value": "production"
+        }
+      ]
+    },
+    {
+      "name": "lifeosPath",
+      "title": "Path of the lifeos Command",
+      "description": "Where the lifeos command line is. ~ is your home folder.",
+      "type": "textfield",
+      "required": true,
+      "default": "~/.local/bin/lifeos"
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist -o dist",
+    "lint": "eslint . && prettier --check .",
+    "test": "node --test tests/lifeos.test.ts tests/day.test.ts",
+    "test:real": "node --test tests/real.test.ts"
+  },
+  "dependencies": {
+    "@raycast/api": "^2.18.1",
+    "@raycast/utils": "^2.3.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3"
+  }
+}
