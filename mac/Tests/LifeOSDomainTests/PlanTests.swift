@@ -166,17 +166,17 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
 @Test func aDuoCycleSaysWhatIsWrongWithIt() throws {
     let current = DuoCycle(start: Day(iso: "2027-01-04")!)
     let run = [DuoCycle.Priority(title: " Run ")]
-    #expect(throws: DuoCycle.Invalid.notADate) { try DuoCycle.new(start: "2 March", priorities: run, existing: []) }
+    #expect(throws: DuoCycle.Invalid.notADate) { try DuoCycle.new(start: "soon", today: thursday, priorities: run, existing: []) }
     #expect(throws: DuoCycle.Invalid.notAMonday(next: Day(iso: "2027-03-08")!)) {
-        try DuoCycle.new(start: "2027-03-02", priorities: run, existing: [current])
+        try DuoCycle.new(start: "2027-03-02", today: thursday, priorities: run, existing: [current])
     }
     #expect(throws: DuoCycle.Invalid.overlaps(current)) {
-        try DuoCycle.new(start: "2027-02-22", priorities: run, existing: [current])
+        try DuoCycle.new(start: "2027-02-22", today: thursday, priorities: run, existing: [current])
     }
     #expect(throws: DuoCycle.Invalid.noPriority) {
-        try DuoCycle.new(start: "2027-03-01", priorities: [.init(title: " ")], existing: [current])
+        try DuoCycle.new(start: "2027-03-01", today: thursday, priorities: [.init(title: " ")], existing: [current])
     }
-    let next = try DuoCycle.new(start: "2027-03-01", priorities: run + [.init(title: "")], existing: [current])
+    let next = try DuoCycle.new(start: "2027-03-01", today: thursday, priorities: run + [.init(title: "")], existing: [current])
     #expect(next.priorities == [.init(title: "Run")])
     #expect(current.range == "4 Jan – 28 Feb")
     #expect(DuoCycle.Invalid.overlaps(current).reason == "This overlaps the DuoCycle of 4 Jan – 28 Feb.")
@@ -248,6 +248,18 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(waiting.gaps.last?.reason == "Not started: Sooner")
     let dropped = w.life(goals: [w.run, dinners("Gone", "2027-05-01", .dropped)])
     #expect(dropped.alignment.nextGoal(of: w.home.id) == nil && dropped.gaps.last?.reason == "No active Goal")
+}
+
+@Test(arguments: [
+    ("2027-05-01", "2027-05-01"), (" 1 May 2027 ", "2027-05-01"), ("May 1, 2027", "2027-05-01"), ("1st may", "2027-05-01"),
+    ("Sat, 1 May", "2027-05-01"), ("28 Jan", "2027-01-28"), ("27 jan", "2028-01-27"), ("29 Feb", "2028-02-29"),
+    ("3 Sept 2028", "2028-09-03"), ("Today", "2027-01-28"), ("tomorrow", "2027-01-29"),
+]) func aDateIsReadAsPeopleWriteIt(text: String, iso: String) {
+    #expect(Day(written: text, today: thursday)?.iso == iso)
+}
+@Test(arguments: ["", "soon", "May", "May 2027", "31 April", "1 May 27", "1 Ma", "01/05/2027", "2027-5-1", "1 May 2027 noon", "7 5"])
+func whatIsNoClearDateIsRefused(text: String) {
+    #expect(Day(written: text, today: thursday) == nil)
 }
 
 // MARK: Knowledge

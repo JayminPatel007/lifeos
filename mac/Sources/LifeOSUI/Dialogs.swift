@@ -48,6 +48,8 @@ private struct DialogBox<Content: View>: View {
     var width: CGFloat = 520
     let verb: String
     let canSave: Bool
+    /// What is still to fill in, while `canSave` is off.
+    var missing = ""
     /// Returns what the server refused.
     let save: () async -> ServerRefusal?
     @ViewBuilder let content: (_ submit: @escaping () -> Void) -> Content
@@ -69,7 +71,11 @@ private struct DialogBox<Content: View>: View {
                 Text(title).type(20, 650).frame(height: 26).accessibilityAddTraits(.isHeader)
                 content(submit)
                 HStack(spacing: 8) {
-                    if let error = status.wrappedValue.error { ErrorLine(error) }
+                    if let error = status.wrappedValue.error {
+                        ErrorLine(error)
+                    } else if !canSave, !missing.isEmpty {
+                        Text(missing).type(12.5).foregroundStyle(theme.text2)
+                    }
                     Spacer(minLength: 0)
                     TextButton(title: "Cancel", size: .page) { store.dialog = nil }
                     if status.wrappedValue.isSaving {
@@ -127,9 +133,27 @@ private func titleError(_ text: String) -> String? {
     do { _ = try Title(text) } catch { return error.reason }
     return nil
 }
-/// `nil` while the date may still be half typed.
-func dateError(_ text: String) -> String? { text.count < 10 ? nil : dateProblem(text) }
-func dateProblem(_ text: String) -> String? { Day(iso: text) == nil ? "Write the date as YYYY-MM-DD." : nil }
+let dateExample = "Such as 1 May 2027 or 2027-05-01."
+
+/// A date in words, so that it shows how it was read.
+private struct DateRow: View {
+    let store: AppStore
+    let label, hint: String
+    @Binding var text: String
+    let submit: () -> Void
+    var body: some View {
+        let day = Day(written: text, today: store.today)
+        FormRow(label: label, hint: text.isEmpty ? hint : day?.long(today: store.today) ?? dateExample) {
+            Field(name: label, text: $text, prompt: "1 May 2027", submit: submit).frame(width: 180)
+        }
+    }
+}
+
+/// "Still needs a title and a target date."
+private func stillNeeds(title: Title?, target: Day?) -> String {
+    let parts = [title == nil ? "a title" : nil, target == nil ? "a target date" : nil].compactMap { $0 }
+    return parts.isEmpty ? "" : "Still needs \(parts.joined(separator: " and "))."
+}
 private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
 // MARK: Alignment
@@ -140,8 +164,11 @@ private struct NewGoal: View {
     private struct Draft { var title = "", target = "", topics: [RecordID<Topic>] = [], id = RecordID<Goal>() }
     var body: some View {
         Local(Draft()) { $draft in
-            let title = try? Title(draft.title), target = Day(iso: draft.target)
-            DialogBox(store: store, title: "New Goal", verb: "Create", canSave: title != nil && target != nil) {
+            let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
+            DialogBox(
+                store: store, title: "New Goal", verb: "Create", canSave: title != nil && target != nil,
+                missing: stillNeeds(title: title, target: target)
+            ) {
                 guard let title, let target else { return nil }
                 let goal = Goal(
                     id: draft.id, aspiration: aspiration.id, title: title.text, target: target, status: .notStarted,
@@ -158,14 +185,8 @@ private struct NewGoal: View {
                         name: "Title", text: $draft.title, prompt: "What will be true when it is done?",
                         isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
                 }
-                FormRow(
-                    label: "Target", hint: "3 to 12 months away works best.", error: dateError(draft.target)
-                ) {
-                    Field(
-                        name: "Target", text: $draft.target, prompt: "YYYY-MM-DD",
-                        isInvalid: dateError(draft.target) != nil, submit: submit
-                    ).frame(width: 130)
-                }
+                DateRow(
+                    store: store, label: "Target", hint: "3 to 12 months away works best.", text: $draft.target, submit: submit)
                 TopicsRow(store: store, topics: $draft.topics)
             }
         }
@@ -188,8 +209,11 @@ private struct NewProject: View {
     private struct Draft { var title = "", target = "", id = RecordID<Project>() }
     var body: some View {
         Local(Draft()) { $draft in
-            let title = try? Title(draft.title), target = Day(iso: draft.target)
-            DialogBox(store: store, title: "New Project", verb: "Create", canSave: title != nil && target != nil) {
+            let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
+            DialogBox(
+                store: store, title: "New Project", verb: "Create", canSave: title != nil && target != nil,
+                missing: stillNeeds(title: title, target: target)
+            ) {
                 guard let title, let target else { return nil }
                 let project = Project(id: draft.id, goal: goal.id, title: title.text, target: target, status: .planned)
                 return await store.change { (repository, _) async throws(ServerRefusal) in
@@ -202,12 +226,7 @@ private struct NewProject: View {
                         name: "Title", text: $draft.title, prompt: "What will be finished?",
                         isInvalid: titleError(draft.title) != nil, startsFocused: true, submit: submit)
                 }
-                FormRow(label: "Target", error: dateError(draft.target)) {
-                    Field(
-                        name: "Target", text: $draft.target, prompt: "YYYY-MM-DD",
-                        isInvalid: dateError(draft.target) != nil, submit: submit
-                    ).frame(width: 130)
-                }
+                DateRow(store: store, label: "Target", hint: "", text: $draft.target, submit: submit)
             }
         }
     }
@@ -309,8 +328,8 @@ private struct DuoCycleForm: View {
         Local(draft) { $draft in
             let existing = editing == nil ? [store.life?.duoCycle, store.life?.nextDuoCycle].compactMap { $0 } : []
             let startError: String? = {
-                do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, existing: existing) } catch {
-                    return error == .notADate && draft.start.count < 10 ? nil : error.reason
+                do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: existing) } catch {
+                    return error == .notADate ? nil : error.reason
                 }
                 return nil
             }()
@@ -320,13 +339,15 @@ private struct DuoCycleForm: View {
                     return editing
                 }
                 guard
-                    let new = try? DuoCycle.new(start: draft.start, priorities: draft.priorities, existing: existing)
+                    let new = try? DuoCycle.new(
+                        start: draft.start, today: store.today, priorities: draft.priorities, existing: existing)
                 else { return nil }
                 return DuoCycle(id: draft.id, start: new.start, priorities: new.priorities)
             }()
             DialogBox(
                 store: store, title: editing == nil ? "New DuoCycle" : "Edit DuoCycle", width: 680,
-                verb: editing == nil ? "Create" : "Save", canSave: cycle != nil
+                verb: editing == nil ? "Create" : "Save", canSave: cycle != nil,
+                missing: draft.priorities.allSatisfy { trimmed($0.title).isEmpty } ? DuoCycle.Invalid.noPriority.reason : ""
             ) {
                 guard let cycle else { return nil }
                 return await store.change { (repository, today) async throws(ServerRefusal) in
@@ -339,9 +360,12 @@ private struct DuoCycleForm: View {
             } content: { submit in
                 Text("Eight weeks toward one to three priorities. They lock when the second week begins.")
                     .foregroundStyle(theme.text2)
-                FormRow(label: "Starts", error: startError) {
+                let start = Day(written: draft.start, today: store.today)
+                FormRow(
+                    label: "Starts", hint: start?.long(today: store.today) ?? DuoCycle.Invalid.notADate.reason, error: startError
+                ) {
                     Field(
-                        name: "Starts", text: $draft.start, prompt: "YYYY-MM-DD", isInvalid: startError != nil,
+                        name: "Starts", text: $draft.start, prompt: "1 March", isInvalid: startError != nil,
                         startsFocused: editing == nil, submit: submit
                     ).disabled(editing != nil).opacity(editing == nil ? 1 : 0.45)
                 }

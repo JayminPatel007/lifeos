@@ -27,6 +27,48 @@ public struct Day: Hashable, Comparable, Sendable {
         self.init(year: y, month: m, day: d)
     }
 
+    /// Reads a date as people write one: `2027-05-01`, "1 May 2027", "May 1", "today", or "tomorrow".
+    /// Without a year it is the next such date, `today` included.
+    public init?(written text: String, today: Day) {
+        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        switch words {
+        case ["today"]: self = today
+        case ["tomorrow"]: self = today.adding(1)
+        default:
+            let trimmed = text.split(separator: " ").joined(separator: " ")
+            if let day = Day(iso: trimmed) { self = day; return }
+            guard let day = Day(words: words, today: today) else { return nil }
+            self = day
+        }
+    }
+
+    private init?(words: [String], today: Day) {
+        var words = words
+        if let first = words.first, first.count >= 3, Self.weekdays.contains(where: { $0.lowercased().hasPrefix(first) }) {
+            words.removeFirst()
+        }
+        guard (2...3).contains(words.count),
+            let named = words.prefix(2).firstIndex(where: { $0.first!.isLetter }), words[named].count >= 3,
+            let month = Self.months.firstIndex(where: { $0.lowercased().hasPrefix(words[named]) || words[named] == "sept" && $0 == "September" }),
+            let day = Self.dayNumber(words[1 - named])
+        else { return nil }
+        if words.count == 3 {
+            guard words[2].count == 4, let year = Int(words[2]) else { return nil }
+            self.init(year: year, month: month + 1, day: day)
+        } else {
+            // 29 February can be up to eight years away.
+            let coming = (0...8).lazy.compactMap { Day(year: today.year + $0, month: month + 1, day: day) }.first { $0 >= today }
+            guard let coming else { return nil }
+            self = coming
+        }
+    }
+    /// "1" or "1st"
+    private static func dayNumber(_ word: String) -> Int? {
+        let digits = word.prefix { $0.isNumber }
+        guard ["", "st", "nd", "rd", "th"].contains(word.dropFirst(digits.count)), digits.count <= 2 else { return nil }
+        return Int(digits)
+    }
+
     private var parts: (year: Int, month: Int, day: Int) {
         let z = number + 719_468
         let era = z / 146_097

@@ -145,7 +145,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 - Use sentence case everywhere. No all caps, no italics.
 - A count follows its heading after an 8 point gap, in weight 400 and `text_3`: "Backlog 2".
 - Cut a long title with "…" and show the full title on hover. Never shrink text to fit.
-- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take `YYYY-MM-DD`.
+- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", or `2027-05-01`, and show the date in words under the field as it is typed. Without a year it is the next such date. The dates of interactions take `YYYY-MM-DD`.
 
 ## 4. Spacing, shape, and motion
 
@@ -319,7 +319,7 @@ A screen has at most one primary button, and so does an open dialog. The excepti
 | Error | 1.5 point `error` outline inside the edge, and the reason below in `error` with the warning icon |
 | Disabled | 45% |
 
-A text area has 10 of vertical padding and a line height of 20. A date field is 130 wide. A select is a field with a caret, and opens a menu of 30 point rows with the chosen one checked.
+A text area has 10 of vertical padding and a line height of 20. A date field is 180 wide. A select is a field with a caret, and opens a menu of 30 point rows with the chosen one checked.
 
 The New Action field is 400 × 36. Inside it, at the right, are the priority and the project as two small selects.
 
@@ -484,7 +484,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 ![Action menu](design/menu.png)
 
-- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line. A date it cannot read says "Write the date as YYYY-MM-DD." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
+- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line. On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
 - **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
@@ -553,7 +553,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 
 | Mistake | Message |
 |---|---|
-| Not a date | "Write the start as YYYY-MM-DD." |
+| Not a date | "Such as 1 March or 2027-03-01.", as a hint |
 | Not a Monday | "A DuoCycle starts on a Monday. Try 1 March." |
 | Overlaps another | "This overlaps the DuoCycle of 4 Jan – 28 Feb." |
 | No priority | "Name at least one priority." |
@@ -643,7 +643,7 @@ The first tab. It has no time strip.
 
 | Form | Fields |
 |---|---|
-| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." |
+| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." |
 | New Project | Title, Target. The Goal is named under the title |
 | New Routine | Title. The Goal is named under the title |
 
