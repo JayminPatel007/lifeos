@@ -105,6 +105,8 @@ extension Scenario {
         try app.press("Day before")
         try app.see("Wednesday, 27 January")
         try app.see("Reply to Anika about the contract, P1, serves Open Fieldnote to customers")
+        try app.see("A success if, 2 of 3 done")
+        try app.see("Strength session was a success Action")
         try shoot(app, "past-day")
         try app.press("Back to today")
 

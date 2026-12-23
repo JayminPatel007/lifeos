@@ -478,7 +478,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | A Goal card | Opens its Life Aspiration with the Goal selected |
 | The row menu | Opens the Action menu |
 
-**Other days.** A past day shows **Completed** and **Not done**. The reflection takes the place of the New Action field, the menu and stars are hidden, and the footer shows the values as text. Reopening a past Action is still possible with its checkbox. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
+**Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed** and **Not done**. Its stars can be read and not pressed. The reflection takes the place of the New Action field, the menu is hidden, and the footer shows the values as text. Reopening a past Action is still possible with its checkbox. A coming day shows **Planned**, a new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
 **Action menu.** Opens from the row's ⋯ button.
 
