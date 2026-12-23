@@ -128,7 +128,10 @@ struct DayScreen: View {
         return VStack(spacing: DayLayout.cardSpacing) {
             ForEach(plan.cards) { card in
                 PlainButton(
-                    "\(card.goal.title), \(card.aspiration.title), \(card.status), \(card.daysToTarget) days to target"
+                    [
+                        card.goal.title, card.aspiration.title, card.status, "\(abs(card.daysToTarget)) \(card.daysText)",
+                        card.measure,
+                    ].compactMap { $0 }.joined(separator: ", ")
                 ) { store.open(card.goal) } label: {
                     GoalCardView(card: card, isHot: card.id == hot, openDay: store.day)
                 }
@@ -201,7 +204,7 @@ private struct DayHeader: View {
     }
 
     private var newAction: some View {
-        let projects = store.snapshot?.alignment.projects.filter(\.isActive) ?? []
+        let alignment = store.snapshot?.alignment
         return HStack(spacing: 11) {
             Icon(glyph: .plus).foregroundStyle(theme.text3)
             TextField("New Action", text: $store.draftTitle, prompt: Text("New Action").foregroundStyle(theme.text3))
@@ -216,13 +219,8 @@ private struct DayHeader: View {
                 })
             InlineSelect(
                 store: store, name: "Project",
-                chosen: projects.first { $0.id == store.draftProject }?.title ?? "No project",
-                choices: [Choice(title: "No project", isOn: store.draftProject == nil) { store.draftProject = nil }]
-                    + projects.map { project in
-                        Choice(title: project.title, isOn: project.id == store.draftProject) {
-                            store.draftProject = project.id
-                        }
-                    })
+                chosen: alignment?.projects.first { $0.id == store.draftProject && $0.isActive }?.title ?? "No project",
+                choices: alignment.map { Choice.projects($0, chosen: store.draftProject) { store.draftProject = $0 } } ?? [])
         }
         .padding(.horizontal, 12).frame(minWidth: 300, maxWidth: .infinity).frame(height: 36)
         .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
@@ -386,12 +384,12 @@ private struct GoalCardView: View {
     var body: some View {
         GoalCardBox(
             small: card.aspiration.title, title: card.goal.title, status: card.status, hue: card.hue, isHot: isHot,
-            isDry: card.isDry
+            isDry: card.isDry, measure: card.measure
         ) {
             VStack(alignment: .trailing, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(card.daysToTarget)").type(20, 700)
-                    Text("days to target").type(12).foregroundStyle(theme.text2)
+                    Text("\(abs(card.daysToTarget))").type(20, 700)
+                    Text(card.daysText).type(12).foregroundStyle(card.isLate ? theme.attention : theme.text2)
                 }.fixedSize().frame(height: 24)
                 HStack(spacing: 3) {
                     ForEach(card.squares.indices, id: \.self) { index in
@@ -400,7 +398,7 @@ private struct GoalCardView: View {
                 }
             }
         }
-        .frame(width: DayLayout.cardWidth, height: DayLayout.cardHeight)
+        .frame(width: DayLayout.cardWidth, height: DayLayout.height(of: card))
     }
 
     private func square(_ square: DayPlan.Square, isOpenDay: Bool) -> some View {

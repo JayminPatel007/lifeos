@@ -217,12 +217,13 @@ private struct GoalForm: View {
     let aspiration: LifeAspiration
     let editing: Goal?
     private struct Draft: Equatable {
-        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, id: RecordID<Goal>
+        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, tracker: RecordID<Tracker>?
+        var id: RecordID<Goal>
     }
     private var draft: Draft {
         Draft(
             title: editing?.title ?? "", target: editing?.target.iso ?? "", topics: editing?.topics ?? [],
-            aspiration: aspiration, id: editing?.id ?? RecordID())
+            aspiration: aspiration, tracker: editing?.tracker, id: editing?.id ?? RecordID())
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
@@ -236,7 +237,7 @@ private struct GoalForm: View {
                 let goal = Goal(
                     id: draft.id, aspiration: draft.aspiration.id, title: title.text, target: target,
                     status: editing?.status ?? .notStarted, topics: draft.topics,
-                    createdOn: editing?.createdOn ?? store.today)
+                    createdOn: editing?.createdOn ?? store.today, tracker: draft.tracker)
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(goal) } else { try await repository.save(goal) }
                 }
@@ -263,6 +264,28 @@ private struct GoalForm: View {
                     store: store, label: "Target", hint: "3 to 12 months away works best.", stored: editing?.target,
                     text: $draft.target, submit: submit)
                 TopicsRow(store: store, topics: $draft.topics)
+                TrackerRow(store: store, tracker: $draft.tracker)
+            }
+        }
+    }
+}
+
+/// What measures a Goal. Not there before the first Tracker is.
+private struct TrackerRow: View {
+    let store: AppStore
+    @Binding var tracker: RecordID<Tracker>?
+    var body: some View {
+        // An archived one is offered only where it is already chosen.
+        let trackers = (store.life?.trackers ?? []).filter { !$0.isArchived || $0.id == tracker }
+        let name = { (tracker: Tracker) in tracker.isArchived ? "\(tracker.name), archived" : tracker.name }
+        if !trackers.isEmpty {
+            FormRow(label: "Tracker", hint: tracker == nil ? "Optional. Shows how the Goal is going." : "") {
+                SelectField(
+                    store: store, name: "Tracker", chosen: trackers.first { $0.id == tracker }.map(name) ?? "No Tracker",
+                    choices: [Choice(title: "No Tracker", isOn: tracker == nil) { tracker = nil }]
+                        + trackers.map { choice in
+                            Choice(title: name(choice), isOn: choice.id == tracker) { tracker = choice.id }
+                        })
             }
         }
     }

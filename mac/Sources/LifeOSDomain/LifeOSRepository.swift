@@ -30,9 +30,9 @@ public protocol ActionRepository: Sendable {
 /// Life Aspirations, Goals, Projects, Routines, and the Pillars.
 public protocol AlignmentRepository: Sendable {
     func create(_ aspiration: LifeAspiration) async throws(ServerRefusal)
-    /// Stores a Goal that is not started, then its Topics.
+    /// Stores a Goal that is not started, then its Topics and its Tracker.
     func create(_ goal: Goal) async throws(ServerRefusal)
-    /// Stores the title, target, Life Aspiration, and Topics.
+    /// Stores the title, target, Life Aspiration, Topics, and Tracker.
     func save(_ goal: Goal) async throws(ServerRefusal)
     func create(_ project: Project) async throws(ServerRefusal)
     /// Stores the title and the target.

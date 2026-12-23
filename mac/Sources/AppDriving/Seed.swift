@@ -181,6 +181,13 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
     for (name, kind, values) in recorded {
         let tracker = Tracker(name: name, kind: kind)
         try await server.define(tracker)
+        if name == "Sleep" {
+            let goal = try await server.life(today: today, week: monday).alignment.goal(sleep)!
+            try await server.save(
+                Goal(
+                    id: goal.id, aspiration: goal.aspiration, title: goal.title, target: goal.target, status: goal.status,
+                    topics: goal.topics, createdOn: goal.createdOn, tracker: tracker.id))
+        }
         for (offset, value) in values.enumerated() {
             if let value { try await server.record(value, for: tracker.id, on: monday.adding(offset), today: today) }
         }

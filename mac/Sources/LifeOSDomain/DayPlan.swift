@@ -7,11 +7,14 @@ public struct DaySnapshot: Equatable, Sendable {
     /// The values of the four weeks before.
     public let earlier: [RecordID<Tracker>: [TrackedValue]]
     public static let earlierDays = 28
+    /// The Trackers over the four weeks up to the day, or up to today for a coming day.
+    public let recentTrackers: RecentTrackers?
     public init(
         life: LifeData, day: Day, entry: DailyEntry, values: [RecordID<Tracker>: TrackedValue] = [:],
-        earlier: [RecordID<Tracker>: [TrackedValue]] = [:]
+        earlier: [RecordID<Tracker>: [TrackedValue]] = [:], recentTrackers: RecentTrackers? = nil
     ) {
         (self.life, self.day, self.entry, self.values, self.earlier) = (life, day, entry, values, earlier)
+        self.recentTrackers = recentTrackers ?? (day < life.today ? nil : life.recentTrackers)
     }
     public var today: Day { life.today }
     public var alignment: Alignment { life.alignment }
@@ -55,8 +58,15 @@ public struct DayPlan: Equatable, Sendable {
         /// No Action serves the Goal on this day.
         public let isDry: Bool
         public let status: String
+        /// From the open day. Negative when the target is over.
         public let daysToTarget: Int
+        /// What the Goal's Tracker says, or `nil`.
+        public let measure: String?
         public let squares: [Square]
+
+        public var isLate: Bool { daysToTarget < 0 }
+        /// What follows the number of days.
+        public var daysText: String { (abs(daysToTarget) == 1 ? "day " : "days ") + (isLate ? "late" : "to target") }
     }
 
     /// In the order of the screen. None is empty.
@@ -105,8 +115,8 @@ public struct DayPlan: Equatable, Sendable {
             }
             let card = GoalCard(
                 goal: goal, aspiration: aspiration, hue: hue, isDry: mine.isEmpty,
-                status: Self.status(s, mine, squares),
-                daysToTarget: s.today.days(until: goal.target), squares: squares)
+                status: Self.status(s, goal, mine), daysToTarget: s.day.days(until: goal.target),
+                measure: s.life.measure(of: goal, in: s.recentTrackers), squares: squares)
             return (card, open, mine.count)
         }
         self.cards = cards.sorted {
@@ -157,14 +167,13 @@ public struct DayPlan: Equatable, Sendable {
         return all.filter { !$0.actions.isEmpty }
     }
 
-    /// `mine` are the Actions of the day that serve the Goal.
-    private static func status(_ s: DaySnapshot, _ mine: [Action], _ squares: [Square]) -> String {
+    /// `mine` are the Actions of the day that serve `goal`.
+    private static func status(_ s: DaySnapshot, _ goal: Goal, _ mine: [Action]) -> String {
         if mine.isEmpty {
             guard s.day == s.today else { return "Nothing this day" }
-            let last = squares.prefix(s.today.weekday).lastIndex {
-                if case .done = $0 { true } else { false }
-            }
-            return last.map { "Nothing today, last moved \(s.today.week[$0].weekdayShort)" } ?? "Nothing today"
+            guard let last = s.life.lastDone(for: goal)?.completedOn else { return "Nothing today" }
+            return last < s.today.monday
+                ? "Nothing done since \(last.short(today: s.today))" : "Nothing today, last done \(last.weekdayShort)"
         }
         if s.day > s.today { return "\(mine.count) planned" }
         let done = mine.count { $0.isDone(by: s.day) }

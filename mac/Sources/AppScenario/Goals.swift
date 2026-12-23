@@ -1,0 +1,157 @@
+import AppDriving
+import LifeOSDomain
+
+/// Asks how each Goal is going, and what its Projects and Routines are doing.
+extension Scenario {
+    func goals() async throws {
+        try await seed(repository, today: today)
+        // Longer ago than any other read goes back.
+        let reading = Goal(
+            id: RecordID(), aspiration: try await aspiration("A home people visit").id, title: "Read with the kids",
+            target: Day(iso: "2027-10-31")!, status: .notStarted, createdOn: Day(iso: "2026-01-05")!)
+        try await repository.create(reading)
+        try await repository.set(.active, of: reading.id)
+        let shelf = Project(
+            id: RecordID(), goal: reading.id, title: "Build a shelf", target: Day(iso: "2027-04-30")!, status: .planned)
+        try await repository.create(shelf)
+        try await repository.set(.active, of: shelf.id)
+        let planks = Action(
+            title: try Title("Buy the planks"), doDate: Day(iso: "2026-09-12")!, priority: .p2, link: .project(shelf.id))
+        try await repository.create(planks)
+        try await repository.complete(planks.id, on: Day(iso: "2026-09-12")!)
+
+        let app = try open()
+        func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
+        let sleep = "Sleep 7.5 hours on average", lasts = "Health that lasts"
+        let average = "Sleep 7.0 h on average in the last 4 weeks"
+
+        print("the cards of a day")
+        try app.see("\(sleep), \(lasts), Nothing today, last done Wed, 62 days to target, \(average)")
+        try app.see("Read with the kids, A home people visit, Nothing done since 12 Sep, 276 days to target")
+        try shoot(app, "goals-day")
+        try app.press("Day after")
+        try app.see("\(sleep), \(lasts), Nothing this day, 61 days to target, \(average)")
+        try app.press("Back to today")
+        try app.press("Day before")
+        try app.see("\(sleep), \(lasts), 1 done, 63 days to target, Sleep 6.9 h on average in the 4 weeks to 27 Jan")
+        try shoot(app, "goals-past-day")
+        try app.press("Back to today")
+
+        print("the Projects under their Goals")
+        try app.press("Project")
+        for title in ["Open Fieldnote to customers", "Six months of savings", "Read with the kids"] { try app.see(title) }
+        try shoot(app, "goals-projects")
+        try app.press("Open the beta")
+        try app.enter("Ask Priya for a quote", into: "New Action")
+        try app.see("Ask Priya for a quote, P2, serves Open Fieldnote to customers")
+        try app.press("Ask Priya for a quote, P2, serves Open Fieldnote to customers")
+        try app.press("More for Ask Priya for a quote")
+        try app.press("Project of Ask Priya for a quote")
+        try shoot(app, "goals-action-project")
+        try app.press("Move savings")
+        try app.see("Ask Priya for a quote, P2, serves Six months of savings")
+        app.key(53)
+
+        print("what was last done")
+        try app.press("Alignment Zone")
+        try app.press("\(lasts), 2 to fix")
+        try app.press("Goal \(sleep), Active")
+        try app.see(average)
+        try app.see("Last done Wed 27 Jan, Move the phone charger")
+        try shoot(app, "goals-page")
+        try app.press("Routine Morning run")
+        try app.see("Last done today")
+        try app.press("Routine Strength session")
+        try app.see("Nothing done yet")
+        try app.press("A home people visit, 2 to fix")
+        try app.press("Project Build a shelf")
+        try app.see("Last done Sat 12 Sep, Buy the planks")
+
+        print("a Routine with days")
+        try app.press("Money without worry")
+        try app.press("Project Move savings")
+        try app.see("Last done Tue 26 Jan, Open a savings account")
+        try app.press("Routine Friday money check")
+        try app.press("Edit, Friday money check")
+        try app.press("Friday")
+        try app.press("Save")
+        try app.see("Routine, Active, Fri")
+        try shoot(app, "goals-routine-days")
+        try app.press("Add Friday money check today")
+        try app.see("Added for today")
+        try shoot(app, "goals-routine-added")
+
+        print("a Routine that waits for its Goal")
+        try app.press("Add a Goal")
+        try app.type("Speak Spanish with Lucia", into: "Title")
+        try app.type("2027-08-31", into: "Target")
+        try app.press("Tracker")
+        try app.press("Energy")
+        try shoot(app, "goals-form")
+        try app.press("Create")
+        try app.see("Goal, Not started, target 31 Aug")
+        try app.see("Energy 3.3 of 5 on average in the last 4 weeks")
+        try app.press("Add a Project or Routine to Speak Spanish with Lucia")
+        try app.press("New Routine")
+        try app.type("Spanish lesson", into: "Title")
+        try app.press("Tuesday")
+        try app.press("Friday")
+        try app.press("Create")
+        try app.see("Starts with the Goal")
+        try check(!app.isShowing("Add Spanish lesson today"), "no way to add what does not come yet")
+        try app.press("Routine Spanish lesson")
+        try app.see("Routine, starts with the Goal, Tue, Fri")
+        try shoot(app, "goals-routine-waiting")
+        try app.press("Goal Speak Spanish with Lucia, Not started")
+        try app.press("Activate, Speak Spanish with Lucia")
+        try app.see("Add Spanish lesson today")
+        try app.gone("Starts with the Goal")
+
+        print("another Tracker, then none")
+        try app.press("Edit, Speak Spanish with Lucia")
+        try app.press("Tracker")
+        try app.press("Ran")
+        try app.press("Save")
+        try app.see("Ran 3 of 4 days in the last 4 weeks")
+        let ran = try await life().trackers.first { $0.name == "Ran" }!
+        try check(try await goal("Speak Spanish with Lucia")?.tracker == ran.id, "the Goal to name its Tracker")
+        try await repository.save(ran.with(isArchived: true))
+        try app.press("Overview")
+        try app.press("Money without worry")
+        try app.press("Goal Speak Spanish with Lucia, Active")
+        try app.see("Ran, archived, 3 of 4 days in the last 4 weeks")
+        try app.press("Edit, Speak Spanish with Lucia")
+        try app.press("Tracker")
+        // Offered here only because the Goal has it.
+        try app.see("Ran, archived")
+        try app.press("No Tracker")
+        try app.press("Save")
+        try app.gone("Ran, archived, 3 of 4 days in the last 4 weeks")
+        try await stored("no Tracker for it") { try await goal("Speak Spanish with Lucia")?.tracker == nil }
+
+        print("one order of Goals")
+        let goals = [sleep, "Run a 10K under 60 minutes", "Open Fieldnote to customers", "Six months of savings"]
+        try app.press("Knowledge")
+        try app.see("Feeding a Goal")
+        try shoot(app, "goals-topics")
+        let topics = goals.compactMap { goal in app.names().firstIndex { $0.hasPrefix("\(goal), ") || $0 == goal } }
+        try check(topics.count == 4 && topics == topics.sorted(), "Topics to list them in the order of Week")
+        try app.press("Week")
+        try app.see("25–31 January")
+        let week = goals.compactMap { goal in app.names().firstIndex { $0.contains(goal) } }
+        try check(week.count == 4 && week == week.sorted(), "Week to have that order")
+
+        print("Pillars that look like what they are")
+        try app.press("Alignment Zone")
+        try app.press("Overview")
+        try app.see("Honesty")
+        try shoot(app, "goals-overview")
+    }
+
+    private func aspiration(_ title: String) async throws -> LifeAspiration {
+        guard let found = try await life().alignment.aspirations.first(where: { $0.title == title }) else {
+            throw Failure("there is no Life Aspiration “\(title)”")
+        }
+        return found
+    }
+}

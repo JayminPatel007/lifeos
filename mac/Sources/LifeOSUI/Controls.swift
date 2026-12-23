@@ -543,17 +543,24 @@ struct GoalCardBox<Trailing: View>: View {
     let hue: Hue?
     var isHot = false
     var isDry = false
+    /// What the Goal's Tracker says, in a line of its own under the rest.
+    var measure: String?
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                if !small.isEmpty { Text(small).type(12).foregroundStyle(theme.text2).frame(height: 15) }
-                if !title.isEmpty { Text(title).type(14.5, 650).frame(height: 18).help(title) }
-                Text(status).type(13.5).foregroundStyle(isDry ? theme.attention : theme.text2).frame(height: 18)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if !small.isEmpty { Text(small).type(12).foregroundStyle(theme.text2).frame(height: 15) }
+                    if !title.isEmpty { Text(title).type(14.5, 650).frame(height: 18).help(title) }
+                    Text(status).type(13.5).foregroundStyle(isDry ? theme.attention : theme.text2).frame(height: 18)
+                }
+                .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                trailing
             }
-            .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-            trailing
+            if let measure {
+                Text(measure).type(13.5).lineLimit(1).truncationMode(.tail).frame(height: 18).help(measure)
+            }
         }
         .padding(.horizontal, 15.5).frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {

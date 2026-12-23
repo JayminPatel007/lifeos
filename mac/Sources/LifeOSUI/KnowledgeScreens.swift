@@ -328,7 +328,7 @@ private struct TopicPage: View {
             section("People", knowledge.people.filter { $0.topics.contains(topic.id) }.map(Line.person)),
         ])
         let actions = life.actions.filter { $0.topics.contains(topic.id) }
-        let goals = life.alignment.goals.filter { $0.topics.contains(topic.id) && ($0.isActive || $0.status == .notStarted) }
+        let goals = life.alignment.goals.filter { $0.topics.contains(topic.id) && $0.isAhead }
         let recent = actions.filter { ($0.completedOn ?? .init(iso: "0001-01-01")!) >= life.today.adding(-30) }
             .sorted { $0.completedOn! > $1.completedOn! }
         let open = LifeData.inOrder(actions.filter(\.isOpen))

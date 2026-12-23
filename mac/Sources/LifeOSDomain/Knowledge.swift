@@ -222,10 +222,7 @@ public struct TopicsPlan: Equatable, Sendable {
                 id: "Resting", hint: "no Goal or open Action uses these",
                 rows: rows.filter { $0.goals.isEmpty && $0.openActions == 0 }),
         ].filter { !$0.rows.isEmpty }
-        // In the order of the Topics that feed them, so that few curves cross.
-        let feeding = rows.filter { !$0.goals.isEmpty }
-        let place = { (goal: Goal) in feeding.firstIndex { $0.goals.contains(goal) } ?? feeding.count }
-        cards = active.filter { !$0.topics.isEmpty }.sorted { place($0) < place($1) }.map { goal in
+        cards = active.filter { !$0.topics.isEmpty }.map { goal in
             // An item counts once, even when two Topics share it.
             let shares = { (topics: [RecordID<Topic>]) in topics.contains(where: goal.topics.contains) }
             let bits = knowledge.neuroBits.count { shares($0.topics) }
@@ -237,7 +234,7 @@ public struct TopicsPlan: Equatable, Sendable {
         }
         let living = Set(life.alignment.aspirations.filter(\.isActive).map(\.id))
         withoutTopic = life.alignment.goals.filter {
-            $0.topics.isEmpty && living.contains($0.aspiration) && ($0.isActive || $0.status == .notStarted)
+            $0.topics.isEmpty && living.contains($0.aspiration) && $0.isAhead
         }
     }
 }
