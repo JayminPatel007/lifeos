@@ -17,6 +17,13 @@
   },
   "commands": [
     {
+      "name": "add-action",
+      "title": "Add Action",
+      "subtitle": "LifeOS",
+      "description": "Add an Action to LifeOS",
+      "mode": "view"
+    },
+    {
       "name": "today",
       "title": "Today",
       "subtitle": "LifeOS",

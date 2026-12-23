@@ -1,5 +1,5 @@
 import { openExtensionPreferences, showToast, Toast } from "@raycast/api";
-import type { Answer, LifeOs, OpenAction, Titled } from "./lifeos.ts";
+import type { Answer, LifeOs, LifeOsError, OpenAction, Titled } from "./lifeos.ts";
 
 /** Runs one change of an Action, and says in a toast how it went. */
 export async function change({
@@ -7,12 +7,14 @@ export async function change({
   run,
   done,
   failed,
+  explain = (error) => error.message,
   undo,
 }: {
   title: string;
   run: () => Promise<Answer<Titled>>;
   done: string;
   failed: string;
+  explain?: (error: LifeOsError) => string;
   undo?: () => void;
 }): Promise<Answer<Titled>> {
   const toast = await showToast({ style: Toast.Style.Animated, title });
@@ -25,7 +27,7 @@ export async function change({
   } else {
     toast.style = Toast.Style.Failure;
     toast.title = failed;
-    toast.message = answer.error.message;
+    toast.message = explain(answer.error);
     if (answer.error.kind === "cli-not-found") {
       toast.primaryAction = {
         title: "Open Extension Settings",
