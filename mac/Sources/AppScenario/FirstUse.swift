@@ -34,6 +34,7 @@ extension Scenario {
         print("a first life")
         try app.press("Alignment Zone")
         try app.see("What is your life for?")
+        try app.see("Your Goals go under Life Aspirations, so start with one.")
         try shoot(app, "overview-empty")
         try app.press("Write your Purpose")
         try app.type("Leave things better.", into: "Purpose", role: "AXTextArea")

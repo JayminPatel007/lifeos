@@ -67,8 +67,13 @@ struct OverviewScreen: View {
                     Heading("Life Aspirations", life.alignment.aspirations.count).padding(.bottom, 10)
                     ForEach(life.alignment.aspirations) { row($0, life) }
                     if life.alignment.aspirations.isEmpty {
-                        Text("No Life Aspirations yet. Name the first one below.").foregroundStyle(theme.text3)
-                            .padding(.bottom, 14)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Your Goals go under Life Aspirations, so start with one.").type(15, 600)
+                            Text(
+                                "A Life Aspiration is a direction, such as “Health that lasts”. A Goal is a step toward it with a date, such as “Run a 10K by June”."
+                            ).foregroundStyle(theme.text2)
+                        }
+                        .padding(.bottom, 14)
                     }
                     NewAspiration(store: store)
                 }
