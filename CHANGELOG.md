@@ -10,6 +10,10 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - Installing LifeOS puts `lifeos` in `~/.local/bin`, and gives Claude Code, Codex, Cursor, and Gemini CLI a skill for it. You can ask them "What should I do today?" A file of your own in one of those places stays as it is. See [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill). ([#157])
 - A Raycast extension, with commands to add an Action and to go through your day, and a widget that shows what is open today. See [raycast/README.md](raycast/README.md). ([#157])
 
+### Changed
+
+- When you come back to the app, it shows what another program or window changed meanwhile. What you have typed and not saved stays. ([#157])
+
 ## [1.3.0] - 2026-12-24
 
 ### Changed

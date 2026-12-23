@@ -122,7 +122,7 @@ extension FakeServer: ActionRepository {
         takeStar(of: id)
     }
     func planRoutines(today: Day) async throws(ServerRefusal) {}
-    func create(_ action: Action) async throws(ServerRefusal) { throw refusal }
+    func create(_ action: Action) async throws(ServerRefusal) { actions.append(action) }
     func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
     func reopen(_ id: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
     func drop(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }

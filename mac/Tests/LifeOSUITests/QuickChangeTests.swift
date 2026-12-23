@@ -146,3 +146,51 @@ private func starredDay() -> (action: Action, entry: DailyEntry) {
     #expect(await server.entries[thursday]?.reflection == "Slow start.")
     #expect(store.conflict == nil)
 }
+
+@MainActor @Test func becomingActiveShowsWhatAnotherClientAddedAndKeepsWhatIsTyped() async throws {
+    let (action, entry) = starredDay()
+    let server = FakeServer(today: thursday, actions: [action], entries: [entry])
+    let store = try await open(.day(thursday), on: server)
+    store.select(action.id)
+    store.reflection = "Half a thou"
+    store.draftTitle = "Buy mi"
+    try await server.create(Action(title: Title("Water the basil"), doDate: thursday, priority: .p1))
+    await store.becameActive()
+    #expect(store.plan?.actions.contains { $0.title.text == "Water the basil" } == true)
+    #expect(store.reflection == "Half a thou")
+    #expect(store.draftTitle == "Buy mi")
+    #expect(store.selection == action.id)
+    // Nothing was saved early.
+    #expect(await server.entries[thursday]?.reflection == "")
+}
+
+@MainActor @Test func becomingActiveWhileTheReflectionSavesLosesNothing() async throws {
+    let server = FakeServer(today: thursday)
+    let store = try await open(.day(thursday), on: server)
+    store.reflection = "Slow start."
+    try await quickly(.saveEntry, on: server) { await store.saveText(on: [.day(thursday)]).value } second: {
+        await store.becameActive()
+        store.reflection = "Slow start, good finish."
+    }
+    #expect(store.reflection == "Slow start, good finish.")
+    await store.saveText(on: [.day(thursday)]).value
+    #expect(await server.entries[thursday]?.reflection == "Slow start, good finish.")
+    #expect(store.conflict == nil)
+}
+
+@MainActor @Test func becomingActiveAtLaunchDoesNotLoadTwice() async throws {
+    let server = FakeServer(today: thursday)
+    let store = AppStore(repository: server) { thursday }
+    await server.hold(.life)
+    let first = Task { await store.load() }
+    try await eventually { await server.waiting(.life) == 1 }
+    await server.hold(.life)
+    let activation = Task { await store.becameActive() }
+    // Long enough to get to the server, if it asks.
+    try await Task.sleep(for: .milliseconds(30))
+    #expect(await server.waiting(.life) == 1)
+    while await server.waiting(.life) > 0 { await server.release(.life) }
+    await first.value
+    await activation.value
+    #expect(store.life != nil)
+}
