@@ -84,6 +84,8 @@ public struct WeekPlan: Equatable, Sendable {
         public let lastDay: Int?
     }
     public let rows: [Row]
+    /// No Action was done or is planned on any day.
+    public var isBare: Bool { rows.allSatisfy { $0.cells.allSatisfy(\.isEmpty) } }
 
     public init(_ s: WeekSnapshot) {
         let life = s.life, today = life.today, days = s.monday.week

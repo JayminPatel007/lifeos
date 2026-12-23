@@ -519,7 +519,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 When the review is complete, the steps and notes are read-only. "Complete" in `done` and **Reopen** replace the button. Completing does not need all five steps.
 
-**Empty week.** The rows stay, with dotted lines. With no Goals at all, show "No active Goals yet" and **Open the Alignment Zone**.
+**Empty week.** The rows stay, with dotted lines. With no Life Aspirations and no Actions in the week, show "No active Goals yet" and **Open the Alignment Zone** in the middle. If the week has Actions, they show in the Upkeep row, and the same words and button go in a 48 high bar under the calendar.
 
 ### 9.3 DuoCycle
 

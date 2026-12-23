@@ -71,13 +71,10 @@ struct WeekScreen: View {
                         plan: plan, trackers: trackers.count, today: todayIndex, width: space.size.width - 48)
                     VStack(spacing: 0) {
                         header(week, layout)
-                        if plan.rows.allSatisfy({ if case .goal = $0.kind { false } else { true } }),
-                            week.life.alignment.aspirations.isEmpty
-                        {
+                        let isWithoutGoals = week.life.alignment.aspirations.isEmpty
+                        if isWithoutGoals, plan.isBare {
                             EmptyScreen(title: "No active Goals yet", text: "A week shows how each Goal moves.") {
-                                TextButton(title: "Open the Alignment Zone", size: .page, isPrimary: true) {
-                                    store.open(.alignment)
-                                }
+                                openAlignment(isPrimary: true)
                             }
                         } else {
                             ScrollingContent { width in calendar(week, trackers, layout, width) }
@@ -88,6 +85,16 @@ struct WeekScreen: View {
                                     }
                                 }
                                 .clipped()
+                            if isWithoutGoals {
+                                HStack(spacing: 8) {
+                                    Text("No active Goals yet").type(13.5, 650)
+                                    Text("A week shows how each Goal moves.").foregroundStyle(theme.text2)
+                                    Spacer()
+                                    openAlignment(isPrimary: false)
+                                }
+                                .padding(.horizontal, 24).frame(height: 48)
+                                .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                            }
                         }
                     }
                 }
@@ -96,6 +103,10 @@ struct WeekScreen: View {
                 Unloaded(store: store, what: "this week") { BlockSkeleton() }
             }
         }
+    }
+
+    private func openAlignment(isPrimary: Bool) -> some View {
+        TextButton(title: "Open the Alignment Zone", size: .page, isPrimary: isPrimary) { store.open(.alignment) }
     }
 
     // MARK: Header
