@@ -485,6 +485,8 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 ![Action menu](design/menu.png)
 
 - **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line. On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
+- **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
+- **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
 - **Project:** a select of active Projects and "No project". For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
@@ -628,8 +630,8 @@ The first tab. It has no time strip.
 | Project | Planned | Activate, Hold |
 | Project | Active | Hold, Complete |
 | Project | On hold or Completed | Activate |
-| Routine | Active | Pause |
-| Routine | Paused | Resume |
+| Routine | Active | Edit, Pause |
+| Routine | Paused | Edit, Resume |
 
 **Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put those two behind a ⋯ button.
 
@@ -645,7 +647,7 @@ The first tab. It has no time strip.
 |---|---|
 | New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." |
 | New Project | Title, Target. The Goal is named under the title |
-| New Routine | Title. The Goal is named under the title |
+| New Routine | Title, and the days of the week it comes on, as seven toggles of 46 × 28. No day is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is named under the title. **Edit** opens the same form filled in |
 
 ### 9.7 Trackers
 

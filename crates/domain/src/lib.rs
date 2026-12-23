@@ -20,6 +20,7 @@ mod title;
 mod topic;
 mod tracker;
 mod week;
+mod weekdays;
 mod weekly_review;
 mod year;
 
@@ -68,6 +69,7 @@ pub use tracker::{
     TrackerSummary, TrackerTally, Unit, UnitError,
 };
 pub use week::{WeekStart, WeekStartError};
+pub use weekdays::{Weekdays, WeekdaysError};
 pub use weekly_review::{
     DayRollup, ReviewStep, StarredAction, WeekData, WeekRollup, WeeklyReview, WeeklyReviewError,
 };

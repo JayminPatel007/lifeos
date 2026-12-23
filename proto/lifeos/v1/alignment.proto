@@ -37,6 +37,10 @@ service AlignmentService {
   rpc SetPillars(SetPillarsRequest) returns (SetPillarsResponse);
   // Stores an Active Routine. NOT_FOUND when the Goal is not stored.
   rpc CreateRoutine(CreateRoutineRequest) returns (CreateRoutineResponse);
+  // Changes a Routine's title and days. The last write wins, and Actions
+  // that are already stored stay as they are. NOT_FOUND when the Routine is
+  // not stored.
+  rpc EditRoutine(EditRoutineRequest) returns (EditRoutineResponse);
   // Pauses or resumes a Routine. Setting the current status succeeds and
   // changes nothing. NOT_FOUND when the Routine is not stored.
   rpc SetRoutineStatus(SetRoutineStatusRequest) returns (SetRoutineStatusResponse);
@@ -226,15 +230,31 @@ message Routine {
   string goal_id = 2;
   string title = 3;
   RoutineStatus status = 4;
+  // The days of the week it puts itself on the day's list, 1 for Monday to
+  // 7 for Sunday, in order. With none, each Action is added by hand.
+  repeated uint32 weekdays = 5;
 }
 
 message CreateRoutineRequest {
   string id = 1;
   string goal_id = 2;
   string title = 3;
+  // As in Routine, in any order.
+  repeated uint32 weekdays = 4;
 }
 
 message CreateRoutineResponse {
+  Routine routine = 1;
+}
+
+message EditRoutineRequest {
+  string routine_id = 1;
+  string title = 2;
+  // As in Routine, in any order.
+  repeated uint32 weekdays = 3;
+}
+
+message EditRoutineResponse {
   Routine routine = 1;
 }
 

@@ -38,7 +38,8 @@ public enum Gap: Equatable, Sendable, Identifiable {
 public struct LifeData: Equatable, Sendable {
     public let today: Day
     public let alignment: Alignment
-    /// Every open Action, and the ones done lately or in the open week.
+    /// Every open Action, the ones done lately or in the open week, and the
+    /// ones that Routines will bring in the next half year.
     public let actions: [Action]
     /// The DuoCycle that holds today.
     public let duoCycle: DuoCycle?
@@ -61,6 +62,7 @@ public struct LifeData: Equatable, Sendable {
         today: Day, alignment: Alignment, actions: [Action], duoCycle: DuoCycle? = nil,
         nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [], notables: [Notable] = []
     ) {
+        let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
             (today, alignment, actions, duoCycle, nextDuoCycle)
         (self.trackers, self.topics, self.notables) = (trackers, topics, notables)
@@ -84,7 +86,33 @@ public struct LifeData: Equatable, Sendable {
     public func done(on day: Day) -> [Action] { actions.filter { $0.completedOn == day } }
     /// Open Actions due on `day`.
     public func open(on day: Day) -> [Action] { actions.filter { !$0.isDone && $0.doDate == day } }
-    public var overdue: [Action] { actions.filter { $0.isOverdue(on: today) } }
+    /// Open Actions of a past day. One that a Routine with days has brought
+    /// again since is left out, so that missed days do not pile up.
+    public var overdue: [Action] {
+        var latest: [RecordID<Routine>: Day] = [:]
+        for action in actions where action.doDate <= today {
+            if case .routine(let id) = action.link { latest[id] = max(latest[id] ?? action.doDate, action.doDate) }
+        }
+        return actions.filter { action in
+            guard action.isOverdue(on: today) else { return false }
+            guard case .routine(let id) = action.link, alignment.routine(id)?.days.isEmpty == false else { return true }
+            return latest[id] == action.doDate
+        }
+    }
+
+    private static func expected(after today: Day, _ alignment: Alignment, _ stored: [Action]) -> [Action] {
+        struct Slot: Hashable { let routine: RecordID<Routine>, day: Day }
+        let taken = Set(
+            stored.compactMap { action -> Slot? in
+                if case .routine(let id) = action.link { Slot(routine: id, day: action.doDate) } else { nil }
+            })
+        let days = (1...182).map(today.adding)
+        return alignment.routines.filter { $0.isActive && !$0.days.isEmpty && alignment.goal($0.goal)?.isActive == true }
+            .flatMap { routine in
+                days.filter { routine.days.includes($0) && !taken.contains(Slot(routine: routine.id, day: $0)) }
+                    .compactMap { Action(expectedOf: routine, on: $0) }
+            }
+    }
 
     public func serves(_ action: Action, _ goal: Goal) -> Bool { served[action.id] == goal.id }
 

@@ -17,7 +17,7 @@ use domain::{
     ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
     Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle, TrackedValue,
     Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerSummary,
-    TrackerTally, TrackerYear, Unit, Url, WeekRollup, WeekStart, WeeklyReview, Year,
+    TrackerTally, TrackerYear, Unit, Url, WeekRollup, WeekStart, Weekdays, WeeklyReview, Year,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -487,6 +487,7 @@ fn run(
                     id: Uuid::from(routine.id()).to_string(),
                     goal_id: Uuid::from(routine.goal()).to_string(),
                     title: routine.title().as_str().to_owned(),
+                    weekdays: routine.weekdays().iso_numbers().collect(),
                 };
                 let result = runtime.block_on(alignment.create_routine(request));
                 Reply::RoutineCreated(routine.id(), result.map(drop).map_err(user_message))
@@ -1785,6 +1786,9 @@ fn parse_routine(routine: pb::Routine) -> Result<Routine, String> {
         GoalId::from(parse_uuid(&routine.goal_id)?),
         parse_title(&routine.title)?,
         status,
+        Weekdays::from_iso(routine.weekdays).map_err(|e| e.to_string())?,
+        // The server plans. This client only shows.
+        None,
     ))
 }
 

@@ -41,7 +41,7 @@ extension Alignment {
             routines: try m.routines.map {
                 Routine(
                     id: try RecordID(wire: $0.id), goal: try RecordID(wire: $0.goalID), title: $0.title,
-                    status: $0.status == .active ? .active : .paused)
+                    status: $0.status == .active ? .active : .paused, days: Weekdays(iso: $0.weekdays.map(Int.init)))
             })
     }
 }

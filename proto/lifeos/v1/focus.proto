@@ -40,6 +40,11 @@ service FocusService {
   // FAILED_PRECONDITION. An unknown `routine_id` fails with NOT_FOUND. An
   // `action_id` taken by another Action fails with ALREADY_EXISTS.
   rpc AddRoutineToday(AddRoutineTodayRequest) returns (AddRoutineTodayResponse);
+  // Stores an open P2 Action, due `today`, for each Active Routine of an
+  // Active Goal that comes on that day of the week. It does so once per
+  // Routine and day, so a repeat stores nothing, also when the first Action
+  // was moved to another day. Days before `today` are not filled in.
+  rpc PlanRoutines(PlanRoutinesRequest) returns (PlanRoutinesResponse);
 }
 
 // In Focus Zone sort order. The server rejects UNSPECIFIED.
@@ -171,4 +176,13 @@ message AddRoutineTodayRequest {
 
 message AddRoutineTodayResponse {
   Action action = 1;
+}
+
+message PlanRoutinesRequest {
+  string today = 1;
+}
+
+message PlanRoutinesResponse {
+  // The Actions this call stored.
+  repeated Action actions = 1;
 }

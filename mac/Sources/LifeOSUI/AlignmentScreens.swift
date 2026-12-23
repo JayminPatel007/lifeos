@@ -446,7 +446,7 @@ struct AspirationScreen: View {
             store.show(
                 .choices([
                     Choice(title: "New Project") { store.dialog = .newProject(placed.branch.goal) },
-                    Choice(title: "New Routine") { store.dialog = .newRoutine(placed.branch.goal) },
+                    Choice(title: "New Routine") { store.dialog = .routine(placed.branch.goal, editing: nil) },
                 ]), under: $0)
         } label: {
             Text("Add a Project or Routine").type(12.5).foregroundStyle(theme.text3).padding(.horizontal, 12.5)
@@ -568,7 +568,7 @@ struct AspirationScreen: View {
                     }
                     let adds = [
                         Verb(title: "Add project") { store.dialog = .newProject(goal) },
-                        Verb(title: "Add routine") { store.dialog = .newRoutine(goal) },
+                        Verb(title: "Add routine") { store.dialog = .routine(goal, editing: nil) },
                     ]
                     details(
                         goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
@@ -592,8 +592,14 @@ struct AspirationScreen: View {
             case .routine(let id):
                 if let routine = life.alignment.routines.first(where: { $0.id == id }) {
                     details(
-                        routine.title, "Routine, \(routine.status.name)",
-                        routine.changes.map { change in
+                        routine.title,
+                        "Routine, \(routine.status.name), \(routine.days.isEmpty ? "added by hand" : routine.days.summary)",
+                        [
+                            Verb(title: "Edit") {
+                                guard let goal = life.alignment.goal(routine.goal) else { return }
+                                store.dialog = .routine(goal, editing: routine)
+                            }
+                        ] + routine.changes.map { change in
                             Verb(title: change.verb) {
                                 save(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
                                     try await repository.set(change.status, of: routine.id)

@@ -66,7 +66,9 @@ public final class AppStore {
     var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
     var bitFilter: NeuroBit.Kind?
-    var dialog: Dialog?
+    var dialog: Dialog? { didSet { if dialog != nil { dialogNumber += 1 } } }
+    /// Tells a form from the one before it, which may still be fading out with its text.
+    private(set) var dialogNumber = 0
     private(set) var panels: [Panel] = []
     var isEndOfDayOpen = false
     private(set) var isReviewOpen = false
@@ -176,6 +178,7 @@ public final class AppStore {
             default: today.monday
             }
         do throws(ServerRefusal) {
+            try await repository.planRoutines(today: today)
             let life = try await repository.life(today: today, week: week)
             var day: DaySnapshot?, weekly: WeekSnapshot?, yearly: YearSnapshot?
             var known: KnowledgeData?, purpose: PillarsAndPurpose?, reviews: Set<Day>?

@@ -106,6 +106,37 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         }
     }
 
+    /// Puts each Routine that comes today on today's list, once, and returns
+    /// the Actions it stored. An Action the Routine already has today counts.
+    pub async fn plan_routines(&self, today: NaiveDate) -> Result<Vec<Action>, FocusError> {
+        let mut planned = Vec::new();
+        for mut routine in self
+            .routines
+            .list_of_active_goals()
+            .await
+            .map_err(storage)?
+        {
+            let Some(action) = routine.plan(ActionId::new(), today) else {
+                continue;
+            };
+            match self.actions.insert(&action).await.map_err(storage)? {
+                ActionInsert::Stored => planned.push(action),
+                ActionInsert::RoutineDayTaken => {}
+                ActionInsert::LinkMissing => {
+                    return Err(FocusError::RoutineNotFound(routine.id()));
+                }
+                ActionInsert::IdTaken => return Err(FocusError::AlreadyExists(action.id())),
+            }
+            // After the insert: a failure in between is retried, and the
+            // stored Action then counts.
+            self.routines
+                .save_planned_through(&routine)
+                .await
+                .map_err(storage)?;
+        }
+        Ok(planned)
+    }
+
     /// Moves the Action's Do Date, and removes its star from the daily entry
     /// of the day it left. A reschedule that races a completion fails as
     /// `AlreadyDone`.
@@ -379,6 +410,18 @@ mod tests {
         }
 
         async fn save_status(&self, _: &Routine) -> Result<(), Infallible> {
+            unreachable!()
+        }
+
+        async fn save_details(&self, _: &Routine) -> Result<(), Infallible> {
+            unreachable!()
+        }
+
+        async fn save_planned_through(&self, _: &Routine) -> Result<(), Infallible> {
+            unreachable!()
+        }
+
+        async fn list_of_active_goals(&self) -> Result<Vec<Routine>, Infallible> {
             unreachable!()
         }
 
