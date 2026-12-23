@@ -143,6 +143,14 @@ extension Scenario {
         try app.press("Create")
         try app.see("The next DuoCycle starts on Monday, 1 March.")
         try check(try await life().nextDuoCycle?.priorities[0].goal != nil, "the next DuoCycle to have its Goal")
+        try app.press("Edit the next DuoCycle")
+        try app.see("Edit DuoCycle")
+        try app.type("Host Mum in March", into: "Priority 2")
+        try shoot(app, "duocycle-next")
+        try app.press("Save")
+        try await stored("the next DuoCycle’s second priority") {
+            try await life().nextDuoCycle?.priorities.map(\.title) == ["Finish a 10K without stopping", "Host Mum in March"]
+        }
 
         print("a Life Aspiration")
         func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
@@ -186,6 +194,12 @@ extension Scenario {
 
         print("Year")
         try app.press("Year")
+        try app.press("Edit the DuoCycle from 1 Mar")
+        try app.enter("Host Mum in May", into: "Priority 2")
+        try await stored("the change made from Year") {
+            try await life().nextDuoCycle?.priorities.last?.title == "Host Mum in May"
+        }
+        try app.gone("Edit DuoCycle")
         try app.press("Open annual review")
         try app.type("Rest is work too.", into: "Lessons", role: "AXTextArea")
         try app.press("Back to Year")

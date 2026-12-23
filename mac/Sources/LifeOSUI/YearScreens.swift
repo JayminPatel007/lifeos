@@ -65,7 +65,7 @@ struct YearScreen: View {
                 height: 52
             ).offset(y: 4)
             ForEach(plan.slots, id: \.start) { slot in
-                slotView(slot).at(x(slot.start) + 1, 12, min(56 / days * calendar, width - x(slot.start)) - 3, 36, .center)
+                slotButton(slot, snapshot.life).at(x(slot.start) + 1, 12, min(56 / days * calendar, width - x(slot.start)) - 3, 36, .center)
             }
             ForEach(plan.rows.indices, id: \.self) { index in
                 let row = plan.rows[index], top = tops[index]
@@ -135,6 +135,18 @@ struct YearScreen: View {
             .foregroundStyle(isOnHue ? theme.onHue : theme.text).lineLimit(1).fixedSize().frame(height: Self.goalRow)
         }
         .offset(x: place.x)
+    }
+
+    /// The DuoCycle that is planned next opens its form.
+    @ViewBuilder private func slotButton(_ slot: YearPlan.Slot, _ life: LifeData) -> some View {
+        if let next = life.nextDuoCycle, next.start == slot.start {
+            PlainButton("Edit the DuoCycle from \(slot.start.short)") { store.dialog = .duoCycle(editing: next) } label: {
+                slotView(slot)
+            }
+            .help(next.priorities.map(\.title).joined(separator: "\n")).disabled(store.isUnreachable)
+        } else {
+            slotView(slot)
+        }
     }
 
     private func slotView(_ slot: YearPlan.Slot) -> some View {
