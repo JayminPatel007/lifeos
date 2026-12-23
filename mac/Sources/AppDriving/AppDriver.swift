@@ -50,10 +50,21 @@ package final class AppDriver {
         }
     }
 
+    /// Ends the app, also when it asks about text that is not saved.
     package func quit() {
         process?.terminate()
+        try? waitUntilQuit(seconds: 5)
+        if isRunning { kill(pid, SIGKILL) }
         process?.waitUntilExit()
         try? FileManager.default.removeItem(at: snapshotFile)
+    }
+
+    package func waitUntilQuit(seconds: Double = 10) throws {
+        let deadline = Date().addingTimeInterval(seconds)
+        while isRunning {
+            guard Date() < deadline else { throw Failure("the app did not quit. On screen: \(names().joined(separator: " | "))") }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
     }
 
     // MARK: Finding
@@ -119,6 +130,11 @@ package final class AppDriver {
         attribute(try find(name), kAXValueAttribute) as? String
     }
 
+    /// What a field holds. A label beside it can have the same name.
+    package func text(in name: String, role: String = kAXTextFieldRole) throws -> String {
+        attribute(try find(name, role: role), kAXValueAttribute) as? String ?? ""
+    }
+
     // MARK: Acting
 
     package func press(_ name: String) throws {
@@ -164,6 +180,21 @@ package final class AppDriver {
         if let covered { throw Failure("“\(text)” and “\(covered)” overlap") }
     }
     package func gone(_ text: String) throws { try wait("“\(text)” to go") { !isShowing(text) } }
+
+    package func focus(_ name: String, role: String = kAXTextFieldRole) throws {
+        AXUIElementSetAttributeValue(try find(name, role: role), kAXFocusedAttribute as CFString, kCFBooleanTrue)
+    }
+    package func isFocused(_ name: String, role: String = kAXTextFieldRole) throws -> Bool {
+        attribute(try find(name, role: role), kAXFocusedAttribute) as? Bool ?? false
+    }
+
+    /// Presses the red button of the window.
+    package func closeWindow() throws {
+        guard let window = openWindows().first, let button = attribute(window, kAXCloseButtonAttribute) else {
+            throw Failure("the window has no close button")
+        }
+        AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+    }
 
     /// Types into a field or a text area.
     package func type(_ text: String, into name: String, role: String = kAXTextFieldRole) throws {

@@ -147,7 +147,7 @@ private struct DayHeader: View {
                 TextButton(title: "Back to today") { store.open(store.today) }
             }
             if store.day < store.today {
-                Text(store.snapshot?.entry.reflection ?? "").type(15).foregroundStyle(theme.text2)
+                Text(store.reflection).type(15).foregroundStyle(theme.text2)
                     .lineLimit(1).padding(.leading, 14)
             } else {
                 newAction.padding(.leading, 14)
@@ -396,8 +396,8 @@ private struct DayFooter: View {
                         PlainButton { store.isEndOfDayOpen = true } label: { Text("\(trackers.count - shown.count) more").fixedSize() }
                     }
                     Field(
-                        name: "Reflection", text: $store.draftReflection, prompt: "How did today go?", height: 32
-                    ) { Task { await store.saveReflection() } }
+                        name: "Reflection", text: $store.reflection, prompt: "How did today go?", height: 32,
+                        status: store.textStatus, leave: store.saveOpenText)
                 } else {
                     Spacer()
                 }
@@ -431,16 +431,16 @@ struct TrackerInput: View {
     var body: some View {
         switch tracker.kind {
         case .number(let unit, let decimals):
-            let error = store.trackerErrors[tracker.id]
+            let error = store.numberError(for: tracker)
             HStack(spacing: isLarge ? 6 : 5) {
                 NumberField(
                     name: tracker.name,
                     text: Binding(
                         get: { store.numberText(for: tracker) },
-                        set: { store.typeNumber($0, for: tracker, decimals: decimals) }),
+                        set: { store.typeNumber($0, for: tracker) }),
                     prompt: decimals == 0 ? "0" : "0." + String(repeating: "0", count: decimals),
                     isInvalid: error != nil, isLarge: isLarge
-                ) { Task { await store.saveNumber(tracker, decimals: decimals) } }
+                , save: store.saveOpenText)
                 Text(error ?? unit).type(error == nil ? 13.5 : 12.5)
                     .foregroundStyle(error == nil ? theme.text2 : theme.error).fixedSize()
                     .frame(minWidth: isLarge ? 46 : nil, alignment: .leading)
@@ -514,7 +514,7 @@ struct EndOfDayPanel: View {
                         Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         TrackerInput(store: store, snapshot: snapshot, tracker: tracker, isLarge: true)
-                        let hasValue = snapshot.values[tracker.id] != nil || store.trackerErrors[tracker.id] != nil
+                        let hasValue = snapshot.values[tracker.id] != nil || store.numberError(for: tracker) != nil
                         PlainButton("Clear \(tracker.name)") { Task { await store.record(nil, for: tracker) } } label: {
                             Icon(glyph: .close).foregroundStyle(theme.text3).frame(width: 18, height: 28)
                         }
@@ -524,8 +524,12 @@ struct EndOfDayPanel: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text("How did today go?").type(14, 650)
-                TextArea(name: "Long reflection", text: $store.draftReflection, lines: 4)
+                HStack {
+                    Text("How did today go?").type(14, 650)
+                    Spacer()
+                    SaveStatus(text: store.textStatus)
+                }
+                TextArea(name: "Long reflection", text: $store.reflection, lines: 4, leave: store.saveOpenText)
             }
             HStack(spacing: 8) {
                 PlainButton { store.go(.trackers) } label: {
@@ -535,8 +539,8 @@ struct EndOfDayPanel: View {
                 Text("Values save as you go").foregroundStyle(theme.text3).padding(.trailing, 8)
                 TextButton(title: "Close", size: .page) { store.isEndOfDayOpen = false }
                 TextButton(title: "Save reflection", size: .page, isPrimary: true) {
-                    Task { await store.saveReflection() }
-                }.disabled(store.isUnreachable || store.draftReflection == snapshot.entry.reflection)
+                    store.isEndOfDayOpen = false
+                }.disabled(store.isUnreachable || store.reflection == snapshot.entry.reflection)
             }
             .padding(.top, 6)
         }

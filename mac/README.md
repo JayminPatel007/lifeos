@@ -33,6 +33,7 @@ The scenarios run at the same time, each with its own database, server, and app.
 | --- | --- |
 | `dark`, `light` | Every screen, with the sample life of the design |
 | `changes` | Saving on every screen, a change made in another window, and losing the server |
+| `typing` | Leaving typed text in every way, from another screen to quitting, and that none is lost |
 | `first-use` | Empty screens, and building a life from nothing |
 
 They need Accessibility permission for your terminal, in System Settings > Privacy & Security, and an unlocked screen.

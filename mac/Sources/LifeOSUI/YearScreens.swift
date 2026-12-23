@@ -239,6 +239,7 @@ struct AnnualReviewScreen: View {
                 IconButton(name: "Show \(year + 1)", glyph: .right) { store.go(.annualReview(year + 1)) }
                 if let failure = store.failure { ErrorLine(failure.message) }
                 Spacer()
+                SaveStatus(text: store.textStatus).padding(.trailing, 10)
                 if let review = store.year?.review {
                     Text(review.isComplete ? "Complete" : "Not complete").type(13.5, review.isComplete ? 600 : 400)
                         .foregroundStyle(review.isComplete ? theme.done : theme.text2).padding(.trailing, 10)
@@ -255,9 +256,9 @@ struct AnnualReviewScreen: View {
                 TwoColumns {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
-                            text("Highlights", "What went well this year?", $store.draftAnnual.highlights, snapshot)
-                            text("Lessons", "What did this year teach you?", $store.draftAnnual.lessons, snapshot)
-                            text("Next year’s focus", "What matters most next year?", $store.draftAnnual.nextFocus, snapshot)
+                            text("Highlights", "What went well this year?", $store.annual.highlights, snapshot)
+                            text("Lessons", "What did this year teach you?", $store.annual.lessons, snapshot)
+                            text("Next year’s focus", "What matters most next year?", $store.annual.nextFocus, snapshot)
                         }.padding(.horizontal, 24).padding(.vertical, 18)
                     }.scrollIndicators(.never)
                 } side: {
@@ -272,9 +273,7 @@ struct AnnualReviewScreen: View {
     private func text(_ title: String, _ prompt: String, _ text: Binding<String>, _ year: YearSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).type(14, 650)
-            TextArea(name: title, text: text, prompt: prompt, lines: 6, isReadOnly: year.review.isComplete) {
-                Task { await store.changeAnnual() }
-            }
+            TextArea(name: title, text: text, prompt: prompt, lines: 6, isReadOnly: year.review.isComplete, leave: store.saveOpenText)
             if text.wrappedValue.count > AnnualReview.maxCharacters {
                 ErrorLine("\(text.wrappedValue.count) of \(AnnualReview.maxCharacters) characters")
             }
@@ -419,7 +418,10 @@ struct TrackersScreen: View {
 
         var body: some View {
             // The new name while it is being renamed.
-            Local(String?.none) { $rename in
+            Kept(
+                store: store, name: "Name of \(tracker.name)", initial: String?.none,
+                isTyped: { $0 != nil && $0 != tracker.name }
+            ) { $rename, clear in
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
                         HStack(spacing: 4) {
@@ -438,7 +440,7 @@ struct TrackersScreen: View {
                             let problem = Tracker.problem(withName: name, among: store.life?.trackers ?? [], except: tracker.id)
                             let submit = {
                                 guard problem == nil else { return }
-                                save(tracker.with(name: name.trimmingCharacters(in: .whitespaces))) { rename = nil }
+                                save(tracker.with(name: name.trimmingCharacters(in: .whitespaces)), then: clear)
                             }
                             Field(
                                 name: "Name of \(tracker.name)", text: Binding(get: { rename ?? "" }, set: { rename = $0 }),
@@ -448,7 +450,7 @@ struct TrackersScreen: View {
                             Spacer()
                             HStack(spacing: 6) {
                                 TextButton(title: "Save", action: submit).disabled(problem != nil)
-                                TextButton(title: "Cancel") { rename = nil }
+                                TextButton(title: "Cancel", action: clear)
                             }
                         } else {
                             Text(tracker.name).type(14.5, 650).foregroundStyle(index == nil ? theme.text2 : theme.text)
@@ -497,7 +499,8 @@ struct TrackersScreen: View {
         private struct Draft { var name = "", kind = 0, unit = "", decimals = 1, id = RecordID<Tracker>() }
 
         var body: some View {
-            Local(Draft()) { $draft in
+            Kept(store: store, name: "New Tracker", initial: Draft(), isTyped: { !$0.name.isEmpty || !$0.unit.isEmpty }) {
+                $draft, clear in
                 let problem = draft.name.isEmpty ? nil : Tracker.problem(withName: draft.name, among: life.trackers)
                 let canCreate = !draft.name.isEmpty && problem == nil && !store.isUnreachable
                 let create = {
@@ -510,7 +513,7 @@ struct TrackersScreen: View {
                         let refusal = await store.change(tracker.id.uuid) { (repository, _) async throws(ServerRefusal) in
                             try await repository.define(tracker)
                         }
-                        if refusal == nil { draft = Draft() }
+                        if refusal == nil { clear() }
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {

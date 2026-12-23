@@ -416,11 +416,15 @@ struct ReviewDrawer: View {
                     Text(record.reflection).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Text("Notes").type(14, 650).padding(.top, 8)
+            HStack {
+                Text("Notes").type(14, 650)
+                Spacer()
+                SaveStatus(text: store.textStatus)
+            }.padding(.top, 8)
             TextArea(
-                name: "Weekly notes", text: $store.draftNotes, prompt: "What did this week teach you?", fills: true,
-                isReadOnly: week.review.isComplete
-            ) { Task { await store.changeReview { _ in } } }
+                name: "Weekly notes", text: $store.notes, prompt: "What did this week teach you?", fills: true,
+                isReadOnly: week.review.isComplete, leave: store.saveOpenText
+            )
             .frame(minHeight: 70)
             HStack(spacing: 8) {
                 Text("\(week.review.done.count) of \(ReviewStep.allCases.count) steps checked").foregroundStyle(theme.text2)

@@ -62,6 +62,32 @@ guard let options = Options(Array(CommandLine.arguments.dropFirst())) else {
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+
+    /// Saves what is typed, and asks about what only a person can finish.
+    func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard store.hasUnsavedText else { return .terminateNow }
+        Task {
+            let unsaved = await store.saveAllText()
+            app.reply(toApplicationShouldTerminate: unsaved.isEmpty || mayLose(unsaved))
+        }
+        return .terminateLater
+    }
+    private func mayLose(_ unsaved: [String]) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Some text is not saved"
+        alert.informativeText = unsaved.joined(separator: "\n")
+        alert.addButton(withTitle: "Go back")
+        alert.addButton(withTitle: "Quit without saving")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+}
+
+extension AppDelegate: NSWindowDelegate {
+    /// Closing the window quits, so it waits for the same answer.
+    func windowShouldClose(_ window: NSWindow) -> Bool {
+        NSApplication.shared.terminate(nil)
+        return false
+    }
 }
 
 let app = NSApplication.shared
@@ -128,6 +154,7 @@ window.contentView = NSHostingView(rootView: RootView(store: store))
 window.setContentSize(RootView.windowSize)
 window.contentMinSize = RootView.windowSize
 window.appearance = NSAppearance(named: (options.theme ?? savedTheme) == .light ? .aqua : .darkAqua)
+window.delegate = delegate
 themedWindow = window
 window.center()
 
@@ -147,6 +174,12 @@ Task {
         await store.tick()
     }
 }
+
+// What ends the app from outside, such as a script, saves too.
+signal(SIGTERM, SIG_IGN)
+let endSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+endSource.setEventHandler { MainActor.assumeIsolated { app.terminate(nil) } }
+endSource.resume()
 
 var signalSource: (any DispatchSourceSignal)?, scrollSource: (any DispatchSourceSignal)?
 if let url = options.snapshot {

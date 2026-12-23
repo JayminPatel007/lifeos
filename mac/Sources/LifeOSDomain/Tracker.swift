@@ -88,6 +88,13 @@ public struct Tracker: Identifiable, Equatable, Sendable {
         return text + (places == 0 ? "." : "") + String(repeating: "0", count: decimals - places)
     }
 
+    /// Why `text` is not a value of this Number Tracker, or `nil`.
+    public func problem(withNumber text: String) -> String? {
+        guard case .number(_, let decimals) = kind else { return nil }
+        do throws(Invalid) { _ = try Self.number(from: text, decimals: decimals) } catch { return error.reason }
+        return nil
+    }
+
     /// Reads what was typed into a Number Tracker. `nil` when it is blank.
     public static func number(from raw: String, decimals: Int) throws(Invalid) -> TrackedValue? {
         let text = raw.trimmingCharacters(in: .whitespaces)
