@@ -192,10 +192,9 @@ struct WeekScreen: View {
                         needsAttention: row.needsAttention, height: placed.height - 8)
                 }
             case .noGoal(let aspiration, _):
-                GutterLabel(hue: hue, small: aspiration.title, title: "No active Goal", height: placed.height - 8)
-                TextButton(title: "Add a Goal", name: "Add a Goal to \(aspiration.title)") {
-                    store.dialog = .newGoal(aspiration)
-                }
+                GutterLabel(hue: hue, small: aspiration.title, title: week.life.alignment.missingGoal(of: aspiration.id),
+                    height: placed.height - 8)
+                GoalStarter(store: store, alignment: week.life.alignment, aspiration: aspiration)
                 .patch(todayIndex == nil ? theme.bg : theme.panel)
                 .at(layout.starts[todayIndex ?? 0] + 4, 3)
             case .upkeep:

@@ -75,9 +75,7 @@ struct YearScreen: View {
                         height: heights[index] - 8)
                 }.offset(y: top + 4)
                 if row.marks.isEmpty, row.needsAttention, year == store.today.year {
-                    TextButton(title: "Add a Goal", name: "Add a Goal to \(row.aspiration.title)") {
-                        store.dialog = .newGoal(row.aspiration)
-                    }
+                    GoalStarter(store: store, alignment: snapshot.life.alignment, aspiration: row.aspiration)
                     .patch(theme.bg).at(min(x(store.today) + 90, width - 100), top + heights[index] / 2 - 12)
                 }
                 ForEach(Array(row.marks.enumerated()), id: \.element.id) { order, mark in
