@@ -9,10 +9,10 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Activity, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest,
-    CreateGoalRequest, CreateProjectRequest, GetAspirationDashboardRequest,
+    CreateGoalRequest, CreateProjectRequest, EditGoalRequest, GetAspirationDashboardRequest,
     GetAspirationDashboardResponse, Goal, GoalStatus, LifeAspiration, ListActiveProjectsRequest,
-    ListAspirationsRequest, Priority, Project, ProjectStatus, SetGoalStatusRequest,
-    SetProjectStatusRequest,
+    ListAlignmentRequest, ListAspirationsRequest, Priority, Project, ProjectStatus,
+    SetGoalStatusRequest, SetProjectStatusRequest,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -810,4 +810,66 @@ fn tree(view: &GetAspirationDashboardResponse) -> Vec<(&str, GoalStatus, Vec<&st
             (goal.title.as_str(), goal.status(), projects)
         })
         .collect()
+}
+
+#[tokio::test]
+async fn an_edited_goal_moves_with_its_projects() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut alignment = connect(server.addr).await;
+    let health = create_aspiration(&mut alignment, aspiration("Health that lasts")).await;
+    let work = create_aspiration(&mut alignment, aspiration("Work")).await;
+    let run = create_goal(&mut alignment, goal(&health, "Run a 10K", "2027-06-30")).await;
+    create_project(&mut alignment, project(&run, "Buy shoes", "2027-02-01")).await;
+    let edit = EditGoalRequest {
+        goal_id: run.id.clone(),
+        aspiration_id: work.id.clone(),
+        title: " Run a half ".into(),
+        target: "2027-09-30".into(),
+    };
+
+    let edited = alignment
+        .edit_goal(edit.clone())
+        .await
+        .expect("EditGoal succeeds")
+        .into_inner()
+        .goal
+        .unwrap();
+    assert_eq!(edited.title, "Run a half");
+    assert_eq!(edited.target, "2027-09-30");
+    assert_eq!(edited.aspiration_id, work.id);
+    assert_eq!(
+        (edited.status, &edited.created_on),
+        (run.status, &run.created_on)
+    );
+
+    let all = alignment
+        .list_alignment(ListAlignmentRequest {})
+        .await
+        .unwrap()
+        .into_inner();
+    assert_eq!(all.goals, [edited]);
+    assert_eq!(all.projects[0].goal_id, run.id);
+
+    let unknown = Uuid::now_v7().to_string();
+    for (request, field) in [
+        (
+            EditGoalRequest {
+                goal_id: unknown.clone(),
+                ..edit.clone()
+            },
+            "goal_id: ",
+        ),
+        (
+            EditGoalRequest {
+                aspiration_id: unknown,
+                ..edit
+            },
+            "aspiration_id: ",
+        ),
+    ] {
+        let status = alignment.edit_goal(request).await.unwrap_err();
+        assert_eq!(status.code(), Code::NotFound, "{status:?}");
+        assert!(status.message().starts_with(field), "{status:?}");
+    }
 }

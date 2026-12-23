@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The forms. Each is a dialog over the open screen.
 enum Dialog {
-    case newGoal(LifeAspiration), newProject(Goal), routine(Goal, editing: Routine?)
+    case goal(LifeAspiration, editing: Goal?), newProject(Goal), routine(Goal, editing: Routine?)
     case duoCycle(editing: DuoCycle?)
     case purpose(PillarsAndPurpose)
     case topic(editing: Topic?, title: String)
@@ -22,7 +22,7 @@ struct DialogLayer: View {
             theme.scrim.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
             Group {
                 switch dialog {
-                case .newGoal(let aspiration): NewGoal(store: store, aspiration: aspiration)
+                case .goal(let aspiration, let goal): GoalForm(store: store, aspiration: aspiration, editing: goal)
                 case .newProject(let goal): NewProject(store: store, goal: goal)
                 case .routine(let goal, let routine): RoutineForm(store: store, goal: goal, editing: routine)
                 case .duoCycle(let cycle): DuoCycleForm(store: store, editing: cycle)
@@ -158,28 +158,48 @@ private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .wh
 
 // MARK: Alignment
 
-private struct NewGoal: View {
+private struct GoalForm: View {
     let store: AppStore
     let aspiration: LifeAspiration
-    private struct Draft { var title = "", target = "", topics: [RecordID<Topic>] = [], id = RecordID<Goal>() }
+    let editing: Goal?
+    private struct Draft {
+        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, id: RecordID<Goal>
+    }
+    private var draft: Draft {
+        Draft(
+            title: editing?.title ?? "", target: editing?.target.iso ?? "", topics: editing?.topics ?? [],
+            aspiration: aspiration, id: editing?.id ?? RecordID())
+    }
     var body: some View {
-        Local(Draft()) { $draft in
+        Local(draft) { $draft in
             let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
             DialogBox(
-                store: store, title: "New Goal", verb: "Create", canSave: title != nil && target != nil,
+                store: store, title: editing == nil ? "New Goal" : "Edit Goal", verb: editing == nil ? "Create" : "Save",
+                canSave: title != nil && target != nil,
                 missing: stillNeeds(title: title, target: target)
             ) {
                 guard let title, let target else { return nil }
                 let goal = Goal(
-                    id: draft.id, aspiration: aspiration.id, title: title.text, target: target, status: .notStarted,
-                    topics: draft.topics, createdOn: store.today)
+                    id: draft.id, aspiration: draft.aspiration.id, title: title.text, target: target,
+                    status: editing?.status ?? .notStarted, topics: draft.topics,
+                    createdOn: editing?.createdOn ?? store.today)
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
-                    try await repository.create(goal)
+                    if editing == nil { try await repository.create(goal) } else { try await repository.save(goal) }
                 }
                 if refusal == nil { store.open(goal) }
                 return refusal
             } content: { submit in
-                Under(hue: store.life?.alignment.hue(of: aspiration.id), title: aspiration.title)
+                if editing == nil {
+                    Under(hue: store.life?.alignment.hue(of: aspiration.id), title: aspiration.title)
+                } else {
+                    FormRow(label: "Serves") {
+                        SelectField(
+                            store: store, name: "Life Aspiration", chosen: draft.aspiration.title,
+                            choices: (store.life?.alignment.aspirations ?? []).map { choice in
+                                Choice(title: choice.title, isOn: choice.id == draft.aspiration.id) { draft.aspiration = choice }
+                            })
+                    }
+                }
                 FormRow(label: "Title", error: titleError(draft.title)) {
                     Field(
                         name: "Title", text: $draft.title, prompt: "What will be true when it is done?",

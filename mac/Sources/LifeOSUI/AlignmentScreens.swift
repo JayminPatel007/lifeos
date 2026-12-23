@@ -229,7 +229,7 @@ struct AspirationScreen: View {
                         title: "No Goal serves this yet",
                         text: "What would make “\(aspiration.title)” truer by the end of the year?"
                     ) {
-                        TextButton(title: "Add a Goal", size: .page, isPrimary: true) { store.dialog = .newGoal(aspiration) }
+                        TextButton(title: "Add a Goal", size: .page, isPrimary: true) { store.dialog = .goal(aspiration, editing: nil) }
                     }
                 } else {
                     GeometryReader { space in
@@ -564,13 +564,14 @@ struct AspirationScreen: View {
                             }
                         }
                     }
+                    let edit = Verb(title: "Edit") { store.dialog = .goal(aspiration, editing: goal) }
                     let adds = [
                         Verb(title: "Add project") { store.dialog = .newProject(goal) },
                         Verb(title: "Add routine") { store.dialog = .routine(goal, editing: nil) },
                     ]
                     details(
                         goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
-                        verbs + (goal.isActive ? adds : []), id: goal.id.uuid
+                        [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
                     ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
                 }
             case .project(let id):
@@ -608,7 +609,7 @@ struct AspirationScreen: View {
                 }
             case nil: Spacer()
             }
-            TextButton(title: "Add a Goal", size: .footer, isPrimary: true) { store.dialog = .newGoal(aspiration) }
+            TextButton(title: "Add a Goal", size: .footer, isPrimary: true) { store.dialog = .goal(aspiration, editing: nil) }
                 .disabled(store.isUnreachable).padding(.leading, -14)
         }
         .modifier(FooterBar(height: 58))

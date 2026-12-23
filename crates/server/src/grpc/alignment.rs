@@ -69,6 +69,25 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn edit_goal(
+        &self,
+        request: Request<pb::EditGoalRequest>,
+    ) -> Result<Response<pb::EditGoalResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("goal_id", &req.goal_id)?;
+        let aspiration = parse_uuid("aspiration_id", &req.aspiration_id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let target = parse_date("target", &req.target)?;
+        let goal = self
+            .zone
+            .edit_goal(id.into(), aspiration.into(), title, target)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::EditGoalResponse {
+            goal: Some(goal_to_proto(&goal)),
+        }))
+    }
+
     async fn create_project(
         &self,
         request: Request<pb::CreateProjectRequest>,
