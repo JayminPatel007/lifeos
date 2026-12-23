@@ -449,6 +449,13 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     #expect(Tracker(name: "Steps", kind: .number(unit: "", decimals: 0)).padded("7") == "7")
 }
 
+@Test func anEmptyTitleIsNoProblemYet() {
+    #expect(Title.problem(with: "") == nil)
+    #expect(Title.problem(with: "  ") == Title.Invalid.empty.reason)
+    #expect(Title.problem(with: String(repeating: "a", count: 200)) == nil)
+    #expect(Title.problem(with: String(repeating: "a", count: 201)) == Title.Invalid.tooLong.reason)
+}
+
 @Test func aDateHasItsYearOnlyWhenItCouldBeMisread() {
     #expect(Day(iso: "2027-12-01")!.short(today: thursday) == "1 Dec")
     #expect(Day(iso: "2026-12-01")!.short(today: thursday) == "1 Dec")

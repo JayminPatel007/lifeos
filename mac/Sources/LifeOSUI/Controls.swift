@@ -20,7 +20,7 @@ struct Local<Value, Content: View>: View {
 }
 
 /// Like `Local`, for text that only its own button or Return saves. It stays when its screen closes.
-struct Kept<Value, Content: View>: View {
+struct Kept<Value: Equatable, Content: View>: View {
     let store: AppStore
     /// What the text is, in words to show.
     let name: String
@@ -29,16 +29,20 @@ struct Kept<Value, Content: View>: View {
     let initial: Value
     /// Whether losing the value would lose something typed.
     let isTyped: (Value) -> Bool
-    /// The value, and a way to forget it.
-    @ViewBuilder let content: (Binding<Value>, @escaping () -> Void) -> Content
+    /// The value, and what to call with the answer of its save. `nil` forgets the value.
+    @ViewBuilder let content: (Binding<Value>, @escaping (ServerRefusal?) -> Void) -> Content
 
     var body: some View {
         let key = name + id, value = store.kept[key]?.value as? Value ?? initial
         content(
             Binding(
                 get: { store.kept[key]?.value as? Value ?? value },
-                set: { store.keep(.init(name: name, value: $0, isTyped: isTyped($0)), as: key) }),
-            { store.keep(nil, as: key) })
+                // A field also sets its text when the keyboard leaves it.
+                set: {
+                    guard $0 != store.kept[key]?.value as? Value ?? value else { return }
+                    store.keep(.init(name: name, value: $0, isTyped: isTyped($0)), as: key)
+                }),
+            { store.finish(key, $0) })
     }
 }
 
@@ -256,7 +260,7 @@ struct Stars: View {
 // MARK: Fields
 
 /// A field's box: 36 high on `raised`, with the ring and the outline of its state.
-private struct FieldBox: ViewModifier {
+struct FieldBox: ViewModifier {
     @Environment(\.theme) private var theme
     let isFocused, isInvalid: Bool
     func body(content: Content) -> some View {
@@ -412,14 +416,14 @@ struct AddField: View {
     let name: String
     let submit: (String) -> Void
     var body: some View {
-        Kept(store: store, name: name, initial: "", isTyped: { !$0.isEmpty }) { text, clear in
+        Kept(store: store, name: name, initial: "", isTyped: { !$0.isEmpty }) { text, finish in
             HStack(spacing: 11) {
                 Icon(glyph: .plus).foregroundStyle(theme.text3)
                 TextField(name, text: text, prompt: Text(name).foregroundStyle(theme.text3))
                     .textFieldStyle(.plain).type(13.5).focused($isFocused).accessibilityLabel(name)
                     .onSubmit {
                         submit(text.wrappedValue)
-                        clear()
+                        finish(nil)
                     }
             }
             .padding(.horizontal, 12).frame(width: 330, height: 36)

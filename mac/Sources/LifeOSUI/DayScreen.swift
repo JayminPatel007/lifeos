@@ -194,10 +194,7 @@ private struct DayHeader: View {
                     })
         }
         .padding(.horizontal, 12).frame(width: 400, height: 36)
-        .background(theme.raised, in: .rect(cornerRadius: 8))
-        .overlay {
-            if isTyping { RoundedRectangle(cornerRadius: 11).strokeBorder(theme.accent, lineWidth: 2).padding(-3) }
-        }
+        .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
         .answers(.newAction, of: store) { isTyping = true }
         .disabled(store.isUnreachable)
     }

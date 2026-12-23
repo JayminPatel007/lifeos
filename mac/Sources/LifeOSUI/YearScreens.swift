@@ -421,7 +421,7 @@ struct TrackersScreen: View {
             Kept(
                 store: store, name: "Name of \(tracker.name)", initial: String?.none,
                 isTyped: { $0 != nil && $0 != tracker.name }
-            ) { $rename, clear in
+            ) { $rename, finish in
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 0) {
                         HStack(spacing: 4) {
@@ -440,7 +440,7 @@ struct TrackersScreen: View {
                             let problem = Tracker.problem(withName: name, among: store.life?.trackers ?? [], except: tracker.id)
                             let submit = {
                                 guard problem == nil else { return }
-                                save(tracker.with(name: name.trimmingCharacters(in: .whitespaces)), then: clear)
+                                save(tracker.with(name: name.trimmingCharacters(in: .whitespaces)), then: finish)
                             }
                             Field(
                                 name: "Name of \(tracker.name)", text: Binding(get: { rename ?? "" }, set: { rename = $0 }),
@@ -450,7 +450,7 @@ struct TrackersScreen: View {
                             Spacer()
                             HStack(spacing: 6) {
                                 TextButton(title: "Save", action: submit).disabled(problem != nil)
-                                TextButton(title: "Cancel", action: clear)
+                                TextButton(title: "Cancel", action: { finish(nil) })
                             }
                         } else {
                             Text(tracker.name).type(14.5, 650).foregroundStyle(index == nil ? theme.text2 : theme.text)
@@ -482,12 +482,12 @@ struct TrackersScreen: View {
             }
         }
 
-        private func save(_ changed: Tracker, then done: @escaping () -> Void = {}) {
+        private func save(_ changed: Tracker, then done: @escaping (ServerRefusal?) -> Void = { _ in }) {
             Task {
                 let refusal = await store.change(tracker.id.uuid) { (repository, _) async throws(ServerRefusal) in
                     try await repository.save(changed)
                 }
-                if refusal == nil { done() }
+                done(refusal)
             }
         }
     }
@@ -496,11 +496,11 @@ struct TrackersScreen: View {
         @Environment(\.theme) private var theme
         let store: AppStore
         let life: LifeData
-        private struct Draft { var name = "", kind = 0, unit = "", decimals = 1, id = RecordID<Tracker>() }
+        private struct Draft: Equatable { var name = "", kind = 0, unit = "", decimals = 1, id = RecordID<Tracker>() }
 
         var body: some View {
             Kept(store: store, name: "New Tracker", initial: Draft(), isTyped: { !$0.name.isEmpty || !$0.unit.isEmpty }) {
-                $draft, clear in
+                $draft, finish in
                 let problem = draft.name.isEmpty ? nil : Tracker.problem(withName: draft.name, among: life.trackers)
                 let canCreate = !draft.name.isEmpty && problem == nil && !store.isUnreachable
                 let create = {
@@ -513,7 +513,7 @@ struct TrackersScreen: View {
                         let refusal = await store.change(tracker.id.uuid) { (repository, _) async throws(ServerRefusal) in
                             try await repository.define(tracker)
                         }
-                        if refusal == nil { clear() }
+                        finish(refusal)
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {

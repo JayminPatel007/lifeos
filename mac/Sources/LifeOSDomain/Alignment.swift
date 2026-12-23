@@ -29,6 +29,13 @@ public struct Title: Hashable, Sendable {
         if trimmed.unicodeScalars.count > Self.maxCharacters { throw .tooLong }
         text = trimmed
     }
+
+    /// Why `text` cannot be a title, or `nil`. An empty field is not a mistake yet.
+    public static func problem(with text: String) -> String? {
+        if text.isEmpty { return nil }
+        do { _ = try Title(text) } catch { return error.reason }
+        return nil
+    }
 }
 
 /// A status a record can move to, and the button that does it.

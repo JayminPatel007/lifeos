@@ -34,7 +34,13 @@ public final class AppStore {
     private struct TypedNumber { var text: String, error: String? }
     /// Typed text that only its own button or Return saves.
     struct KeptText { let name: String, value: Any, isTyped: Bool }
-    struct Failure { let subject: UUID?, message: String }
+    /// Text whose save can be refused.
+    enum TypedText: Equatable { case newAction, form, kept(String), record(Place) }
+    struct Failure {
+        let subject: UUID?, message: String
+        /// The failure goes once this text changes.
+        var text: TypedText?
+    }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
     enum KeyRequest: Equatable { case newAction, actionList, actionMenu(RecordID<Action>) }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
@@ -76,6 +82,7 @@ public final class AppStore {
         didSet {
             if dialog != nil { dialogNumber += 1 }
             (isFormTyped, isAskingToDiscard) = (dialog?.startsTyped ?? false, false)
+            textChanged(.form)
             if oldValue != nil, dialog == nil { returnToList() }
         }
     }
@@ -93,9 +100,9 @@ public final class AppStore {
     private(set) var isReviewOpen = false
     private(set) var keyRequest: KeyRequest?
 
-    var draftTitle = ""
-    var draftPriority = Priority.p2
-    var draftProject: RecordID<Project>?
+    var draftTitle = "" { didSet { if draftTitle != oldValue { newActionChanged() } } }
+    var draftPriority = Priority.p2 { didSet { newActionChanged() } }
+    var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
     private var reflections = Drafts<DailyEntry>()
     private var weeklyNotes = Drafts<WeeklyReview>()
     private var annualTexts = Drafts<AnnualReview>()
@@ -226,6 +233,7 @@ public final class AppStore {
         // A closed form can still report while it fades out.
         guard dialog != nil, number == dialogNumber else { return }
         (isFormTyped, isAskingToDiscard) = (isTyped || dialog?.startsTyped == true, false)
+        textChanged(.form)
     }
 
     // MARK: Loading
@@ -341,18 +349,25 @@ public final class AppStore {
         return nil
     }
 
-    private func refuse(_ message: String, about subject: UUID? = nil) {
-        failure = Failure(subject: subject, message: message)
+    func refuse(_ message: String, about subject: UUID? = nil, typedIn text: TypedText? = nil) {
+        failure = Failure(subject: subject, message: message, text: text)
     }
+    func isRefused(_ text: TypedText) -> Bool { failure?.text == text }
+    /// Takes back what was said about `text`, unless it still has a `problem`.
+    private func textChanged(_ text: TypedText, problem: String? = nil) {
+        guard isRefused(text) else { return }
+        failure = problem.map { Failure(subject: nil, message: $0, text: text) }
+    }
+    private func newActionChanged() { textChanged(.newAction, problem: Title.problem(with: draftTitle)) }
 
     func addAction() async {
         failure = nil
         let title: Title
-        do { title = try Title(draftTitle) } catch { return refuse(error.reason) }
+        do { title = try Title(draftTitle) } catch { return refuse(error.reason, typedIn: .newAction) }
         let action = Action(
             title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none)
         let refusal = await change { (repository, _) async throws(ServerRefusal) in try await repository.create(action) }
-        if refusal == nil { (draftTitle, draftPriority, draftProject) = ("", .p2, nil) }
+        if refusal == nil { (draftTitle, draftPriority, draftProject) = ("", .p2, nil) } else { failure?.text = .newAction }
     }
 
     func toggleDone(_ action: Action) async {
@@ -407,10 +422,12 @@ public final class AppStore {
     var reflection: String {
         get { snapshot.map { reflections.current($0.entry).reflection } ?? "" }
         set {
-            guard let stored = snapshot?.entry else { return }
+            // A field also sets its text when the keyboard leaves it.
+            guard let stored = snapshot?.entry, newValue != reflection else { return }
             var entry = reflections.current(stored)
             entry.reflect(newValue)
             reflections.type(entry, over: stored)
+            textChanged(.record(place))
         }
     }
     /// The open week's notes, as typed.
@@ -421,12 +438,17 @@ public final class AppStore {
             var review = weeklyNotes.current(stored)
             review.write(newValue)
             weeklyNotes.type(review, over: stored)
+            textChanged(.record(place))
         }
     }
     /// The open year's review, as typed.
     var annual: AnnualReview {
         get { year.map { annualTexts.current($0.review) } ?? AnnualReview(year: 0) }
-        set { if let stored = year?.review { annualTexts.type(newValue, over: stored) } }
+        set {
+            guard let stored = year?.review else { return }
+            annualTexts.type(newValue, over: stored)
+            textChanged(.record(place))
+        }
     }
 
     /// Whether the open screen's reflection, notes, or review is saved. `nil` once that is old news.
@@ -492,7 +514,10 @@ public final class AppStore {
     private func saveText(on place: Place, _ work: Work) async {
         let refusal = await change(nil, work)
         if refusal?.reason == .unreachable { textWaitsForServer = true }
-        guard refusal == nil else { return }
+        guard refusal == nil else {
+            failure?.text = .record(place)
+            return
+        }
         savedPlace = place
         savedSign?.cancel()
         savedSign = Task {
@@ -529,7 +554,14 @@ public final class AppStore {
         } catch { typedNumbers[key]?.error = error.reason }
     }
 
-    func keep(_ text: KeptText?, as key: String) { kept[key] = text }
+    func keep(_ text: KeptText?, as key: String) {
+        kept[key] = text
+        textChanged(.kept(key))
+    }
+    /// Forgets the text once it is saved. A refusal stays with it.
+    func finish(_ key: String, _ refusal: ServerRefusal?) {
+        if refusal == nil { keep(nil, as: key) } else { failure?.text = .kept(key) }
+    }
 
     /// Whether closing the app now would lose something.
     public var hasUnsavedText: Bool { !placesWithText.isEmpty || !unsavable.isEmpty }
