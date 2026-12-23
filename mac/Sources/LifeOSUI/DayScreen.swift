@@ -145,6 +145,7 @@ struct DayScreen: View {
                 ) { store.open(card.goal) } label: {
                     GoalCardView(card: card, isHot: card.id == hot, openDay: store.day, hasButton: hasButton)
                 }
+                .accessibilityValue(card.weekText)
                 // Beside the card's own button, because a button inside another cannot be pressed.
                 .overlay(alignment: .topLeading) {
                     if hasButton {
@@ -450,7 +451,6 @@ private struct GoalCardView: View {
             }
         }
         .frame(width: DayLayout.cardWidth, height: DayLayout.height(of: card))
-        .accessibilityValue(card.weekText)
     }
 
     /// Each kind has a shape of its own, so that none is told by its color alone.

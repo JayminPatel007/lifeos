@@ -27,6 +27,9 @@ extension Scenario {
 
         print("the cards of a day")
         try app.see("\(sleep), \(lasts), Nothing today, last done Wed, 62 days to target, \(average)")
+        try check(
+            try app.value(of: "\(sleep), \(lasts), Nothing today, last done Wed, 62 days to target, \(average)") == "Wed 1 done",
+            "the days on the card to be in words")
         try app.see("Read with the kids, A home people visit, Nothing done since 12 Sep, 276 days to target")
         try shoot(app, "goals-day")
         try app.press("Day after")
