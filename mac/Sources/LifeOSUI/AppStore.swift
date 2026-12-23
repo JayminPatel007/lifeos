@@ -77,7 +77,8 @@ public final class AppStore {
     var draftPriority = Priority.p2
     var draftProject: RecordID<Project>?
     var draftReflection = ""
-    var draftNumbers: [RecordID<Tracker>: String] = [:]
+    /// Only what is typed and not saved. `numberText` adds the stored values.
+    private var draftNumbers: [RecordID<Tracker>: String] = [:]
     var draftNotes = ""
     var draftAnnual = AnnualReview(year: 0)
     private(set) var unmarked: Notable?
@@ -209,8 +210,7 @@ public final class AppStore {
         if daySnapshot?.day != fresh.day || draftReflection == daySnapshot?.entry.reflection {
             draftReflection = fresh.entry.reflection
         }
-        draftNumbers = fresh.values.compactMapValues { if case .number(let text) = $0 { text } else { nil } }
-            .merging(draftNumbers.filter { trackerErrors[$0.key] != nil }) { $1 }
+        if daySnapshot?.day != fresh.day { (trackerErrors, draftNumbers) = ([:], [:]) }
         daySnapshot = fresh
     }
     private func show(_ fresh: WeekSnapshot) {
@@ -335,20 +335,40 @@ public final class AppStore {
         await change(subject) { (repository, _) async throws(ServerRefusal) in try await repository.save(entry) }
     }
 
-    func saveNumber(_ tracker: Tracker, decimals: Int) async {
+    func numberText(for tracker: Tracker) -> String {
+        if let draft = draftNumbers[tracker.id] { return draft }
+        return if case .number(let text) = snapshot?.values[tracker.id] { text } else { "" }
+    }
+
+    /// An error follows the text, but a new one waits for the save, so that half a number is not an error.
+    func typeNumber(_ text: String, for tracker: Tracker, decimals: Int) {
+        guard text != numberText(for: tracker) else { return }
+        draftNumbers[tracker.id] = text
+        guard trackerErrors[tracker.id] != nil else { return }
         do throws(Tracker.Invalid) {
-            let value = try Tracker.number(from: draftNumbers[tracker.id] ?? "", decimals: decimals)
+            _ = try Tracker.number(from: text, decimals: decimals)
             trackerErrors[tracker.id] = nil
-            if value != snapshot?.values[tracker.id] { await record(value, for: tracker) }
+        } catch { trackerErrors[tracker.id] = error.reason }
+    }
+
+    func saveNumber(_ tracker: Tracker, decimals: Int) async {
+        guard let draft = draftNumbers[tracker.id] else { return }
+        do throws(Tracker.Invalid) {
+            let value = try Tracker.number(from: draft, decimals: decimals)
+            trackerErrors[tracker.id] = nil
+            if value == snapshot?.values[tracker.id] { draftNumbers[tracker.id] = nil } else { await record(value, for: tracker) }
         } catch { trackerErrors[tracker.id] = error.reason }
     }
 
     func record(_ value: TrackedValue?, for tracker: Tracker) async {
         let day = day
-        if value == nil { (trackerErrors[tracker.id], draftNumbers[tracker.id]) = (nil, nil) }
+        if value == nil { (trackerErrors[tracker.id], draftNumbers[tracker.id]) = (nil, "") }
+        let draft = draftNumbers[tracker.id]
         await change { (repository, today) async throws(ServerRefusal) in
             try await repository.record(value, for: tracker.id, on: day, today: today)
         }
+        // What was typed during the save is not saved yet.
+        if draftNumbers[tracker.id] == draft { draftNumbers[tracker.id] = nil }
     }
 
     // MARK: Reviews

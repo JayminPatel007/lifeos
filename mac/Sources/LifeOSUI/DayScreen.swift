@@ -435,7 +435,8 @@ struct TrackerInput: View {
                 NumberField(
                     name: tracker.name,
                     text: Binding(
-                        get: { store.draftNumbers[tracker.id] ?? "" }, set: { store.draftNumbers[tracker.id] = $0 }),
+                        get: { store.numberText(for: tracker) },
+                        set: { store.typeNumber($0, for: tracker, decimals: decimals) }),
                     prompt: decimals == 0 ? "0" : "0." + String(repeating: "0", count: decimals),
                     isInvalid: error != nil, isLarge: isLarge
                 ) { Task { await store.saveNumber(tracker, decimals: decimals) } }
