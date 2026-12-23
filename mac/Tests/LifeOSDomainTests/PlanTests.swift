@@ -284,6 +284,16 @@ private func routineLife(_ w: World, _ routine: Routine, _ actions: [Action] = [
     #expect(routineLife(w, spanish(w, [1, 4], .paused)).actions.isEmpty)
     #expect(routineLife(w, spanish(w, [])).actions.isEmpty)
 }
+@Test func aGoalWithARoutineOnItsDaysIsPlannedToTheEndOfTheDuoCycle() {
+    let w = World(), cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "Speak", goal: w.run.id)])
+    func warning(_ routine: Routine, _ actions: [Action] = []) -> String? {
+        CyclePlan(routineLife(w, routine, actions), cycle).priorities[0].lane!.warning
+    }
+    let byHand = spanish(w, [])
+    #expect(warning(spanish(w, [2])) == nil)
+    #expect(warning(byHand, [action("today", .p2, Action.Link.routine(byHand.id))]) == "Nothing planned after today")
+    #expect(routineLife(w, spanish(w, [2])).planned(of: spanish(w, [2])).isEmpty, "another Routine")
+}
 private func again(_ life: LifeData) -> LifeData {
     LifeData(today: life.today, alignment: life.alignment, actions: life.actions.filter { !$0.isExpected })
 }

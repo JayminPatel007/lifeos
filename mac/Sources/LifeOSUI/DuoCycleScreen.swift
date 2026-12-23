@@ -140,7 +140,7 @@ struct DuoCycleScreen: View {
             .overlay(alignment: .leading) { theme.hue(row.lane?.hue).frame(width: 4) }
             .offset(y: 4)
         case .other(let lane):
-            PlainButton("\(lane.goal.title), \(lane.warning)") { store.open(lane.goal) } label: {
+            PlainButton([lane.goal.title, lane.warning].compactMap { $0 }.joined(separator: ", ")) { store.open(lane.goal) } label: {
                 GutterLabel(
                     hue: lane.hue, small: life.alignment.aspiration(of: lane.goal)?.title ?? "", title: lane.goal.title,
                     status: "Due \(lane.goal.target.short(today: life.today))", height: item.height - 8)
@@ -178,7 +178,7 @@ struct DuoCycleScreen: View {
                 }
             }
             Spacer(minLength: 0)
-            Text(lane.warning).foregroundStyle(theme.attention).fixedSize()
+            if let warning = lane.warning { Text(warning).foregroundStyle(theme.attention).fixedSize() }
         }
         .type(12.5).at(start, 3, width - start, 18)
         ForEach(targetLabels(lane, x, today: today), id: \.project.id) { label in

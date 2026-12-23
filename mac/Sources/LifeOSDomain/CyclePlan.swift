@@ -9,8 +9,8 @@ public struct CyclePlan: Equatable, Sendable {
         public let planned: [Action]
         /// Projects that are due inside the DuoCycle and not completed.
         public let targets: [Project]
-        /// "Nothing planned after 5 Feb"
-        public let warning: String
+        /// "Nothing planned after 5 Feb", or `nil` when a Routine keeps coming.
+        public let warning: String?
     }
     public struct PriorityRow: Equatable, Sendable {
         public let index: Int
@@ -28,7 +28,7 @@ public struct CyclePlan: Equatable, Sendable {
             let planned = life.planned(for: goal).filter { days.contains($0.doDate) }
             let warning = planned.last.map {
                 "Nothing planned after \($0.doDate == today ? "today" : $0.doDate.short)"
-            }
+            } ?? "Nothing planned"
             return Lane(
                 goal: goal, hue: life.alignment.hue(of: goal),
                 weeks: cycle.weekStarts.filter { $0 <= today }.map { life.done(for: goal, in: $0...$0.adding(6)) },
@@ -36,7 +36,7 @@ public struct CyclePlan: Equatable, Sendable {
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && $0.status != .completed && days.contains($0.target)
                 },
-                warning: warning ?? "Nothing planned")
+                warning: life.planned(for: goal).contains(where: \.isExpected) ? nil : warning)
         }
         priorities = cycle.priorities.enumerated().map { index, priority in
             PriorityRow(index: index, priority: priority, lane: life.alignment.goal(priority.goal).map(lane))

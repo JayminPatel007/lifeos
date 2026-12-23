@@ -538,7 +538,7 @@ In each lane:
 - A circle per past week and this week, with the number of done Actions.
 - A solid line to the last planned Action, then dotted.
 - A hollow dot per planned Action. The first is named, then "and 3 more".
-- At the right, "Nothing planned after 5 Feb", or "Nothing planned".
+- At the right, "Nothing planned after 5 Feb", or "Nothing planned". A Goal with an Active Routine that has days gets neither, because the Routine keeps coming.
 - Below the line, each Project target inside the DuoCycle, with its status if it is not active.
 
 **Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, and Life Aspirations with no active Goal. Each has one button that fixes it. Show three, earliest target first, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form with the start date fixed.
@@ -613,7 +613,7 @@ The first tab. It has no time strip.
 |---|---|
 | Active Project with Actions | Solid to its last planned Action, then dotted to its target. Hollow dots for Actions, and the first one named with "+2" |
 | Active Project without | Dotted `attention` line, "No next Action", and **Add one** |
-| Active Routine | A dot for each day left in the DuoCycle, and **Add today**. Once added, "Added for today" in `done` |
+| Active Routine | A dot for each day it is on until the end of the DuoCycle, and **Add today**. Once added, "Added for today" in `done` |
 | Planned, On hold, or Paused | Dotted line and its status in `text_3` |
 | Completed | "Completed" in `text_3`, no line |
 | Goal | A 3 point tick across all its rows at the target, with the date |

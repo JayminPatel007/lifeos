@@ -365,11 +365,9 @@ struct AspirationScreen: View {
                     context.line(438, target, y: y, color, dotted: true)
                     continue
                 }
-                var day = life.today
-                while day < calendar.end {
-                    let x = calendar.x(day)
+                for action in life.planned(of: routine) where action.doDate < calendar.end {
+                    let x = calendar.x(action.doDate)
                     context.fill(Path(ellipseIn: CGRect(x: x - 1.6, y: y - 1.6, width: 3.2, height: 3.2)), with: .color(color))
-                    day = day.adding(1)
                 }
             }
         }
