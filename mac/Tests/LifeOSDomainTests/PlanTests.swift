@@ -444,3 +444,23 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     #expect(Day(iso: "2026-01-28")!.short(today: thursday) == "28 Jan 2026")
     #expect(Day(iso: "2028-01-28")!.short(today: thursday) == "28 Jan 2028")
 }
+
+@Test(arguments: [
+    ("15:30", "15:30", "3:30 pm"), ("9:05", "09:05", "9:05 am"), ("3:30 PM", "15:30", "3:30 pm"),
+    ("3pm", "15:00", "3:00 pm"), ("12 am", "00:00", "12:00 am"), ("12:15 p.m.", "12:15", "12:15 pm"),
+])
+func timesAreReadAsPeopleWriteThem(written: String, text: String, halfDay: String) {
+    let time = TimeOfDay(written: written)
+    #expect(time?.text == text && time?.halfDayText == halfDay)
+}
+@Test(arguments: ["", "3", "24:00", "12:60", "13 pm", "0 am", "half three", "3:3"])
+func otherWordsAreNotATime(written: String) { #expect(TimeOfDay(written: written) == nil) }
+
+@Test func aTimeOrdersActionsOfOnePriorityAndDay() {
+    func at(_ title: String, _ time: String?) -> Action {
+        Action(
+            title: try! Title(title), doDate: thursday, priority: .p2, time: time.flatMap { TimeOfDay(written: $0) })
+    }
+    let ordered = LifeData.inOrder([at("Any time", nil), at("Dentist", "15:30"), at("Standup", "9:30")])
+    #expect(ordered.map(\.title.text) == ["Standup", "Dentist", "Any time"])
+}

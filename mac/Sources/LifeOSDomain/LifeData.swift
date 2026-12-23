@@ -136,9 +136,12 @@ public struct LifeData: Equatable, Sendable {
         actions.count { $0.completedOn.map(days.contains) == true && serves($0, goal) }
     }
 
-    /// Focus Zone order: priority, then Do Date, then title.
+    /// Focus Zone order: priority, then Do Date, then time with untimed Actions last, then title.
     public static func inOrder(_ actions: [Action]) -> [Action] {
-        actions.sorted { ($0.priority, $0.doDate, $0.title.text) < ($1.priority, $1.doDate, $1.title.text) }
+        func key(_ action: Action) -> (Priority, Day, Int, String, String) {
+            (action.priority, action.doDate, action.time == nil ? 1 : 0, action.time?.text ?? "", action.title.text)
+        }
+        return actions.sorted { key($0) < key($1) }
     }
 
     // MARK: What is missing

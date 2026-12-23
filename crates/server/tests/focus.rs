@@ -8,7 +8,8 @@ use common::{ServerProcess, TestDatabase, create_projects};
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Action, CompleteActionRequest, CreateActionRequest, LinkActionRequest, ListFocusRequest,
-    ListFocusResponse, Priority, ReopenActionRequest, RescheduleActionRequest, Timing,
+    ListFocusResponse, Priority, ReopenActionRequest, RescheduleActionRequest,
+    SetActionTimeRequest, Timing,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -67,6 +68,7 @@ async fn a_retried_create_returns_the_stored_action_and_stores_it_once() {
             project_id: None,
             routine_id: None,
             topic_ids: vec![],
+            time: None,
         }
     );
     let view = list(&mut focus, TODAY).await;
@@ -894,4 +896,36 @@ fn project_rows(view: &ListFocusResponse) -> Vec<(String, Option<String>)> {
             (action.title.clone(), project)
         })
         .collect()
+}
+
+#[tokio::test]
+async fn an_action_keeps_its_time_through_a_move_until_it_is_cleared() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(server.addr).await;
+    let dentist = create(&mut focus, request("Ring the dentist", TODAY, Priority::P2)).await;
+    let set = |time: Option<&str>| SetActionTimeRequest {
+        id: dentist.id.clone(),
+        time: time.map(str::to_owned),
+    };
+
+    let timed = focus.set_action_time(set(Some("15:30"))).await.unwrap();
+    assert_eq!(
+        timed.into_inner().action.unwrap().time.as_deref(),
+        Some("15:30")
+    );
+    let moved = reschedule(&mut focus, &dentist.id, TOMORROW).await;
+    assert_eq!(moved.time.as_deref(), Some("15:30"));
+    let listed = list(&mut focus, TOMORROW).await;
+    assert_eq!(listed.open[0].action.as_ref(), Some(&moved));
+
+    let status = focus
+        .set_action_time(set(Some("3:30 pm")))
+        .await
+        .unwrap_err();
+    assert_eq!(status.code(), Code::InvalidArgument);
+    assert!(status.message().starts_with("time: "), "{status:?}");
+
+    let cleared = focus.set_action_time(set(None)).await.unwrap();
+    assert_eq!(cleared.into_inner().action.unwrap().time, None);
 }

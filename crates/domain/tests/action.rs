@@ -77,6 +77,7 @@ fn a_restored_action_keeps_its_stored_fields() {
         done,
         link,
         TopicSet::empty(),
+        None,
     );
     assert_eq!(
         fields(&a),

@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use domain::{ActionId, ActionLink, ActionState, Priority, ProjectId, RoutineId, Timing, Title};
+use domain::{
+    ActionId, ActionLink, ActionState, Priority, ProjectId, RoutineId, TimeOfDay, Timing, Title,
+};
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::focus_service_server::FocusService;
 use tonic::{Request, Response, Status};
@@ -128,6 +130,24 @@ impl FocusService for Focus {
         let to = parse_date("to", &req.to)?;
         let action = self.zone.reschedule_action(id, to).await.map_err(status)?;
         Ok(Response::new(pb::RescheduleActionResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_time(
+        &self,
+        request: Request<pb::SetActionTimeRequest>,
+    ) -> Result<Response<pb::SetActionTimeResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let time = req
+            .time
+            .as_deref()
+            .map(TimeOfDay::parse)
+            .transpose()
+            .map_err(|e| invalid("time", e))?;
+        let action = self.zone.set_action_time(id, time).await.map_err(status)?;
+        Ok(Response::new(pb::SetActionTimeResponse {
             action: Some(to_proto(&action)),
         }))
     }
@@ -270,5 +290,6 @@ pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
             ActionLink::None | ActionLink::Project(_) => None,
         },
         topic_ids: topic_ids(action.topics()),
+        time: action.time().map(|t| t.to_string()),
     }
 }

@@ -57,6 +57,22 @@ extension Scenario {
         try app.see("Backlog, 1")
         try app.see("Star Renew car insurance")
 
+        print("the time of an Action")
+        try app.press("Renew car insurance, Urgent")
+        try app.press("More for Renew car insurance")
+        try app.enter("half three", into: "Time of Renew car insurance")
+        try app.see("Such as 15:30 or 3:30 pm.")
+        try app.type("3:30 pm", into: "Time of Renew car insurance")
+        try app.see("3:30 pm. Press Return to save.")
+        try shoot(app, "menu-time")
+        try app.enter("3:30 pm", into: "Time of Renew car insurance")
+        try await stored("its time") { try await action("Renew car insurance")?.time?.text == "15:30" }
+        try app.see("Renew car insurance, at 15:30, Urgent")
+        try shoot(app, "day-time")
+        try app.press("More for Renew car insurance")
+        try app.enter("", into: "Time of Renew car insurance")
+        try await stored("no time") { try await action("Renew car insurance").map { $0.time == nil } == true }
+
         print("the keyboard")
         app.key(53)
         app.key(125)

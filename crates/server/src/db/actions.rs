@@ -1,10 +1,10 @@
 use std::ops::RangeInclusive;
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use domain::{
     Action, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState, ActionUpdate,
-    DailyEntry, DailyEntrySave, LinkTitles, Priority, ProjectId, RoutineId, Title, TopicId,
-    WeekStart,
+    DailyEntry, DailyEntrySave, LinkTitles, Priority, ProjectId, RoutineId, TimeOfDay, Title,
+    TopicId, WeekStart,
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -17,7 +17,7 @@ use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 macro_rules! action_columns {
     () => {
         "a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, a.routine_id, \
-         ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
+         a.do_time, ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
          ORDER BY l.topic_id)"
     };
 }
@@ -47,7 +47,7 @@ pub enum DbError {
     },
 }
 
-/// id, title, do_date, priority, completed_on, project_id, routine_id, topic ids.
+/// id, title, do_date, priority, completed_on, project_id, routine_id, do_time, topic ids.
 type ActionRow = (
     Uuid,
     String,
@@ -56,6 +56,7 @@ type ActionRow = (
     Option<NaiveDate>,
     Option<Uuid>,
     Option<Uuid>,
+    Option<NaiveTime>,
     Vec<Uuid>,
 );
 /// An `ActionRow` and the title of the Project or Routine it links to.
@@ -67,6 +68,7 @@ type FocusRow = (
     Option<NaiveDate>,
     Option<Uuid>,
     Option<Uuid>,
+    Option<NaiveTime>,
     Vec<Uuid>,
     Option<String>,
 );
@@ -96,6 +98,7 @@ impl ActionRepository for PgActions {
     /// the Routine's day are checked, so a taken id wins over both.
     async fn insert(&self, action: &Action) -> Result<ActionInsert, DbError> {
         debug_assert!(action.topics().is_empty(), "a new Action has no Topics");
+        debug_assert!(action.time().is_none(), "a new Action has no time");
         let (project, routine) = link_columns(action.link());
         let result = sqlx::query(
             "INSERT INTO actions \
@@ -189,8 +192,18 @@ impl ActionRepository for PgActions {
         .await?;
         let mut actions = Vec::with_capacity(rows.len());
         let mut link_titles = LinkTitles::new();
-        for (id, title, do_date, priority, completed_on, project, routine, topics, link_title) in
-            rows
+        for (
+            id,
+            title,
+            do_date,
+            priority,
+            completed_on,
+            project,
+            routine,
+            time,
+            topics,
+            link_title,
+        ) in rows
         {
             let action = parse_row((
                 id,
@@ -200,6 +213,7 @@ impl ActionRepository for PgActions {
                 completed_on,
                 project,
                 routine,
+                time,
                 topics,
             ))?;
             if let Some(link_title) = link_title {
@@ -330,10 +344,10 @@ async fn update_row(
     let (loaded_project, loaded_routine) = link_columns(loaded.link());
     let result = sqlx::query(
         "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
-         project_id = $6, routine_id = $7 \
+         project_id = $6, routine_id = $7, do_time = $8 \
          WHERE id = $1 \
-         AND (title, do_date, priority, completed_on, project_id, routine_id) \
-         IS NOT DISTINCT FROM ($8, $9, $10, $11, $12, $13)",
+         AND (title, do_date, priority, completed_on, project_id, routine_id, do_time) \
+         IS NOT DISTINCT FROM ($9, $10, $11, $12, $13, $14, $15)",
     )
     .bind(Uuid::from(action.id()))
     .bind(action.title().as_str())
@@ -342,12 +356,14 @@ async fn update_row(
     .bind(completed_on(action.state()))
     .bind(project)
     .bind(routine)
+    .bind(action.time().map(TimeOfDay::time))
     .bind(loaded.title().as_str())
     .bind(loaded.do_date())
     .bind(priority_column(loaded.priority()))
     .bind(completed_on(loaded.state()))
     .bind(loaded_project)
     .bind(loaded_routine)
+    .bind(loaded.time().map(TimeOfDay::time))
     .execute(executor)
     .await;
     Ok(match written(result)? {
@@ -385,7 +401,7 @@ fn written(result: Result<PgQueryResult, sqlx::Error>) -> Result<Written, DbErro
 /// The one place a stored row becomes an `Action`. A row the domain rejects
 /// is an error for the request, not a panic.
 fn parse_row(
-    (id, title, do_date, priority, completed_on, project, routine, topics): ActionRow,
+    (id, title, do_date, priority, completed_on, project, routine, time, topics): ActionRow,
 ) -> Result<Action, DbError> {
     let bad = |field, reason: String| DbError::BadRow { id, field, reason };
     let title = Title::parse(&title).map_err(|e| bad("title", e.to_string()))?;
@@ -402,6 +418,10 @@ fn parse_row(
         (Some(_), Some(_)) => return Err(bad("link", "both a Project and a Routine".into())),
     };
     let topics = topic_set(topics).map_err(|reason| bad("topics", reason))?;
+    let time = time
+        .map(TimeOfDay::try_from)
+        .transpose()
+        .map_err(|e| bad("do_time", e.to_string()))?;
     Ok(Action::restore(
         id.into(),
         title,
@@ -410,6 +430,7 @@ fn parse_row(
         state,
         link,
         topics,
+        time,
     ))
 }
 

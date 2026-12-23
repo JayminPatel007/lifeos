@@ -34,15 +34,17 @@ public struct Action: Identifiable, Equatable, Sendable {
     public let completedOn: Day?
     public let link: Link
     public let topics: [RecordID<Topic>]
+    public let time: TimeOfDay?
     /// A Routine will store it when its day comes. Until then nothing can change it.
     public let isExpected: Bool
 
     public init(
         id: RecordID<Action> = RecordID(), title: Title, doDate: Day, priority: Priority,
-        completedOn: Day? = nil, link: Link = .none, topics: [RecordID<Topic>] = []
+        completedOn: Day? = nil, link: Link = .none, topics: [RecordID<Topic>] = [], time: TimeOfDay? = nil
     ) {
         (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link, self.topics) =
             (id, title, doDate, priority, completedOn, link, topics)
+        self.time = time
         isExpected = false
     }
 
@@ -51,7 +53,7 @@ public struct Action: Identifiable, Equatable, Sendable {
         guard let title = try? Title(routine.title) else { return nil }
         id = routine.id.expectedAction(on: day)
         (self.title, doDate, priority, completedOn) = (title, day, .p2, nil)
-        (link, topics, isExpected) = (.routine(routine.id), [], true)
+        (link, topics, time, isExpected) = (.routine(routine.id), [], nil, true)
     }
 
     public var isDone: Bool { completedOn != nil }

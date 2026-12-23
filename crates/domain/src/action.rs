@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 
-use crate::{ActionId, ProjectId, RoutineId, Title, TopicSet};
+use crate::{ActionId, ProjectId, RoutineId, TimeOfDay, Title, TopicSet};
 
 /// Declared in Focus Zone sort order, so the derived `Ord` is that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -44,10 +44,11 @@ pub struct Action {
     state: ActionState,
     link: ActionLink,
     topics: TopicSet,
+    time: Option<TimeOfDay>,
 }
 
 impl Action {
-    /// A new Action is open and has no Topics.
+    /// A new Action is open and has no Topics and no time.
     pub fn create(
         id: ActionId,
         title: Title,
@@ -63,11 +64,13 @@ impl Action {
             ActionState::Open,
             link,
             TopicSet::empty(),
+            None,
         )
     }
 
     /// Rebuilds a stored Action. Every combination of valid fields is a valid
     /// Action, including one completed before its Do Date.
+    #[allow(clippy::too_many_arguments)]
     pub fn restore(
         id: ActionId,
         title: Title,
@@ -76,6 +79,7 @@ impl Action {
         state: ActionState,
         link: ActionLink,
         topics: TopicSet,
+        time: Option<TimeOfDay>,
     ) -> Self {
         Self {
             id,
@@ -85,6 +89,7 @@ impl Action {
             state,
             link,
             topics,
+            time,
         }
     }
 
@@ -116,10 +121,14 @@ impl Action {
         &self.topics
     }
 
+    pub fn time(&self) -> Option<TimeOfDay> {
+        self.time
+    }
+
     /// True when `other` carries the id, title, Do Date, priority and link
     /// that created `self`, so a create of `other` is a retry of that create.
-    /// The state and the Topics are not compared: a retry after completion
-    /// or after a Topic change still matches.
+    /// The state, the Topics and the time are not compared: a retry after
+    /// one of them changed still matches.
     pub fn matches_creation(&self, other: &Action) -> bool {
         self.id == other.id
             && self.title == other.title
@@ -146,6 +155,12 @@ impl Action {
 
     pub fn reopen(&mut self) {
         self.state = ActionState::Open;
+    }
+
+    /// Sets or clears the time of day, open or done. A move to another day
+    /// keeps it.
+    pub fn set_time(&mut self, time: Option<TimeOfDay>) {
+        self.time = time;
     }
 
     /// Sets or clears what the Action belongs to, open or done.

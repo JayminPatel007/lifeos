@@ -4,6 +4,7 @@ PPV Pro terms that LifeOS code uses. Each term is the name in the UI and in code
 
 - **Action**: one task you do on one day. "Action" is the word in the UI and in code. Do not call it a task.
 - **Do Date**: the day you plan to do an Action. Every open Action has one.
+- **Time**: the time of day an Action is for, such as 15:30. It is optional.
 - **Priority**: the kind and urgency of an Action. The values are Urgent, Scheduled, P1 to P4, Quick, and Reminder.
 - **Backlog**: the timing of an open Action whose Do Date is before today.
 - **Today**: the timing of an open Action whose Do Date is today.

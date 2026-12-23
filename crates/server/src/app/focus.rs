@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionError, ActionId, ActionInsert, ActionLink, ActionRepository, ActionUpdate,
     DailyEntryRepository, FocusView, LinkTitles, Priority, ProjectId, RoutineError, RoutineId,
-    RoutineRepository, Title,
+    RoutineRepository, TimeOfDay, Title,
 };
 
 /// How many times a change reloads an Action that another request changed
@@ -175,6 +175,19 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Sets or clears the time of day, on an open or a done Action.
+    pub async fn set_action_time(
+        &self,
+        id: ActionId,
+        time: Option<TimeOfDay>,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.set_time(time);
+            Ok(())
+        })
+        .await
+    }
+
     /// Loads the Action, applies `change`, and stores it if nothing changed
     /// it in between. When something did, it starts over from the new
     /// Action, so a change never undoes a write that landed after its load.
@@ -300,13 +313,23 @@ mod tests {
     }
 
     /// Every stored column, so the mock compares what Postgres compares.
-    fn columns(a: &Action) -> (Title, NaiveDate, Priority, ActionState, ActionLink) {
+    fn columns(
+        a: &Action,
+    ) -> (
+        Title,
+        NaiveDate,
+        Priority,
+        ActionState,
+        ActionLink,
+        Option<TimeOfDay>,
+    ) {
         (
             a.title().clone(),
             a.do_date(),
             a.priority(),
             a.state(),
             a.link(),
+            a.time(),
         )
     }
 
