@@ -4,6 +4,8 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-24
+
 This release changes the database. Going back to 1.1.0 needs the backup that the install made. See [docs/releasing.md](docs/releasing.md#go-back).
 
 ### Added
@@ -43,7 +45,6 @@ This release changes the database. Going back to 1.1.0 needs the backup that the
 - A Goal with nothing planned has a dashed amber outline on its Life Aspiration's screen. ([#88])
 - **Notes** in Week is now **Open review**, and says how many reflections the week has. ([#95])
 - **Week** opens the week of the day that is open, such as next week while you plan its Monday. ([#98])
-
 - The reflection, the weekly notes, and the annual review say "Not saved yet" while you type and "Saved" once they are. Return leaves the reflection field, and **Save reflection** closes the End of day panel. ([#92])
 - Escape asks before it closes a form with something typed. ([#126])
 - Quitting saves what you typed. If something cannot be saved, such as an open form, it asks first. ([#81])
@@ -115,7 +116,8 @@ The first release: a native Mac app and its server, which starts at login and ha
 - **Cycles:** the Week, DuoCycle, and Year, with weekly and annual reviews.
 - **Knowledge:** Topics, NeuroBits, People, and Notables to remember.
 
-[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.1.0...main
+[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.2.0...main
+[1.2.0]: https://github.com/JayminPatel007/lifeos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/JayminPatel007/lifeos/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/JayminPatel007/lifeos/releases/tag/v1.0.0
 [#46]: https://github.com/JayminPatel007/lifeos/issues/46
