@@ -450,7 +450,7 @@ The left 216 of a row in Week, DuoCycle, and Year. A 4 point bar in the hue, the
 
 A dialog has 24 of padding, a title, rows with an 86 point label column, and buttons at the bottom right with the primary one last. A click outside does nothing. When something is typed or changed, Escape and the ⌘ shortcuts do not close the dialog. The buttons give way to "Discard what you typed?" with **Discard ⌘D** and **Keep editing**. Escape again, or typing on, goes back to the form.
 
-A menu opens under its button and moves up when it would leave the window.
+A menu opens under its button, and above it when it would leave the window. With room for neither, it opens as low as it fits. The Action menu has ⋯ at its middle, so that it stays over the list and clear of the Goal cards.
 
 ### Messages
 

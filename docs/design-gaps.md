@@ -15,7 +15,6 @@ These are wrong against the design or plainly broken. They are ordered by how of
 
 | # | Where | What is wrong | What the design wants |
 |---|---|---|---|
-| 2 | Day, Action menu | The menu opens to the right of ⋯ and covers the Goal cards | Under the row, with ⋯ near its middle, over the list (`menu.png`) |
 | 4 | While loading, or when loading fails | The header says "0 DuoCycles under way" and "Pick a Monday", as if there were none | The header as it will be, or shapes in `raised` where it will be (`loading.png`, `error.png`) |
 | 5 | New DuoCycle, start date not a Monday | "Try 8 March" for 2 March, the next Monday | "Try 1 March", the Monday before (section 8, Messages) |
 | 6 | Long lists, every screen | Every row is drawn, even off screen. Day takes 0.5 to 0.6 s with 200 Actions | "Fixed-height rows draw only what is visible. Skip any curve whose row is off screen" (section 10) |

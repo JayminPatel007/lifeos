@@ -44,14 +44,16 @@ struct PanelLayer: View {
         ForEach(store.panels) { panel in
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(.rect).onTapGesture { store.closePanel() }.accessibilityHidden(true)
-                Under(anchor: panel.anchor) { PanelBox { PanelContent(store: store, content: panel.content) } }
+                Under(anchor: panel.anchor, isCentered: panel.isActionMenu) { PanelBox { PanelContent(store: store, content: panel.content) } }
             }
         }
     }
 
-    /// Under its control, or above it when it would leave the window.
+    /// Under its control, or above it when it would leave the window. With room for neither, as low as it goes.
     private struct Under: Layout {
         let anchor: CGRect
+        /// The control is at the middle of the menu, and not at its left. At the end of a row, that keeps the menu over the list.
+        let isCentered: Bool
         func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
             proposal.replacingUnspecifiedDimensions()
         }
@@ -59,8 +61,9 @@ struct PanelLayer: View {
             for view in subviews {
                 let size = view.sizeThatFits(ProposedViewSize(width: nil, height: bounds.height - 16))
                 let below = anchor.maxY + 4
-                let y = below + size.height <= bounds.height - 8 ? below : max(8, anchor.minY - 4 - size.height)
-                let x = min(max(8, anchor.minX), bounds.width - 8 - size.width)
+                let above = anchor.minY - 4 - size.height, lowest = bounds.height - 8 - size.height
+                let y = below <= lowest ? below : above >= 8 ? above : max(8, lowest)
+                let x = min(max(8, isCentered ? anchor.midX - size.width / 2 : anchor.minX), bounds.width - 8 - size.width)
                 view.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: ProposedViewSize(size))
             }
         }

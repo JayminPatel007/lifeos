@@ -13,6 +13,8 @@ extension Scenario {
         try app.press("More for Finish the pricing page draft")
         try app.see("1 of 5")
         try shoot("menu")
+        let card = app.names().first { $0.hasPrefix("Open Fieldnote to customers, ") } ?? ""
+        try check(try app.area(of: "Drop").maxX < app.area(of: card).minX, "the menu to be clear of the Goal cards")
         try app.press("Mark notable…")
         try app.type("First run without knee pain since October.", into: "Why")
         try shoot("notable")
