@@ -6,9 +6,11 @@ import type {
   MediaStage,
   NeuroBit,
   NeuroBitKind,
+  NewNeuroBit,
   Notable,
   NotableKind,
   PersonPage,
+  SearchHit,
   TopicPage,
 } from "./lifeos.ts";
 import { plain } from "./plain.ts";
@@ -40,6 +42,16 @@ export function nextStages({ stage }: Staged): MediaStage[] {
 
 export function canRate({ stage }: Staged): boolean {
   return stage === "completed";
+}
+
+/** What the form sends of its stage and rating, which it keeps when they do not apply. */
+export function mediaFields(
+  kind: NeuroBitKind,
+  stage: MediaStage,
+  rating: string,
+): Pick<NewNeuroBit, "stage" | "rating"> {
+  if (kind !== "media") return {};
+  return canRate({ stage }) && rating ? { stage, rating: Number(rating) } : { stage };
 }
 
 /** Why LifeOS would not take this as a URL. Blank means none. */
@@ -75,6 +87,38 @@ export interface Collections {
 export function filtered(collections: Collections, filter: Filter): Collections {
   if (filter === "all") return collections;
   return { neurobits: [], people: [], topics: [], [filter]: collections[filter] };
+}
+
+export interface Found extends Collections {
+  interactions: SearchHit[];
+  /** The line of text that a search found, by id. */
+  excerpts: Map<string, string>;
+}
+
+/**
+ * The hits of a search in their order, and then what links to a Topic whose
+ * title has the query.
+ */
+export function found(
+  { neurobits, people, topics }: Collections,
+  hits: SearchHit[],
+  query: string,
+): Found {
+  const wanted = query.trim().toLowerCase();
+  const isLinked = (item: { topics: { title: string }[] }) =>
+    item.topics.some(({ title }) => title.toLowerCase().includes(wanted));
+  const ofHits = <T extends { id: string }>(items: T[]) =>
+    hits.flatMap(({ id }) => items.find((item) => item.id === id) ?? []);
+  const withLinked = <T extends { id: string; topics: { title: string }[] }>(items: T[]) => [
+    ...new Set([...ofHits(items), ...items.filter(isLinked)]),
+  ];
+  return {
+    neurobits: withLinked(neurobits),
+    people: withLinked(people),
+    topics: ofHits(topics),
+    interactions: hits.filter(({ kind }) => kind === "interaction"),
+    excerpts: new Map(hits.map(({ id, excerpt }) => [id, excerpt])),
+  };
 }
 
 /** How much links to a Topic, without what nothing of links to it. */

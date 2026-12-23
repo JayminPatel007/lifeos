@@ -130,7 +130,17 @@ test("a weekly review is checked off, written, completed, and reopened", async (
   ).tracker;
   elsewhere("tracker", "record", sleep.id, "7.5");
 
+  const aspiration = elsewhere("aspiration", "create", "Health").aspiration.id;
+  const goal = [
+    "--goal",
+    elsewhere("goal", "create", "Run", "--aspiration", aspiration, "--target", TODAY).goal.id,
+  ];
+  const project = elsewhere("project", "create", "Pick a race", ...goal, "--target", TODAY).project;
+  elsewhere("project", "status", project.id, "active");
+
   const { review, rollup } = valueOf(await lifeos.weeklyReview("2027-01-13"));
+  assert.deepEqual(rollup.unserved_aspirations, [{ id: aspiration, title: "Health" }]);
+  assert.deepEqual(rollup.projects_without_action, [{ id: project.id, title: "Pick a race" }]);
   assert.equal(review.week, TODAY);
   assert.equal(rollup.days.length, 7);
   assert.equal(rollup.days[0]?.reflection, LONG_TEXT);
@@ -242,6 +252,29 @@ test("a NeuroBit is added once, and a changed retry says that the first one is t
     notes.map(({ title, stage }) => [title, stage]),
     [["A note", null]],
   );
+});
+
+test("a book that is finished is added with its rating, once", async () => {
+  const sent = newNeuroBit({ title: "80/20", stage: "completed", rating: 4 });
+
+  const added = valueOf(await lifeos.addNeuroBit(sent));
+
+  assert.deepEqual([added.stage, added.rating], ["completed", 4]);
+  assert.deepEqual(valueOf(await lifeos.addNeuroBit(sent)), added);
+  assert.equal(refusalOf(await lifeos.addNeuroBit({ ...sent, rating: 5 })), "conflict");
+});
+
+test("a search finds a word in a text, also one that looks like a flag", async () => {
+  const sent = newNeuroBit({ title: "Pacing", kind: "note", body: "By --heart-rate, not pace." });
+  valueOf(await lifeos.addNeuroBit(sent));
+
+  const hits = valueOf(await lifeos.search("--heart-rate"));
+
+  assert.deepEqual(
+    hits.map(({ kind, id, excerpt }) => [kind, id, excerpt]),
+    [["neurobit", sent.id, sent.body]],
+  );
+  assert.deepEqual(valueOf(await lifeos.search("swimming")), []);
 });
 
 test("an interaction is logged once, and shows on the Person's page", async () => {

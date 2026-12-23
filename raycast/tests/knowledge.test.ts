@@ -3,15 +3,17 @@ import { test } from "node:test";
 import {
   canRate,
   filtered,
+  found,
   linkCounts,
   markOf,
+  mediaFields,
   nextStages,
   personMarkdown,
   topicMarkdown,
   urlProblem,
   type Collections,
 } from "../src/knowledge-model.ts";
-import type { TopicPage } from "../src/lifeos.ts";
+import type { ListedNeuroBit, SearchHit, TopicPage } from "../src/lifeos.ts";
 import { plain } from "../src/plain.ts";
 
 const topic = { id: "t", title: "Sleep", goals: 0, actions: 2, neurobits: 1, people: 0 };
@@ -37,6 +39,39 @@ test("a filter shows one kind, and All shows every one", () => {
 
   assert.deepEqual(filtered(collections, "all"), collections);
   assert.deepEqual(filtered(collections, "topics"), { neurobits: [], people: [], topics: [topic] });
+});
+
+test("only Media sends a stage, and only completed Media a rating", () => {
+  assert.deepEqual(mediaFields("media", "completed", "4"), { stage: "completed", rating: 4 });
+  assert.deepEqual(mediaFields("media", "completed", ""), { stage: "completed" });
+  assert.deepEqual(mediaFields("media", "viewing", "4"), { stage: "viewing" });
+  assert.deepEqual(mediaFields("note", "completed", "4"), {});
+});
+
+test("a search shows the hits in their order, and then what links to a Topic with the words", () => {
+  const bit = (id: string, topics: ListedNeuroBit["topics"] = []): ListedNeuroBit => ({
+    ...{ id, title: id, kind: "note", stage: null, rating: null, url: null, topics },
+  });
+  const hit = (kind: SearchHit["kind"], id: string): SearchHit => ({
+    ...{ kind, id, title: id, excerpt: `line of ${id}`, person_id: null, on: null },
+  });
+  const sleep = [{ id: "t", title: "Sleep" }];
+  const collections = {
+    neurobits: [bit("a", sleep), bit("b"), bit("c", sleep), bit("d")],
+    people: [],
+    topics: [topic],
+  };
+  const talk = hit("interaction", "i");
+  const hits = [hit("neurobit", "d"), hit("topic", "t"), hit("neurobit", "c"), talk];
+
+  const shown = found(collections, hits, " sleep ");
+
+  assert.deepEqual(
+    shown.neurobits.map(({ id }) => id),
+    ["d", "c", "a"],
+  );
+  assert.deepEqual([shown.topics, shown.interactions], [[topic], [talk]]);
+  assert.equal(shown.excerpts.get("c"), "line of c");
 });
 
 test("a mark belongs to an item of its own kind", () => {

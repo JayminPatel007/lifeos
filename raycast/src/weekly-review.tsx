@@ -10,8 +10,10 @@ import {
 } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { useState } from "react";
+import { AddActionForm } from "./add-action.tsx";
 import { dateInWords, dayInWords, weeksBefore } from "./dates.ts";
 import { EditText } from "./edit-text.tsx";
+import { GoalForm } from "./goal-forms.tsx";
 import type { ReviewedWeek, ReviewStep, WeeklyReview as Review } from "./lifeos.ts";
 import { plain } from "./plain.ts";
 import { FailedList, lifeos, Reload, screenTitle } from "./screen.tsx";
@@ -164,6 +166,45 @@ export default function WeeklyReview() {
               </ActionPanel>
             }
           />
+        </List.Section>
+        <List.Section title="Life Aspirations with No Active Goal">
+          {rollup.unserved_aspirations.map(({ id, title }) => (
+            <List.Item
+              key={id}
+              icon={Icon.Compass}
+              title={title}
+              actions={
+                <ActionPanel>
+                  <Action.Push
+                    title="Create Goal"
+                    icon={Icon.Plus}
+                    target={<GoalForm aspirationId={id} reload={revalidate} />}
+                  />
+                  {actions}
+                </ActionPanel>
+              }
+            />
+          ))}
+        </List.Section>
+        <List.Section title="Projects with No Next Action">
+          {rollup.projects_without_action.map((project) => (
+            <List.Item
+              key={project.id}
+              icon={Icon.Folder}
+              title={project.title}
+              actions={
+                <ActionPanel>
+                  <Action.Push
+                    title="Add Action"
+                    icon={Icon.Plus}
+                    target={<AddActionForm project={project} />}
+                    onPop={revalidate}
+                  />
+                  {actions}
+                </ActionPanel>
+              }
+            />
+          ))}
         </List.Section>
         <List.Section title="Days">
           {rollup.days.map((day) => (

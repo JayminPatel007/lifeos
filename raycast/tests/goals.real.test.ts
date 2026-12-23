@@ -195,6 +195,21 @@ test("each change of an Action changes that and nothing else", async () => {
   valueOf(await lifeos.drop(id));
 });
 
+test("a Project lists its open Actions of any day, and no others", async () => {
+  const [later, done] = [await add("Later", new Date(2027, 5, 1)), await add("Done")];
+  for (const id of [later, done]) valueOf(await lifeos.setProject(id, PROJECT));
+  await add("Of no Project");
+  valueOf(await lifeos.complete(done));
+
+  const actions = valueOf(await lifeos.projectActions(PROJECT));
+
+  assert.deepEqual(
+    actions.map(({ id, do_date }) => [id, do_date]),
+    [[later, "2027-06-01"]],
+  );
+  valueOf(await lifeos.drop(later));
+});
+
 test("the choices of an Action have ids and titles", async () => {
   assert.deepEqual(
     valueOf(await lifeos.topics()).map(({ id, title }) => ({ id, title })),

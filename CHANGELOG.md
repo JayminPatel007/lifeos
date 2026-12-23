@@ -19,6 +19,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - `lifeos action list --project <id>` lists the Actions of one Project, and `--days-only` leaves out the open Actions of other days, such as to see next week alone. ([#170])
 - `lifeos search <words>` finds what you half remember in your Knowledge. It looks through titles, texts, and interactions, as the search field of the app does, and answers with ids. ([#171])
 - `lifeos neurobit create` takes `--stage` and `--rating`, so one command saves a book you already finished. ([#172])
+- In Raycast, **Weekly Review** names what has no active Goal or no next Action, **Search Knowledge** also finds words in texts and interactions, **Add NeuroBit** takes a stage and a rating, and a Project shows its open Actions. ([#169], [#170], [#171], [#172])
 
 ### Changed
 

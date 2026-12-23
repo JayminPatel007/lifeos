@@ -1,5 +1,5 @@
 import { openExtensionPreferences, showToast, Toast } from "@raycast/api";
-import type { Answer, LifeOs, LifeOsError, OpenAction } from "./lifeos.ts";
+import type { Answer, LifeOs, LifeOsError, Titled } from "./lifeos.ts";
 
 /** Runs one change of what has this `title`, and says in a toast how it went. */
 export async function change<A extends Answer<unknown>>({
@@ -39,7 +39,7 @@ export async function change<A extends Answer<unknown>>({
 }
 
 /** `reload` runs after a failure too, because the Action may have changed elsewhere. */
-export async function complete(lifeos: LifeOs, { id, title }: OpenAction, reload: () => void) {
+export async function complete(lifeos: LifeOs, { id, title }: Titled, reload: () => void) {
   await change({
     title,
     run: () => lifeos.complete(id),
