@@ -103,7 +103,7 @@ struct WeekScreen: View {
                         }
                     }
                 }
-                WeekFooter(store: store, week: week)
+                if let reviewed = store.reviewed { WeekFooter(store: store, week: reviewed) }
             } else {
                 Unloaded(store: store, what: "this week") { BlockSkeleton() }
             }
@@ -195,6 +195,13 @@ struct WeekScreen: View {
                     GutterLabel(
                         hue: hue, small: aspiration.title, title: goal.title, status: row.status,
                         needsAttention: row.needsAttention, height: placed.height - 8)
+                }
+                if row.needsAttention {
+                    // On the day that it plans for, and under what was done today.
+                    let day = todayIndex ?? 0
+                    GoalPlanner(store: store, life: week.life, goal: goal)
+                        .patch(todayIndex == nil ? theme.bg : theme.panel)
+                        .at(layout.starts[day] + 4, row.cells[day].done.isEmpty ? 3 : 28)
                 }
             case .noGoal(let aspiration, _):
                 GutterLabel(hue: hue, small: aspiration.title, title: week.life.alignment.missingGoal(of: aspiration.id),
@@ -379,32 +386,26 @@ private struct ReviewSteps: View {
 
     var body: some View {
         ForEach(ReviewStep.allCases, id: \.self) { step in
-            let isOn = week.review.done.contains(step)
+            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life)
             HStack(alignment: isWide ? .top : .center, spacing: isWide ? 10 : 8) {
                 Checkbox(name: step.title, isOn: isOn) { Task { await store.changeReview { $0.toggle(step) } } }
                     .disabled(week.review.isComplete || store.isUnreachable)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(step.title).foregroundStyle(isOn ? (isWide ? theme.text2 : theme.text3) : theme.text)
-                    if let finding = finding(step) { Text(finding).type(12.5).foregroundStyle(theme.attention) }
+                    if let finding {
+                        GapCount(
+                            store: store, gaps: week.life.gaps(finding.scope), scope: finding.scope,
+                            text: isWide ? finding.text : "\(finding.count) to fix",
+                            name: finding.text
+                        ).type(12.5)
+                    }
                 }
                 .type(isWide ? 13.5 : 12.5).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, minHeight: isWide ? (finding(step) == nil ? 30 : 44) : nil, alignment: isWide ? .topLeading : .leading)
+            .frame(maxWidth: .infinity, minHeight: isWide ? (finding == nil ? 30 : 44) : nil, alignment: isWide ? .topLeading : .leading)
         }
     }
 
-    private func finding(_ step: ReviewStep) -> String? {
-        let gaps = week.life.gaps
-        switch step {
-        case .aspirationsWithoutGoal:
-            let n = gaps.count { if case .aspirationWithoutGoal = $0 { true } else { false } }
-            return n == 0 ? nil : "\(n) aspiration\(n == 1 ? "" : "s") without an active Goal"
-        case .stalledProjects:
-            let n = gaps.count { if case .stalledProject = $0 { true } else { false } }
-            return n == 0 ? nil : "\(n) Project\(n == 1 ? "" : "s") with no next Action"
-        default: return nil
-        }
-    }
 }
 
 private struct ReviewButton: View {
@@ -427,17 +428,25 @@ private struct ReviewButton: View {
 private struct WeekFooter: View {
     @Environment(\.theme) private var theme
     let store: AppStore
+    /// The one that the review is of.
     let week: WeekSnapshot
     var body: some View {
+        let done = week.review.done.count, reflections = week.reflections.count
         HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Weekly review").type(14, 650)
-                if !week.review.done.isEmpty {
-                    Text("\(week.review.done.count) of \(ReviewStep.allCases.count)").type(12.5).foregroundStyle(theme.text2)
-                }
+                Group {
+                    Text("\(week.monday.short) – \(week.monday.adding(6).short)")
+                    if done > 0 { Text("\(done) of \(ReviewStep.allCases.count)") }
+                }.type(12.5).foregroundStyle(theme.text2)
             }.fixedSize()
             ReviewSteps(store: store, week: week, isWide: false)
-            TextButton(title: "Notes") { store.openReview() }
+            VStack(spacing: 3) {
+                TextButton(title: "Open review") { store.openReview() }
+                if reflections > 0 {
+                    Text("\(reflections) reflection\(reflections == 1 ? "" : "s")").type(12.5).foregroundStyle(theme.text2)
+                }
+            }.fixedSize()
             ReviewButton(store: store, review: week.review).disabled(store.isUnreachable)
         }
         .modifier(FooterBar(height: 74))
@@ -458,13 +467,13 @@ struct ReviewDrawer: View {
             Text(subtitle).foregroundStyle(theme.text2)
             VStack(alignment: .leading, spacing: 0) { ReviewSteps(store: store, week: week, isWide: true) }
             Text("What you wrote").type(14, 650).padding(.top, 8)
-            let written = week.days.enumerated().filter { !$0.element.reflection.isEmpty }
+            let written = week.reflections
             if written.isEmpty { Text("No reflections this week.").foregroundStyle(theme.text3) }
-            ForEach(written, id: \.offset) { index, record in
+            ForEach(written, id: \.day) { day, text in
                 HStack(alignment: .top, spacing: 0) {
-                    Text(week.monday.adding(index).weekdayShort).type(13.5, 600).foregroundStyle(theme.text2)
+                    Text(day.weekdayShort).type(13.5, 600).foregroundStyle(theme.text2)
                         .frame(width: 44, alignment: .leading)
-                    Text(record.reflection).fixedSize(horizontal: false, vertical: true)
+                    Text(text).fixedSize(horizontal: false, vertical: true)
                 }
             }
             HStack {

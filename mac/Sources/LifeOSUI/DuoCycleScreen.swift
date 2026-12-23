@@ -218,7 +218,7 @@ struct DuoCycleScreen: View {
                 HStack(spacing: 8) {
                     Heading("Needs attention", gaps.count)
                     if gaps.count > shown.count {
-                        MenuButton(name: "All that needs attention") { store.show(.gaps, under: $0) } label: {
+                        MenuButton(name: "All that needs attention") { store.show(.gaps(.all), under: $0) } label: {
                             Text("\(gaps.count - shown.count) more").underline().foregroundStyle(theme.text2)
                         }
                     }

@@ -18,13 +18,14 @@ public struct DailyEntry: Equatable, Sendable {
     public func isStarred(_ id: RecordID<Action>) -> Bool { success.contains(id) }
 
     /// Stars `action`, or removes its star. Only an Action of this day can
-    /// be starred, and at most three.
+    /// be starred, and at most three. The day may still be to come. What a
+    /// Routine will bring is not there yet, so it has to wait.
     public mutating func toggleStar(_ action: Action) throws(Refused) {
         if let index = success.firstIndex(of: action.id) {
             success.remove(at: index)
             return
         }
-        guard action.isOn(date) else { throw .notOnThisDay }
+        guard action.isOn(date), !action.isExpected else { throw .notOnThisDay }
         guard success.count < Self.maxSuccess else { throw .threeAlready }
         success.append(action.id)
     }

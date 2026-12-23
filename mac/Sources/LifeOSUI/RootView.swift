@@ -71,7 +71,7 @@ public struct RootView: View {
                 .covered(store.dialog != nil || !store.panels.isEmpty)
         }
         ZStack(alignment: .trailing) {
-            if store.isReviewOpen, let week = store.week {
+            if store.isReviewOpen, let week = store.reviewed {
                 ReviewDrawer(store: store, week: week).transition(.move(edge: .trailing))
             }
         }
@@ -119,7 +119,7 @@ private struct NavigationBar: View {
             SegmentedControl(segments: View4.allCases.map { ($0, $0.rawValue) }, chosen: chosen, size: .large) {
                 switch $0 {
                 case .day: store.go(.day(store.today))
-                case .week: store.go(.week(store.today.monday))
+                case .week: store.go(.week(store.day.monday))
                 case .duoCycle: store.go(.duoCycle)
                 case .year: store.go(.year(store.today.year))
                 }

@@ -61,12 +61,13 @@ private struct World {
     }
     func life(
         _ actions: [Action] = [], openSuccess: [Action] = [], goals: [Goal]? = nil, duoCycle: DuoCycle? = nil,
-        topics: [Topic] = [], trackers: [Tracker] = [], lastDone: [Action] = [], recent: RecentTrackers? = nil
+        topics: [Topic] = [], trackers: [Tracker] = [], lastDone: [Action] = [], recent: RecentTrackers? = nil,
+        projects: [Project]? = nil, routines: [Routine] = []
     ) -> LifeData {
         LifeData(
             today: thursday,
             alignment: Alignment(
-                aspirations: [health, home], goals: goals ?? [sleep, run], projects: [project], routines: []),
+                aspirations: [health, home], goals: goals ?? [sleep, run], projects: projects ?? [project], routines: routines),
             actions: actions, openSuccess: Set(openSuccess.map(\.id)), duoCycle: duoCycle, trackers: trackers,
             topics: topics, lastDone: lastDone, recentTrackers: recent)
     }
@@ -81,7 +82,7 @@ private struct World {
     let star = action("star", .p4), done = action("done star", .p1, done: thursday)
     let late = action("late", .urgent, on: thursday.adding(-2))
     let plan = w.plan([late, done, action("quick", .quick), action("urgent", .urgent), star], starred: [star, done])
-    #expect(plan.sections.map(\.kind) == [.success(isToday: true), .today, .backlog], "what is for today comes first")
+    #expect(plan.sections.map(\.kind) == [.success(.today), .today, .backlog], "what is for today comes first")
     #expect(plan.sections[0].actions.map(\.title.text) == ["star", "done star"])
     #expect(plan.sections[0].count == "1 of 2 done")
     #expect(plan.sections[1].actions.map(\.title.text) == ["urgent", "quick"])
@@ -274,11 +275,34 @@ private struct World {
     #expect(w.plan(day: wednesday, [done, open]).sections.map(\.kind) == [.completed, .notDone])
     let star = action("star", on: wednesday, done: wednesday), later = action("done later", on: wednesday, done: thursday)
     let past = w.plan(day: wednesday, [done, open, star, later], starred: [star, later])
-    #expect(past.sections.map(\.kind) == [.success(isToday: false), .completed, .notDone])
+    #expect(past.sections.map(\.kind) == [.success(.past), .completed, .notDone])
     #expect(past.sections.map { $0.actions.count } == [2, 1, 1])
     #expect(past.sections[0].count == "1 of 2 done", "what was done later was not done that day")
     #expect(past.sections[0].actions == [later, star])
     #expect(w.plan(day: thursday.adding(1), [action("next", on: thursday.adding(1))]).sections.map(\.kind) == [.planned])
+}
+
+@Test func aComingDayStartsWithWhatWouldMakeItASuccess() throws {
+    let w = World(), monday = thursday.adding(4)
+    let star = action("star", .p3, on: monday), open = action("open", on: monday)
+    let plan = w.plan(day: monday, [open, star], starred: [star])
+    #expect(plan.sections.map(\.kind) == [.success(.coming), .planned])
+    #expect(plan.sections.map(\.actions) == [[star], [open]])
+    #expect(plan.sections[0].title == "A success if" && plan.sections[0].count == "1")
+    let ahead = action("ahead", on: monday, done: thursday)
+    #expect(w.plan(day: monday, [star, ahead], starred: [star, ahead]).sections[0].count == "1 of 2 done")
+
+    var entry = DailyEntry(date: monday)
+    try entry.toggleStar(star)
+    #expect(entry.success == [star.id])
+}
+
+@Test func whatARoutineWillBringCannotBeStarredYet() {
+    let w = World(), monday = thursday.adding(4)
+    let expected = w.life(routines: [spanish(w, [1])]).actions.filter { $0.isExpected && $0.isOn(monday) }
+    #expect(expected.count == 1)
+    var entry = DailyEntry(date: monday)
+    #expect(throws: DailyEntry.Refused.notOnThisDay) { try entry.toggleStar(expected[0]) }
 }
 
 @Test func aPastDayKeepsWhatWasMovedAwayAndSaysWhereItWent() {
@@ -287,7 +311,7 @@ private struct World {
     let moved = action("moved", on: thursday, link, passed: [wednesday])
     let movedAndDone = action("moved and done", on: thursday, done: thursday, passed: [wednesday])
     let plan = w.plan(day: wednesday, [done, moved, movedAndDone], starred: [done, moved])
-    #expect(plan.sections.map(\.kind) == [.success(isToday: false), .notDone])
+    #expect(plan.sections.map(\.kind) == [.success(.past), .notDone])
     #expect(plan.sections.map(\.actions) == [[moved, done], [movedAndDone]])
     #expect(plan.sections[0].count == "1 of 2 done")
     #expect(plan.cards[0].status == "1 done")
@@ -326,10 +350,51 @@ private struct World {
     let late = w.life([action("late", on: thursday.adding(-3), link)])
     #expect(late.gaps.map(\.title) == ["Sleep", "Run", "Home"])
     #expect(w.life([action("next", on: thursday.adding(3), link)]).gaps.map(\.title) == ["Sleep", "Home"])
-    #expect(late.gaps(in: w.health).map(\.reason) == ["Nothing planned", "Nothing planned"])
+    #expect(late.gaps(.aspiration(w.health.id)).map(\.reason) == ["Nothing planned", "Nothing planned"])
+}
+
+@Test func aCountOpensOnlyWhatItCounts() {
+    let w = World(), life = w.life()
+    #expect(life.gaps(.all) == life.gaps)
+    #expect(life.gaps(.aspiration(w.home.id)).map(\.title) == ["Home"])
+    #expect(life.gaps(.stalledProjects).map(\.title) == ["Plan"])
+    #expect(life.gaps(.aspirationsWithoutGoal).map(\.title) == ["Home"])
+    #expect(ReviewStep.stalledProjects.finding(in: life)?.text == "1 Project with no next Action")
+    #expect(ReviewStep.aspirationsWithoutGoal.finding(in: life)?.scope == .aspirationsWithoutGoal)
+    #expect(ReviewStep.planNextWeek.finding(in: life) == nil)
+    let planned = w.life([action("next", on: thursday, .project(w.project.id))])
+    #expect(ReviewStep.stalledProjects.finding(in: planned) == nil)
+}
+
+@Test func theNextStepOfAGoalIsTheNearestToAnAction() {
+    let w = World()
+    func project(_ title: String, _ target: String, _ status: Project.Status) -> Project {
+        Project(id: RecordID(), goal: w.run.id, title: title, target: Day(iso: target)!, status: status)
+    }
+    func step(_ projects: [Project] = [], _ routines: [Routine] = [], _ actions: [Action] = []) -> NextStep {
+        w.life(actions, projects: projects, routines: routines).nextStep(for: w.run)
+    }
+    let first = project("first", "2027-02-01", .active), second = project("second", "2027-03-01", .active)
+    let planned = project("planned", "2027-01-30", .planned), held = project("held", "2027-01-30", .onHold)
+    let paused = spanish(w, [1], .paused), bare = spanish(w, [])
+    #expect(step([second, first, planned]) == .addAction(first))
+    #expect(step([second, first], [], [action("late", on: thursday.adding(-1), .project(first.id))]) == .addAction(second))
+    #expect(step([held, planned], [bare, paused]) == .activate(planned))
+    #expect(step([held], [bare, paused]) == .setDays(bare))
+    #expect(step([held], [paused]) == .activate(held))
+    #expect(step([project("done", "2027-01-30", .completed)], [paused]) == .resume(paused))
+    #expect(step() == .addProject)
+    #expect(w.life(projects: [project("other", "2027-02-01", .active)]).nextStep(for: w.sleep) == .addProject)
 }
 
 // MARK: Week
+
+@Test func aWeekThatHasNotBegunShowsTheReviewOfThisOne() {
+    let monday = thursday.monday
+    #expect(WeeklyReview.week(with: monday.adding(7), today: thursday) == monday)
+    #expect(WeeklyReview.week(with: monday, today: thursday) == monday)
+    #expect(WeeklyReview.week(with: monday.adding(-7), today: thursday) == monday.adding(-7))
+}
 
 private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [Int: [Action]] = [:]) -> WeekPlan {
     WeekPlan(
@@ -756,7 +821,7 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
     let day = thursday.adding(-2)
     let starred = dropped("starred", due: day), plain = dropped("plain", due: day), sameDay = dropped("same day", due: day, on: day)
     let plan = w.plan(day: day, [starred, plain, sameDay], starred: [starred])
-    #expect(plan.sections.map(\.kind) == [.success(isToday: false), .notDone, .dropped])
+    #expect(plan.sections.map(\.kind) == [.success(.past), .notDone, .dropped])
     #expect(plan.sections[0].count == "0 of 1 done")
     #expect(plan.sections.map(\.actions) == [[starred], [plain], [sameDay]])
     let missed = week(w.life([starred, plain, sameDay])).rows.last?.cells[1].missed

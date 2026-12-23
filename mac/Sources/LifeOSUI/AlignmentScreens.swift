@@ -26,28 +26,38 @@ private struct AlignmentTabs: View {
     }
 
     @ViewBuilder private var tabs: some View {
-        tab("Overview", hue: nil, count: 0, isOn: current == nil) { store.go(.overview) }
+        tab("Overview", hue: nil, isOn: current == nil) { store.go(.overview) }
         ForEach(life.alignment.aspirations) { aspiration in
             tab(
-                aspiration.title, hue: life.alignment.hue(of: aspiration.id), count: life.gaps(in: aspiration).count,
-                isOn: aspiration.id == current?.id
+                aspiration.title, hue: life.alignment.hue(of: aspiration.id), of: aspiration, isOn: aspiration.id == current?.id
             ) { store.go(.aspiration(aspiration.id)) }
         }
     }
 
-    private func tab(_ title: String, hue: Hue?, count: Int, isOn: Bool, open: @escaping () -> Void) -> some View {
-        PlainButton(count > 0 ? "\(title), \(count) to fix" : title, action: open) {
-            HStack(spacing: 8) {
-                if let hue { Circle().fill(theme.hue(hue)).frame(width: 10, height: 10) }
-                Text(title).type(13.5, isOn ? 650 : 550)
-                if count > 0 { Text("\(count)").type(13.5, 650).foregroundStyle(theme.attention) }
+    /// The title opens the Life Aspiration, and the count the list of what it counts.
+    private func tab(
+        _ title: String, hue: Hue?, of aspiration: LifeAspiration? = nil, isOn: Bool, open: @escaping () -> Void
+    ) -> some View {
+        let scope = aspiration.map { Gap.Scope.aspiration($0.id) }, gaps = scope.map(life.gaps) ?? []
+        return HStack(spacing: 0) {
+            PlainButton(gaps.isEmpty ? title : "\(title), \(gaps.count) to fix", action: open) {
+                HStack(spacing: 8) {
+                    if let hue { Circle().fill(theme.hue(hue)).frame(width: 10, height: 10) }
+                    Text(title).type(13.5, isOn ? 650 : 550)
+                }
+                .foregroundStyle(isOn ? theme.text : theme.text2)
+                .padding(.leading, 13).padding(.trailing, gaps.isEmpty ? 13 : 8).frame(height: 32)
             }
-            .fixedSize().foregroundStyle(isOn ? theme.text : theme.text2)
-            .padding(.horizontal, 13).frame(height: 32)
-            .background(isOn ? theme.raised : .clear, in: .rect(cornerRadius: 8))
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+            if let scope, !gaps.isEmpty {
+                GapCount(
+                    store: store, gaps: gaps, scope: scope, text: isOn ? "\(gaps.count) to fix" : "\(gaps.count)",
+                    name: "What to fix in \(title)"
+                )
+                .type(13.5, 650).padding(.trailing, 13)
+            }
         }
-        .help(count > 0 ? "\(count) to fix" : "Nothing left out")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .fixedSize().background(isOn ? theme.raised : .clear, in: .rect(cornerRadius: 8))
     }
 }
 
@@ -113,7 +123,7 @@ struct OverviewScreen: View {
 
     private func row(_ aspiration: LifeAspiration, _ life: LifeData) -> some View {
         let active = life.alignment.goals.count { $0.aspiration == aspiration.id && $0.isActive }
-        let gaps = life.gaps(in: aspiration).count
+        let scope = Gap.Scope.aspiration(aspiration.id), found = life.gaps(scope), gaps = found.count
         let goals = active == 0 ? "No active Goal" : "\(active) active Goal\(active == 1 ? "" : "s")"
         let state = active == 0 ? "Inactive" : gaps == 0 ? "Nothing left out" : "\(gaps) to fix"
         return Hovering { hovering in
@@ -127,12 +137,20 @@ struct OverviewScreen: View {
                     }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     Text(goals).foregroundStyle(active == 0 ? theme.attention : theme.text2)
                         .frame(width: 130, alignment: .leading)
-                    Text(state).foregroundStyle(gaps > 0 && active > 0 ? theme.attention : theme.text3)
-                        .frame(width: 130, alignment: .leading)
+                    Text(gaps > 0 && active > 0 ? "" : state).foregroundStyle(theme.text3).frame(width: 130, alignment: .leading)
                     Icon(glyph: .right).frame(width: 16)
                 }
                 .frame(height: 57).background(hovering ? theme.panel : .clear)
                 .padding(.top, 1).overlay(alignment: .top) { theme.line.frame(height: 1) }
+            }
+            // Beside the row's own button, because a button inside another cannot be pressed.
+            .overlay(alignment: .trailing) {
+                if gaps > 0, active > 0 {
+                    GapCount(
+                        store: store, gaps: found, scope: scope, text: state, name: "What to fix in \(aspiration.title)"
+                    )
+                    .frame(width: 130, alignment: .leading).padding(.trailing, 32)
+                }
             }
         }
     }
@@ -383,18 +401,22 @@ struct AspirationScreen: View {
 
     // MARK: Nodes
 
-    private func box(_ hue: Hue, isActive: Bool, isSelected: Bool) -> some View {
-        RoundedRectangle(cornerRadius: 9).fill(isActive ? theme.card(hue) : theme.bg)
-            .strokeBorder(isActive ? theme.hue(hue) : theme.line, lineWidth: isActive ? 1.5 : 1)
+    private func box(_ hue: Hue, isActive: Bool, isDry: Bool = false, isSelected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 9).fill(isActive && !isDry ? theme.card(hue) : theme.bg)
+            .strokeBorder(
+                isDry ? theme.attention : isActive ? theme.hue(hue) : theme.line,
+                style: StrokeStyle(lineWidth: isActive ? 1.5 : 1, dash: isDry ? [4.5, 3] : []))
             .overlay {
                 if isSelected { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.text, lineWidth: 2).padding(-3) }
             }
     }
 
     private func goalNode(_ placed: Placed, _ hue: Hue, _ life: LifeData, _ selected: AppStore.Node?) -> some View {
-        let goal = placed.branch.goal, height = min(placed.height - 6, 62)
+        let goal = placed.branch.goal, height = min(placed.height - 6, 62), isUnplanned = life.isUnplanned(goal)
         let status: String? =
-            goal.status == .completed || goal.status == .dropped
+            isUnplanned
+            ? "Nothing planned"
+            : goal.status == .completed || goal.status == .dropped
             ? goal.status.name
             : height > 40
                 ? goal.target < life.today
@@ -407,7 +429,8 @@ struct AspirationScreen: View {
                 if let status {
                     HStack(spacing: 4) {
                         Text(status).type(12)
-                            .foregroundStyle(goal.isActive && goal.target < life.today ? theme.attention : theme.text2)
+                            .foregroundStyle(
+                                isUnplanned || goal.isActive && goal.target < life.today ? theme.attention : theme.text2)
                         if life.notable(.goal(goal.id)) != nil {
                             Icon(glyph: .spark, size: 12, filled: true).foregroundStyle(theme.notable)
                         }
@@ -416,8 +439,9 @@ struct AspirationScreen: View {
             }
             .lineLimit(1).truncationMode(.tail).padding(.horizontal, 12.5)
             .frame(width: 196, height: height, alignment: .leading)
-            .background { box(hue, isActive: goal.isActive, isSelected: selected == .goal(goal.id)) }
+            .background { box(hue, isActive: goal.isActive, isDry: isUnplanned, isSelected: selected == .goal(goal.id)) }
         }
+        .accessibilityValue(isUnplanned ? "Nothing planned" : "")
         .help(goal.title).offset(y: placed.middle - height / 2)
     }
 
@@ -575,6 +599,10 @@ struct AspirationScreen: View {
                             }
                         }
                     }
+                    // Without one to begin with, that is Add project.
+                    let step = life.nextStep(for: goal)
+                    let plan = life.isUnplanned(goal) && step != .addProject
+                        ? [Verb(title: step.title) { store.plan(goal, by: step) }] : []
                     let edit = Verb(title: "Edit") { store.dialog = .goal(aspiration, editing: goal) }
                     let adds = [
                         Verb(title: "Add project") { store.dialog = .project(goal, editing: nil) },
@@ -583,7 +611,7 @@ struct AspirationScreen: View {
                     details(
                         goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
                         [life.measure(of: goal, in: life.recentTrackers), lastDone(life.lastDone(for: goal), life)],
-                        [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
+                        plan + [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
                     ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
                 }
             case .project(let id):

@@ -29,7 +29,7 @@ struct Choice: Identifiable {
 /// A menu that opens under a control.
 struct Panel: Identifiable {
     enum Content {
-        case choices([Choice]), action(RecordID<Action>), backlog, goalTopics(RecordID<Goal>), gaps
+        case choices([Choice]), action(RecordID<Action>), backlog, goalTopics(RecordID<Goal>), gaps(Gap.Scope)
     }
     let id = UUID()
     let content: Content
@@ -114,10 +114,15 @@ private struct PanelContent: View {
                 }
                 .padding(14).frame(width: 300, alignment: .leading)
             }
-        case .gaps:
+        case .gaps(let scope):
             if let life = store.life {
-                VStack(spacing: 0) { ForEach(life.gaps) { GapRow(store: store, life: life, gap: $0) } }
-                    .padding(14).frame(width: 640)
+                let gaps = life.gaps(scope)
+                VStack(spacing: 0) {
+                    ForEach(gaps) { GapRow(store: store, life: life, gap: $0) }
+                    // The last one can be fixed from here.
+                    if gaps.isEmpty { Text("Nothing left to fix.").frame(maxWidth: .infinity, minHeight: 32, alignment: .leading) }
+                }
+                .padding(14).frame(width: 640)
             }
         }
     }
@@ -361,7 +366,47 @@ private struct MenuRow: View {
     }
 }
 
-/// One thing to fix, and the button that fixes it.
+/// A count of what needs attention. It opens the list, where each one has a button that fixes it.
+struct GapCount: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let gaps: [Gap]
+    let scope: Gap.Scope
+    let text: String
+    let name: String
+    var body: some View {
+        MenuButton(name: name) { store.show(.gaps(scope), under: $0) } label: {
+            Text(text).underline().multilineTextAlignment(.leading).foregroundStyle(theme.attention)
+        }
+        .help(gaps.map { "\($0.title): \($0.reason)" }.joined(separator: "\n"))
+    }
+}
+
+/// Gets something planned for a Goal: an Action, or what has to be there before one.
+struct GoalPlanner: View {
+    let store: AppStore
+    let life: LifeData
+    let goal: Goal
+    /// Where there is no room for all of the title.
+    var isShort = false
+    var body: some View {
+        let step = life.nextStep(for: goal)
+        TextButton(title: isShort ? short(step) : step.title, size: isShort ? .line : .small, name: "\(step.title) for \(goal.title)") {
+            store.plan(goal, by: step)
+        }
+        .help([step.title, step.subject].compactMap { $0 }.joined(separator: ": "))
+        .disabled(store.isUnreachable)
+    }
+    private func short(_ step: NextStep) -> String {
+        switch step {
+        case .addAction, .addProject: "Add"
+        case .activate: "Activate"
+        case .resume: "Resume"
+        case .setDays: step.title
+        }
+    }
+}
+
 /// Gives a Life Aspiration an active Goal: the one that waits to begin, or a new one.
 struct GoalStarter: View {
     let store: AppStore
@@ -389,6 +434,7 @@ struct GoalStarter: View {
     }
 }
 
+/// One thing to fix, and the button that fixes it.
 struct GapRow: View {
     @Environment(\.theme) private var theme
     let store: AppStore
@@ -406,7 +452,7 @@ struct GapRow: View {
                 TextButton(title: "Add an Action", name: "Add an Action to \(project.title)") {
                     store.planAction(for: project)
                 }
-            case .unplannedGoal(let goal): TextButton(title: "Open Goal", name: "Open Goal \(goal.title)") { store.open(goal) }
+            case .unplannedGoal(let goal): GoalPlanner(store: store, life: life, goal: goal)
             case .aspirationWithoutGoal(let aspiration, _):
                 GoalStarter(store: store, alignment: life.alignment, aspiration: aspiration)
             }

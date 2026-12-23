@@ -86,7 +86,7 @@ struct Placed<Content: View>: View {
 
 /// The buttons of `docs/design.md` section 8.
 struct TextButton: View {
-    enum Size { case small, footer, page }
+    enum Size { case line, small, footer, page }
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
     let title: String
@@ -96,6 +96,16 @@ struct TextButton: View {
     /// What a screen reader says, when the title alone is not enough.
     var name: String?
     let action: () -> Void
+
+    private var height: CGFloat {
+        switch size {
+        // Beside a line of text, with other lines close above and under it.
+        case .line: 20
+        case .small: 24
+        case .footer: 28
+        case .page: 32
+        }
+    }
 
     var body: some View {
         Hovering { hovering in
@@ -108,7 +118,7 @@ struct TextButton: View {
                 .fixedSize()
                 .foregroundStyle(isPrimary ? theme.onAccent : theme.text)
                 .padding(.horizontal, size == .page ? 16 : 10)
-                .frame(height: size == .page ? 32 : size == .footer ? 28 : 24)
+                .frame(height: height)
                 .background(
                     isPrimary ? (isHot ? theme.accentHover : theme.accent) : (isHot ? theme.raisedHover : theme.raised),
                     in: .rect(cornerRadius: 6)
@@ -545,13 +555,15 @@ struct GoalCardBox<Trailing: View>: View {
     var isDry = false
     /// What the Goal's Tracker says, in a line of its own under the rest.
     var measure: String?
+    /// What the first line leaves free at its end, for a button over the card.
+    var room: CGFloat = 0
     @ViewBuilder let trailing: Trailing
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if !small.isEmpty { Text(small).type(12).foregroundStyle(theme.text2).frame(height: 15) }
+                    if !small.isEmpty { Text(small).type(12).foregroundStyle(theme.text2).frame(height: 15).padding(.trailing, room) }
                     if !title.isEmpty { Text(title).type(14.5, 650).frame(height: 18).help(title) }
                     Text(status).type(13.5).foregroundStyle(isDry ? theme.attention : theme.text2).frame(height: 18)
                 }

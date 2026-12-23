@@ -178,6 +178,8 @@ public struct YearSnapshot: Equatable, Sendable {
     }
     public let life: LifeData
     public let review: AnnualReview
+    /// What the review of the year before set as the focus of this one. It may be empty.
+    public let focus: String
     public let actionsCompleted: Int
     public let goalsCompleted: [RecordID<Goal>]
     public let cycles: [DuoCycle]
@@ -185,11 +187,12 @@ public struct YearSnapshot: Equatable, Sendable {
     public let weeks: Int
     public let trackers: [TrackerYear]
     public init(
-        life: LifeData, review: AnnualReview, actionsCompleted: Int, goalsCompleted: [RecordID<Goal>],
+        life: LifeData, review: AnnualReview, focus: String = "", actionsCompleted: Int, goalsCompleted: [RecordID<Goal>],
         cycles: [DuoCycle], reviewsCompleted: Int, weeks: Int, trackers: [TrackerYear]
     ) {
         (self.life, self.review, self.actionsCompleted, self.goalsCompleted) =
             (life, review, actionsCompleted, goalsCompleted)
+        self.focus = focus
         (self.cycles, self.reviewsCompleted, self.weeks, self.trackers) = (cycles, reviewsCompleted, weeks, trackers)
     }
     public var notables: [Notable] { life.notables.filter { $0.markedOn.year == review.year } }

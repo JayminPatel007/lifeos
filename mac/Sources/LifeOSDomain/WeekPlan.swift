@@ -10,6 +10,20 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
         case .planNextWeek: "Plan next week"
         }
     }
+
+    /// What two of the steps look for, and what they found. `nil` when there is none.
+    public func finding(in life: LifeData) -> (scope: Gap.Scope, count: Int, text: String)? {
+        let scope: Gap.Scope, one: String, many: String
+        switch self {
+        case .aspirationsWithoutGoal:
+            (scope, one, many) = (.aspirationsWithoutGoal, "aspiration without an active Goal", "aspirations without an active Goal")
+        case .stalledProjects:
+            (scope, one, many) = (.stalledProjects, "Project with no next Action", "Projects with no next Action")
+        default: return nil
+        }
+        let count = life.gaps(scope).count
+        return count == 0 ? nil : (scope, count, "\(count) \(count == 1 ? one : many)")
+    }
 }
 
 public struct WeeklyReview: Equatable, Sendable {
@@ -23,6 +37,10 @@ public struct WeeklyReview: Equatable, Sendable {
     ) {
         (self.week, self.done, self.notes, self.isComplete, self.version) = (week, done, notes, isComplete, version)
     }
+    /// The week whose review goes with the week from `monday`. A week that has not
+    /// begun has nothing to look back on, and planning it is a step of this week's review.
+    public static func week(with monday: Day, today: Day) -> Day { min(monday, today.monday) }
+
     /// A complete review is read-only until it is reopened.
     public mutating func toggle(_ step: ReviewStep) {
         guard !isComplete else { return }
@@ -56,6 +74,10 @@ public struct WeekSnapshot: Equatable, Sendable {
     public init(life: LifeData, monday: Day, review: WeeklyReview, days: [DayRecord], trackers: [TrackerSummary]) {
         precondition(days.count == 7, "a week has seven days")
         (self.life, self.monday, self.review, self.days, self.trackers) = (life, monday, review, days, trackers)
+    }
+    /// The days with something written.
+    public var reflections: [(day: Day, text: String)] {
+        zip(monday.week, days).filter { !$1.reflection.isEmpty }.map { ($0, $1.reflection) }
     }
 }
 
