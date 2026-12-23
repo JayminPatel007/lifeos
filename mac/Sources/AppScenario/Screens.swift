@@ -25,7 +25,7 @@ extension Scenario {
         try app.press("Week")
         try app.see("25–31 January")
         try shoot("week")
-        try app.press("Notes")
+        try app.press("Open review")
         try app.see("What you wrote")
         try shoot("review")
         try app.press("Close weekly review")
