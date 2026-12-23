@@ -187,6 +187,9 @@ package final class AppDriver {
     package func isFocused(_ name: String, role: String = kAXTextFieldRole) throws -> Bool {
         attribute(try find(name, role: role), kAXFocusedAttribute) as? Bool ?? false
     }
+    package func isSelected(_ name: String) throws -> Bool {
+        attribute(try find(name, role: kAXButtonRole), kAXSelectedAttribute) as? Bool ?? false
+    }
 
     /// Presses the red button of the window.
     package func closeWindow() throws {
