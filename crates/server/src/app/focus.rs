@@ -32,7 +32,7 @@ pub enum FocusError {
     Action(#[from] ActionError),
     #[error(transparent)]
     Routine(#[from] RoutineError),
-    #[error("the Routine already has an Action on {0}")]
+    #[error("the Routine already has an Action that day")]
     RoutineDayTaken(NaiveDate),
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
