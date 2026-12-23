@@ -18,6 +18,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - A day with hundreds of Actions, and a long list of NeuroBits, open about as fast as short ones. The arrow keys keep the selected Action in sight. ([#150])
 - A past year says "2026 is over" instead of "0 days left", and a year with no DuoCycle has no count of priorities. ([#151])
 - The side panel of NeuroBits shows an item of the chosen filter, and the arrow keys stay in it. ([#152])
+- Buttons do not fade under the pointer when macOS asks for reduced motion. ([#154])
 
 ## [1.2.0] - 2026-12-24
 
@@ -214,3 +215,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#151]: https://github.com/JayminPatel007/lifeos/issues/151
 [#152]: https://github.com/JayminPatel007/lifeos/issues/152
 [#153]: https://github.com/JayminPatel007/lifeos/issues/153
+[#154]: https://github.com/JayminPatel007/lifeos/issues/154
