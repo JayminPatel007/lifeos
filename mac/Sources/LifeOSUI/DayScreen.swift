@@ -149,19 +149,22 @@ private struct DayHeader: View {
             }
             if store.day < store.today {
                 Text(store.reflection).type(15).foregroundStyle(theme.text2)
-                    .lineLimit(1).padding(.leading, 14)
+                    .lineLimit(1).padding(.leading, 14).frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 newAction.padding(.leading, 14)
             }
             if let failure = store.failure, failure.subject == nil, store.dialog == nil {
-                Text(failure.message).type(13.5).foregroundStyle(theme.error).lineLimit(1)
+                Text(failure.message).type(13.5).foregroundStyle(theme.error).lineLimit(1).layoutPriority(1)
             }
-            Spacer(minLength: 0)
-            if let plan = store.plan, let alignment = store.snapshot?.alignment {
-                let serving = plan.actions.count { alignment.goal(servedBy: $0) != nil }
-                Text("\(serving) of \(plan.actions.count) serve a Goal").type(13.5)
-                    .foregroundStyle(theme.text2).fixedSize()
+            HStack {
+                if let plan = store.plan, let alignment = store.snapshot?.alignment {
+                    let serving = plan.actions.count { alignment.goal(servedBy: $0) != nil }
+                    Text("\(serving) of \(plan.actions.count) serve a Goal").type(13.5)
+                        .foregroundStyle(theme.text2).fixedSize()
+                }
             }
+            // Holds its place while a day loads, so that New Action keeps its width.
+            .frame(minWidth: 146, alignment: .trailing)
         }
         .padding(.horizontal, 24)
         .frame(height: 53)
@@ -193,7 +196,7 @@ private struct DayHeader: View {
                         }
                     })
         }
-        .padding(.horizontal, 12).frame(width: 400, height: 36)
+        .padding(.horizontal, 12).frame(minWidth: 300, maxWidth: .infinity).frame(height: 36)
         .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
         .answers(.newAction, of: store) { isTyping = true }
         .disabled(store.isUnreachable)
