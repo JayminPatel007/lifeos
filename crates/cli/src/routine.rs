@@ -1,18 +1,57 @@
 use chrono::NaiveDate;
-use clap::Subcommand;
-use domain::{ActionId, Priority, RoutineId};
-use proto::lifeos::v1::AddRoutineTodayRequest;
+use clap::{Args, Subcommand, ValueEnum};
+use domain::{ActionId, GoalId, Priority, RoutineId, Title, Weekdays};
+use proto::lifeos::v1 as pb;
+use serde::Serialize;
 use uuid::Uuid;
 
 use crate::action;
-use crate::args::parse_id;
+use crate::alignment;
+use crate::args::{parse_id, word};
 use crate::error::Error;
+use crate::goal;
 use crate::priority;
 use crate::server::Server;
-use crate::view::{Answer, Change};
+use crate::text::OneLine;
+use crate::view::{Answer, Change, Titled, View, titled};
+
+const NAMES: (&str, &str) = ("Routine", "routine");
+
+/// Monday first, as the numbers from 1 to 7 that the server takes.
+const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 pub enum RoutineCommand {
+    /// List every Routine, oldest first
+    List,
+    /// Show a Routine and its Goal
+    Show {
+        /// An id from `lifeos routine list`
+        #[arg(value_parser = parse_id::<RoutineId>)]
+        id: RoutineId,
+    },
+    /// Add an active Routine to a Goal
+    Create(NewRoutine),
+    /// Change a Routine's title or days
+    Edit {
+        /// The id of the Routine
+        #[arg(value_parser = parse_id::<RoutineId>)]
+        id: RoutineId,
+        #[command(flatten)]
+        edit: RoutineEdit,
+    },
+    /// Stop a Routine for now, so that it brings no Actions
+    Pause {
+        /// The id of the Routine
+        #[arg(value_parser = parse_id::<RoutineId>)]
+        id: RoutineId,
+    },
+    /// Make a paused Routine active again
+    Resume {
+        /// The id of the Routine
+        #[arg(value_parser = parse_id::<RoutineId>)]
+        id: RoutineId,
+    },
     /// Put a Routine on today's list. A repeat adds nothing
     AddToday {
         /// The id of an Active Routine
@@ -24,11 +63,115 @@ pub enum RoutineCommand {
     },
 }
 
+#[derive(Debug, PartialEq, Eq, Args)]
+pub struct NewRoutine {
+    /// Its title, in quotes, such as "Morning run"
+    #[arg(value_parser = Title::parse)]
+    title: Title,
+    /// The Goal it serves, with an id from `lifeos goal list`
+    #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
+    goal: GoalId,
+    /// The days it comes by itself, such as mon,wed,fri
+    #[arg(long, value_name = "DAYS", value_parser = parse_days)]
+    days: Option<Weekdays>,
+    /// Bring no Action by itself, as without --days
+    #[arg(long, conflicts_with = "days")]
+    no_days: bool,
+    /// A UUID for the new Routine. A repeat with the same id and fields adds nothing
+    #[arg(long, value_name = "UUID", value_parser = parse_id::<RoutineId>)]
+    id: Option<RoutineId>,
+}
+
+#[derive(Debug, PartialEq, Eq, Args)]
+#[group(required = true, multiple = true)]
+pub struct RoutineEdit {
+    /// The new title, in quotes
+    #[arg(long, value_parser = Title::parse)]
+    title: Option<Title>,
+    /// All the days it comes by itself, such as mon,wed,fri
+    #[arg(long, value_name = "DAYS", value_parser = parse_days)]
+    days: Option<Weekdays>,
+    /// Bring no Action by itself. `lifeos routine add-today` still can
+    #[arg(long, conflicts_with = "days")]
+    no_days: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum RoutineStatus {
+    Active,
+    Paused,
+}
+
+fn parse_days(raw: &str) -> Result<Weekdays, String> {
+    raw.split(',')
+        .map(|day| {
+            let day = day.trim();
+            (1..)
+                .zip(DAYS)
+                .find(|(_, name)| name.eq_ignore_ascii_case(day))
+                .map(|(number, _)| number)
+        })
+        .collect::<Option<Vec<u32>>>()
+        .and_then(|numbers| Weekdays::from_iso(numbers).ok())
+        .ok_or_else(|| {
+            format!(
+                "use one or more of {}, with commas and no spaces between them, as in mon,wed,fri",
+                DAYS.join(", ")
+            )
+        })
+}
+
 impl RoutineCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
+        let mut alignment = server.alignment();
         match self {
+            RoutineCommand::List => Ok(RoutinesView {
+                routines: listed(&alignment::read(server).await?)?,
+            }
+            .into()),
+            RoutineCommand::Show { id } => {
+                let all = listed(&alignment::read(server).await?)?;
+                let routine = alignment::find(NAMES, id, all, |routine| &routine.routine.id)?;
+                Ok(ShownView { routine }.into())
+            }
+            RoutineCommand::Create(new) => {
+                let id = new.id.unwrap_or_else(RoutineId::new);
+                let days = new.days.unwrap_or(Weekdays::NONE);
+                let request = pb::CreateRoutineRequest {
+                    id: Uuid::from(id).to_string(),
+                    goal_id: Uuid::from(new.goal).to_string(),
+                    title: new.title.as_str().to_owned(),
+                    weekdays: days.iso_numbers().collect(),
+                };
+                let reply = server.call(alignment.create_routine(request)).await;
+                let routine = reply.map_err(|e| e.of_create("Routine", id))?.routine;
+                changed(routine, |routine, title| {
+                    format!("Added the Routine \"{title}\", {}.", routine.when())
+                })
+            }
+            RoutineCommand::Edit { id, edit } => {
+                let stored = alignment::read(server).await?.routines;
+                let stored = alignment::find(NAMES, id, stored, |routine| &routine.id)?;
+                let days = edit.no_days.then_some(Weekdays::NONE).or(edit.days);
+                let request = pb::EditRoutineRequest {
+                    routine_id: stored.id,
+                    title: (edit.title).map_or(stored.title, |title| title.as_str().to_owned()),
+                    weekdays: days.map_or(stored.weekdays, |days| days.iso_numbers().collect()),
+                };
+                let reply = server.call(alignment.edit_routine(request)).await?;
+                changed(reply.routine, |routine, title| {
+                    format!("Saved the Routine \"{title}\", {}.", routine.when())
+                })
+            }
+            RoutineCommand::Pause { id } => {
+                set_status(server, id, pb::RoutineStatus::Paused, "Paused").await
+            }
+            RoutineCommand::Resume { id } => {
+                set_status(server, id, pb::RoutineStatus::Active, "Resumed").await
+            }
             RoutineCommand::AddToday { id, priority } => {
-                let request = AddRoutineTodayRequest {
+                let request = pb::AddRoutineTodayRequest {
                     routine_id: Uuid::from(id).to_string(),
                     action_id: Uuid::from(ActionId::new()).to_string(),
                     today: today.to_string(),
@@ -39,6 +182,187 @@ impl RoutineCommand {
                     .await?;
                 action::changed(Change::PutOnToday, reply.action)
             }
+        }
+    }
+}
+
+async fn set_status(
+    server: &Server,
+    id: RoutineId,
+    status: pb::RoutineStatus,
+    did: &str,
+) -> Result<Answer, Error> {
+    let request = pb::SetRoutineStatusRequest {
+        routine_id: Uuid::from(id).to_string(),
+        status: status.into(),
+    };
+    let reply = server
+        .call(server.alignment().set_routine_status(request))
+        .await?;
+    changed(reply.routine, |_, title| {
+        format!("{did} the Routine \"{title}\".")
+    })
+}
+
+fn listed(all: &pb::ListAlignmentResponse) -> Result<Vec<ListedRoutine>, Error> {
+    let goals = goal::titles(&all.goals);
+    (all.routines.iter())
+        .map(|routine| {
+            Ok(ListedRoutine {
+                routine: RoutineView::new(routine)?,
+                goal: titled(&routine.goal_id, &goals)?,
+            })
+        })
+        .collect()
+}
+
+fn changed(
+    routine: Option<pb::Routine>,
+    says: impl Fn(&RoutineView, OneLine) -> String,
+) -> Result<Answer, Error> {
+    let routine = routine.ok_or_else(|| Error::unreadable("an answer without its Routine"))?;
+    let view = RoutineView::new(&routine)?;
+    Ok(ChangedView {
+        says: says(&view, OneLine(&routine.title)),
+        routine: ChangedRoutine {
+            routine: view,
+            goal_id: routine.goal_id,
+        },
+    }
+    .into())
+}
+
+/// What every answer says about a Routine.
+#[derive(Debug, Serialize)]
+pub struct RoutineView {
+    id: String,
+    title: String,
+    status: RoutineStatus,
+    /// Monday first. With none, each Action is added by hand.
+    days: Vec<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+struct RoutinesView {
+    /// Oldest first.
+    routines: Vec<ListedRoutine>,
+}
+
+#[derive(Debug, Serialize)]
+struct ShownView {
+    routine: ListedRoutine,
+}
+
+#[derive(Debug, Serialize)]
+struct ListedRoutine {
+    #[serde(flatten)]
+    routine: RoutineView,
+    goal: Titled,
+}
+
+#[derive(Debug, Serialize)]
+struct ChangedView {
+    #[serde(skip)]
+    says: String,
+    routine: ChangedRoutine,
+}
+
+/// A Routine as a change returns it, with the id of its Goal and no title.
+#[derive(Debug, Serialize)]
+struct ChangedRoutine {
+    #[serde(flatten)]
+    routine: RoutineView,
+    goal_id: String,
+}
+
+impl RoutineView {
+    pub fn new(routine: &pb::Routine) -> Result<Self, Error> {
+        let days = Weekdays::from_iso(routine.weekdays.iter().copied())
+            .map_err(|_| Error::unreadable("a Routine with an unknown day"))?;
+        Ok(RoutineView {
+            status: match routine.status() {
+                pb::RoutineStatus::Active => RoutineStatus::Active,
+                pb::RoutineStatus::Paused => RoutineStatus::Paused,
+                pb::RoutineStatus::Unspecified => {
+                    return Err(Error::unreadable("a Routine with an unknown status"));
+                }
+            },
+            days: (1..)
+                .zip(DAYS)
+                .filter(|(number, _)| days.iso_numbers().any(|day| day == *number))
+                .map(|(_, name)| name)
+                .collect(),
+            id: routine.id.clone(),
+            title: routine.title.clone(),
+        })
+    }
+
+    pub fn line(&self) -> String {
+        format!(
+            "{}  {:<6}  {:<27}  {}",
+            self.id,
+            word(self.status),
+            self.days.join(","),
+            OneLine(&self.title)
+        )
+    }
+
+    fn when(&self) -> String {
+        if self.days.is_empty() {
+            "on no days by itself".to_owned()
+        } else {
+            format!("on {}", self.days.join(","))
+        }
+    }
+}
+
+impl View for RoutinesView {
+    fn text(&self) -> String {
+        if self.routines.is_empty() {
+            return "No Routines.".to_owned();
+        }
+        (self.routines.iter())
+            .map(|routine| {
+                let goal = OneLine(&routine.goal.title);
+                format!("{}  [Goal: {goal}]\n", routine.routine.line())
+            })
+            .collect()
+    }
+}
+
+impl View for ShownView {
+    fn text(&self) -> String {
+        let ListedRoutine { routine, goal } = &self.routine;
+        format!(
+            "{}\nId: {}\nStatus: {}\nComes {}\nGoal: {}  {}",
+            OneLine(&routine.title),
+            routine.id,
+            word(routine.status),
+            routine.when(),
+            goal.id,
+            OneLine(&goal.title)
+        )
+    }
+}
+
+impl View for ChangedView {
+    fn text(&self) -> String {
+        format!("{}\nId: {}", self.says, self.routine.routine.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_are_read_in_any_order() {
+        let days = |raw| parse_days(raw).map(|days| days.iso_numbers().collect::<Vec<_>>());
+
+        assert_eq!(days("sun,mon"), Ok(vec![1, 7]));
+        assert_eq!(days("Fri, wed,fri"), Ok(vec![3, 5]));
+        for raw in ["", "monday", "mon,", "1", "mon wed"] {
+            assert!(days(raw).is_err(), "{raw:?}");
         }
     }
 }

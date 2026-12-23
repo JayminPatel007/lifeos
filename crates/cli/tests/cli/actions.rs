@@ -200,7 +200,7 @@ async fn a_control_character_does_not_reach_the_terminal() {
     assert_eq!(titles(&life.json(&["today"])["open"]), [title]);
 }
 
-async fn create_topic(life: &LifeOs, title: &str) -> String {
+pub async fn create_topic(life: &LifeOs, title: &str) -> String {
     let id = Uuid::new_v4().to_string();
     KnowledgeServiceClient::new(life.channel().await)
         .create_topic(CreateTopicRequest {

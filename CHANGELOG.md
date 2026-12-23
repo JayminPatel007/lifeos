@@ -10,6 +10,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - Installing LifeOS puts `lifeos` in `~/.local/bin`, and gives Claude Code, Codex, Cursor, and Gemini CLI a skill for it. You can ask them "What should I do today?" A file of your own in one of those places stays as it is. See [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill). ([#157])
 - A Raycast extension, with commands to add an Action and to go through your day, and a widget that shows what is open today. See [raycast/README.md](raycast/README.md). ([#157])
 - With `lifeos` and its skill, you can list Actions of any day, change an Action's title, priority, time, Project, and NeuroBit, put a Routine on today's list, star a day's success Actions, and write its reflection. A text that changed elsewhere meanwhile is never overwritten: `lifeos` says so with the new code `stale`. ([#161])
+- `lifeos` and its skill cover the Alignment Zone. You can list, add, and change Goals, Projects, and Routines, set their status, name a Goal's Tracker, add a Life Aspiration, and edit your Pillars and Purpose. ([#161])
 
 ### Changed
 

@@ -3,13 +3,17 @@ use std::net::SocketAddr;
 
 use chrono::NaiveDate;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{Args, CommandFactory, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
 use uuid::Uuid;
 
 use crate::action::ActionCommand;
+use crate::aspiration::AspirationCommand;
 use crate::date::parse_date;
 use crate::day::DayCommand;
 use crate::error::Error;
+use crate::goal::GoalCommand;
+use crate::pillars::PillarsCommand;
+use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
 use crate::target::Target;
 use crate::view::VERSION;
@@ -73,9 +77,21 @@ pub enum Command {
     /// List, add, complete, or change Actions
     #[command(subcommand)]
     Action(ActionCommand),
-    /// Put a Routine on today's list
+    /// List, show, or add Life Aspirations
+    #[command(subcommand)]
+    Aspiration(AspirationCommand),
+    /// List, show, add, or change Goals
+    #[command(subcommand)]
+    Goal(GoalCommand),
+    /// List, show, add, or change Projects
+    #[command(subcommand)]
+    Project(ProjectCommand),
+    /// List, show, add, or change Routines, or put one on today's list
     #[command(subcommand)]
     Routine(RoutineCommand),
+    /// Show or change your Pillars and Purpose
+    #[command(subcommand)]
+    Pillars(PillarsCommand),
     /// Read a day's entry, star its success Actions, or write its reflection
     #[command(subcommand)]
     Day(DayCommand),
@@ -211,6 +227,12 @@ pub fn parse_id<T: From<Uuid>>(raw: &str) -> Result<T, String> {
     Uuid::parse_str(raw)
         .map(T::from)
         .map_err(|_| "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71".to_owned())
+}
+
+/// The word that an argument takes for `value`.
+pub fn word(value: impl ValueEnum) -> String {
+    let value = value.to_possible_value().expect("no value is hidden");
+    value.get_name().to_owned()
 }
 
 fn parse_addr(raw: &str) -> Result<SocketAddr, String> {
