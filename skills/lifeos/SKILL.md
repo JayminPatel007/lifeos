@@ -21,7 +21,7 @@ Run `lifeos` in a shell. Put the command first and the flags after it, as below,
 - A date is `today`, `tomorrow`, or `YYYY-MM-DD`.
 - A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `reminder`.
 - An id is a full UUID.
-- Put a title in single quotes, so that the shell leaves `$` and backticks alone.
+- Put a title in single quotes, so that the shell leaves `$` and backticks alone. Write an apostrophe in it as `'\''`, as in `'Call mum'\''s doctor'`.
 
 ## Which data
 
