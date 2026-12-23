@@ -11,7 +11,11 @@ mod day;
 mod duo_cycle;
 mod error;
 mod goal;
+mod interaction;
 mod long_text;
+mod neurobit;
+mod notable;
+mod person;
 mod pillars;
 mod priority;
 mod project;
@@ -20,10 +24,13 @@ mod routine;
 mod server;
 mod target;
 mod text;
+mod topic;
+mod topic_flags;
 mod tracker;
 mod version;
 mod view;
 mod weekly_review;
+mod words;
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -53,7 +60,7 @@ async fn answer(args: &[OsString], json: bool) -> Result<String, Error> {
     match args::parse(args)? {
         Request::Help(help) => Ok(help),
         Request::Run(invocation) => {
-            let answer = run(invocation, &SystemClock).await?;
+            let answer = run(*invocation, &SystemClock).await?;
             Ok(if json { answer.json } else { answer.text })
         }
     }
@@ -83,6 +90,11 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
         Command::WeeklyReview(command) => command.run(&server, today).await?,
         Command::AnnualReview(command) => command.run(&server, today).await?,
         Command::Tracker(command) => command.run(&server, today).await?,
+        Command::Topic(command) => command.run(&server, today).await?,
+        Command::Neurobit(command) => command.run(&server).await?,
+        Command::Person(command) => command.run(&server).await?,
+        Command::Interaction(command) => command.run(&server, today).await?,
+        Command::Notable(command) => command.run(&server, today).await?,
     })
 }
 

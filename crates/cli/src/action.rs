@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use chrono::NaiveDate;
+use chrono::{Datelike, Days, NaiveDate};
 use clap::{Args, Subcommand};
 use domain::{ActionId, NeuroBitId, Priority, ProjectId, TimeOfDay, Title, TopicId};
 use proto::lifeos::v1 as pb;
@@ -14,9 +14,15 @@ use crate::error::Error;
 use crate::priority;
 use crate::server::Server;
 use crate::text::OneLine;
+use crate::topic_flags::{self, RequiredTopicFlags};
 use crate::view::{
     ActionView, Answer, Change, ChangedView, State, Titled, View, iso_date, linked, titled,
 };
+
+/// The most days that one `ListActions` takes.
+const MAX_LISTED_DAYS: u64 = 400;
+/// No Action ended before this year.
+const FIRST_YEAR: i32 = 2000;
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 pub enum ActionCommand {
@@ -33,6 +39,7 @@ pub enum ActionCommand {
         to: Option<Day>,
     },
     /// Add an Action
+    #[command(alias = "create")]
     Add(NewAction),
     /// Mark an Action done
     Complete {
@@ -125,6 +132,14 @@ pub enum ActionCommand {
         /// Clear it
         #[arg(long)]
         no_neurobit: bool,
+    },
+    /// Change the Topics that an Action links to
+    Topics {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        #[command(flatten)]
+        topics: RequiredTopicFlags,
     },
 }
 
@@ -230,6 +245,17 @@ impl ActionCommand {
                 }));
                 changed(Change::NeuroBitSet, reply.await?.action)
             }
+            ActionCommand::Topics { id, topics } => {
+                let topic_ids = match topics.flags.whole_set() {
+                    Some(whole) => whole,
+                    None => {
+                        let mut stored = find(server, id, today).await?.topic_ids;
+                        topics.flags.apply(&mut stored);
+                        stored
+                    }
+                };
+                changed(Change::TopicsSet, set_topics(server, id, topic_ids).await?)
+            }
         }
     }
 }
@@ -257,19 +283,9 @@ impl NewAction {
                 .map_err(|e| e.after_add(id))?;
         }
         if !self.topics.is_empty() {
-            let request = pb::SetActionTopicsRequest {
-                action_id: Uuid::from(id).to_string(),
-                topic_ids: self
-                    .topics
-                    .into_iter()
-                    .map(|id| Uuid::from(id).to_string())
-                    .collect(),
-            };
-            action = server
-                .call(server.knowledge().set_action_topics(request))
+            action = set_topics(server, id, topic_flags::ids(&self.topics))
                 .await
-                .map_err(|e| e.after_add(id))?
-                .action;
+                .map_err(|e| e.after_add(id))?;
         }
         changed(Change::Added, action)
     }
@@ -286,6 +302,40 @@ async fn set_time(
     };
     let reply = server.call(server.focus().set_action_time(request)).await?;
     Ok(reply.action)
+}
+
+async fn set_topics(
+    server: &Server,
+    id: ActionId,
+    topic_ids: Vec<String>,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionTopicsRequest {
+        action_id: Uuid::from(id).to_string(),
+        topic_ids,
+    };
+    let reply = server
+        .call(server.knowledge().set_action_topics(request))
+        .await?;
+    Ok(reply.action)
+}
+
+/// Finds an Action of any day. No call reads one by its id. The first list
+/// has every open Action, and those done or dropped in about a year. One that
+/// ended before that is in the list for the day it ended, so this goes back
+/// list by list.
+async fn find(server: &Server, id: ActionId, today: NaiveDate) -> Result<pb::Action, Error> {
+    let wanted = Uuid::from(id).to_string();
+    // A day of done can be tomorrow, for one completed in a later time zone.
+    let mut to = today + Days::new(30);
+    while to.year() >= FIRST_YEAR {
+        let from = to - Days::new(MAX_LISTED_DAYS - 1);
+        let listed = server.list_actions(from, to).await?.actions;
+        if let Some(action) = listed.into_iter().find(|action| action.id == wanted) {
+            return Ok(action);
+        }
+        to = from - Days::new(1);
+    }
+    Err(Error::not_found("Action", &wanted, "action"))
 }
 
 pub fn changed(change: Change, action: Option<pb::Action>) -> Result<Answer, Error> {

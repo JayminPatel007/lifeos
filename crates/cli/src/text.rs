@@ -92,6 +92,7 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
         action,
         project_id,
         neurobit_id,
+        topic_ids,
         ..
     } = action;
     let title = OneLine(&action.title);
@@ -117,6 +118,11 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
         Change::NeuroBitSet => match neurobit_id {
             Some(id) => format!("\"{title}\" uses the NeuroBit {id} now."),
             None => format!("\"{title}\" uses no NeuroBit now."),
+        },
+        Change::TopicsSet => match topic_ids.len() {
+            0 => format!("\"{title}\" links to no Topic now."),
+            1 => format!("\"{title}\" links to 1 Topic now."),
+            n => format!("\"{title}\" links to {n} Topics now."),
         },
         Change::PutOnToday => format!(
             "\"{title}\" is on the list for {do_date}, {}.",

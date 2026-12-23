@@ -31,6 +31,7 @@ pub enum AspirationCommand {
         id: LifeAspirationId,
     },
     /// Add an active Life Aspiration
+    #[command(alias = "add")]
     Create(NewAspiration),
 }
 

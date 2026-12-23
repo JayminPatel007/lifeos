@@ -34,6 +34,7 @@ pub enum ProjectCommand {
         id: ProjectId,
     },
     /// Add a Project to a Goal. It is planned, and not active yet
+    #[command(alias = "add")]
     Create(NewProject),
     /// Change a Project's title or target
     Edit {

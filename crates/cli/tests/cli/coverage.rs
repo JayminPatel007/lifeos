@@ -14,10 +14,8 @@ enum Use {
     /// No command makes it, for this reason.
     #[expect(dead_code, reason = "the reason is for the reader")]
     Never(&'static str),
-    /// Issue #161 has yet to bring its command.
-    ToDo,
 }
-use Use::{By, Never, ToDo};
+use Use::{By, Never};
 
 const CALLS: &[(&str, Use)] = &[
     // System
@@ -30,6 +28,7 @@ const CALLS: &[(&str, Use)] = &[
         By(&[
             "today",
             "action list",
+            "action topics",
             "day show",
             "day star",
             "day unstar",
@@ -72,6 +71,7 @@ const CALLS: &[(&str, Use)] = &[
             "goal edit",
             "goal list",
             "goal show",
+            "goal topics",
             "project edit",
             "project list",
             "project show",
@@ -189,27 +189,72 @@ const CALLS: &[(&str, Use)] = &[
     ("ListValues", By(&["tracker list", "tracker values"])),
     ("SummarizeTrackers", By(&["tracker summary"])),
     // Knowledge
-    ("CreateTopic", ToDo),
-    ("UpdateTopic", ToDo),
-    ("ListTopics", By(&["action list", "goal show"])),
-    ("SetActionTopics", By(&["action add"])),
-    ("SetGoalTopics", ToDo),
-    ("GetTopicPage", ToDo),
-    ("CreateNeuroBit", ToDo),
-    ("SaveNeuroBit", ToDo),
-    ("ListNeuroBits", ToDo),
+    ("CreateTopic", By(&["topic create"])),
+    ("UpdateTopic", By(&["topic edit"])),
+    (
+        "ListTopics",
+        By(&[
+            "action list",
+            "goal show",
+            "goal topics",
+            "interaction add",
+            "interaction edit",
+            "interaction list",
+            "neurobit create",
+            "neurobit edit",
+            "neurobit list",
+            "neurobit rate",
+            "neurobit show",
+            "neurobit stage",
+            "person create",
+            "person edit",
+            "person list",
+            "person show",
+            "topic list",
+        ]),
+    ),
+    ("SetActionTopics", By(&["action add", "action topics"])),
+    ("SetGoalTopics", By(&["goal topics"])),
+    ("GetTopicPage", By(&["topic edit", "topic show"])),
+    ("CreateNeuroBit", By(&["neurobit create"])),
+    (
+        "SaveNeuroBit",
+        By(&["neurobit edit", "neurobit rate", "neurobit stage"]),
+    ),
+    (
+        "ListNeuroBits",
+        By(&[
+            "neurobit edit",
+            "neurobit list",
+            "neurobit rate",
+            "neurobit show",
+            "neurobit stage",
+        ]),
+    ),
     ("ListNeuroBitSummaries", By(&["action list"])),
-    ("CreatePerson", ToDo),
-    ("SavePerson", ToDo),
-    ("ListPeople", ToDo),
-    ("GetPerson", ToDo),
-    ("AddInteraction", ToDo),
-    ("EditInteraction", ToDo),
-    ("ListInteractions", ToDo),
-    ("MarkNotable", ToDo),
-    ("EditNotable", ToDo),
-    ("UnmarkNotable", ToDo),
-    ("ListNotables", ToDo),
+    ("CreatePerson", By(&["person create"])),
+    ("SavePerson", By(&["person edit"])),
+    (
+        "ListPeople",
+        By(&[
+            "person list",
+            "topic show",
+            "interaction list",
+            "interaction add",
+            "interaction edit",
+        ]),
+    ),
+    ("GetPerson", By(&["person show", "person edit"])),
+    ("AddInteraction", By(&["interaction add"])),
+    ("EditInteraction", By(&["interaction edit"])),
+    (
+        "ListInteractions",
+        By(&["topic show", "interaction list", "interaction edit"]),
+    ),
+    ("MarkNotable", By(&["notable mark"])),
+    ("EditNotable", By(&["notable edit"])),
+    ("UnmarkNotable", By(&["notable unmark"])),
+    ("ListNotables", By(&["notable list", "notable unmark"])),
 ];
 
 #[test]
@@ -235,7 +280,7 @@ fn every_command_has_a_row_and_an_example() {
     let in_rows: BTreeSet<_> = (CALLS.iter())
         .flat_map(|(_, by)| match by {
             By(commands) => *commands,
-            Never(_) | ToDo => &[],
+            Never(_) => &[],
         })
         .map(|command| (*command).to_owned())
         .collect();

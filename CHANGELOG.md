@@ -13,6 +13,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - `lifeos` and its skill cover the Alignment Zone. You can list, add, and change Goals, Projects, and Routines, set their status, name a Goal's Tracker, add a Life Aspiration, and edit your Pillars and Purpose. ([#161])
 - With `lifeos` and its skill, you can start a DuoCycle, change its priorities, and mark them achieved. You can also do a weekly or an annual review: see what happened, check off the steps, write the texts, and complete it. ([#161])
 - `lifeos tracker` covers Trackers: record or clear a day's value, list the values of some days, see averages and yes days, and add, rename, reorder, archive, and restore a Tracker. ([#161])
+- With `lifeos` and its skill, you can also work with your Knowledge: create and edit Topics, NeuroBits, People, and interactions, see everything that links to a Topic, move Media along and rate it, and mark what mattered as Notable. Actions and Goals can change their Topics. ([#161])
 
 ### Changed
 

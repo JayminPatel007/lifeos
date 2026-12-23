@@ -27,6 +27,7 @@ pub enum DuoCycleCommand {
         on: Day,
     },
     /// Start a DuoCycle of eight weeks, with 1 to 3 priorities
+    #[command(alias = "add")]
     Create {
         /// The Monday it starts on
         #[arg(long, value_name = "DATE", value_parser = parse_day)]

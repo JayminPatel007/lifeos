@@ -31,6 +31,7 @@ pub enum RoutineCommand {
         id: RoutineId,
     },
     /// Add an active Routine to a Goal
+    #[command(alias = "add")]
     Create(NewRoutine),
     /// Change a Routine's title or days
     Edit {

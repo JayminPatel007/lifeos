@@ -16,6 +16,7 @@ use crate::project::ProjectView;
 use crate::routine::RoutineView;
 use crate::server::Server;
 use crate::text::OneLine;
+use crate::topic_flags::RequiredTopicFlags;
 use crate::view::{Answer, Titled, View, linked, titled};
 
 pub const NAMES: (&str, &str) = ("Goal", "goal");
@@ -38,6 +39,7 @@ pub enum GoalCommand {
         id: GoalId,
     },
     /// Add a Goal. It is not started yet
+    #[command(alias = "add")]
     Create(NewGoal),
     /// Change a Goal's title, target, or Life Aspiration
     Edit {
@@ -70,6 +72,14 @@ pub enum GoalCommand {
         /// Measure it with none
         #[arg(long)]
         no_tracker: bool,
+    },
+    /// Change the Topics that a Goal links to
+    Topics {
+        /// The id of the Goal
+        #[arg(value_parser = parse_id::<GoalId>)]
+        id: GoalId,
+        #[command(flatten)]
+        topics: RequiredTopicFlags,
     },
 }
 
@@ -195,6 +205,28 @@ impl GoalCommand {
                         Uuid::from(id)
                     ),
                     None => format!("No Tracker measures the Goal \"{title}\" now."),
+                })
+            }
+            GoalCommand::Topics { id, topics } => {
+                let topic_ids = match topics.flags.whole_set() {
+                    Some(whole) => whole,
+                    None => {
+                        let stored = alignment::read(server).await?.goals;
+                        let mut stored =
+                            alignment::find(NAMES, id, stored, |goal| &goal.id)?.topic_ids;
+                        topics.flags.apply(&mut stored);
+                        stored
+                    }
+                };
+                let request = pb::SetGoalTopicsRequest {
+                    goal_id: Uuid::from(id).to_string(),
+                    topic_ids,
+                };
+                let reply = server
+                    .call(server.knowledge().set_goal_topics(request))
+                    .await?;
+                changed(reply.goal, |_, title| {
+                    format!("Set the Topics of the Goal \"{title}\".")
                 })
             }
         }

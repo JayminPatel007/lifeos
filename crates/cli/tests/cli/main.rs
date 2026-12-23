@@ -7,6 +7,7 @@ mod coverage;
 mod day;
 mod duo_cycle;
 mod failures;
+mod knowledge;
 mod projects;
 mod reviews;
 mod rig;

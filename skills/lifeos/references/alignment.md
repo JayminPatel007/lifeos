@@ -45,7 +45,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
 2. `lifeos goal create 'Run a 10K' --aspiration <id> --target 2027-06-30`
 3. `lifeos project create 'Build a base' --goal <goal-id> --target 2027-03-31`
 4. `lifeos action add 'Buy running shoes' --project <project-id>` adds the first Action.
-5. When the user starts now, run `lifeos goal status <goal-id> active` and `lifeos project status <project-id> active`.
+5. When the user starts now, run `lifeos goal status <goal-id> active` and `lifeos project status <project-id> active`. If they did not say when they start, ask. `lifeos projects` lists only Active Projects.
 
 ## Answers
 

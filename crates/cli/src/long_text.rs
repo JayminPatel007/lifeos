@@ -73,6 +73,34 @@ impl LongText {
     }
 }
 
+/// Defines `$name`, with the arguments `--<field>` and `--<field>-file`, to
+/// flatten into a command. Its name is also that of its group.
+macro_rules! long_text_args {
+    ($name:ident, $field:ident, $field_file:ident) => {
+        #[derive(Debug, PartialEq, Eq, clap::Args)]
+        #[group(multiple = false)]
+        pub struct $name {
+            /// The text, in quotes. '' means no text
+            #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
+            #[arg(value_parser = $crate::long_text::LongText::typed)]
+            $field: Option<$crate::long_text::LongText>,
+            /// A file with the text, or - for stdin
+            #[arg(long, value_name = "PATH", allow_hyphen_values = true)]
+            #[arg(value_parser = $crate::long_text::LongText::file)]
+            $field_file: Option<$crate::long_text::LongText>,
+        }
+
+        impl $name {
+            pub fn read(self) -> Result<Option<String>, $crate::error::Error> {
+                (self.$field.or(self.$field_file))
+                    .map($crate::long_text::LongText::read)
+                    .transpose()
+            }
+        }
+    };
+}
+pub(crate) use long_text_args;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -170,6 +170,6 @@ Each takes a year right after its name, as in `annual-review show 2026`. `edit` 
 
 - Reviews are private, and `weekly-review show` also has the week's reflections. Read one only when the request needs it, and do not copy it into other tools or files.
 - Ask before you complete or reopen a review.
-- A complete review is read-only. An edit of one fails with `refused`. Tell the user, and reopen it only if they say so.
+- A complete review is read-only. An edit of one fails with `refused`. Tell the user, and reopen it only if they say so. Complete it again after the edit.
 - When the user tells you what to note, use `--append`. To rewrite a text, read it with `show`, show the user the new text, and save it with `--if-version` and that `version`.
 - When an `edit --append` exits 3, it may have landed. Read the review before you run it again.
