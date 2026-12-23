@@ -262,7 +262,7 @@ struct GoalStarter: View {
             } else {
                 TextButton(title: "Add a Goal", name: "Add a Goal to \(aspiration.title)") {
                     store.closePanels()
-                    store.dialog = .newGoal(aspiration)
+                    store.dialog = .goal(aspiration, editing: nil)
                 }
             }
         }

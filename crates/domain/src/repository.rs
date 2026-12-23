@@ -190,6 +190,10 @@ pub trait GoalRepository {
         loaded: GoalStatus,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
+    /// Stores `goal`'s aspiration, title and target. The last save wins.
+    /// Returns `false` and changes nothing when the aspiration is not stored.
+    fn save_details(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
     fn list_for_aspiration(
         &self,
         aspiration: LifeAspirationId,

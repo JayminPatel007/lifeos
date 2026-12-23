@@ -24,6 +24,8 @@ public protocol AlignmentRepository: Sendable {
     func create(_ aspiration: LifeAspiration) async throws(ServerRefusal)
     /// Stores a Goal that is not started, then its Topics.
     func create(_ goal: Goal) async throws(ServerRefusal)
+    /// Stores the title, target, Life Aspiration, and Topics.
+    func save(_ goal: Goal) async throws(ServerRefusal)
     func create(_ project: Project) async throws(ServerRefusal)
     func create(_ routine: Routine) async throws(ServerRefusal)
     /// Stores the title and the days.

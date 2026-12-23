@@ -144,6 +144,14 @@ impl Goal {
         Ok(())
     }
 
+    /// Corrects what the Goal says and which Life Aspiration it serves,
+    /// whatever the status.
+    pub fn edit(&mut self, aspiration: LifeAspirationId, title: Title, target: NaiveDate) {
+        self.aspiration = aspiration;
+        self.title = title;
+        self.target = target;
+    }
+
     /// Replaces the Topics, whatever the status.
     pub fn set_topics(&mut self, topics: TopicSet) {
         self.topics = topics;

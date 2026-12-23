@@ -15,6 +15,10 @@ service AlignmentService {
   rpc CreateAspiration(CreateAspirationRequest) returns (CreateAspirationResponse);
   // Stores a NotStarted Goal. NOT_FOUND when the aspiration is not stored.
   rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
+  // Changes a Goal's title, target, and aspiration, whatever its status. Its
+  // Projects, Routines, and Topics stay with it. The last write wins.
+  // NOT_FOUND when the Goal or the aspiration is not stored.
+  rpc EditGoal(EditGoalRequest) returns (EditGoalResponse);
   // Stores a Planned Project. NOT_FOUND when the Goal is not stored.
   rpc CreateProject(CreateProjectRequest) returns (CreateProjectResponse);
   // Changes a Goal's status. A change the Goal does not allow fails with
@@ -124,6 +128,17 @@ message CreateGoalRequest {
 }
 
 message CreateGoalResponse {
+  Goal goal = 1;
+}
+
+message EditGoalRequest {
+  string goal_id = 1;
+  string aspiration_id = 2;
+  string title = 3;
+  string target = 4;
+}
+
+message EditGoalResponse {
   Goal goal = 1;
 }
 

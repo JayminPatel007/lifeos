@@ -165,6 +165,22 @@ impl GoalRepository for PgGoals {
         Ok(result.rows_affected() == 1)
     }
 
+    async fn save_details(&self, goal: &Goal) -> Result<bool, DbError> {
+        let result = sqlx::query(
+            "UPDATE goals SET aspiration_id = $2, title = $3, target = $4 WHERE id = $1",
+        )
+        .bind(Uuid::from(goal.id()))
+        .bind(Uuid::from(goal.aspiration()))
+        .bind(goal.title().as_str())
+        .bind(goal.target())
+        .execute(&self.pool)
+        .await;
+        match result {
+            Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(false),
+            result => Ok(result.map(|_| true)?),
+        }
+    }
+
     async fn list_for_aspiration(
         &self,
         aspiration: LifeAspirationId,

@@ -151,3 +151,17 @@ fn a_create_that_differs_in_any_creation_field_does_not_match() {
         assert!(!stored.matches_creation(&other), "{other:?}");
     }
 }
+
+#[test]
+fn an_edit_moves_a_goal_and_keeps_its_status_and_first_day() {
+    let mut g = goal_in(GoalStatus::Completed);
+    let (id, first_day, elsewhere) = (g.id(), g.created_on(), LifeAspirationId::new());
+    let target = date(2027, 9, 30);
+    g.edit(elsewhere, Title::parse("Run a half").unwrap(), target);
+    assert_eq!((g.id(), g.aspiration()), (id, elsewhere));
+    assert_eq!((g.title().as_str(), g.target()), ("Run a half", target));
+    assert_eq!(
+        (g.status(), g.created_on()),
+        (GoalStatus::Completed, first_day)
+    );
+}

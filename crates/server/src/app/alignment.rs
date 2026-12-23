@@ -134,6 +134,29 @@ where
         ))
     }
 
+    /// Changes the title, the target, and the Life Aspiration it serves. The
+    /// last write wins.
+    pub async fn edit_goal(
+        &self,
+        id: GoalId,
+        aspiration: LifeAspirationId,
+        title: Title,
+        target: NaiveDate,
+    ) -> Result<Goal, AlignmentError> {
+        let mut goal = self
+            .goals
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::GoalNotFound(id))?;
+        goal.edit(aspiration, title, target);
+        if self.goals.save_details(&goal).await.map_err(storage)? {
+            Ok(goal)
+        } else {
+            Err(AlignmentError::AspirationNotFound(aspiration))
+        }
+    }
+
     /// Checks the change against the stored status at save time. If another
     /// write lands between the load and the save, it loads and checks again.
     pub async fn set_goal_status(

@@ -624,9 +624,9 @@ The first tab. It has no time strip.
 
 | Item | Status | Buttons |
 |---|---|---|
-| Goal | Not started | Activate, Drop |
-| Goal | Active | Complete, Drop, Add project, Add routine |
-| Goal | Completed or Dropped | Activate |
+| Goal | Not started | Edit, Activate, Drop |
+| Goal | Active | Edit, Complete, Drop, Add project, Add routine |
+| Goal | Completed or Dropped | Edit, Activate |
 | Project | Planned | Activate, Hold |
 | Project | Active | Hold, Complete |
 | Project | On hold or Completed | Activate |
@@ -645,7 +645,7 @@ The first tab. It has no time strip.
 
 | Form | Fields |
 |---|---|
-| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." |
+| New Goal | Title, Target, Topics (optional). "3 to 12 months away works best." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
 | New Project | Title, Target. The Goal is named under the title |
 | New Routine | Title, and the days of the week it comes on, as seven toggles of 46 × 28. No day is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is named under the title. **Edit** opens the same form filled in |
 

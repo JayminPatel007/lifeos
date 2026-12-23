@@ -164,6 +164,17 @@ extension GRPCRepository {
         if !goal.topics.isEmpty { try await setTopics(goal.topics, of: goal.id) }
     }
 
+    public func save(_ goal: Goal) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.editGoal(
+                .with {
+                    ($0.goalID, $0.aspirationID) = (goal.id.text, goal.aspiration.text)
+                    ($0.title, $0.target) = (goal.title, goal.target.iso)
+                }, options: Self.options)
+        }
+        try await setTopics(goal.topics, of: goal.id)
+    }
+
     public func create(_ project: Project) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.createProject(

@@ -166,6 +166,25 @@ extension Scenario {
         try check(try await goal("Host twelve dinners")?.createdOn == today, "the Goal to begin today")
         try app.press("Activate, Host twelve dinners")
         try app.see("Goal, Active, target 15 Dec")
+        try app.press("Edit, Host twelve dinners")
+        try app.type("Host ten dinners", into: "Title")
+        try app.press("Life Aspiration")
+        try app.press("Money without worry")
+        try shoot(app, "goal-edit")
+        try app.press("Save")
+        try await stored("the Goal under another Life Aspiration") {
+            let life = try await life()
+            return life.alignment.goals.first { $0.title == "Host ten dinners" }
+                .flatMap(life.alignment.aspiration(of:))?.title == "Money without worry"
+        }
+        // It is still open and selected, under its new Life Aspiration.
+        try app.press("Goal Six months of savings, Active")
+        try app.press("Goal Host ten dinners, Active")
+        try app.press("Edit, Host ten dinners")
+        try app.type("Host twelve dinners", into: "Title")
+        try app.press("Life Aspiration")
+        try app.press("A home people visit")
+        try app.press("Save")
         try app.press("Add project, Host twelve dinners")
         try app.type("Fix the long table", into: "Title")
         try app.enter("2027-02-20", into: "Target")
