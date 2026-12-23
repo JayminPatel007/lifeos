@@ -7,6 +7,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Fixed
 
 - Two quick changes to a DuoCycle priority, a Tracker, or a NeuroBit are both saved. Before, the second could be refused as someone else’s. ([#145])
+- The reflection is saved also when you move or drop a starred Action of that day at the same moment. Before, it could be refused as someone else’s change. ([#146])
 
 ## [1.2.0] - 2026-12-24
 
@@ -195,3 +196,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#132]: https://github.com/JayminPatel007/lifeos/issues/132
 [#133]: https://github.com/JayminPatel007/lifeos/issues/133
 [#145]: https://github.com/JayminPatel007/lifeos/issues/145
+[#146]: https://github.com/JayminPatel007/lifeos/issues/146

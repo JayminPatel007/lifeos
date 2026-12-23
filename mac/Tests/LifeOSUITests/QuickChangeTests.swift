@@ -9,7 +9,7 @@ private let thursday = Day(iso: "2027-01-28")!
 @MainActor private func open(_ place: AppStore.Place, on server: FakeServer) async throws -> AppStore {
     let store = AppStore(repository: server) { thursday }
     store.go(place)
-    try await eventually { store.life != nil }
+    await store.load()
     return store
 }
 
@@ -107,5 +107,42 @@ private func cycle(_ titles: [String]) -> DuoCycle {
         await store.changeNeuroBit(bit.id) { $0.rate(4) }
     }
     #expect(await server.bits.first?.rating == 4)
+    #expect(store.conflict == nil)
+}
+
+private func starredDay() -> (action: Action, entry: DailyEntry) {
+    let action = Action(title: try! Title("Call Mum"), doDate: thursday, priority: .p2)
+    return (action, DailyEntry(date: thursday, success: [action.id], version: 1))
+}
+
+@MainActor @Test func aStarredActionMovedWhileTheReflectionSavesLosesNeither() async throws {
+    let (action, entry) = starredDay()
+    let server = FakeServer(today: thursday, actions: [action], entries: [entry])
+    let store = try await open(.day(thursday), on: server)
+    store.reflection = "Slow start."
+    try await quickly(.saveEntry, on: server) { await store.saveText(on: [.day(thursday)]).value } second: {
+        await store.move(action, to: thursday.adding(1))
+    }
+    let stored = await server.entries[thursday]
+    #expect(stored?.reflection == "Slow start.")
+    #expect(stored?.success == [])
+    #expect(await server.actions.first?.doDate == thursday.adding(1))
+    #expect(store.conflict == nil)
+}
+
+@MainActor @Test func aReflectionSavedAfterItsStarWasTakenIsStoredFromAnotherScreen() async throws {
+    let (action, entry) = starredDay()
+    let server = FakeServer(today: thursday, actions: [action], entries: [entry])
+    let store = try await open(.day(thursday), on: server)
+    store.reflection = "Slow start."
+    await server.hold(.reschedule)
+    let move = Task { await store.move(action, to: thursday.adding(1)) }
+    try await eventually { await server.waiting(.reschedule) == 1 }
+    // Leaving saves the reflection, and nothing loads the day again.
+    store.go(.trackers)
+    await server.release(.reschedule)
+    await move.value
+    try await eventually { !store.hasUnsavedText || store.conflict != nil }
+    #expect(await server.entries[thursday]?.reflection == "Slow start.")
     #expect(store.conflict == nil)
 }

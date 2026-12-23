@@ -5,7 +5,7 @@ import LifeOSDomain
 /// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
 /// What no test asks for yet refuses.
 actor FakeServer {
-    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, life }
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, reschedule, life }
 
     let today: Day
     private(set) var actions: [Action]
@@ -114,6 +114,7 @@ extension FakeServer: TrackerRepository {
 
 extension FakeServer: ActionRepository {
     func reschedule(_ id: RecordID<Action>, to day: Day, today: Day) async throws(ServerRefusal) {
+        await arrive(.reschedule)
         guard let index = actions.firstIndex(where: { $0.id == id }) else { throw refusal }
         actions[index] = actions[index].moved(to: day, today: today)
         takeStar(of: id)

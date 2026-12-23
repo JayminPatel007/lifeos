@@ -43,13 +43,15 @@ public enum ActionChange: Equatable, Sendable {
         return isChanged ? [back] : []
     }
 
-    /// Whether `action` can leave its day by this, and lose its star there. A day before `today` keeps both.
-    public func canTakeStar(of action: Action, today: Day) -> Bool {
+    /// Whether an Action leaves its day by this.
+    public var leavesDay: Bool {
         switch self {
-        case .move, .drop: action.doDate >= today
+        case .move, .drop: true
         default: false
         }
     }
+    /// Whether `action` can lose its star by this. A day before `today` keeps it.
+    public func canTakeStar(of action: Action, today: Day) -> Bool { leavesDay && action.doDate >= today }
 }
 
 extension ActionRepository {

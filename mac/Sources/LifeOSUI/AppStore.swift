@@ -136,6 +136,8 @@ public final class AppStore {
     private(set) var kept: [String: KeptText] = [:]
     /// The last save of a record with a version. The next one waits for it, so that both have the newest version.
     private var recordSave: Task<Void, Never>?
+    /// How many of those have not ended.
+    private var turns = 0
     /// A review is being completed, so its text takes no more typing.
     private(set) var isCompleting = false
     /// The server was away when text should have been saved.
@@ -512,6 +514,13 @@ public final class AppStore {
     /// Changes an Action, so that ⌘Z can take it back.
     @discardableResult
     func apply(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
+        // Taking its star changes the day, which may be being saved.
+        guard change.leavesDay else { return await applyNow(change, to: id) }
+        var refusal: ServerRefusal?
+        await inTurn { [self] in refusal = await applyNow(change, to: id) }.value
+        return refusal
+    }
+    private func applyNow(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
         forgetTyping()
         var step: Step?
         let refusal = await save(id.uuid) { (repository, today) async throws(ServerRefusal) in
@@ -521,6 +530,8 @@ public final class AppStore {
             try await repository.apply(change, to: action, today: today)
             let back = change.undone(for: action)
             if !back.isEmpty { step = Step(parts: [.init(action: action, back: back)], entry: entry) }
+            // What is typed for that day goes over the entry without the star, also when another screen is open by now.
+            if let entry, entry.isStarred(id), let now = try? await repository.day(entry.date, in: life).entry { didStore(now) }
         }
         guard refusal == nil, let step else { return refusal }
         remember(step)
@@ -610,10 +621,12 @@ public final class AppStore {
     /// to an Action can take its star from a day.
     private func inTurn(_ work: @escaping () async -> Void) -> Task<Void, Never> {
         let last = recordSave
+        turns += 1
         let next = Task {
             await last?.value
             while let subject = saving.first { await end(of: subject) }
             await work()
+            turns -= 1
         }
         recordSave = next
         return next
@@ -641,7 +654,7 @@ public final class AppStore {
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
         guard case .day = place, dialog == nil, !isEndOfDayOpen, !isUnreachable else { return false }
-        return !steps.isEmpty || !saving.isEmpty
+        return !steps.isEmpty || !saving.isEmpty || turns > 0
     }
 
     /// Takes back the last change, and selects its Action.
