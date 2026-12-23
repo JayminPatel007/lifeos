@@ -100,6 +100,30 @@ pub const COMMANDS: &[&[&str]] = &[
     &["tracker", "clear", ID],
     &["tracker", "values", "--from", TODAY, "--to", TODAY],
     &["tracker", "summary", "--from", TODAY, "--to", TODAY],
+    // Knowledge
+    &["topic", "list"],
+    &["topic", "show", ID],
+    &["topic", "create", "Running"],
+    &["topic", "edit", ID, "--description", "- Races"],
+    &["action", "topics", ID, "--topic", ID],
+    &["goal", "topics", ID, "--add-topic", ID],
+    &["neurobit", "list", "--kind", "media"],
+    &["neurobit", "show", ID],
+    &["neurobit", "create", "Why We Sleep", "--kind", "media"],
+    &["neurobit", "edit", ID, "--no-url"],
+    &["neurobit", "stage", ID, "completed"],
+    &["neurobit", "rate", ID, "4"],
+    &["person", "list"],
+    &["person", "show", ID],
+    &["person", "create", "Ana Silva"],
+    &["person", "edit", ID, "--add-topic", ID],
+    &["interaction", "list"],
+    &["interaction", "add", ID, "--note", "Called"],
+    &["interaction", "edit", ID, "--on", "today"],
+    &["notable", "list"],
+    &["notable", "mark", "action", ID],
+    &["notable", "edit", ID, "--note", "It helped"],
+    &["notable", "unmark", ID],
 ];
 const ID: &str = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 
@@ -125,6 +149,8 @@ fn a_wrong_choice_of_server_exits_2_and_calls_none() {
     assert_eq!(twice.exit, 2, "{twice:?}");
     assert!(server.accept().is_err(), "a command called the server");
 }
+
+const LONG_TITLE: &str = "A Topic title of more than sixty characters, which is too long for one";
 
 #[test]
 fn a_wrong_argument_says_what_to_type() {
@@ -288,6 +314,49 @@ fn a_wrong_argument_says_what_to_type() {
         (&["tracker", "record", ID, "-x"], "-x"),
         (&["tracker", "values", "--from", TODAY], "--to"),
         (&["tracker", "summary", "--to", TODAY], "--from"),
+        // Knowledge
+        (&["topic", "edit", ID], "--title"),
+        (&["topic", "edit", ID, "--append"], "--description"),
+        (&["topic", "create", LONG_TITLE], "60 characters"),
+        (&["action", "topics", ID], "--no-topics"),
+        (&["goal", "topics", ID], "--no-topics"),
+        (
+            &["action", "topics", ID, "--topic", ID, "--add-topic", ID],
+            "cannot be used",
+        ),
+        (
+            &["goal", "topics", ID, "--no-topics", "--remove-topic", ID],
+            "cannot be used",
+        ),
+        (
+            &["person", "edit", ID, "--topic", ID, "--no-topics"],
+            "cannot be used",
+        ),
+        (&["neurobit", "create", "Why We Sleep"], "--kind"),
+        (
+            &["neurobit", "create", "Song", "--kind", "song"],
+            "media, note, document",
+        ),
+        (&["neurobit", "edit", ID], "--title"),
+        (&["neurobit", "edit", ID, "--if-version", "3"], "--title"),
+        (&["neurobit", "edit", ID, "--url", "example.com"], "http"),
+        (
+            &["neurobit", "edit", ID, "--url", "http://a.io", "--no-url"],
+            "cannot be used",
+        ),
+        (&["neurobit", "stage", ID, "seen"], "viewing"),
+        (&["neurobit", "rate", ID], "1-5"),
+        (&["neurobit", "rate", ID, "6"], "1 to 5"),
+        (&["person", "edit", ID], "--name"),
+        (
+            &["person", "edit", ID, "--note", "a", "--note-file", "b"],
+            "cannot be used",
+        ),
+        (&["person", "edit", ID, "--note-file", "no/such"], "no/such"),
+        (&["interaction", "edit", ID], "--on"),
+        (&["notable", "mark", "topic", ID], "neurobit"),
+        (&["notable", "edit", ID], "--note"),
+        (&["notable", "edit", ID, "--note", "a\nb"], "one line"),
     ] {
         let run = lifeos(&[args, &["--server", "127.0.0.1:1"]].concat());
 

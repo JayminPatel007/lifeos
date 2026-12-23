@@ -14,10 +14,15 @@ use crate::day::DayCommand;
 use crate::duo_cycle::DuoCycleCommand;
 use crate::error::Error;
 use crate::goal::GoalCommand;
+use crate::interaction::InteractionCommand;
+use crate::neurobit::NeurobitCommand;
+use crate::notable::NotableCommand;
+use crate::person::PersonCommand;
 use crate::pillars::PillarsCommand;
 use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
 use crate::target::Target;
+use crate::topic::TopicCommand;
 use crate::tracker::TrackerCommand;
 use crate::view::VERSION;
 use crate::weekly_review::WeeklyReviewCommand;
@@ -27,7 +32,7 @@ use crate::weekly_review::WeeklyReviewCommand;
 pub enum Request {
     /// The text that `--help` or `--version` prints.
     Help(String),
-    Run(Invocation),
+    Run(Box<Invocation>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -111,6 +116,21 @@ pub enum Command {
     /// List, define, or change Trackers, and record their values
     #[command(subcommand)]
     Tracker(TrackerCommand),
+    /// List, show, create, or edit Topics
+    #[command(subcommand)]
+    Topic(TopicCommand),
+    /// List, show, create, edit, or rate NeuroBits: Media, Notes, and Documents
+    #[command(subcommand)]
+    Neurobit(NeurobitCommand),
+    /// List, show, create, or edit People
+    #[command(subcommand)]
+    Person(PersonCommand),
+    /// List, add, or edit interactions with People
+    #[command(subcommand)]
+    Interaction(InteractionCommand),
+    /// List, mark, edit, or unmark what mattered
+    #[command(subcommand)]
+    Notable(NotableCommand),
 }
 
 impl ServerArgs {
@@ -159,10 +179,10 @@ pub fn parse(args: &[OsString]) -> Result<Request, Error> {
             return Err(Error::usage(format!("use {flag} only once")));
         }
     }
-    Ok(Request::Run(Invocation {
+    Ok(Request::Run(Box::new(Invocation {
         target: cli.server.target()?,
         command: cli.command,
-    }))
+    })))
 }
 
 /// Read apart from the rest, so that an error in the other arguments can be
@@ -262,7 +282,7 @@ mod tests {
 
     fn invocation(line: &str) -> Result<Invocation, Error> {
         match parse(&words(line))? {
-            Request::Run(invocation) => Ok(invocation),
+            Request::Run(invocation) => Ok(*invocation),
             Request::Help(help) => panic!("{line} printed {help}"),
         }
     }

@@ -115,6 +115,7 @@ pub enum Change {
     Timed,
     Linked,
     NeuroBitSet,
+    TopicsSet,
     PutOnToday,
 }
 

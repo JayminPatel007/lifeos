@@ -167,6 +167,22 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names. `clear` removes it |
 | `lifeos tracker values --from <date> --to <date>` | Lists every value of those days |
 | `lifeos tracker summary --from <date> --to <date>` | Shows each Tracker's average, or its yes days |
+| `lifeos topic list` | Lists every Topic, and how much links to it |
+| `lifeos topic show <id>` | Shows a Topic and everything that links to it |
+| `lifeos topic create "Running"` | Creates a Topic. `edit <id>` changes its title or description |
+| `lifeos action topics <id> --topic <id>` | Sets the Topics of an Action. `lifeos goal topics` does so for a Goal |
+| `lifeos neurobit list --kind media` | Lists the NeuroBits. `--stage` lists the Media at one stage |
+| `lifeos neurobit show <id>` | Shows a NeuroBit with its text |
+| `lifeos neurobit create "Why We Sleep" --kind media` | Creates a NeuroBit. `edit <id>` changes its title, URL, text, or Topics |
+| `lifeos neurobit stage <id> completed` | Moves Media to another stage |
+| `lifeos neurobit rate <id> 4` | Rates completed Media, or clears its rating with `--no-rating` |
+| `lifeos person list` | Lists the People, with the day of the last interaction |
+| `lifeos person show <id>` | Shows a Person with their note and every interaction |
+| `lifeos person create "Ana Silva"` | Creates a Person. `edit <id>` changes their name, note, or Topics |
+| `lifeos interaction list` | Lists the interactions of the last 30 days, or since `--from` |
+| `lifeos interaction add <person-id> --note "Called"` | Adds an interaction. `edit <id>` changes its day, note, or Topics |
+| `lifeos notable list` | Lists what you marked Notable. `--year` lists one year |
+| `lifeos notable mark goal <id>` | Marks an Action, Goal, Project, NeuroBit, or Person Notable. `edit <id>` changes its note, and `unmark <id>` removes the mark |
 
 Every command needs exactly one of these, so that nothing changes your own data by accident:
 
@@ -177,6 +193,8 @@ Every command needs exactly one of these, so that nothing changes your own data 
 A date is `today`, `tomorrow`, or `YYYY-MM-DD`. `lifeos action add --help` lists the priorities.
 
 A long text has two flags, such as `--reflection "<text>"` and `--reflection-file <path>`, where `-` is stdin. `--append` adds the text as a paragraph after what is there.
+
+What links to Topics takes `--topic <id>`, repeated for more, to replace all its Topics, `--add-topic` and `--remove-topic` to change some, and `--no-topics` to unlink them all.
 
 Two programs can change the same text at once. The JSON of a `show`, such as `lifeos day show`, has a `version`. Pass it back as `--if-version` to save only if nothing changed meanwhile.
 
@@ -203,7 +221,9 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
       "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
       "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
-      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos tracker list *)"
+      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos tracker list *)",
+      "Bash(lifeos topic list *)", "Bash(lifeos topic show *)", "Bash(lifeos neurobit list *)", "Bash(lifeos neurobit show *)",
+      "Bash(lifeos person list *)", "Bash(lifeos notable list *)"
     ]
   }
 }
