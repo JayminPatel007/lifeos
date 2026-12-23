@@ -26,6 +26,7 @@ export function emptyState(
     case "unreachable":
       return { title: "LifeOS is not running", subtitle: message };
     case "refused":
+    case "stale":
     case "unreadable":
     case "other":
       return { title: "Cannot show today", subtitle: message };
