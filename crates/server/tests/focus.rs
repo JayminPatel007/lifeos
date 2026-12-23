@@ -71,6 +71,7 @@ async fn a_retried_create_returns_the_stored_action_and_stores_it_once() {
             routine_id: None,
             topic_ids: vec![],
             time: None,
+            neurobit_id: None,
         }
     );
     let view = list(&mut focus, TODAY).await;
@@ -793,6 +794,7 @@ fn request(title: &str, do_date: &str, priority: Priority) -> CreateActionReques
         do_date: do_date.into(),
         priority: priority.into(),
         project_id: None,
+        neurobit_id: None,
     }
 }
 

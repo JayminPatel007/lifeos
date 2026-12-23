@@ -43,6 +43,7 @@ async fn create(focus: &mut Focus, title: &str, do_date: &str) -> String {
         do_date: do_date.into(),
         priority: Priority::P1.into(),
         project_id: None,
+        neurobit_id: None,
     };
     focus.create_action(request).await.unwrap();
     id

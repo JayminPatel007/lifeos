@@ -94,6 +94,7 @@ async fn probe(linked: bool) -> Summary {
                     .to_string(),
                 priority: PRIORITIES[i as usize % PRIORITIES.len()].into(),
                 project_id,
+                neurobit_id: None,
             })
             .await
             .expect("seed CreateAction");

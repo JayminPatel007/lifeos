@@ -144,6 +144,16 @@ impl NeuroBitRepository for PgNeuroBits {
         rows.into_iter().map(parse_neurobit).collect()
     }
 
+    async fn summaries(&self) -> Result<Vec<NeuroBitSummary>, DbError> {
+        let rows: Vec<SummaryRow> = sqlx::query_as(
+            "SELECT n.id, n.title, n.kind, n.stage, n.rating, n.url \
+             FROM neurobits n ORDER BY lower(n.title), n.id",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_summary).collect()
+    }
+
     /// Reads no body and no Topic ids, which the page does not show.
     async fn on_topic(&self, topic: TopicId) -> Result<Vec<NeuroBitSummary>, DbError> {
         let rows: Vec<SummaryRow> = sqlx::query_as(

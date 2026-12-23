@@ -3,8 +3,8 @@ use std::ops::RangeInclusive;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionError, ActionId, ActionInsert, ActionLink, ActionRepository, ActionUpdate,
-    DailyEntryRepository, FocusView, LinkTitles, Priority, ProjectId, RoutineError, RoutineId,
-    RoutineRepository, TimeOfDay, Title,
+    DailyEntryRepository, FocusView, LinkTitles, NeuroBitId, Priority, ProjectId, RoutineError,
+    RoutineId, RoutineRepository, TimeOfDay, Title,
 };
 
 /// How many times a change reloads an Action that another request changed
@@ -28,6 +28,8 @@ pub enum FocusError {
     ProjectNotFound(ProjectId),
     #[error("no Routine with id {}", uuid::Uuid::from(*.0))]
     RoutineNotFound(RoutineId),
+    #[error("no NeuroBit with id {}", uuid::Uuid::from(*.0))]
+    NeuroBitNotFound(NeuroBitId),
     #[error(transparent)]
     Action(#[from] ActionError),
     #[error(transparent)]
@@ -56,11 +58,14 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         do_date: NaiveDate,
         priority: Priority,
         link: ActionLink,
+        neurobit: Option<NeuroBitId>,
     ) -> Result<Action, FocusError> {
-        let action = Action::create(id, title, do_date, priority, link);
+        let mut action = Action::create(id, title, do_date, priority, link);
+        action.use_neurobit(neurobit);
         match self.actions.insert(&action).await.map_err(storage)? {
             ActionInsert::Stored => return Ok(action),
             ActionInsert::LinkMissing => return Err(link_missing(link)),
+            ActionInsert::NeuroBitMissing(bit) => return Err(FocusError::NeuroBitNotFound(bit)),
             ActionInsert::RoutineDayTaken => return Err(FocusError::RoutineDayTaken(do_date)),
             ActionInsert::IdTaken => {}
         }
@@ -97,6 +102,7 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         match self.actions.insert(&action).await.map_err(storage)? {
             ActionInsert::Stored => Ok(action),
             ActionInsert::LinkMissing => Err(FocusError::RoutineNotFound(routine)),
+            ActionInsert::NeuroBitMissing(bit) => Err(FocusError::NeuroBitNotFound(bit)),
             ActionInsert::IdTaken | ActionInsert::RoutineDayTaken => self
                 .actions
                 .routine_action_on(routine, today)
@@ -124,6 +130,9 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
                 ActionInsert::RoutineDayTaken => {}
                 ActionInsert::LinkMissing => {
                     return Err(FocusError::RoutineNotFound(routine.id()));
+                }
+                ActionInsert::NeuroBitMissing(bit) => {
+                    return Err(FocusError::NeuroBitNotFound(bit));
                 }
                 ActionInsert::IdTaken => return Err(FocusError::AlreadyExists(action.id())),
             }
@@ -201,6 +210,19 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Sets or clears the NeuroBit the Action puts to use, whatever its state.
+    pub async fn set_action_neurobit(
+        &self,
+        id: ActionId,
+        neurobit: Option<NeuroBitId>,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.use_neurobit(neurobit);
+            Ok(())
+        })
+        .await
+    }
+
     /// Sets or clears the time of day, on an open or a done Action.
     pub async fn set_action_time(
         &self,
@@ -247,6 +269,9 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             match updated.map_err(storage)? {
                 ActionUpdate::Stored => return Ok(action),
                 ActionUpdate::LinkMissing => return Err(link_missing(action.link())),
+                ActionUpdate::NeuroBitMissing(bit) => {
+                    return Err(FocusError::NeuroBitNotFound(bit));
+                }
                 ActionUpdate::RoutineDayTaken => {
                     return Err(FocusError::RoutineDayTaken(action.do_date()));
                 }
@@ -350,6 +375,7 @@ mod tests {
         Priority,
         ActionState,
         ActionLink,
+        Option<NeuroBitId>,
         Option<TimeOfDay>,
     ) {
         (
@@ -358,6 +384,7 @@ mod tests {
             a.priority(),
             a.state(),
             a.link(),
+            a.neurobit(),
             a.time(),
         )
     }

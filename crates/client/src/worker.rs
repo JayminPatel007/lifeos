@@ -1209,6 +1209,7 @@ fn create_request(action: &Action) -> pb::CreateActionRequest {
             ActionLink::None | ActionLink::Routine(_) => None,
             ActionLink::Project(id) => Some(Uuid::from(id).to_string()),
         },
+        neurobit_id: action.neurobit().map(|bit| Uuid::from(bit).to_string()),
     }
 }
 
@@ -1269,6 +1270,8 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         (None, Some(routine)) => ActionLink::Routine(RoutineId::from(parse_uuid(&routine)?)),
         (None, None) => ActionLink::None,
     };
+    let neurobit = action.neurobit_id.as_deref().map(parse_uuid).transpose()?;
+    let neurobit = neurobit.map(NeuroBitId::from);
     Ok(Action::restore(
         ActionId::from(id),
         title,
@@ -1276,6 +1279,7 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
         priority,
         state,
         link,
+        neurobit,
         parse_topics(&action.topic_ids)?,
         action
             .time

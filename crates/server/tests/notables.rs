@@ -96,6 +96,7 @@ async fn seed_items(c: &mut Clients) -> Items {
             do_date: "2027-01-10".into(),
             priority: Priority::P2.into(),
             project_id: None,
+            neurobit_id: None,
         })
         .await
         .expect("CreateAction succeeds");

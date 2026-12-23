@@ -9,7 +9,8 @@ package lifeos.v1;
 service FocusService {
   // Stores a new open Action. A retry with the same id and fields returns the
   // stored Action. The same id with different fields fails with ALREADY_EXISTS.
-  // A `project_id` that names no Project fails with NOT_FOUND.
+  // A `project_id` that names no Project fails with NOT_FOUND, and so does a
+  // `neurobit_id` that names no NeuroBit.
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
@@ -23,6 +24,11 @@ service FocusService {
   // `project_id` is unset. Either replaces a link to a Routine. Repeating a link succeeds and changes nothing. An
   // unknown id or `project_id` fails with NOT_FOUND.
   rpc LinkAction(LinkActionRequest) returns (LinkActionResponse);
+  // Sets the NeuroBit that an Action puts to use, whatever its state, or
+  // clears it when `neurobit_id` is unset. Moving, completing, dropping, and
+  // reopening the Action keep it. An unknown id or `neurobit_id` fails with
+  // NOT_FOUND.
+  rpc SetActionNeuroBit(SetActionNeuroBitRequest) returns (SetActionNeuroBitResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
   // has succeeds and changes nothing. If its Do Date is `today` or later, it
   // leaves that day and loses its star. An earlier day keeps the Action and
@@ -42,7 +48,7 @@ service FocusService {
   // with NOT_FOUND.
   rpc SetActionPriority(SetActionPriorityRequest) returns (SetActionPriorityResponse);
   // Drops an open Action on `on`, the client's local date. It keeps its Do
-  // Date, links, and Topics. If its Do Date is `on` or later, it leaves that
+  // Date, links, NeuroBit, and Topics. If its Do Date is `on` or later, it leaves that
   // day and loses its star. A day before `on` keeps the Action and the star.
   // Dropping a dropped Action succeeds and keeps the first day. A done Action
   // fails with FAILED_PRECONDITION, and an unknown id with NOT_FOUND.
@@ -115,6 +121,8 @@ message Action {
   // moved to another day, oldest first. Each keeps it as not done, unless it
   // was completed by then, and keeps its star.
   repeated string passed_days = 11;
+  // The NeuroBit that the Action puts to use, beside its Project or Routine.
+  optional string neurobit_id = 12;
 }
 
 message CreateActionRequest {
@@ -124,6 +132,8 @@ message CreateActionRequest {
   Priority priority = 4;
   // The Project the Action belongs to. Unset for none.
   optional string project_id = 5;
+  // The NeuroBit the Action puts to use. Unset for none.
+  optional string neurobit_id = 6;
 }
 
 message CreateActionResponse {
@@ -237,6 +247,16 @@ message LinkActionRequest {
 }
 
 message LinkActionResponse {
+  Action action = 1;
+}
+
+message SetActionNeuroBitRequest {
+  string id = 1;
+  // Unset clears it.
+  optional string neurobit_id = 2;
+}
+
+message SetActionNeuroBitResponse {
   Action action = 1;
 }
 

@@ -60,6 +60,9 @@ service KnowledgeService {
   // kind lists every kind. A stage lists only Media at that stage, so a
   // stage with the kind Note or Document fails with INVALID_ARGUMENT.
   rpc ListNeuroBits(ListNeuroBitsRequest) returns (ListNeuroBitsResponse);
+  // Every NeuroBit in ListNeuroBits order, without its body, for the screens
+  // that only name the NeuroBit of an Action.
+  rpc ListNeuroBitSummaries(ListNeuroBitSummariesRequest) returns (ListNeuroBitSummariesResponse);
   // Stores a new Person. The name is trimmed and must be 1 to 80
   // characters, else INVALID_ARGUMENT. Names need not be unique. More than
   // 5 Topics fail with INVALID_ARGUMENT, and an unknown Topic with
@@ -229,7 +232,7 @@ message NeuroBit {
   int64 version = 9;
 }
 
-// A NeuroBit as the Topic page lists it: no body, Topics, or version.
+// A NeuroBit where only its name is shown: no body, Topics, or version.
 // Its field numbers are NeuroBit's.
 message NeuroBitSummary {
   string id = 1;
@@ -285,6 +288,12 @@ message ListNeuroBitsRequest {
 
 message ListNeuroBitsResponse {
   repeated NeuroBit neurobits = 1;
+}
+
+message ListNeuroBitSummariesRequest {}
+
+message ListNeuroBitSummariesResponse {
+  repeated NeuroBitSummary neurobits = 1;
 }
 
 // People

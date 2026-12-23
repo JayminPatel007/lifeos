@@ -168,6 +168,13 @@ impl KnowledgeService for Knowledge {
             .map(Response::new)
     }
 
+    async fn list_neuro_bit_summaries(
+        &self,
+        _: Request<pb::ListNeuroBitSummariesRequest>,
+    ) -> Result<Response<pb::ListNeuroBitSummariesResponse>, Status> {
+        self.neurobits.summaries().await.map(Response::new)
+    }
+
     async fn create_person(
         &self,
         request: Request<pb::CreatePersonRequest>,
