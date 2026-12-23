@@ -93,7 +93,7 @@ struct DayScreen: View {
             }
             ForEach(plan.sections, id: \.kind) { section in
                 HStack(spacing: 8) {
-                    if section.kind == .success {
+                    if case .success = section.kind {
                         Icon(glyph: .star, filled: true).foregroundStyle(theme.star).offset(y: 2.25)
                     }
                     Text(section.title).type(13.5, 650)
@@ -273,6 +273,9 @@ private struct ActionRow: View {
             }
             .buttonStyle(.plain).disabled(store.isUnreachable)
             .accessibilityLabel("Star \(action.title.text)").accessibilityValue(isOn ? "on" : "off")
+        } else if isOn, snapshot.day < store.today {
+            Icon(glyph: .star, size: 15, filled: true).foregroundStyle(theme.star).frame(width: 16)
+                .accessibilityElement().accessibilityLabel("\(action.title.text) was a success Action")
         } else {
             Color.clear.frame(width: 16, height: 16)
         }

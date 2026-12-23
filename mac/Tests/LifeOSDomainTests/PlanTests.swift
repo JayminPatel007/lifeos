@@ -78,7 +78,7 @@ private struct World {
     let star = action("star", .p4), done = action("done star", .p1, done: thursday)
     let late = action("late", .urgent, on: thursday.adding(-2))
     let plan = w.plan([late, done, action("quick", .quick), action("urgent", .urgent), star], starred: [star, done])
-    #expect(plan.sections.map(\.kind) == [.success, .backlog, .today])
+    #expect(plan.sections.map(\.kind) == [.success(isToday: true), .backlog, .today])
     #expect(plan.sections[0].actions.map(\.title.text) == ["star", "done star"])
     #expect(plan.sections[0].count == "1 of 2 done")
     #expect(plan.sections[2].actions.map(\.title.text) == ["urgent", "quick"])
@@ -101,6 +101,10 @@ private struct World {
     let w = World(), wednesday = thursday.adding(-1)
     let done = action("done", on: wednesday, done: wednesday), open = action("open", on: wednesday)
     #expect(w.plan(day: wednesday, [done, open]).sections.map(\.kind) == [.completed, .notDone])
+    let star = action("star", on: wednesday, done: wednesday), later = action("done later", on: wednesday, done: thursday)
+    let past = w.plan(day: wednesday, [done, open, star, later], starred: [star, later])
+    #expect(past.sections.map(\.kind) == [.success(isToday: false), .completed, .notDone])
+    #expect(past.sections.map { $0.actions.count } == [2, 1, 1] && past.sections[0].count == "2 of 2 done")
     #expect(w.plan(day: thursday.adding(1), [action("next", on: thursday.adding(1))]).sections.map(\.kind) == [.planned])
 }
 

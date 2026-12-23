@@ -14,15 +14,15 @@ public struct DaySnapshot: Equatable, Sendable {
 /// The Day screen: what to do, in order, and what each Goal gets from it.
 public struct DayPlan: Equatable, Sendable {
     public struct Section: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable {
-            case success, backlog, today, completed, planned, notDone
+        public enum Kind: Hashable, Sendable {
+            case success(isToday: Bool), backlog, today, completed, planned, notDone
         }
         public let kind: Kind
         public let actions: [Action]
 
         public var title: String {
             switch kind {
-            case .success: "Today a success if"
+            case .success(let isToday): isToday ? "Today a success if" : "A success if"
             case .backlog: "Backlog"
             case .today: "Today"
             case .completed: "Completed"
@@ -31,8 +31,7 @@ public struct DayPlan: Equatable, Sendable {
             }
         }
         public var count: String {
-            kind == .success
-                ? "\(actions.count(where: \.isDone)) of \(actions.count) done" : "\(actions.count)"
+            if case .success = kind { "\(actions.count(where: \.isDone)) of \(actions.count) done" } else { "\(actions.count)" }
         }
     }
 
@@ -94,25 +93,29 @@ public struct DayPlan: Equatable, Sendable {
     private static func sections(_ s: DaySnapshot) -> [Section] {
         let ordered = LifeData.inOrder
         let open = s.life.open(on: s.day), done = s.life.done(on: s.day)
+        // A star stays with its day, also when the Action was done on a later one.
+        let starred = s.life.actions.filter { s.entry.isStarred($0.id) }
+        let success = Section(
+            // What is left to do comes before what is done.
+            kind: .success(isToday: s.day == s.today),
+            actions: ordered(starred.filter { !$0.isDone }) + ordered(starred.filter(\.isDone)))
+        let otherOpen = ordered(open.filter { !s.entry.isStarred($0.id) })
+        let otherDone = ordered(done.filter { !s.entry.isStarred($0.id) })
         let all: [Section]
         if s.day == s.today {
-            let ofToday = open + done
-            let starred = ofToday.filter { s.entry.isStarred($0.id) }
             all = [
-                // What is left to do comes before what is done.
-                Section(
-                    kind: .success,
-                    actions: ordered(starred.filter { !$0.isDone }) + ordered(starred.filter(\.isDone))),
+                success,
                 Section(kind: .backlog, actions: ordered(s.life.overdue)),
-                Section(kind: .today, actions: ordered(open.filter { !s.entry.isStarred($0.id) })),
-                Section(kind: .completed, actions: ordered(done.filter { !s.entry.isStarred($0.id) })),
+                Section(kind: .today, actions: otherOpen),
+                Section(kind: .completed, actions: otherDone),
             ]
         } else if s.day > s.today {
             all = [Section(kind: .planned, actions: ordered(open))]
         } else {
             all = [
-                Section(kind: .completed, actions: ordered(done)),
-                Section(kind: .notDone, actions: ordered(open)),
+                success,
+                Section(kind: .completed, actions: otherDone),
+                Section(kind: .notDone, actions: otherOpen),
             ]
         }
         return all.filter { !$0.actions.isEmpty }
