@@ -15,15 +15,10 @@ You are the **moderator**. Testers know only what the window shows them; you kno
 
 Run `scripts/user-test.sh setup`. It prints the run's name. If it fails for Docker, a locked screen, or Accessibility permission, report `needs input:` with the fix it names, and stop.
 
-Take the first personas from the table, as many as there are testers, and open a session for each: `scripts/user-test.sh open <run>/<name> [empty]`.
+The personas are the files in `personas/`, in the order of their numbers. Take as many as there are testers, from the first. A file's name without its number is the session's name, and its `data` says how the session starts:
 
-| Name | Data | Who they are, and what they came to do |
-| --- | --- | --- |
-| `newcomer` | `empty` | You heard this app helps people organize their life, and know nothing else about it. You have half an hour. Get something out of it that you would come back for tomorrow. |
-| `daily-user` | sample | You have used this app for weeks, and you are in a hurry. Get today in order, get through it, and close the day. Then do tomorrow the same way, starting from what today left over. |
-| `weekly-reviewer` | sample | You sit down once a week to look back and plan. Find out how last week went, decide what matters next week, and set it up so that Monday morning needs no thinking. |
-| `keyboard-user` | sample | Your hands stay on the keyboard. Do a normal day, adding, finishing, and moving work, with `key` and `type`. Reach for `press` or `fill` only once the keyboard has failed you, and note each time. |
-| `knowledge-keeper` | sample | You collect what you read and what people tell you. Put in a book, a thought, and a talk with a friend, connected to what is there already. A day later, find them again from what you half remember. |
+- `empty`: `scripts/user-test.sh open <run>/<name> empty`
+- `sample`: `scripts/user-test.sh open <run>/<name>`
 
 Done when every session has printed its first screen.
 
@@ -33,8 +28,8 @@ Start all of them in one message, as `general-purpose` agents on `opus` at `medi
 
 > Read `<absolute path>/.claude/skills/user-test/TESTER.md` and follow it.
 > Session: `<run>/<name>`. Repository: `<absolute path>`.
-> You are: `<the persona's text>`
-> Today you especially want to: `<the focus, in the persona's own words>` (only with a focus)
+> You are the person in `<absolute path>/.claude/skills/user-test/personas/<file>`. Read it.
+> Today you especially want to: `<the focus, as this persona would put it, without the app's own terms>` (only with a focus)
 
 Done when each has reported. If one died without a report, work from its `log.txt` and screenshots, in `artifacts/user-test/<run>/<name>/`.
 

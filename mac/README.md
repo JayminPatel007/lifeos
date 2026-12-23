@@ -41,7 +41,7 @@ They need Accessibility permission for your terminal, in System Settings > Priva
 
 In Claude Code, `/user-test 3` sends three agents to use the app as different people would, and files GitHub issues for what they run into. Up to five can run at once, and words after the number give them something to look at: `/user-test 4 weekly review`. Each has its own database, server, and app in the background. The screen must stay unlocked.
 
-The skill is in [`.claude/skills/user-test`](../.claude/skills/user-test/SKILL.md). `scripts/user-test.sh help` lists what an agent can do in the app, and every step and screenshot stays in `artifacts/user-test/`.
+The skill is in [`.claude/skills/user-test`](../.claude/skills/user-test/SKILL.md), with a file for each person in `personas/`. `scripts/user-test.sh help` lists what an agent can do in the app, and every step and screenshot stays in `artifacts/user-test/`.
 
 If Xcode is installed but its license is not accepted, `swift` and `git` refuse to run. Accept it with `sudo xcodebuild -license`, or use the Command Line Tools with `export DEVELOPER_DIR=/Library/Developer/CommandLineTools`.
 
