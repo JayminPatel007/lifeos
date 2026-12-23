@@ -203,12 +203,12 @@ impl CycleService for Cycles {
     }
 }
 
-/// A wrong day depends on the stored Action, not on the request alone, so it
-/// is FAILED_PRECONDITION. Too many stars is wrong in any state.
+/// A wrong day or a dropped Action depends on what is stored, not on the
+/// request alone, so it is FAILED_PRECONDITION. Too many stars is wrong in any state.
 fn status(e: CyclesError) -> Status {
     match e {
         CyclesError::ActionNotFound(_) => Status::not_found(format!("success_ids: {e}")),
-        CyclesError::DailyEntry(DailyEntryError::WrongDay { .. }) => {
+        CyclesError::DailyEntry(DailyEntryError::WrongDay { .. } | DailyEntryError::Dropped(_)) => {
             Status::failed_precondition(format!("success_ids: {e}"))
         }
         CyclesError::DailyEntry(DailyEntryError::TooMany | DailyEntryError::Repeated(_)) => {

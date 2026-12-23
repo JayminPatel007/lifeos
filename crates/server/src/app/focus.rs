@@ -137,9 +137,8 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok(planned)
     }
 
-    /// Moves the Action's Do Date, and removes its star from the daily entry
-    /// of the day it left. A reschedule that races a completion fails as
-    /// `AlreadyDone`.
+    /// Moves the Action's Do Date. A reschedule that races a completion fails
+    /// as `AlreadyDone`.
     pub async fn reschedule_action(
         &self,
         id: ActionId,
@@ -158,9 +157,35 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Dropping a dropped Action keeps the day it was first dropped.
+    pub async fn drop_action(&self, id: ActionId, on: NaiveDate) -> Result<Action, FocusError> {
+        self.change(id, |action| action.drop_on(on)).await
+    }
+
+    /// Makes a done or dropped Action open again.
     pub async fn reopen_action(&self, id: ActionId) -> Result<Action, FocusError> {
         self.change(id, |action| {
             action.reopen();
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn rename_action(&self, id: ActionId, title: Title) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.rename(title.clone());
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn set_action_priority(
+        &self,
+        id: ActionId,
+        priority: Priority,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.prioritize(priority);
             Ok(())
         })
         .await
@@ -191,8 +216,8 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
     /// Loads the Action, applies `change`, and stores it if nothing changed
     /// it in between. When something did, it starts over from the new
     /// Action, so a change never undoes a write that landed after its load.
-    /// A change that moves the Action to another day also unstars it on the
-    /// day it left, in the same write.
+    /// A change that takes the Action off its day, such as a move or a drop,
+    /// also unstars it there, in the same write.
     async fn change(
         &self,
         id: ActionId,
@@ -207,14 +232,15 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
                 .ok_or(FocusError::NotFound(id))?;
             let loaded = action.clone();
             change(&mut action)?;
-            let updated = if action.do_date() == loaded.do_date() {
+            let day = loaded.do_date();
+            let updated = if action.is_on(day) || !loaded.is_on(day) {
                 self.actions.update(&action, &loaded).await
             } else {
-                let mut left_day = self.entries.get(loaded.do_date()).await.map_err(storage)?;
+                let mut left_day = self.entries.get(day).await.map_err(storage)?;
                 let left_day_loaded = left_day.version();
-                left_day.unstar_if_moved(&action);
+                left_day.unstar_if_gone(&action);
                 self.actions
-                    .update_moved(&action, &loaded, &left_day, left_day_loaded)
+                    .update_leaving(&action, &loaded, &left_day, left_day_loaded)
                     .await
             };
             match updated.map_err(storage)? {
@@ -245,15 +271,12 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok((FocusView::build(candidates, today), link_titles))
     }
 
-    /// Every open Action, and every Action completed on one of `done_in`.
+    /// Every open Action, and every Action that ended on one of `days`.
     pub async fn list_actions(
         &self,
-        done_in: RangeInclusive<NaiveDate>,
+        days: RangeInclusive<NaiveDate>,
     ) -> Result<Vec<Action>, FocusError> {
-        self.actions
-            .open_or_completed_in(done_in)
-            .await
-            .map_err(storage)
+        self.actions.open_or_ended_in(days).await.map_err(storage)
     }
 }
 
@@ -366,7 +389,7 @@ mod tests {
         }
 
         /// No Action under test is starred, so only the Action is compared.
-        async fn update_moved(
+        async fn update_leaving(
             &self,
             action: &Action,
             loaded: &Action,
@@ -410,7 +433,7 @@ mod tests {
             unreachable!("a change never reads a year")
         }
 
-        async fn open_or_completed_in(
+        async fn open_or_ended_in(
             &self,
             _: std::ops::RangeInclusive<NaiveDate>,
         ) -> Result<Vec<Action>, Infallible> {

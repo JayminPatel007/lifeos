@@ -53,6 +53,18 @@ fn a_restored_project_keeps_its_stored_status() {
 }
 
 #[test]
+fn an_edit_changes_the_title_and_target_and_keeps_the_goal_and_status() {
+    for status in ALL {
+        let mut p = project_in(status);
+        let (id, goal) = (p.id(), p.goal());
+        p.edit(Title::parse("Buy trail shoes").unwrap(), date(2027, 3, 1));
+        assert_eq!(p.title().as_str(), "Buy trail shoes");
+        assert_eq!(p.target(), date(2027, 3, 1));
+        assert_eq!((p.id(), p.goal(), p.status()), (id, goal, status));
+    }
+}
+
+#[test]
 fn every_allowed_change_moves_the_project_to_the_new_status() {
     for (from, to) in ALLOWED {
         let mut p = project_in(from);

@@ -89,7 +89,7 @@ fn restore(
 /// row. Of two first saves, the second waits on the first's row and then
 /// skips it, so exactly one lands. A later save is an UPDATE that matches
 /// only the version it read. The star foreign key refuses an Action that
-/// is gone or has moved to another day.
+/// is gone, has moved to another day, or was dropped that day.
 pub async fn store_entry(
     conn: &mut PgConnection,
     entry: &DailyEntry,

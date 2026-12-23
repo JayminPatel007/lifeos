@@ -179,12 +179,16 @@ fn the_page_lists_only_what_links_to_the_topic() {
         action("Order shoes", today, Priority::P2, ActionState::Open),
     );
     let other = action("Call bank", today, Priority::P2, ActionState::Open);
+    let let_go = ActionState::Dropped { dropped_on: today };
+    let dropped = on(&topic, action("Try spikes", today, Priority::P2, let_go));
 
-    let page = TopicPage::build(topic, [linked_goal, other_goal], [linked, other], today);
+    let actions = [linked, other, dropped];
+    let page = TopicPage::build(topic, [linked_goal, other_goal], actions, today);
 
     let goals: Vec<&str> = page.goals.iter().map(|g| g.title().as_str()).collect();
     assert_eq!(goals, ["Run a 10K"]);
     assert_eq!(titles(&page.open_actions), ["Order shoes"]);
+    assert!(page.recent_done.is_empty());
 }
 
 #[test]

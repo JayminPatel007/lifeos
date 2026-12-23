@@ -13,8 +13,9 @@ service FocusService {
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
-  // Every open Action, whatever its Do Date, and every Action completed from
-  // `from` to `to`, both included, by Do Date, then id. `to` before `from`, or
+  // Every open Action, whatever its Do Date, every Action completed or dropped
+  // from `from` to `to`, both included, and every dropped Action due on one of
+  // those days, by Do Date, then id. `to` before `from`, or
   // more than 400 days, fail with INVALID_ARGUMENT.
   rpc ListActions(ListActionsRequest) returns (ListActionsResponse);
   // Links an open or done Action to `project_id`, or unlinks it when
@@ -23,31 +24,45 @@ service FocusService {
   rpc LinkAction(LinkActionRequest) returns (LinkActionResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
   // has succeeds and changes nothing. An unknown id fails with NOT_FOUND. A
-  // done Action, or a Routine's Action moved to a day when the Routine has
+  // done or dropped Action, or a Routine's Action moved to a day when the Routine has
   // another Action, fails with FAILED_PRECONDITION.
   rpc RescheduleAction(RescheduleActionRequest) returns (RescheduleActionResponse);
   // Sets the time of day an open or done Action is for, or clears it when
   // `time` is unset. A move to another day keeps the time. An unknown id
   // fails with NOT_FOUND.
   rpc SetActionTime(SetActionTimeRequest) returns (SetActionTimeResponse);
-  // Marks an Action done on `on`, the client's local date. Completing a done
-  // Action succeeds and keeps its first completion date. An unknown id fails
+  // Changes an Action's title, whatever its state. An unknown id fails with
+  // NOT_FOUND.
+  rpc RenameAction(RenameActionRequest) returns (RenameActionResponse);
+  // Changes an Action's priority, whatever its state. An unknown id fails
+  // with NOT_FOUND.
+  rpc SetActionPriority(SetActionPriorityRequest) returns (SetActionPriorityResponse);
+  // Drops an open Action on `on`, the client's local date. It keeps its Do
+  // Date, links, and Topics. If its Do Date is `on` or later, it leaves that
+  // day and loses its star. A day before `on` keeps the Action and the star.
+  // Dropping a dropped Action succeeds and keeps the first day. A done Action
+  // fails with FAILED_PRECONDITION, and an unknown id with NOT_FOUND.
+  rpc DropAction(DropActionRequest) returns (DropActionResponse);
+  // Marks an open or dropped Action done on `on`, the client's local date.
+  // Completing a done Action succeeds and keeps its first completion date. An unknown id fails
   // with NOT_FOUND.
   rpc CompleteAction(CompleteActionRequest) returns (CompleteActionResponse);
-  // Makes a done Action open again with the Do Date it had. Reopening an open
-  // Action succeeds and changes nothing. An unknown id fails with NOT_FOUND.
+  // Makes a done or dropped Action open again with the Do Date it had. It
+  // gets no star back. Reopening an open Action succeeds and changes nothing.
+  // An unknown id fails with NOT_FOUND. A Routine's dropped Action fails with
+  // FAILED_PRECONDITION when the Routine has another one on that day.
   rpc ReopenAction(ReopenActionRequest) returns (ReopenActionResponse);
   // Stores today's open Action for an Active Routine, with the Routine's
   // title and `priority`, due `today`. A Routine has at most one Action per
-  // day: once it has one on `today`, this returns that Action as stored,
-  // whatever `action_id` and `priority` say. A Paused Routine fails with
+  // day, not counting dropped ones: once it has one on `today`, this returns
+  // that Action as stored, whatever `action_id` and `priority` say. A Paused Routine fails with
   // FAILED_PRECONDITION. An unknown `routine_id` fails with NOT_FOUND. An
   // `action_id` taken by another Action fails with ALREADY_EXISTS.
   rpc AddRoutineToday(AddRoutineTodayRequest) returns (AddRoutineTodayResponse);
   // Stores an open P2 Action, due `today`, for each Active Routine of an
   // Active Goal that comes on that day of the week. It does so once per
   // Routine and day, so a repeat stores nothing, also when the first Action
-  // was moved to another day. Days before `today` are not filled in.
+  // was moved to another day or dropped. Days before `today` are not filled in.
   rpc PlanRoutines(PlanRoutinesRequest) returns (PlanRoutinesResponse);
 }
 
@@ -80,6 +95,9 @@ message Action {
   Priority priority = 4;
   // Set when the Action is done.
   optional string completed_on = 5;
+  // Set when the Action was dropped. At most one of `completed_on` and
+  // `dropped_on` is set.
+  optional string dropped_on = 10;
   // Set when the Action belongs to a Project.
   optional string project_id = 6;
   // Set when the Action belongs to a Routine. At most one of `project_id`
@@ -150,6 +168,33 @@ message SetActionTimeRequest {
 }
 
 message SetActionTimeResponse {
+  Action action = 1;
+}
+
+message RenameActionRequest {
+  string id = 1;
+  string title = 2;
+}
+
+message RenameActionResponse {
+  Action action = 1;
+}
+
+message SetActionPriorityRequest {
+  string id = 1;
+  Priority priority = 2;
+}
+
+message SetActionPriorityResponse {
+  Action action = 1;
+}
+
+message DropActionRequest {
+  string id = 1;
+  string on = 2;
+}
+
+message DropActionResponse {
   Action action = 1;
 }
 

@@ -107,6 +107,24 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn edit_project(
+        &self,
+        request: Request<pb::EditProjectRequest>,
+    ) -> Result<Response<pb::EditProjectResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("project_id", &req.project_id)?;
+        let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
+        let target = parse_date("target", &req.target)?;
+        let project = self
+            .zone
+            .edit_project(id.into(), title, target)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::EditProjectResponse {
+            project: Some(project_to_proto(&project)),
+        }))
+    }
+
     async fn set_goal_status(
         &self,
         request: Request<pb::SetGoalStatusRequest>,

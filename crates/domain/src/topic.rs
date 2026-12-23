@@ -145,7 +145,7 @@ impl TopicPage {
     }
 
     /// Goals and Actions not linked to the Topic, and Actions completed
-    /// outside `recent_window(today)`, are left out. `today` is the client's
+    /// outside `recent_window(today)`, are left out, and so are dropped ones. `today` is the client's
     /// local date.
     pub fn build(
         topic: Topic,
@@ -171,7 +171,7 @@ impl TopicPage {
                 ActionState::Done { completed_on } if window.contains(&completed_on) => {
                     recent_done.push(action)
                 }
-                ActionState::Done { .. } => {}
+                ActionState::Done { .. } | ActionState::Dropped { .. } => {}
             }
         }
         open_actions.sort_by_key(|action| (action.do_date(), action.priority(), action.id()));
@@ -187,7 +187,7 @@ impl TopicPage {
 
 fn completed_on(action: &Action) -> Option<NaiveDate> {
     match action.state() {
-        ActionState::Open => None,
+        ActionState::Open | ActionState::Dropped { .. } => None,
         ActionState::Done { completed_on } => Some(completed_on),
     }
 }

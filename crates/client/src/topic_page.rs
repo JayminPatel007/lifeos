@@ -167,7 +167,7 @@ fn sections(ui: &mut Ui, view: &TopicPageView, today: NaiveDate) {
             for action in &page.recent_done {
                 let done = match action.state() {
                     ActionState::Done { completed_on } => completed_on,
-                    ActionState::Open => action.do_date(),
+                    ActionState::Open | ActionState::Dropped { .. } => action.do_date(),
                 };
                 action_row(ui, action, format!("Done {}", short_date(done)));
             }
