@@ -595,7 +595,7 @@ The first tab. It has no time strip.
 
 **Editing Purpose and Pillars.** A 560 wide dialog titled "Purpose and Pillars". A three-line text area for the Purpose, then one field per Pillar with an × at its right, and **Add Pillar**, which is hidden at six. The hint is "Two to six work best." Buttons are **Cancel** and **Save**. Errors go under the Pillar: "A Pillar is required", "Already a Pillar", "Longer than 60 characters".
 
-**Empty.** "What is your life for?" in place of the Purpose, with **Write your Purpose**. With no aspirations: "No Life Aspirations yet. Name the first one below."
+**Empty.** "What is your life for?" in place of the Purpose, with **Write your Purpose**. With no aspirations: "Your Goals go under Life Aspirations, so start with one.", and a sentence that says what each of the two is.
 
 ### 9.6 Alignment Zone: one Life Aspiration
 
