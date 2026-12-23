@@ -489,6 +489,8 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 ![Action menu](design/menu.png)
 
+The picture is from before **Title**, **Priority**, and **Drop**.
+
 - **Title:** Return saves it. Until then, "Press Return to save." is under the field, and the text is still there after the menu closes.
 - **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads "today" and "tomorrow". On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
 - **Time:** a time of day, such as "15:30" or "3:30 pm". Return saves it, with "Saved" at the right in the field, and an empty field clears it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.

@@ -36,6 +36,10 @@ extension Scenario {
         try app.press("Priority of Dentist")
         try app.press("Urgent")
         try await stored("the new priority") { try await action("Dentist")?.priority == .urgent }
+        try app.press("Cooking")
+        try app.press("Money")
+        try await stored("both of two quick picks") { try await action("Dentist")?.topics.count == 2 }
+        try app.wait("both to show") { app.isShowing("2 of 5") }
         try app.press("Tomorrow")
         try await stored("the date too, from the same menu") { try await action("Dentist")?.doDate == today.adding(1) }
         try app.see("Moved to tomorrow")
@@ -45,6 +49,9 @@ extension Scenario {
         undo()
         try await stored("it as due today again") { try await action("Dentist")?.doDate == today }
         try app.wait("it to be selected") { try app.isSelected("Dentist, at 16:30, Urgent") }
+        undo()
+        undo()
+        try await stored("no Topics") { try await action("Dentist")?.topics.isEmpty == true }
         undo()
         try await stored("the old priority") { try await action("Dentist")?.priority == .scheduled }
         undo()

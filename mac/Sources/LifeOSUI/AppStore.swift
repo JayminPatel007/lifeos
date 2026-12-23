@@ -510,6 +510,8 @@ public final class AppStore {
     }
 
     private func remember(_ step: Step) {
+        // Day can close while the change saves.
+        guard case .day = place else { return }
         steps.append(step)
         stepNumber += 1
     }
