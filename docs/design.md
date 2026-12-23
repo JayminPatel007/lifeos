@@ -369,7 +369,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 | Overdue | Its Do Date in `attention` |
 | Done | Title struck through, `text_3`, weight 400 |
 | Saving | "Saving…" replaces the priority |
-| Failed | The old state comes back, and the reason shows under the row in `error` for as long as the row is selected |
+| Failed | The old state comes back, and the reason shows in the row after the title, in `error`, until the next change |
 
 Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attention`.
 
@@ -427,7 +427,7 @@ A menu opens under its button and moves up when it would leave the window.
 | Case | Look | Words |
 |---|---|---|
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
-| Save failed | Under the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
+| Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 

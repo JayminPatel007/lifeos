@@ -150,6 +150,19 @@ package final class AppDriver {
     package func isEnabled(_ name: String) throws -> Bool {
         attribute(try find(name, role: kAXButtonRole), kAXEnabledAttribute) as? Bool ?? false
     }
+    /// Waits until `text` is on screen with no button over or under it.
+    package func seeUncovered(_ text: String) throws {
+        let place = try find(text)
+        guard let area = frame(place)?.insetBy(dx: 2, dy: 2) else { throw Failure("“\(text)” has no place") }
+        var covered: String?
+        _ = search {
+            guard attribute($0, kAXRoleAttribute) as? String == kAXButtonRole, frame($0)?.intersects(area) == true
+            else { return false }
+            covered = texts($0).first { !$0.isEmpty }
+            return true
+        }
+        if let covered { throw Failure("“\(text)” and “\(covered)” overlap") }
+    }
     package func gone(_ text: String) throws { try wait("“\(text)” to go") { !isShowing(text) } }
 
     /// Types into a field or a text area.

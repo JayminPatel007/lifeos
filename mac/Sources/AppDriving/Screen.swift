@@ -26,7 +26,7 @@ extension AppDriver {
         }
     }
 
-    private func frame(_ element: AXUIElement) -> CGRect? {
+    func frame(_ element: AXUIElement) -> CGRect? {
         guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute)
         else { return nil }
         var rect = CGRect.zero
