@@ -8,7 +8,7 @@ import {
   Widget,
 } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
-import { cardItems, emptyState } from "../day.ts";
+import { cardItems, EMPTY_TODAY, emptyState } from "../day.ts";
 import { fromPreferences } from "../lifeos.ts";
 import { complete } from "../toasts.ts";
 
@@ -31,7 +31,7 @@ export default function Today() {
         </ActionPanel>
       }
     >
-      {today && <Widget.EmptyState {...emptyState(today, isDevelopment)} />}
+      {today && <Widget.EmptyState {...emptyState(today, isDevelopment, EMPTY_TODAY)} />}
       {today?.ok &&
         cardItems(today.value).map((action) => (
           <Widget.List.Item

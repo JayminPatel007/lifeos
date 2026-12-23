@@ -130,3 +130,8 @@ export function isoDate(date: Date): string {
   const two = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
+
+/** The start of the day in this Mac's time zone, which `isoDate` turns back. */
+export function dateOf(iso: string): Date {
+  return new Date(`${iso}T00:00`);
+}

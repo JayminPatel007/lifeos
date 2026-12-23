@@ -1,9 +1,12 @@
 # LifeOS for Raycast
 
-Two commands and a Root Search widget. They run the [`lifeos` command line](../README.md#use-the-command-line), so the extension has no rules of its own.
+Commands and a Root Search widget. They run the [`lifeos` command line](../README.md#use-the-command-line), so the extension has no rules of its own.
 
 - **Add Action** adds an Action with a Do Date, a priority, and a Project.
-- **Today** lists the Backlog and today's Actions. It completes them, moves them to tomorrow, and drops them.
+- **Today** lists the Backlog and today's Actions. It completes, moves, stars, and drops them, and changes their title, priority, time, Project, NeuroBit, and Topics. The star of a Backlog Action brings it to today.
+- **Goals and Projects** lists your Goals by Life Aspiration. A Goal opens with its Projects and Routines. You can create and edit all three, and change their status.
+- **Routines** adds a Routine to today, and pauses, resumes, creates, and edits Routines.
+- **Log Trackers** shows today's value of each active Tracker, and records or clears it.
 - The **Today** widget shows the first open Actions, starred ones first, and completes them.
 
 ## Install it

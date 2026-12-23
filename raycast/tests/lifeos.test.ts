@@ -30,6 +30,8 @@ const TODAY = JSON.stringify({
       starred: true,
       project: { id: "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", title: "Open Fieldnote" },
       routine: null,
+      neurobit_id: null,
+      topic_ids: [],
     },
   ],
   completed_today: [
@@ -45,6 +47,8 @@ const TODAY = JSON.stringify({
       timing: null,
       project: null,
       routine: null,
+      neurobit_id: null,
+      topic_ids: [],
     },
   ],
 });
@@ -96,6 +100,8 @@ test("today has the open Actions", async () => {
         starred: true,
         project: { id: "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", title: "Open Fieldnote" },
         routine: null,
+        neurobit_id: null,
+        topic_ids: [],
       },
     ],
   });

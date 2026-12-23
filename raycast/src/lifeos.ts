@@ -1,16 +1,34 @@
 /** Everything that the extension can ask of LifeOS, with one file of calls for each area. */
 
 import { actionCalls } from "./calls/actions.ts";
+import { alignmentCalls } from "./calls/alignment.ts";
+import { trackerCalls } from "./calls/trackers.ts";
 import { runnerOf, type Cli } from "./cli.ts";
 
 export type { Answer, LifeOsError, Titled } from "./cli.ts";
-export { PRIORITIES, titleProblem, type NewAction, type OpenAction } from "./calls/actions.ts";
+export {
+  PRIORITIES,
+  timeProblem,
+  titleProblem,
+  type NewAction,
+  type OpenAction,
+} from "./calls/actions.ts";
+export {
+  GOAL_CHANGES,
+  PROJECT_CHANGES,
+  WEEKDAYS,
+  type Goal,
+  type Project,
+  type Routine,
+  type ShownGoal,
+} from "./calls/alignment.ts";
+export { valueText, type Tracker } from "./calls/trackers.ts";
 
 export type LifeOs = ReturnType<typeof lifeOsAt>;
 
 export function lifeOsAt(cli: Cli) {
   const run = runnerOf(cli);
-  return { ...actionCalls(run) };
+  return { ...actionCalls(run), ...alignmentCalls(run), ...trackerCalls(run) };
 }
 
 export function fromPreferences({ instance, lifeosPath }: Preferences) {

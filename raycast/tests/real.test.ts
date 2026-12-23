@@ -1,67 +1,13 @@
-/**
- * Runs the module against the real `lifeos` and a real server, on a database
- * of its own. Needs `cargo build -p cli -p server` and the compose database.
- */
+/** Runs the module against the real `lifeos` and a real server. */
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { after, test } from "node:test";
-import { lifeOsAt, titleProblem, type Answer, type NewAction } from "../src/lifeos.ts";
+import { test } from "node:test";
+import { titleProblem, type NewAction } from "../src/lifeos.ts";
+import { errorOf, startLifeOs, valueOf } from "./real-server.ts";
 
-const root = join(import.meta.dirname, "..", "..");
-const binaries = join(root, "target", "debug");
-const database = `lifeos_test_${randomUUID().replaceAll("-", "")}`;
 const PROJECT = "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71";
 
-function sql(statements: string, on = "lifeos") {
-  execFileSync(
-    "docker",
-    ["compose", "exec", "-T", "postgres", "psql", "-q", "-v", "ON_ERROR_STOP=1"].concat([
-      "-U",
-      "lifeos",
-      "-d",
-      on,
-      "-c",
-      statements,
-    ]),
-    { cwd: root },
-  );
-}
-
-sql(`CREATE DATABASE ${database}`);
-const server = spawn(
-  join(binaries, "server"),
-  ["serve", "--addr", "127.0.0.1:0", "--until-stdin-closes"],
-  {
-    env: { DATABASE_URL: `postgres://lifeos:lifeos@127.0.0.1:55432/${database}` },
-    stdio: ["pipe", "pipe", "inherit"],
-  },
-);
-const exited = new Promise((resolve) => server.once("exit", resolve));
-
-async function stopServer() {
-  server.kill();
-  await exited;
-}
-
-after(async () => {
-  await stopServer();
-  sql(`DROP DATABASE ${database} WITH (FORCE)`);
-});
-
-async function address(): Promise<string> {
-  for await (const line of createInterface({ input: server.stdout })) {
-    if (line.startsWith("listening on ")) return line.slice("listening on ".length);
-  }
-  throw new Error("the server stopped before it listened");
-}
-
-const lifeos = lifeOsAt({
-  path: join(binaries, "lifeos"),
-  server: ["--server", await address(), "--today", "2027-01-11"],
-});
+const { lifeos, sql, stopServer } = await startLifeOs();
 
 const ODD_TITLE = `--drop "it" & $(whoami) \`id\` 'now' 🏔️`;
 
@@ -73,16 +19,6 @@ function newAction(title: string, fields: Partial<NewAction> = {}): NewAction {
     priority: "p2",
     ...fields,
   };
-}
-
-function valueOf<T>(answer: Answer<T>): T {
-  assert.ok(answer.ok, JSON.stringify(answer));
-  return answer.value;
-}
-
-function errorOf(answer: Answer<unknown>) {
-  assert.ok(!answer.ok, JSON.stringify(answer));
-  return answer.error;
 }
 
 const openTitles = async () => valueOf(await lifeos.today()).map((action) => action.title);
@@ -99,7 +35,6 @@ test("an Action with an odd title and a Project comes back as it was sent", asyn
        VALUES ('${PROJECT}', '${PROJECT}', 'Launch', '2027-06-30', 'active', '2027-01-04');
      INSERT INTO projects (id, goal_id, title, target, status)
        VALUES ('${PROJECT}', '${PROJECT}', 'Open Fieldnote', '2027-03-31', 'active');`,
-    database,
   );
   const project = { id: PROJECT, title: "Open Fieldnote" };
   assert.deepEqual(valueOf(await lifeos.activeProjects()), [project]);
@@ -122,6 +57,8 @@ test("an Action with an odd title and a Project comes back as it was sent", asyn
       starred: false,
       project,
       routine: null,
+      neurobit_id: null,
+      topic_ids: [],
     },
   ]);
   valueOf(await lifeos.drop(sent.id));
