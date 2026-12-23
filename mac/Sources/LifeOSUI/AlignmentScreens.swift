@@ -558,8 +558,11 @@ struct AspirationScreen: View {
                 let isLeft = (goalX > end && goalX - end < width + 10) || end + 5 + width > calendar.width
                 let open = life.open(in: project), planned = open.filter { $0.doDate >= life.today }
                 let start = planned.last.map { calendar.x($0.doDate) + 10 } ?? today + 14
-                let limit = (isLeft ? end - width - 12 : end) - start - 8
-                Group {
+                let before = (isLeft ? end - width - 12 : end) - start - 8
+                // With no room before the tick, as when it is late, the date follows the next Action.
+                let follows = isLate || before < 70, text = isLate ? late(project.target, life.today) : date
+                let x = follows ? min(max(start, end + 8), calendar.width - Fonts.width(text, 12.5) - 144) : start
+                HStack(spacing: 0) {
                     if !project.isActive {
                         Text(project.status.name).foregroundStyle(theme.text3).patch(theme.panel)
                     } else if open.isEmpty {
@@ -575,15 +578,15 @@ struct AspirationScreen: View {
                                 .foregroundStyle(first.isOverdue(on: life.today) ? theme.attention : theme.text)
                             if open.count > 1 { Text("+\(open.count - 1)").foregroundStyle(theme.text3).fixedSize() }
                         }
-                        .help(first.title.text).patch(theme.panel).frame(maxWidth: max(70, limit), alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .help(first.title.text).patch(theme.panel)
+                    }
+                    if follows {
+                        Text(text).foregroundStyle(isLate ? theme.attention : theme.text3).fixedSize().patch(theme.panel)
                     }
                 }
-                .type(12.5).at(start, y - 12, nil, 24)
-                if isLate {
-                    Text(late(project.target, life.today)).type(12.5).foregroundStyle(theme.attention).fixedSize()
-                        .patch(theme.panel).at(min(today + 200, calendar.width - 160), y - 9, nil, 18)
-                } else {
+                .frame(maxWidth: follows ? calendar.width - x : before, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                .type(12.5).at(x, y - 12, nil, 24)
+                if !follows {
                     Text(date).type(12.5).foregroundStyle(theme.text3).fixedSize()
                         .background(isLeft ? theme.bg : .clear)
                         .at(isLeft ? end - width - 6 : end + 5, y - 9, nil, 18)

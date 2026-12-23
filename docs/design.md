@@ -287,7 +287,7 @@ Other cases of the time strip:
 | Completed Goal | Filled circle, 18 across, with a check |
 | Conversation with a Person | Filled circle, 12 across, `text` |
 
-**When labels collide.** Each line has one row above it (next Action at the left, warning at the right) and one below it (targets). Cut the next Action's label with "…" where the warning begins. When two targets on one row are too close, keep the earlier label and show the other on hover.
+**When labels collide.** Each line has one row above it (next Action at the left, warning at the right) and one below it (targets). Cut the next Action's label with "…" where the warning begins. A Project that is late, or due too soon to leave room before its tick, has its date after the next Action, on the same row. When two targets on one row are too close, keep the earlier label and show the other on hover.
 
 **Dates that do not fit the calendar.**
 

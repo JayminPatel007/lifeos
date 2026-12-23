@@ -15,6 +15,20 @@ extension Scenario {
                 Action(
                     title: try Title("Answer tester \(number + 100)"), doDate: today, priority: .p3, link: .project(beta.id)))
         }
+        let next = "Ask the printer for a new quote on the cards"
+        var made: [RecordID<Project>] = []
+        for (title, late, status) in [
+            ("Print the cards", 10, Project.Status.active), ("Pick a launch date", 9, .active), ("Rent a stand", 8, .planned),
+            ("Thank the testers", -2, .active),
+        ] {
+            let project = Project(id: RecordID(), goal: beta.goal, title: title, target: today.adding(-late), status: .planned)
+            try await repository.create(project)
+            if status == .active { try await repository.set(.active, of: project.id) }
+            made.append(project.id)
+        }
+        try await repository.create(Action(title: try Title(next), doDate: today, priority: .p2, link: .project(made[0])))
+        try await repository.create(
+            Action(title: try Title("Write to each tester"), doDate: today, priority: .p2, link: .project(made[3])))
         let app = try open()
 
         print("two hundred Actions in a day")
@@ -46,5 +60,16 @@ extension Scenario {
         try app.see("What would make “\(last)” truer by the end of the year?")
         try app.wait("its tab to be in sight") { try app.isInSight("\(last), 1 to fix") }
         try shoot(app, "crowded-tabs-last")
+
+        print("a late Project, and which Action is next")
+        try app.press("Work I would show my kids, 1 to fix")
+        for (title, date) in [
+            (next, "Due 18 Jan, 10 days late"), ("No next Action", "Due 19 Jan, 9 days late"), ("Write to each tester", "30 Jan"),
+        ] {
+            let (left, right) = (try app.area(of: title, role: "AXStaticText"), try app.area(of: date, role: "AXStaticText"))
+            try check(left.maxX < right.minX, "\(date) to come after \(title)")
+            if title == next { try check(left.width > 230, "all of the next Action, not \(left.width) points") }
+        }
+        try shoot(app, "crowded-late")
     }
 }
