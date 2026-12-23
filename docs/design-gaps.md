@@ -1,6 +1,6 @@
 # Where the Swift app differs from the design
 
-This compares the Swift app in `mac/` with [`design.md`](design.md) and the images in [`design/`](design/), as of 22 December 2026. Most screens match. This lists what does not.
+This compares the Swift app in `mac/` with [`design.md`](design.md) and the images in [`design/`](design/), as of 24 December 2026. Most screens match. This lists what does not.
 
 ## How it was compared
 
@@ -15,7 +15,6 @@ These are wrong against the design or plainly broken. They are ordered by how of
 
 | # | Where | What is wrong | What the design wants |
 |---|---|---|---|
-| 1 | Day, End of day, light theme | The Energy dots are almost invisible. `DayScreen.swift:453` calls `Dots(...).dot(...)` outside a view, so it takes the dark theme's near-white color | Filled dots in `accent`, dark in light, as in `parts-light.png` |
 | 2 | Day, Action menu | The menu opens to the right of ⋯ and covers the Goal cards | Under the row, with ⋯ near its middle, over the list (`menu.png`) |
 | 4 | While loading, or when loading fails | The header says "0 DuoCycles under way" and "Pick a Monday", as if there were none | The header as it will be, or shapes in `raised` where it will be (`loading.png`, `error.png`) |
 | 5 | New DuoCycle, start date not a Monday | "Try 8 March" for 2 March, the next Monday | "Try 1 March", the Monday before (section 8, Messages) |
@@ -50,6 +49,8 @@ Here the app follows the doc's text, or adds something small. Each is a choice f
 | Topics: counts | NeuroBits, people, open Actions | Interactions too | An interaction can have Topics |
 | Week footer | "Weekly review 2 of 5", **Notes**, "1 Project with no next Action" | The week too, **Open review**, "1 to fix" | The review stays on this week when next week is open, and the count opens a list. The drawer has the count in full |
 | Week footer | Step titles wrap on two lines | Some fit on one | Spacing only |
+| Goal cards: the seven days | Squares in four shades | A letter over each, the count in a day with done Actions, a ring for a planned one | The shades could not be told apart, and nothing explained them ([design.md](design.md#goal-card)) |
+| A button that is off | Its own colors at 45% | `text_3` on `raised` | A primary one could not be read |
 
 ## Parts the design describes but never drew
 
@@ -71,5 +72,5 @@ The loading and failed screens are drawn in the design, and the app matches them
 ## Not checked
 
 - **A saved DuoCycle that has not begun, with none running.** The design gives its title, sentence, and time strip (sections 6 and 9.3). No scenario creates it.
-- **Light theme in detail.** Each light screen was compared with the two light boards, not pixel by pixel. Only item 1 stood out.
+- **Light theme in detail.** Each light screen was compared with the two light boards, not pixel by pixel. The tests check the contrast of its colors.
 - **Keyboard and screen reader.** The `keyboard` scenario covers Tab in Day, in its menus, and in some forms. Not walked through: Tab with keyboard navigation on in System Settings, which also stops at buttons, and every control's spoken name.
