@@ -21,7 +21,8 @@ use crate::text::{OneLine, Paragraphs};
 use crate::time::parse_time;
 use crate::topic_flags::{self, RequiredTopicFlags};
 use crate::view::{
-    ActionView, Answer, Change, ChangedView, State, Titled, View, iso_date, linked, titled,
+    ActionView, Answer, Change, ChangedView, LinkNames, State, Titled, View, iso_date, linked,
+    titled,
 };
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
@@ -337,18 +338,20 @@ impl ActionCommand {
                 changed(Change::Noted, set_note(server, id, note).await?)
             }
             ActionCommand::Link { id, project, .. } => {
+                let names = link_names(server, project, None, None).await?;
                 let reply = server.call(focus.link_action(pb::LinkActionRequest {
                     id: Uuid::from(id).to_string(),
                     project_id: project.map(|id| Uuid::from(id).to_string()),
                 }));
-                changed(Change::Linked, reply.await?.action)
+                changed_link(Change::Linked, names, reply.await?.action)
             }
             ActionCommand::Neurobit { id, neurobit, .. } => {
+                let names = link_names(server, None, neurobit, None).await?;
                 let reply = server.call(focus.set_action_neuro_bit(pb::SetActionNeuroBitRequest {
                     id: Uuid::from(id).to_string(),
                     neurobit_id: neurobit.map(|id| Uuid::from(id).to_string()),
                 }));
-                changed(Change::NeuroBitSet, reply.await?.action)
+                changed_link(Change::NeuroBitSet, names, reply.await?.action)
             }
             ActionCommand::Deadline { id, deadline, .. } => {
                 let deadline = deadline.map(|day| day.date(today));
@@ -358,11 +361,12 @@ impl ActionCommand {
                 )
             }
             ActionCommand::Person { id, person, .. } => {
+                let names = link_names(server, None, None, person).await?;
                 let reply = server.call(focus.set_action_person(pb::SetActionPersonRequest {
                     id: Uuid::from(id).to_string(),
                     person_id: person.map(|id| Uuid::from(id).to_string()),
                 }));
-                changed(Change::PersonSet, reply.await?.action)
+                changed_link(Change::PersonSet, names, reply.await?.action)
             }
             ActionCommand::Wait { id, since } => {
                 let since = Some(since.date(today));
@@ -390,6 +394,7 @@ impl NewAction {
     /// The create takes no deadline, no note, and no Topics, so each needs a call after it.
     async fn add(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         let note = self.note.read()?.unwrap_or_default();
+        let names = link_names(server, self.project, self.neurobit, self.person).await?;
         let id = self.id.unwrap_or_else(ActionId::new);
         let request = pb::CreateActionRequest {
             id: Uuid::from(id).to_string(),
@@ -429,8 +434,30 @@ impl NewAction {
                 .await
                 .map_err(|e| e.after_add(id))?;
         }
-        changed(Change::Added, action)
+        changed_link(Change::Added, names, action)
     }
+}
+
+/// Read before a change, because one that landed must not end in a failure. A
+/// name that is not there is for the server to refuse.
+async fn link_names(
+    server: &Server,
+    project: Option<ProjectId>,
+    neurobit: Option<NeuroBitId>,
+    person: Option<PersonId>,
+) -> Result<LinkNames, Error> {
+    if (project, neurobit, person) == (None, None, None) {
+        return Ok(LinkNames::default());
+    }
+    let titles = Titles::read(server).await?;
+    let name = |id: Option<Uuid>, titles: &HashMap<String, String>| {
+        id.and_then(|id| titles.get(&id.to_string())).cloned()
+    };
+    Ok(LinkNames {
+        project: name(project.map(Uuid::from), &titles.projects),
+        neurobit: name(neurobit.map(Uuid::from), &titles.neurobits),
+        person: name(person.map(Uuid::from), &titles.people),
+    })
 }
 
 async fn set_time(
@@ -520,6 +547,20 @@ fn no_action() -> Error {
 pub fn changed(change: Change, action: Option<pb::Action>) -> Result<Answer, Error> {
     let action = action.ok_or_else(no_action)?;
     Ok(ChangedView::new(change, action)?.into())
+}
+
+/// As `changed`, for a change that says what it linked to.
+fn changed_link(
+    change: Change,
+    names: LinkNames,
+    action: Option<pb::Action>,
+) -> Result<Answer, Error> {
+    let action = action.ok_or_else(no_action)?;
+    Ok(ChangedView {
+        names,
+        ..ChangedView::new(change, action)?
+    }
+    .into())
 }
 
 /// What `lifeos action list` asks for.

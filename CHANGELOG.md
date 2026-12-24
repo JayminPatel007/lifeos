@@ -53,6 +53,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - Every Action in the Backlog has a star that brings it to today, not only the ones that were success Actions of their day. Those are still first, in yellow. An Action of another day that you did today cannot be starred, and its star says why. ([#188])
 - **Move all…** of the Backlog moves all or nothing, so a lost connection no longer leaves half of it behind. An Action whose Routine has one on that day already stays, as before. ([#183])
 - A fourth star with `lifeos day star` says that three is the most, which three the day has, and that `lifeos day unstar` makes room. Before, it said “success_ids: more than 3”. ([#212])
+- `lifeos action add` repeats all that it saved: “Added "Book a room" for 2027-02-01 at 15:00, p2, in Open the beta.” A new Project, Person, or NeuroBit of an Action is named by its title, not by its id. ([#220])
 - `lifeos action done` is `lifeos action complete`. A command typed without its first word, such as `lifeos add`, names the one to use: “use lifeos action add”. ([#219])
 - In `lifeos`, a day something was done, such as `action complete --on`, no longer takes `tomorrow`. A date that does not exist says so, such as “February has no 31st”. ([#218])
 - In Raycast, the time of an Action can be typed as `9:30`, `3pm`, or `3:30 pm` too. ([#218])
@@ -362,6 +363,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#217]: https://github.com/JayminPatel007/lifeos/issues/217
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#219]: https://github.com/JayminPatel007/lifeos/issues/219
+[#220]: https://github.com/JayminPatel007/lifeos/issues/220
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224
 [#225]: https://github.com/JayminPatel007/lifeos/issues/225

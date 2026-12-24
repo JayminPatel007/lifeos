@@ -97,7 +97,13 @@ fn projects_text(ProjectsView { projects }: &ProjectsView) -> String {
         .collect()
 }
 
-fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
+fn changed_text(
+    ChangedView {
+        change,
+        names,
+        action,
+    }: &ChangedView,
+) -> String {
     let ChangedAction {
         action,
         project_id,
@@ -110,9 +116,30 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
     let do_date = &action.do_date;
     let what = match change {
         Change::Added => {
-            let at = action.time.as_ref().map(|time| format!(" at {time}"));
-            let at = at.unwrap_or_default();
-            format!("Added \"{title}\" for {do_date}{at}, {}.", action.priority)
+            let mut added = format!("Added \"{title}\" for {do_date}");
+            if let Some(time) = &action.time {
+                added += &format!(" at {time}");
+            }
+            added += &format!(", {}", action.priority);
+            for (how, value) in [
+                ("in", &names.project),
+                ("about", &names.person),
+                ("using", &names.neurobit),
+                ("due by", &action.deadline),
+            ] {
+                if let Some(value) = value {
+                    added += &format!(", {how} {}", OneLine(value));
+                }
+            }
+            if !action.note.is_empty() {
+                added += ", with a note";
+            }
+            match topic_ids.len() {
+                0 => {}
+                1 => added += ", linked to 1 Topic",
+                n => added += &format!(", linked to {n} Topics"),
+            }
+            added + "."
         }
         Change::Completed => format!("Completed \"{title}\"{}.", on(&action.completed_on)),
         Change::Reopened => format!("Reopened \"{title}\", for {do_date}."),
@@ -131,11 +158,17 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             false => format!("Wrote the note of \"{title}\"."),
         },
         Change::Linked => match project_id {
-            Some(id) => format!("Linked \"{title}\" to the Project {id}."),
+            Some(id) => {
+                let project = OneLine(names.project.as_ref().unwrap_or(id));
+                format!("Linked \"{title}\" to the Project {project}.")
+            }
             None => format!("\"{title}\" belongs to no Project now."),
         },
         Change::NeuroBitSet => match neurobit_id {
-            Some(id) => format!("\"{title}\" uses the NeuroBit {id} now."),
+            Some(id) => {
+                let neurobit = OneLine(names.neurobit.as_ref().unwrap_or(id));
+                format!("\"{title}\" uses the NeuroBit {neurobit} now.")
+            }
             None => format!("\"{title}\" uses no NeuroBit now."),
         },
         Change::DeadlineSet => match &action.deadline {
@@ -143,7 +176,10 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             None => format!("\"{title}\" has no deadline now."),
         },
         Change::PersonSet => match person_id {
-            Some(id) => format!("\"{title}\" is about the Person {id} now."),
+            Some(id) => {
+                let person = OneLine(names.person.as_ref().unwrap_or(id));
+                format!("\"{title}\" is about {person} now.")
+            }
             None => format!("\"{title}\" is about no Person now."),
         },
         Change::Waits => format!(

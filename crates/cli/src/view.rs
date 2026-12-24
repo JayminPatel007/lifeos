@@ -105,7 +105,17 @@ pub struct ProjectsView {
 pub struct ChangedView {
     #[serde(skip)]
     pub change: Change,
+    #[serde(skip)]
+    pub names: LinkNames,
     pub action: ChangedAction,
+}
+
+/// What a changed Action links to, by name, for the ones that the change set.
+#[derive(Debug, Default)]
+pub struct LinkNames {
+    pub project: Option<String>,
+    pub neurobit: Option<String>,
+    pub person: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,6 +269,7 @@ impl ChangedView {
     pub fn new(change: Change, action: pb::Action) -> Result<Self, Error> {
         Ok(ChangedView {
             change,
+            names: LinkNames::default(),
             action: ChangedAction {
                 project_id: action.project_id.clone(),
                 routine_id: action.routine_id.clone(),

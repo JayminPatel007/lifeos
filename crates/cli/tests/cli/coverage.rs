@@ -81,7 +81,11 @@ const CALLS: &[(&str, Use)] = &[
     (
         "ListAlignment",
         By(&[
+            "action add",
+            "action link",
             "action list",
+            "action neurobit",
+            "action person",
             "action show",
             "annual-review show",
             "duo-cycle create",
@@ -225,7 +229,11 @@ const CALLS: &[(&str, Use)] = &[
     (
         "ListTopics",
         By(&[
+            "action add",
+            "action link",
             "action list",
+            "action neurobit",
+            "action person",
             "action show",
             "goal show",
             "goal topics",
@@ -263,14 +271,28 @@ const CALLS: &[(&str, Use)] = &[
             "neurobit stage",
         ]),
     ),
-    ("ListNeuroBitSummaries", By(&["action list", "action show"])),
+    (
+        "ListNeuroBitSummaries",
+        By(&[
+            "action add",
+            "action link",
+            "action list",
+            "action neurobit",
+            "action person",
+            "action show",
+        ]),
+    ),
     ("CreatePerson", By(&["person create"])),
     ("SavePerson", By(&["person edit"])),
     (
         "ListPeople",
         By(&[
             "today",
+            "action add",
+            "action link",
             "action list",
+            "action neurobit",
+            "action person",
             "action show",
             "person list",
             "topic show",

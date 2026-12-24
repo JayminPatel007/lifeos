@@ -188,6 +188,66 @@ async fn each_change_says_what_it_did() {
 }
 
 #[tokio::test]
+async fn add_repeats_all_that_it_saved_and_a_link_says_its_name() {
+    let life = LifeOs::start().await;
+    let goal_id = life.create_goal().await;
+    let project = life.create_project(&goal_id, "Open the beta").await;
+    let topic = create_topic(&life, "Running").await;
+    let note = create_note(&life, "Training plan").await;
+    let person = life.json(&["person", "create", "Priya Nair"]);
+    let person = person["person"]["id"].as_str().unwrap();
+
+    let add = ["action", "add", "Book a room", "--do", "2027-02-01"];
+    let more = ["--time", "15:00", "--project", &project];
+    let added = life.run(&[&add as &[&str], &more].concat()).stdout;
+    assert!(
+        added.starts_with(
+            "Added \"Book a room\" for 2027-02-01 at 15:00, p2, in Open the beta.\nId: "
+        ),
+        "{added}"
+    );
+    let more = [
+        "--deadline",
+        "2027-02-03",
+        "--person",
+        person,
+        "--neurobit",
+        &note,
+        "--note",
+        "For 8",
+        "--topic",
+        &topic,
+    ];
+    let added = life.run(&[&add as &[&str], &more].concat()).stdout;
+    assert!(
+        added.starts_with(
+            "Added \"Book a room\" for 2027-02-01, p2, about Priya Nair, using Training plan, \
+             due by 2027-02-03, with a note, linked to 1 Topic.\n"
+        ),
+        "{added}"
+    );
+
+    let id = id_of(&life.json(&["action", "add", "Call"]));
+    for (command, says) in [
+        (
+            ["link", &id, "--project", &project].as_slice(),
+            "Linked \"Call\" to the Project Open the beta.",
+        ),
+        (
+            &["neurobit", &id, &note],
+            "\"Call\" uses the NeuroBit Training plan now.",
+        ),
+        (
+            &["person", &id, person],
+            "\"Call\" is about Priya Nair now.",
+        ),
+    ] {
+        let run = life.run(&[&["action"], command].concat());
+        assert_eq!(run.stdout, format!("{says}\nId: {id}\n"));
+    }
+}
+
+#[tokio::test]
 async fn the_server_can_refuse() {
     let life = LifeOs::start().await;
     let id = id_of(&life.json(&["action", "add", "Buy milk"]));
