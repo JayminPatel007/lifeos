@@ -64,7 +64,7 @@ async fn main() -> ExitCode {
 
 async fn answer(args: &[OsString], json: bool) -> Result<String, Error> {
     match args::parse(args)? {
-        Request::Help(help) => Ok(help),
+        Request::Text(text) => Ok(text),
         Request::Run(invocation) => {
             let under_way = (invocation.changes())
                 .then(|| UnderWay::begin(invocation.target, invocation.name.clone()));

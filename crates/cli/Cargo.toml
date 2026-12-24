@@ -11,6 +11,7 @@ path = "src/main.rs"
 [dependencies]
 chrono = { workspace = true, features = ["clock"] }
 clap.workspace = true
+clap_complete.workspace = true
 domain.workspace = true
 prost.workspace = true
 proto.workspace = true

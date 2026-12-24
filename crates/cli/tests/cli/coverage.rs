@@ -379,7 +379,8 @@ fn the_skill_has_every_command() {
     }
 }
 
-/// Every command that `--help` lists, such as "action add".
+/// Every command that `--help` lists, such as "action add". But for
+/// `completions`, which is for a shell and calls no server.
 fn commands() -> BTreeSet<String> {
     let mut commands = BTreeSet::new();
     let mut groups = vec![String::new()];
@@ -398,6 +399,7 @@ fn commands() -> BTreeSet<String> {
             .filter(|name| *name != "help");
         groups.extend(names.map(|name| format!("{group} {name}").trim().to_owned()));
     }
+    assert!(commands.remove("completions"));
     commands
 }
 

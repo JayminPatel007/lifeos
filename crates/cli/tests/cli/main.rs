@@ -3,6 +3,7 @@
 
 mod actions;
 mod alignment;
+mod completions;
 mod coverage;
 mod day;
 mod duo_cycle;

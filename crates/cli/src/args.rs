@@ -4,6 +4,7 @@ use std::net::SocketAddr;
 use chrono::NaiveDate;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{ArgMatches, Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use clap_complete::Shell;
 use uuid::Uuid;
 
 use crate::action::ActionCommand;
@@ -31,8 +32,9 @@ use crate::weekly_review::WeeklyReviewCommand;
 /// What the arguments ask for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
-    /// The text that `--help` or `--version` prints.
-    Help(String),
+    /// The text that `--help`, `--version`, or `completions` prints. It needs
+    /// no server.
+    Text(String),
     Run(Box<Invocation>),
 }
 
@@ -48,7 +50,7 @@ pub struct Invocation {
 #[derive(Debug, Parser)]
 #[command(name = "lifeos", version = VERSION)]
 #[command(
-    after_help = "Every command needs --prod, --dev, or --server, as in: lifeos today --prod\n\
+    after_help = "Every command but completions needs --prod, --dev, or --server, as in: lifeos today --prod\n\
                   An <ID> can be the start of one, such as 0198b1c2, when only one thing has it"
 )]
 struct Cli {
@@ -59,7 +61,28 @@ struct Cli {
     #[command(flatten)]
     server: ServerArgs,
     #[command(subcommand)]
-    command: Command,
+    command: AnyCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum AnyCommand {
+    #[command(flatten)]
+    OfLifeOs(Box<Command>),
+    /// Print the script that lets a shell complete the commands with Tab
+    ///
+    /// For zsh, add this to ~/.zshrc, after compinit:
+    ///
+    ///     eval "$(lifeos completions zsh)"
+    ///
+    /// For bash, add `eval "$(lifeos completions bash)"` to ~/.bash_profile. For
+    /// fish, add `lifeos completions fish | source` to its config.fish.
+    ///
+    /// It needs no --prod, --dev, or --server.
+    #[command(verbatim_doc_comment)]
+    Completions {
+        #[arg(value_name = "SHELL")]
+        shell: Shell,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -202,8 +225,12 @@ pub fn parse(args: &[OsString]) -> Result<Request, Error> {
         .and_then(|matches| Ok((Cli::from_arg_matches(&matches)?, name_of(&matches))));
     let (cli, name) = match parsed {
         Ok(parsed) => parsed,
-        Err(e) if !e.use_stderr() => return Ok(Request::Help(e.render().to_string())),
+        Err(e) if !e.use_stderr() => return Ok(Request::Text(e.render().to_string())),
         Err(e) => return Err(usage_error(e)),
+    };
+    let command = match cli.command {
+        AnyCommand::OfLifeOs(command) => *command,
+        AnyCommand::Completions { shell } => return Ok(Request::Text(completions(shell))),
     };
     // clap refuses a repeat on one side of the subcommand. With one on each
     // side, it takes the last and says nothing.
@@ -215,8 +242,14 @@ pub fn parse(args: &[OsString]) -> Result<Request, Error> {
     Ok(Request::Run(Box::new(Invocation {
         target: cli.server.target()?,
         name,
-        command: cli.command,
+        command,
     })))
+}
+
+fn completions(shell: Shell) -> String {
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut Cli::command(), "lifeos", &mut script);
+    String::from_utf8(script).expect("clap writes UTF-8")
 }
 
 fn name_of(mut matches: &ArgMatches) -> String {
@@ -389,7 +422,7 @@ mod tests {
     fn invocation(line: &str) -> Result<Invocation, Error> {
         match parse(&words(line))? {
             Request::Run(invocation) => Ok(*invocation),
-            Request::Help(help) => panic!("{line} printed {help}"),
+            Request::Text(help) => panic!("{line} printed {help}"),
         }
     }
 

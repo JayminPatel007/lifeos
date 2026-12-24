@@ -193,7 +193,15 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos notable list` | Lists what you marked Notable. `--year` lists one year |
 | `lifeos notable mark goal <id>` | Marks an Action, Goal, Project, NeuroBit, or Person Notable. `edit <id>` changes its note, and `unmark <id>` removes the mark |
 
-Every command needs exactly one of these, so that nothing changes your own data by accident:
+For Tab to complete the commands and their flags in zsh, add this line to `~/.zshrc`, after the one with `compinit`. The install changes none of your shell's files:
+
+```sh
+eval "$(lifeos completions zsh)"
+```
+
+For bash, add `eval "$(lifeos completions bash)"` to `~/.bash_profile`, and for fish `lifeos completions fish | source` to `~/.config/fish/config.fish`. A new release brings its own commands without another step. `lifeos completions` needs none of the flags below.
+
+Every other command needs exactly one of these, so that nothing changes your own data by accident:
 
 - `--prod` for the installed app, with your own data
 - `--dev` for the development server

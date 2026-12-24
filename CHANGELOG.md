@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- `lifeos completions zsh` prints the script that completes the commands with Tab, also for bash and fish. The [README](README.md#use-the-command-line) says where to put it. ([#221])
 - `lifeos undo` takes back the last change that `lifeos` made: Actions it completed, moved, or dropped, a Goal or a Project it dropped, or a DuoCycle it removed. It does nothing when something changed since. `lifeos action move` says which day the Action came from. ([#215])
 - `lifeos action complete`, `move`, and `drop` take several ids, and `lifeos action move --backlog --to today` moves the whole Backlog. All of them change, or none does. ([#214])
 - `lifeos` takes the start of an id, such as `lifeos action complete 0198b1c2`, when only one thing has it. When several do, it lists them and changes nothing. ([#213])
@@ -371,6 +372,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#219]: https://github.com/JayminPatel007/lifeos/issues/219
 [#220]: https://github.com/JayminPatel007/lifeos/issues/220
+[#221]: https://github.com/JayminPatel007/lifeos/issues/221
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224
 [#225]: https://github.com/JayminPatel007/lifeos/issues/225
