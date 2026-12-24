@@ -7,6 +7,7 @@ mod knowledge;
 mod neurobits;
 mod notables;
 mod people;
+mod search;
 mod system;
 mod trackers;
 mod weekly_reviews;
@@ -21,6 +22,7 @@ use proto::lifeos::v1::alignment_service_server::AlignmentServiceServer;
 use proto::lifeos::v1::cycle_service_server::CycleServiceServer;
 use proto::lifeos::v1::focus_service_server::FocusServiceServer;
 use proto::lifeos::v1::knowledge_service_server::KnowledgeServiceServer;
+use proto::lifeos::v1::search_service_server::SearchServiceServer;
 use proto::lifeos::v1::system_service_server::SystemServiceServer;
 use sqlx::PgPool;
 use tokio::signal::unix::{SignalKind, signal};
@@ -38,6 +40,7 @@ use crate::app::knowledge::Topics;
 use crate::app::neurobits::NeuroBits;
 use crate::app::notables::Notables;
 use crate::app::people::People;
+use crate::app::search::Search;
 use crate::app::trackers::Trackers;
 use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
@@ -50,6 +53,7 @@ use crate::db::knowledge::PgTopics;
 use crate::db::neurobits::PgNeuroBits;
 use crate::db::notables::PgNotables;
 use crate::db::people::{PgInteractions, PgPeople};
+use crate::db::search::PgSearch;
 use crate::db::trackers::{PgTrackerEntries, PgTrackers};
 use crate::db::weekly_reviews::PgWeeklyReviews;
 
@@ -107,6 +111,9 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgTrackers::new(pool.clone()),
                 PgTrackerEntries::new(pool.clone()),
             )),
+        )))
+        .add_service(SearchServiceServer::new(search::SearchRpcs::new(
+            Search::new(PgSearch::new(pool.clone())),
         )))
         .add_service(KnowledgeServiceServer::new(knowledge::Knowledge::new(
             Topics::new(

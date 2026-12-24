@@ -24,7 +24,7 @@ For anything else, read the file for it first. Each has its commands, their answ
 | Pillars, Purpose, Life Aspirations, Goals, Projects, or Routines | [references/alignment.md](references/alignment.md) |
 | What would make a day a success, a day's reflection, the DuoCycle and its priorities, or a weekly or annual review | [references/days-and-reviews.md](references/days-and-reviews.md) |
 | A Tracker, or a value to record or look up, such as hours of sleep | [references/trackers.md](references/trackers.md) |
-| Something half remembered, Topics, something to watch or read, a Note or Document, a Person, or what mattered | [references/knowledge.md](references/knowledge.md) |
+| Something half remembered, an Action by a word of it, Topics, something to watch or read, a Note or Document, a Person, or what mattered | [references/knowledge.md](references/knowledge.md) |
 
 - A date is `today`, `yesterday`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. An id is a full UUID.
 - A day to plan for (`--do`, `action move --to`, `--target`, `--start`) does not take `yesterday`, and also takes a weekday. `thursday` is the first one from today on, so on a Thursday it is today. `'next thursday'` is the one in next week, from Monday on. If the user may mean another day, ask.

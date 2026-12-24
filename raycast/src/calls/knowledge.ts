@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { longText, only, titled, type Answer, type Run } from "../cli.ts";
+import { actionPlace } from "./actions.ts";
 
 export const NEUROBIT_KINDS = ["media", "note", "document"] as const;
 export const MEDIA_STAGES = ["plan", "viewing", "completed"] as const;
@@ -59,12 +60,14 @@ const notable = z.object({
 });
 
 const searchHit = titled.extend({
-  /** An interaction has the Person's name as its title. */
-  kind: z.enum(["topic", "neurobit", "person", "interaction"]),
+  /** An interaction has the Person's name as its title. A newer LifeOS may find other kinds. */
+  kind: z.enum(["topic", "neurobit", "person", "action", "interaction", "other"]).catch("other"),
   /** A line of its text, or empty. */
   excerpt: z.string(),
   person_id: z.string().nullable(),
   on: z.string().nullable(),
+  /** Where an Action is, and `null` for anything else. */
+  action: actionPlace.nullable().default(null),
 });
 
 const oneNeuroBit = only("neurobit", neurobit);

@@ -220,7 +220,6 @@ const CALLS: &[(&str, Use)] = &[
             "person edit",
             "person list",
             "person show",
-            "search",
             "topic list",
         ]),
     ),
@@ -240,7 +239,6 @@ const CALLS: &[(&str, Use)] = &[
             "neurobit rate",
             "neurobit show",
             "neurobit stage",
-            "search",
         ]),
     ),
     ("ListNeuroBitSummaries", By(&["action list"])),
@@ -252,7 +250,6 @@ const CALLS: &[(&str, Use)] = &[
             "today",
             "action list",
             "person list",
-            "search",
             "topic show",
             "interaction list",
             "interaction add",
@@ -264,17 +261,14 @@ const CALLS: &[(&str, Use)] = &[
     ("EditInteraction", By(&["interaction edit"])),
     (
         "ListInteractions",
-        By(&[
-            "search",
-            "topic show",
-            "interaction list",
-            "interaction edit",
-        ]),
+        By(&["topic show", "interaction list", "interaction edit"]),
     ),
     ("MarkNotable", By(&["notable mark"])),
     ("EditNotable", By(&["notable edit"])),
     ("UnmarkNotable", By(&["notable unmark"])),
     ("ListNotables", By(&["notable list", "notable unmark"])),
+    // Across the zones
+    ("Search", By(&["search"])),
 ];
 
 #[test]

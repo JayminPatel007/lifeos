@@ -4,7 +4,7 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 
 | Command | Does |
 | --- | --- |
-| `lifeos search '<words>'` | Finds Topics, NeuroBits, People, and interactions with every word in the title or the text |
+| `lifeos search '<words>'` | Finds Topics, NeuroBits, People, Actions, and interactions with every word in the title or the text |
 | `lifeos topic list` | Lists every Topic with its id, and how many Goals, Actions, NeuroBits, and People link to it |
 | `lifeos topic show <id>` | Shows a Topic and everything that links to it |
 | `lifeos topic create '<title>'` | Creates a Topic. `--description '<text>'` |
@@ -54,7 +54,9 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 }
 ```
 
-- `search` prints `hits`, those with the words in the title first. Each has `kind` (`topic`, `neurobit`, `person`, or `interaction`), `id`, `title`, and `excerpt`, a line of the text. An interaction has the Person's name as its `title`, and also `person_id` and `on`. Run `show` for the whole text, or `person show <person_id>` for an interaction.
+- `search` prints `hits`, those with the words in the title first, and `total`. With more than 200, `hits` has the first 200, so add a word. Each has `kind` (`topic`, `neurobit`, `person`, `action`, or `interaction`), `id`, `title`, and `excerpt`, a line of the text. Run `show` for the whole text of a Topic, a NeuroBit, or a Person.
+  - An action has `action`, with its `state`, `do_date`, `waiting_since`, `completed_on`, and `dropped_on`. Open ones come first. The title of a Routine finds only its latest Action.
+  - An interaction has the Person's name as its `title`, and also `person_id` and `on`. `person show <person_id>` has the whole note.
 - `topic show` prints `topic`, `goals`, `open_actions`, `recent_done` (the last 30 days), `neurobits`, `people`, and `interactions`, which have no notes there.
 - `person show` prints `person`, with `name`, `note`, `topics`, and `version`, and `interactions`, newest first. After a change there are no `interactions`.
 - `action topics` and `goal topics` print the changed `action` or `goal`, with its `topic_ids`.
@@ -65,7 +67,7 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 
 ## Rules
 
-- When the user half remembers something, use `search` with one or two words of it. It does not look through Actions, Goals, or reflections.
+- When the user half remembers something, use `search` with one or two words of it. It does not look through Goals, Projects, Routines, reflections, or reviews.
 - People, interactions, and notes are private. Read them only when the request needs them, and do not copy them into other tools or files. `person list` is enough to find an id. `search` also shows lines of them.
 - Ask before you remove a Notable mark. Its note goes with it, and marking the item again puts it on the new day.
 - Ask before you replace a text that the user wrote. To add to it, use `--append`.

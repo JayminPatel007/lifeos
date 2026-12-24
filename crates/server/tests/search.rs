@@ -1,0 +1,91 @@
+//! Search through the real `server` binary and the gRPC client.
+
+mod common;
+
+use common::{ServerProcess, TestDatabase};
+use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::focus_service_client::FocusServiceClient;
+use proto::lifeos::v1::search_hit::Item;
+use proto::lifeos::v1::search_service_client::SearchServiceClient;
+use proto::lifeos::v1::{
+    AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest, CreateRoutineRequest,
+    Priority, SearchHit, SearchRequest,
+};
+use tonic::Code;
+use tonic::transport::Channel;
+use uuid::Uuid;
+
+async fn search(client: &mut SearchServiceClient<Channel>, query: &str) -> Vec<SearchHit> {
+    let request = SearchRequest {
+        query: query.into(),
+    };
+    client.search(request).await.unwrap().into_inner().hits
+}
+
+#[tokio::test]
+async fn a_query_needs_a_word() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let url = format!("http://{}", server.addr);
+    let mut client = SearchServiceClient::connect(url).await.unwrap();
+
+    for blank in ["", " \n", "\u{301}"] {
+        let request = SearchRequest {
+            query: blank.into(),
+        };
+        let refused = client.search(request).await.unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument, "{blank:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_title_of_a_routine_finds_one_of_its_actions() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let url = format!("http://{}", server.addr);
+    let mut alignment = AlignmentServiceClient::connect(url.clone()).await.unwrap();
+    let mut focus = FocusServiceClient::connect(url.clone()).await.unwrap();
+    let mut client = SearchServiceClient::connect(url).await.unwrap();
+    let id = || Uuid::now_v7().to_string();
+    let (aspiration_id, goal_id, routine_id) = (id(), id(), id());
+    let aspiration = CreateAspirationRequest {
+        id: aspiration_id.clone(),
+        title: "Health that lasts".into(),
+        why: String::new(),
+    };
+    alignment.create_aspiration(aspiration).await.unwrap();
+    let goal = CreateGoalRequest {
+        id: goal_id.clone(),
+        aspiration_id,
+        title: "Half marathon".into(),
+        target: "2027-06-30".into(),
+        created_on: "2027-01-04".into(),
+    };
+    alignment.create_goal(goal).await.unwrap();
+    let routine = CreateRoutineRequest {
+        id: routine_id.clone(),
+        goal_id,
+        title: "Morning run".into(),
+        ..CreateRoutineRequest::default()
+    };
+    alignment.create_routine(routine).await.unwrap();
+    for today in ["2027-01-11", "2027-01-13", "2027-01-12"] {
+        let request = AddRoutineTodayRequest {
+            routine_id: routine_id.clone(),
+            action_id: id(),
+            today: today.into(),
+            priority: Priority::P2.into(),
+        };
+        focus.add_routine_today(request).await.unwrap();
+    }
+
+    let hits = search(&mut client, "run").await;
+
+    let days: Vec<_> = (hits.iter())
+        .map(|hit| match &hit.item {
+            Some(Item::Action(action)) => action.do_date.as_str(),
+            other => panic!("{other:?} is no Action"),
+        })
+        .collect();
+    assert_eq!(days, ["2027-01-13"]);
+}

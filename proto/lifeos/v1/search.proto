@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package lifeos.v1;
+
+// Finds what you half remember, across the zones. The app, the command line,
+// and Raycast all ask here, so that they find the same in the same order.
+//
+// Every date is a string in YYYY-MM-DD form, such as "2027-01-11".
+service SearchService {
+  // What has every word of `query` in its title or its texts, in any order,
+  // also inside a longer word. Case and accents do not matter. A query
+  // without a word fails with INVALID_ARGUMENT.
+  //
+  // What has every word in its title comes first. Then it goes by kind:
+  // Topics, NeuroBits, and People by title, then open Actions, the earliest
+  // Do Date first, then done and dropped Actions and interactions, the latest
+  // first.
+  //
+  // The name of a Person finds that Person, and not each of their
+  // interactions. The title of a Routine finds the Action with its latest Do
+  // Date, and not each one. An interaction or such an Action is also found by
+  // a word of its own note.
+  rpc Search(SearchRequest) returns (SearchResponse);
+}
+
+message SearchRequest {
+  string query = 1;
+}
+
+message SearchResponse {
+  // The first 200.
+  repeated SearchHit hits = 1;
+  // How many there are in all.
+  uint32 total = 2;
+}
+
+message SearchHit {
+  // An interaction has the name of its Person.
+  string title = 1;
+  // One line of its text, from just before the first word that was found, of
+  // at most 160 characters. Empty when it has no text.
+  string excerpt = 2;
+  oneof item {
+    string topic_id = 3;
+    string neurobit_id = 4;
+    string person_id = 5;
+    FoundAction action = 6;
+    FoundInteraction interaction = 7;
+  }
+}
+
+// Open when it has neither `completed_on` nor `dropped_on`.
+message FoundAction {
+  string id = 1;
+  string do_date = 2;
+  optional string completed_on = 3;
+  optional string dropped_on = 4;
+  // The day an open Action began to wait for someone else.
+  optional string waiting_since = 5;
+}
+
+message FoundInteraction {
+  string id = 1;
+  string person_id = 2;
+  string on = 3;
+}

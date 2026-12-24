@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- `lifeos search` finds Actions too, of any day, by a word of the title or the note. It says of each whether it is open, waiting, done, or dropped, and on which day. **Search Knowledge** in Raycast lists them, and opens one to complete or reopen it. Install the Raycast extension again to use it with this version. ([#217])
 - LifeOS can remind you at the time of an Action with a notification of macOS. It is off until you choose **Remind me at the time of each Action**, in the ⋯ menu of an Action with a time or in the **LifeOS** menu, and macOS asks for permission then. A reminder follows its Action when you move it, and goes when you complete or drop it or mark it as waiting. Only the installed app gives them. ([#185])
 - New Action reads a day and a time at the end of the title, such as “Call the bank tomorrow at 3 pm”. The field shows what it read before you press Return, and a click on that keeps the words in the title. Words that belong to it stay, as in “Watch Freaky Friday”. [How LifeOS reads a date or a time](docs/dates.md#in-a-new-action) has the rule. ([#182])
 - An Action can have a deadline beside its Do Date. The row says “Due 5 Feb” when that is at most a week away or the Action is planned for after it, and “Was due 5 Feb” once it has passed. It is beside the time in the ⋯ menu, and `lifeos action deadline` sets it. ([#231])
@@ -294,6 +295,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
+[#217]: https://github.com/JayminPatel007/lifeos/issues/217
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224

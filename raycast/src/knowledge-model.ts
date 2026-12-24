@@ -1,5 +1,7 @@
 import { dateInWords } from "./dates.ts";
 import type {
+  ActionPlace,
+  ListedAction,
   ListedNeuroBit,
   ListedPerson,
   ListedTopic,
@@ -89,7 +91,11 @@ export function filtered(collections: Collections, filter: Filter): Collections 
   return { neurobits: [], people: [], topics: [], [filter]: collections[filter] };
 }
 
+/** An Action that a search found. */
+export type FoundAction = { id: string; title: string } & ActionPlace;
+
 export interface Found extends Collections {
+  actions: (FoundAction & { excerpt: string })[];
   interactions: SearchHit[];
   /** The line of text that a search found, by id. */
   excerpts: Map<string, string>;
@@ -116,9 +122,19 @@ export function found(
     neurobits: withLinked(neurobits),
     people: withLinked(people),
     topics: ofHits(topics),
+    actions: hits.flatMap(({ id, title, excerpt, action }) =>
+      action ? [{ id, title, excerpt, ...action }] : [],
+    ),
     interactions: hits.filter(({ kind }) => kind === "interaction"),
     excerpts: new Map(hits.map(({ id, excerpt }) => [id, excerpt])),
   };
+}
+
+/** The day of an Action, and whether it is over or waits. */
+export function actionPlace({ state, ...action }: ActionPlace): string {
+  const ended = action.completed_on ?? action.dropped_on;
+  if (ended) return `${state === "done" ? "Done" : "Dropped"} ${dateInWords(ended)}`;
+  return `${action.waiting_since ? "Waiting, " : ""}${dateInWords(action.do_date)}`;
 }
 
 /** How much links to a Topic, without what nothing of links to it. */
@@ -135,6 +151,10 @@ export function linkCounts({ goals, actions, neurobits, people }: ListedTopic): 
 
 const counted = (count: number, one: string, many: string) =>
   count === 0 ? "" : `${count} ${count === 1 ? one : many}`;
+
+export function actionMarkdown({ title, note }: ListedAction): string {
+  return `# ${plain(title)}\n\n${plain(note) || "No note."}`;
+}
 
 export function neurobitMarkdown({ title, body }: NeuroBit): string {
   return `# ${plain(title)}\n\n${plain(body) || "No text."}`;

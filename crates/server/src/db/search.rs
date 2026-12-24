@@ -1,0 +1,115 @@
+use chrono::NaiveDate;
+use domain::{ActionState, SearchEntry, SearchItem, SearchRepository};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+pub struct PgSearch {
+    pool: PgPool,
+}
+
+type InteractionRow = (Uuid, Uuid, String, NaiveDate, String);
+
+#[derive(sqlx::FromRow)]
+struct ActionRow {
+    id: Uuid,
+    title: String,
+    note: String,
+    routine_id: Option<Uuid>,
+    do_date: NaiveDate,
+    completed_on: Option<NaiveDate>,
+    dropped_on: Option<NaiveDate>,
+    waiting_since: Option<NaiveDate>,
+}
+
+impl PgSearch {
+    pub fn new(pool: PgPool) -> Self {
+        PgSearch { pool }
+    }
+}
+
+impl SearchRepository for PgSearch {
+    type Error = sqlx::Error;
+
+    /// Reads every text, because Postgres does not know what the domain takes
+    /// for the same letter. `search_perf` measures it. The reads share one
+    /// connection, so that a search while someone types leaves the rest of
+    /// the pool alone.
+    async fn entries(&self) -> Result<Vec<SearchEntry>, sqlx::Error> {
+        let mut db = self.pool.acquire().await?;
+        let topics: Vec<(Uuid, String, String)> =
+            sqlx::query_as("SELECT id, title, description FROM topics")
+                .fetch_all(&mut *db)
+                .await?;
+        let bits: Vec<(Uuid, String, String, String)> =
+            sqlx::query_as("SELECT id, title, body, url FROM neurobits")
+                .fetch_all(&mut *db)
+                .await?;
+        let people: Vec<(Uuid, String, String)> =
+            sqlx::query_as("SELECT id, name, note FROM people")
+                .fetch_all(&mut *db)
+                .await?;
+        let actions: Vec<ActionRow> = sqlx::query_as(
+            "SELECT id, title, note, routine_id, do_date, completed_on, dropped_on, waiting_since \
+             FROM actions",
+        )
+        .fetch_all(&mut *db)
+        .await?;
+        let interactions: Vec<InteractionRow> = sqlx::query_as(
+            "SELECT i.id, i.person_id, p.name, i.on_date, i.note \
+             FROM interactions i JOIN people p ON p.id = i.person_id",
+        )
+        .fetch_all(&mut *db)
+        .await?;
+
+        let mut entries = Vec::new();
+        entries.extend(topics.into_iter().map(|(id, title, text)| SearchEntry {
+            item: SearchItem::Topic(id.into()),
+            title,
+            texts: vec![text],
+        }));
+        entries.extend(bits.into_iter().map(|(id, title, body, url)| SearchEntry {
+            item: SearchItem::NeuroBit(id.into()),
+            title,
+            texts: vec![body, url],
+        }));
+        entries.extend(people.into_iter().map(|(id, title, text)| SearchEntry {
+            item: SearchItem::Person(id.into()),
+            title,
+            texts: vec![text],
+        }));
+        entries.extend(actions.into_iter().map(action_entry));
+        entries.extend(
+            interactions
+                .into_iter()
+                .map(|(id, person, title, on, text)| SearchEntry {
+                    item: SearchItem::Interaction {
+                        id: id.into(),
+                        person: person.into(),
+                        on,
+                    },
+                    title,
+                    texts: vec![text],
+                }),
+        );
+        Ok(entries)
+    }
+}
+
+fn action_entry(row: ActionRow) -> SearchEntry {
+    let state = match (row.completed_on, row.dropped_on) {
+        (Some(completed_on), _) => ActionState::Done { completed_on },
+        (None, Some(dropped_on)) => ActionState::Dropped { dropped_on },
+        (None, None) => ActionState::Open,
+    };
+    SearchEntry {
+        item: SearchItem::Action {
+            id: row.id.into(),
+            routine: row.routine_id.map(Into::into),
+            do_date: row.do_date,
+            waiting_since: row.waiting_since.filter(|_| state == ActionState::Open),
+            state,
+        },
+        title: row.title,
+        texts: vec![row.note],
+    }
+}

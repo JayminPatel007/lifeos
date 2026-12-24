@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { save, settle, type Draft } from "../src/draft.ts";
+import { found } from "../src/knowledge-model.ts";
 import type { NewNeuroBit } from "../src/lifeos.ts";
 import { errorOf, startLifeOs, TODAY, valueOf } from "./real-server.ts";
 
@@ -275,6 +276,30 @@ test("a search finds a word in a text, also one that looks like a flag", async (
     [["neurobit", sent.id, sent.body]],
   );
   assert.deepEqual(valueOf(await lifeos.search("swimming")), []);
+});
+
+test("a found Action opens with its note, also when it is done", async () => {
+  const add = (title: string, ...flags: string[]): string =>
+    elsewhere("action", "add", title, ...flags).action.id;
+  const open = add("Send the invites", "--do", "2027-03-01", "--note", "Ask Omar\nfirst");
+  const done = add("Design the invites", "--do", "2027-01-04");
+  elsewhere("action", "complete", done, "--on", "2027-01-05");
+
+  const { actions } = found(
+    { neurobits: [], people: [], topics: [] },
+    valueOf(await lifeos.search("invites")),
+    "invites",
+  );
+
+  assert.deepEqual(
+    actions.map((action) => [action.id, action.state, action.excerpt]),
+    [
+      [open, "open", "Ask Omar first"],
+      [done, "done", ""],
+    ],
+  );
+  assert.equal(valueOf(await lifeos.action(actions[0]!)).note, "Ask Omar\nfirst");
+  assert.equal(valueOf(await lifeos.action(actions[1]!)).completed_on, "2027-01-05");
 });
 
 test("an interaction is logged once, and shows on the Person's page", async () => {

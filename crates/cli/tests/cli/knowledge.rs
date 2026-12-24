@@ -701,7 +701,7 @@ async fn a_search_finds_a_word_in_every_title_and_text() {
     let hit = |kind: &str, id: &str, title: &str, excerpt: &str| {
         json!({
             "kind": kind, "id": id, "title": title, "excerpt": excerpt,
-            "person_id": null, "on": null,
+            "person_id": null, "on": null, "action": null,
         })
     };
     let mut talked = hit("interaction", &talk, "Ana", "Lent me her HEART-RATE strap");
@@ -712,6 +712,7 @@ async fn a_search_finds_a_word_in_every_title_and_text() {
         json!({
             "schema_version": 1,
             "query": "heart-rate",
+            "total": 5,
             "hits": [
                 hit("neurobit", &named, "Heart-rate log", ""),
                 hit("topic", &topic, "Running", "Heart-rate zones"),
@@ -727,7 +728,77 @@ async fn a_search_finds_a_word_in_every_title_and_text() {
     );
     assert_eq!(
         life.run(&["search", "swimming"]).stdout,
-        "Nothing in Knowledge has \"swimming\".\n"
+        "Nothing has \"swimming\".\n"
+    );
+}
+
+#[tokio::test]
+async fn a_search_finds_actions_and_says_what_became_of_each() {
+    let life = LifeOs::start().await;
+    let add =
+        |title: &str, on: &str| id_in(&life.json(&["action", "add", title, "--do", on]), "action");
+    let sent = add("Send the first invites", YESTERDAY);
+    let later = add("Send the beta invites", "2027-01-20");
+    let quote = add("Ask the printer for a quote", TODAY);
+    let party = add("Invites for the party", TODAY);
+    life.json(&["action", "complete", &sent, "--on", YESTERDAY]);
+    life.json(&["action", "drop", &party]);
+    life.json(&["action", "wait", &quote]);
+    life.json(&["action", "note", &quote, "200 invites\non thick paper"]);
+
+    let found = life.json(&["search", "invites"]);
+
+    let action = |id: &str, title: &str, excerpt: &str, changes: &[(&str, &str)]| {
+        let mut place = json!({
+            "state": "open", "do_date": TODAY,
+            "waiting_since": null, "completed_on": null, "dropped_on": null,
+        });
+        for (field, value) in changes {
+            place[*field] = json!(value);
+        }
+        json!({
+            "kind": "action", "id": id, "title": title, "excerpt": excerpt,
+            "person_id": null, "on": null, "action": place,
+        })
+    };
+    let done = [
+        ("state", "done"),
+        ("do_date", YESTERDAY),
+        ("completed_on", YESTERDAY),
+    ];
+    assert_eq!(
+        found["hits"],
+        json!([
+            action(
+                &later,
+                "Send the beta invites",
+                "",
+                &[("do_date", "2027-01-20")]
+            ),
+            action(
+                &party,
+                "Invites for the party",
+                "",
+                &[("state", "dropped"), ("dropped_on", TODAY)]
+            ),
+            action(&sent, "Send the first invites", "", &done),
+            action(
+                &quote,
+                "Ask the printer for a quote",
+                "200 invites on thick paper",
+                &[("waiting_since", TODAY)]
+            ),
+        ])
+    );
+    assert_eq!(
+        life.run(&["search", "invites"]).stdout,
+        format!(
+            "{later}  action       Send the beta invites  [for 2027-01-20]\n\
+             {party}  action       Invites for the party  [dropped {TODAY}]\n\
+             {sent}  action       Send the first invites  [done {YESTERDAY}]\n\
+             {quote}  action       Ask the printer for a quote  [for {TODAY}, waiting since {TODAY}]\n    \
+             200 invites on thick paper\n"
+        )
     );
 }
 
