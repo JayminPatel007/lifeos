@@ -375,6 +375,8 @@ message Routine {
   // The day of every month it does so instead, 1 to 31. In a month without
   // that day, it is the last one, so 31 is the last day of every month.
   optional uint32 month_day = 6;
+  // The day it was created, as the client's calendar had it.
+  string created_on = 7;
 }
 
 message CreateRoutineRequest {
@@ -385,6 +387,9 @@ message CreateRoutineRequest {
   repeated uint32 weekdays = 4;
   // As in Routine. INVALID_ARGUMENT together with `weekdays`.
   optional uint32 month_day = 5;
+  // Today, in the client's calendar. A retry may send another day: the
+  // stored one stays.
+  string created_on = 6;
 }
 
 message CreateRoutineResponse {

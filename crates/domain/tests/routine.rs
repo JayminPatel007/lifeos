@@ -16,6 +16,7 @@ fn routine(goal: GoalId, title: &str) -> Routine {
         goal,
         Title::parse(title).unwrap(),
         RoutineDays::NONE,
+        date(2027, 1, 4),
     )
 }
 
@@ -28,7 +29,9 @@ fn a_created_routine_is_active_with_the_given_fields() {
         goal,
         Title::parse("Morning run").unwrap(),
         RoutineDays::NONE,
+        date(2027, 1, 4),
     );
+    assert_eq!(r.created_on(), date(2027, 1, 4));
     assert_eq!(r.id(), id);
     assert_eq!(r.goal(), goal);
     assert_eq!(r.title().as_str(), "Morning run");
@@ -93,9 +96,16 @@ fn matches_creation_ignores_the_status_and_compares_the_rest() {
         r.goal(),
         Title::parse("Evening run").unwrap(),
         r.days(),
+        r.created_on(),
     );
     assert!(!r.matches_creation(&retitled));
-    let moved = Routine::create(r.id(), GoalId::new(), r.title().clone(), r.days());
+    let moved = Routine::create(
+        r.id(),
+        GoalId::new(),
+        r.title().clone(),
+        r.days(),
+        r.created_on(),
+    );
     assert!(!r.matches_creation(&moved));
 }
 
@@ -174,7 +184,13 @@ fn routines_of_goals_not_shown_are_left_out() {
 fn on(days: &[u32]) -> Routine {
     let days = RoutineDays::from_fields(days.iter().copied(), None).unwrap();
     let title = Title::parse("Spanish").unwrap();
-    Routine::create(RoutineId::new(), GoalId::new(), title, days)
+    Routine::create(
+        RoutineId::new(),
+        GoalId::new(),
+        title,
+        days,
+        date(2027, 1, 4),
+    )
 }
 
 #[test]
@@ -255,7 +271,13 @@ fn an_edit_changes_the_title_and_the_days() {
 fn monthly(day: u32, first: NaiveDate, last: NaiveDate) -> Vec<NaiveDate> {
     let days = RoutineDays::from_fields([], Some(day)).unwrap();
     let title = Title::parse("Pay rent").unwrap();
-    let mut r = Routine::create(RoutineId::new(), GoalId::new(), title, days);
+    let mut r = Routine::create(
+        RoutineId::new(),
+        GoalId::new(),
+        title,
+        days,
+        date(2027, 1, 4),
+    );
     (first.iter_days().take_while(|date| *date <= last))
         .filter_map(|date| r.plan(ActionId::new(), GoalStatus::Active, date))
         .map(|action| action.do_date())
@@ -288,7 +310,13 @@ fn a_monthly_routine_comes_on_its_day_and_on_the_last_one_of_a_shorter_month() {
 fn rent(day: u32) -> Routine {
     let days = RoutineDays::from_fields([], Some(day)).unwrap();
     let title = Title::parse("Pay rent").unwrap();
-    Routine::create(RoutineId::new(), GoalId::new(), title, days)
+    Routine::create(
+        RoutineId::new(),
+        GoalId::new(),
+        title,
+        days,
+        date(2027, 1, 4),
+    )
 }
 
 /// The day of the Action that `routine` brings when LifeOS is opened on `today`.

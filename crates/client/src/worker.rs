@@ -506,6 +506,7 @@ fn run(
                     title: routine.title().as_str().to_owned(),
                     weekdays: routine.days().weekdays().iso_numbers().collect(),
                     month_day: routine.days().month_day().map(MonthDay::number),
+                    created_on: format_date(routine.created_on()),
                 };
                 let result = runtime.block_on(alignment.create_routine(request));
                 Reply::RoutineCreated(routine.id(), result.map(drop).map_err(user_message))
@@ -1853,6 +1854,7 @@ fn parse_routine(routine: pb::Routine) -> Result<Routine, String> {
         parse_title(&routine.title)?,
         status,
         RoutineDays::from_fields(routine.weekdays, routine.month_day).map_err(|e| e.to_string())?,
+        parse_date(&routine.created_on)?,
         // The server plans. This client only shows.
         None,
     ))

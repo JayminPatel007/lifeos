@@ -74,7 +74,7 @@ private struct Four {
 
 /// What the Routine has on that day already does not stop the others.
 @MainActor @Test func whatCannotGoStaysSelectedAndSaysWhy() async throws {
-    let run = Routine(id: RecordID(), goal: RecordID(), title: "Easy run", status: .active)
+    let run = Routine(id: RecordID(), goal: RecordID(), title: "Easy run", status: .active, createdOn: thursday)
     let (missed, today) = (try action("Run", on: thursday.adding(-1), link: .routine(run.id)), try action("Run", link: .routine(run.id)))
     let late = try action("Late", on: thursday.adding(-2))
     let server = FakeServer(

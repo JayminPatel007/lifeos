@@ -409,8 +409,9 @@ where
         goal: GoalId,
         title: Title,
         days: RoutineDays,
+        created_on: NaiveDate,
     ) -> Result<Routine, AlignmentError> {
-        let routine = Routine::create(id, goal, title, days);
+        let routine = Routine::create(id, goal, title, days, created_on);
         match self.routines.insert(&routine).await.map_err(storage)? {
             ChildInsert::Stored => Ok(routine),
             ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),

@@ -125,6 +125,23 @@ extension Scenario {
         try app.see("Compare three races, planned for Wednesday, 3 February")
         try app.see(unserved)
         try app.gone(stalled)
+
+        print("a Routine that is never done")
+        let run = try await life().alignment.goals.first { $0.title == "Run a 10K under 60 minutes" }!
+        try await repository.create(
+            Routine(id: RecordID(), goal: run.id, title: "Stretch", status: .active, createdOn: today.adding(-28)))
+        // Another screen reads again.
+        try app.press("Day")
+        try app.press("Week")
+        try app.press("1 Routine that is not done")
+        try app.see("Never done")
+        try shoot(app, "planning-idle-routine")
+        try app.press("Set days for Stretch")
+        try app.see("Edit Routine")
+        try app.press("Wednesday")
+        try app.press("Save")
+        try app.gone("1 Routine that is not done")
+
         try app.press(unserved)
         try app.see("No active Goal")
         try shoot(app, "planning-review-list")

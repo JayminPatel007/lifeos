@@ -73,6 +73,7 @@ fn create_request(goal_id: &str, title: &str) -> CreateRoutineRequest {
         title: title.into(),
         weekdays: vec![],
         month_day: None,
+        created_on: "2027-01-04".into(),
     }
 }
 
@@ -335,7 +336,12 @@ async fn create_routine_is_idempotent_and_refuses_a_changed_retry() {
 
     let first = c.alignment.create_routine(req.clone()).await.unwrap();
     set_status(&mut c, &req.id, RoutineStatus::Paused).await;
-    let retried = c.alignment.create_routine(req.clone()).await.unwrap();
+    // A retry after midnight has another day.
+    let tomorrow = CreateRoutineRequest {
+        created_on: "2027-01-05".into(),
+        ..req.clone()
+    };
+    let retried = c.alignment.create_routine(tomorrow).await.unwrap();
     let changed = c
         .alignment
         .create_routine(CreateRoutineRequest {
@@ -349,6 +355,7 @@ async fn create_routine_is_idempotent_and_refuses_a_changed_retry() {
     assert_eq!(first.status(), RoutineStatus::Active);
     let retried = retried.into_inner().routine.unwrap();
     assert_eq!(retried.status(), RoutineStatus::Paused);
+    assert_eq!(retried.created_on, "2027-01-04");
     assert_eq!(changed.code(), Code::AlreadyExists, "{changed:?}");
     let view = dashboard(&mut c, &aspiration).await;
     assert_eq!(view.goals[0].routines, [retried]);

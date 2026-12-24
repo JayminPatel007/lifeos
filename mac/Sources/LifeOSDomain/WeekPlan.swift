@@ -37,12 +37,19 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
     }
     /// What the review of the week from `monday` has under this step. `nil` when there is nothing to lead to.
     public func finding(in life: LifeData, week monday: Day) -> Finding? {
-        let scope: Gap.Scope, one: String, many: String
+        let scope: Gap.Scope, text: String
+        func counted(_ count: Int, _ one: String, _ many: String) -> String? { count == 0 ? nil : "\(count) \(count == 1 ? one : many)" }
         switch self {
         case .aspirationsWithoutGoal:
-            (scope, one, many) = (.aspirationsWithoutGoal, "aspiration without an active Goal", "aspirations without an active Goal")
+            scope = .aspirationsWithoutGoal
+            text = counted(life.gaps(scope).count, "aspiration without an active Goal", "aspirations without an active Goal") ?? ""
         case .stalledProjects:
-            (scope, one, many) = (.stalledProjects, "Project with no next Action", "Projects with no next Action")
+            scope = .standingStill
+            let projects = life.gaps(scope).count { if case .stalledProject = $0 { true } else { false } }
+            text = [
+                counted(projects, "Project with no next Action", "Projects with no next Action"),
+                counted(life.gaps(scope).count - projects, "Routine that is not done", "Routines that are not done"),
+            ].compactMap { $0 }.joined(separator: ", ")
         case .planNextWeek:
             let next = monday.adding(7)
             guard next.adding(6) >= life.today else { return nil }
@@ -54,7 +61,7 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
         case .pillars, .priorities: return nil
         }
         let count = life.gaps(scope).count
-        return count == 0 ? nil : Finding(place: .gaps(scope), count: count, text: "\(count) \(count == 1 ? one : many)")
+        return count == 0 ? nil : Finding(place: .gaps(scope), count: count, text: text)
     }
 }
 

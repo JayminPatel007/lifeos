@@ -457,12 +457,13 @@ impl PgRoutines {
 /// The columns of a `RoutineRow` for the Routine `r`.
 macro_rules! routine_columns {
     () => {
-        "r.id, r.goal_id, r.title, r.status, r.weekdays, r.month_day, r.planned_through"
+        "r.id, r.goal_id, r.title, r.status, r.weekdays, r.month_day, r.created_on, \
+         r.planned_through"
     };
 }
 
 /// A Routine's row: id, goal id, title, status, days of the week, day of the
-/// month, last planned day.
+/// month, day of creation, last planned day.
 type RoutineRow = (
     Uuid,
     Uuid,
@@ -470,6 +471,7 @@ type RoutineRow = (
     String,
     Vec<i16>,
     Option<i16>,
+    NaiveDate,
     Option<NaiveDate>,
 );
 
@@ -490,8 +492,8 @@ impl RoutineRepository for PgRoutines {
 
     async fn insert(&self, routine: &Routine) -> Result<ChildInsert, DbError> {
         let result = sqlx::query(
-            "INSERT INTO routines (id, goal_id, title, status, weekdays, month_day, planned_through) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO routines (id, goal_id, title, status, weekdays, month_day, created_on, planned_through) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(routine.id()))
         .bind(Uuid::from(routine.goal()))
@@ -499,6 +501,7 @@ impl RoutineRepository for PgRoutines {
         .bind(routine_status_column(routine.status()))
         .bind(weekdays_column(routine.days()))
         .bind(month_day_column(routine.days()))
+        .bind(routine.created_on())
         .bind(routine.planned_through())
         .execute(&self.pool)
         .await;
@@ -690,7 +693,7 @@ fn parse_project((id, goal, title, target, status): ChildRow) -> Result<Project,
 }
 
 fn parse_routine(
-    (id, goal, title, status, weekdays, month_day, planned_through): RoutineRow,
+    (id, goal, title, status, weekdays, month_day, created_on, planned_through): RoutineRow,
 ) -> Result<Routine, DbError> {
     const KIND: &str = "Routine";
     let title = parse_title(KIND, id, &title)?;
@@ -705,6 +708,7 @@ fn parse_routine(
         title,
         status,
         days,
+        created_on,
         planned_through,
     ))
 }

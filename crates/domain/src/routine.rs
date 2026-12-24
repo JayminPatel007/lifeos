@@ -24,13 +24,28 @@ pub struct Routine {
     title: Title,
     status: RoutineStatus,
     days: RoutineDays,
+    created_on: NaiveDate,
     /// The last day that is done with: it came, or it was passed over.
     planned_through: Option<NaiveDate>,
 }
 
 impl Routine {
-    pub fn create(id: RoutineId, goal: GoalId, title: Title, days: RoutineDays) -> Self {
-        Self::restore(id, goal, title, RoutineStatus::Active, days, None)
+    pub fn create(
+        id: RoutineId,
+        goal: GoalId,
+        title: Title,
+        days: RoutineDays,
+        created_on: NaiveDate,
+    ) -> Self {
+        Self::restore(
+            id,
+            goal,
+            title,
+            RoutineStatus::Active,
+            days,
+            created_on,
+            None,
+        )
     }
 
     pub fn restore(
@@ -39,6 +54,7 @@ impl Routine {
         title: Title,
         status: RoutineStatus,
         days: RoutineDays,
+        created_on: NaiveDate,
         planned_through: Option<NaiveDate>,
     ) -> Self {
         Self {
@@ -47,6 +63,7 @@ impl Routine {
             title,
             status,
             days,
+            created_on,
             planned_through,
         }
     }
@@ -73,13 +90,18 @@ impl Routine {
         self.days
     }
 
+    pub fn created_on(&self) -> NaiveDate {
+        self.created_on
+    }
+
     pub fn planned_through(&self) -> Option<NaiveDate> {
         self.planned_through
     }
 
     /// True when `other` carries the id, Goal, title and days that created
     /// `self`, so a create of `other` is a retry of that create. The status
-    /// is not compared: a retry after a pause still matches.
+    /// is not compared: a retry after a pause still matches. Neither is the day,
+    /// so a retry after midnight does too.
     pub fn matches_creation(&self, other: &Routine) -> bool {
         self.id == other.id
             && self.goal == other.goal

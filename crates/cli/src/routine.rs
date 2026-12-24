@@ -162,6 +162,7 @@ impl RoutineCommand {
                     title: new.title.as_str().to_owned(),
                     weekdays: days.weekdays().iso_numbers().collect(),
                     month_day: days.month_day().map(MonthDay::number),
+                    created_on: today.to_string(),
                 };
                 let reply = server.call(alignment.create_routine(request)).await;
                 let routine = reply.map_err(|e| e.of_create("Routine", id))?.routine;
@@ -269,6 +270,7 @@ pub struct RoutineView {
     days: Vec<&'static str>,
     /// The day of every month it comes instead, or the last one of a shorter month.
     month_day: Option<u32>,
+    created_on: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -322,6 +324,7 @@ impl RoutineView {
                 .map(|(_, name)| name)
                 .collect(),
             month_day: days.month_day().map(MonthDay::number),
+            created_on: routine.created_on.clone(),
             id: routine.id.clone(),
             title: routine.title.clone(),
         })
@@ -375,11 +378,12 @@ impl View for ShownView {
     fn text(&self) -> String {
         let ListedRoutine { routine, goal } = &self.routine;
         format!(
-            "{}\nId: {}\nStatus: {}\nComes {}\nGoal: {}  {}",
+            "{}\nId: {}\nStatus: {}\nComes {}\nCreated: {}\nGoal: {}  {}",
             OneLine(&routine.title),
             routine.id,
             word(routine.status),
             routine.when(),
+            routine.created_on,
             goal.id,
             OneLine(&goal.title)
         )

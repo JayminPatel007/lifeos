@@ -127,6 +127,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
             "status": "active",
             "days": ["mon", "fri"],
             "month_day": null,
+        "created_on": TODAY,
             "goal_id": goal_id,
         })
     );
@@ -162,6 +163,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                     "status": "active",
                     "days": ["mon", "fri"],
                     "month_day": null,
+        "created_on": TODAY,
                 }],
             }],
         })

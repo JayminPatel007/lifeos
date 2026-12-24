@@ -163,6 +163,7 @@ impl Rig {
             title: "Morning run".into(),
             weekdays: vec![],
             month_day: None,
+            created_on: "2027-01-04".into(),
         };
         self.alignment.create_routine(request).await.unwrap();
         id

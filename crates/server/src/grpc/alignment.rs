@@ -297,9 +297,10 @@ impl AlignmentService for Alignment {
         let goal = parse_uuid("goal_id", &req.goal_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let days = routine_days(req.weekdays, req.month_day)?;
+        let created_on = parse_date("created_on", &req.created_on)?;
         let routine = self
             .zone
-            .create_routine(RoutineId::from(id), goal.into(), title, days)
+            .create_routine(RoutineId::from(id), goal.into(), title, days, created_on)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateRoutineResponse {
@@ -611,5 +612,6 @@ fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
         .into(),
         weekdays: routine.days().weekdays().iso_numbers().collect(),
         month_day: routine.days().month_day().map(MonthDay::number),
+        created_on: format_date(routine.created_on()),
     }
 }

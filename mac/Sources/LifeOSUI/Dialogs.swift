@@ -385,7 +385,8 @@ private struct RoutineForm: View {
             ) {
                 guard let title else { return nil }
                 let routine = Routine(
-                    id: draft.id, goal: goal.id, title: title.text, status: editing?.status ?? .active, days: draft.days)
+                    id: draft.id, goal: goal.id, title: title.text, status: editing?.status ?? .active, days: draft.days,
+                    createdOn: editing?.createdOn ?? store.today)
                 return await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(routine) } else { try await repository.save(routine) }
                 }

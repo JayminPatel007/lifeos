@@ -523,6 +523,7 @@ impl AlignmentApi {
             title: title.to_owned(),
             weekdays: vec![],
             month_day: None,
+            created_on: "2027-01-04".into(),
         };
         self.runtime
             .block_on(self.client.create_routine(request))

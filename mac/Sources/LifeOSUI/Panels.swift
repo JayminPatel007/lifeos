@@ -724,7 +724,7 @@ private struct GapList: View {
                 ForEach(gaps) { gap in
                     if case .stalledProject(let project) = gap, project.id == adding.to {
                         NextAction(store: store, project: project, close: { adding.to = nil }) { adding = Adding(added: $0) }
-                    } else if case .stalledProject(let project) = gap, scope == .stalledProjects {
+                    } else if case .stalledProject(let project) = gap, scope == .standingStill {
                         // Only the weekly review counts these alone, and it goes on after this.
                         GapRow(store: store, life: life, gap: gap) { adding = Adding(to: project.id) }
                     } else {
@@ -822,6 +822,11 @@ struct GapRow: View {
                     if let addHere { addHere() } else { store.planAction(for: project) }
                 }
             case .unplannedGoal(let goal): GoalPlanner(store: store, life: life, goal: goal)
+            case .idleRoutine(let routine, _):
+                TextButton(title: "Set days", name: "Set days for \(routine.title)") {
+                    if let goal = life.alignment.goal(routine.goal) { store.plan(goal, by: .setDays(routine)) }
+                }
+                .disabled(store.isUnreachable)
             case .aspirationWithoutGoal(let aspiration, _):
                 GoalStarter(store: store, alignment: life.alignment, aspiration: aspiration)
             }

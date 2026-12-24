@@ -328,6 +328,7 @@ async fn what_was_last_done_is_found_however_long_ago() {
         title: "Morning run".into(),
         weekdays: vec![],
         month_day: None,
+        created_on: "2027-01-04".into(),
     };
     alignment.create_routine(routine).await.unwrap();
     let run = Uuid::now_v7().to_string();

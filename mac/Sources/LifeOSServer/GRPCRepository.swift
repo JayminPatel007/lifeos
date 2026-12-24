@@ -314,6 +314,7 @@ extension GRPCRepository {
             _ = try await alignment.createRoutine(
                 .with {
                     ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title)
+                    $0.createdOn = routine.createdOn.iso
                     let days = routine.days.fields
                     $0.weekdays = days.weekdays
                     if let day = days.monthDay { $0.monthDay = day }

@@ -128,7 +128,7 @@ private struct World {
     let w = World(), friday = thursday.adding(1)
     let running = Goal(
         id: RecordID(), aspiration: w.health.id, title: "Run", target: Day(iso: "2027-06-30")!, status: .active, createdOn: thursday)
-    let jog = Routine(id: RecordID(), goal: running.id, title: "Jog", status: .active, days: .weekly(Weekdays(iso: [4, 5])))
+    let jog = Routine(id: RecordID(), goal: running.id, title: "Jog", status: .active, days: .weekly(Weekdays(iso: [4, 5])), createdOn: thursday)
     var details = Action.Details()
     details.waitingSince = thursday
     let waits = Action(title: try! Title("waits"), doDate: friday, priority: .p2, details: details)
@@ -374,7 +374,7 @@ private struct World {
     {
         let goal = Goal(
             id: RecordID(), aspiration: w.health.id, title: "G", target: w.run.target, status: status, createdOn: thursday)
-        let routine = Routine(id: RecordID(), goal: goal.id, title: "R", status: routine, days: .weekly(Weekdays(iso: [5])))
+        let routine = Routine(id: RecordID(), goal: goal.id, title: "R", status: routine, days: .weekly(Weekdays(iso: [5])), createdOn: thursday)
         let life = LifeData(
             today: thursday,
             alignment: Alignment(aspirations: [w.health], goals: [goal], projects: [], routines: [routine]),
@@ -532,13 +532,49 @@ private struct World {
     let w = World(), life = w.life()
     #expect(life.gaps(.all) == life.gaps)
     #expect(life.gaps(.aspiration(w.home.id)).map(\.title) == ["Home"])
-    #expect(life.gaps(.stalledProjects).map(\.title) == ["Plan"])
+    #expect(life.gaps(.standingStill).map(\.title) == ["Plan"])
     #expect(life.gaps(.aspirationsWithoutGoal).map(\.title) == ["Home"])
     #expect(ReviewStep.stalledProjects.finding(in: life, week: thursday.monday)?.text == "1 Project with no next Action")
     #expect(ReviewStep.aspirationsWithoutGoal.finding(in: life, week: thursday.monday)?.place == .gaps(.aspirationsWithoutGoal))
     #expect(ReviewStep.pillars.finding(in: life, week: thursday.monday) == nil)
     let planned = w.life([action("next", on: thursday, .project(w.project.id))])
     #expect(ReviewStep.stalledProjects.finding(in: planned, week: thursday.monday) == nil)
+}
+
+@Test func aRoutineWithoutDaysThatIsNotDoneForFourWeeksNeedsAttention() {
+    let w = World(), planned = action("next", on: thursday.adding(3), .project(w.project.id))
+    func gaps(
+        _ status: Routine.Status = .active, days: RoutineDays = .none, madeBefore age: Int = 28, doneBefore: Int? = nil,
+        isOnAList: Bool = false, isPlanned: Bool = true
+    ) -> [Gap] {
+        let routine = Routine(
+            id: RecordID(), goal: w.run.id, title: "Money check", status: status, days: days, createdOn: thursday.adding(-age))
+        let done = doneBefore.map { action("Money check", on: thursday.adding(-$0), done: thursday.adding(-$0), .routine(routine.id)) }
+        let open = !isOnAList ? [] : [action("Money check", on: thursday, .routine(routine.id))]
+        return w.life((isPlanned ? [planned] : []) + open, lastDone: done.map { [$0] } ?? [], routines: [routine])
+            .gaps(.standingStill).filter { if case .idleRoutine = $0 { true } else { false } }
+    }
+    #expect(gaps().map(\.reason) == ["Never done"])
+    #expect(gaps(madeBefore: 90, doneBefore: 28).map(\.reason) == ["Not done since 31 Dec"])
+    #expect(gaps(madeBefore: 27).isEmpty, "a new one had no time to be done")
+    #expect(gaps(madeBefore: 90, doneBefore: 27).isEmpty)
+    #expect(gaps(.paused).isEmpty)
+    #expect(gaps(days: .weekly(Weekdays(iso: [3]))).isEmpty, "it comes by itself, so Day shows it")
+    #expect(gaps(isOnAList: true).isEmpty, "it is on a list")
+    #expect(gaps(isPlanned: false).isEmpty, "the row of its Goal has a button already")
+}
+
+@Test func theReviewNamesProjectsAndRoutinesThatStandStill() {
+    let w = World(), old = thursday.adding(-60)
+    let routines = ["Money check", "Call home"].map {
+        Routine(id: RecordID(), goal: w.sleep.id, title: $0, status: .active, createdOn: old)
+    }
+    let runs = Routine(id: RecordID(), goal: w.sleep.id, title: "Bed", status: .active, days: .weekly(Weekdays(iso: [1])), createdOn: old)
+    let life = w.life(routines: routines + [runs])
+    let finding = ReviewStep.stalledProjects.finding(in: life, week: thursday.monday)
+    #expect(finding?.text == "1 Project with no next Action, 2 Routines that are not done")
+    #expect(finding?.count == 3)
+    #expect(life.gaps(.aspiration(w.health.id)).map(\.title) == ["Plan", "Run", "Money check", "Call home"], "after what has a target")
 }
 
 @Test func theNextStepOfAGoalIsTheNearestToAnAction() {
@@ -716,7 +752,7 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
 
 @Test func aWeeklyReviewListsWhatWasDoneByGoal() {
     let w = World(), monday = thursday.monday
-    let run = Routine(id: RecordID(), goal: w.sleep.id, title: "In bed by ten", status: .active, days: .none)
+    let run = Routine(id: RecordID(), goal: w.sleep.id, title: "In bed by ten", status: .active, days: .none, createdOn: thursday)
     func on(_ day: Int, _ title: String, _ link: Action.Link = .none) -> Action {
         action(title, on: monday, done: monday.adding(day), link)
     }
@@ -740,7 +776,7 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     let bare = w.life([action("late", on: thursday.adding(-2), link), action("today", on: thursday, link)])
     #expect(finding(bare, this) == .init(place: .week(next), count: 2, text: "2 Goals with nothing planned"))
     let sleep = Routine(
-        id: RecordID(), goal: w.sleep.id, title: "In bed by ten", status: .active, days: .weekly(Weekdays(iso: [3])))
+        id: RecordID(), goal: w.sleep.id, title: "In bed by ten", status: .active, days: .weekly(Weekdays(iso: [3])), createdOn: thursday)
     let half = w.life([action("later", on: next.adding(9), link)], routines: [sleep])
     #expect(finding(half, this)?.text == "1 Goal with nothing planned", "what a Routine will bring is planned")
     let full = w.life([action("next", on: next.adding(6), link)], routines: [sleep])
@@ -895,7 +931,7 @@ func aDayThatItsMonthDoesNotHaveIsNamed(text: String, reason: String) throws {
 }
 
 private func spanish(_ w: World, _ days: [Int], _ status: Routine.Status = .active) -> Routine {
-    Routine(id: RecordID(), goal: w.run.id, title: "Spanish", status: status, days: .weekly(Weekdays(iso: days)))
+    Routine(id: RecordID(), goal: w.run.id, title: "Spanish", status: status, days: .weekly(Weekdays(iso: days)), createdOn: thursday)
 }
 private func routineLife(_ w: World, _ routine: Routine, _ actions: [Action] = []) -> LifeData {
     LifeData(
@@ -929,7 +965,7 @@ private func routineLife(_ w: World, _ routine: Routine, _ actions: [Action] = [
 @Test func aMonthlyRoutineComesOnItsDayAndOnTheLastOneOfAShorterMonth() {
     let w = World()
     func monthly(_ day: Int) -> Routine {
-        Routine(id: RecordID(), goal: w.run.id, title: "Pay rent", status: .active, days: .monthly(MonthDay(day)!))
+        Routine(id: RecordID(), goal: w.run.id, title: "Pay rent", status: .active, days: .monthly(MonthDay(day)!), createdOn: thursday)
     }
     func coming(_ day: Int) -> [String] {
         let rent = monthly(day)
@@ -1187,7 +1223,7 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
     func project(_ title: String, _ target: Day, _ status: Project.Status = .active) -> Project {
         Project(id: RecordID(), goal: world.run.id, title: title, target: target, status: status)
     }
-    let routine = Routine(id: RecordID(), goal: world.run.id, title: "Jog", status: .active)
+    let routine = Routine(id: RecordID(), goal: world.run.id, title: "Jog", status: .active, createdOn: thursday)
     let dropped = Goal(id: RecordID(), aspiration: world.health.id, title: "Swim", target: thursday, status: .dropped, createdOn: Day(iso: "2026-12-14")!)
     let life = LifeData(
         today: thursday,

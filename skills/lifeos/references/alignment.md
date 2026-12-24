@@ -69,7 +69,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
       { "id": "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", "title": "Build a base", "status": "active", "target": "2027-03-31" }
     ],
     "routines": [
-      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"], "month_day": null }
+      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"], "month_day": null, "created_on": "2027-01-04" }
     ]
   }
 }

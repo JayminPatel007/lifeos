@@ -52,7 +52,7 @@ private func places(_ selection: ActionSelection?) -> [Int] { rows.indices.filte
     let health = LifeAspiration(id: RecordID(), title: "Health", isActive: true)
     let goal = Goal(
         id: RecordID(), aspiration: health.id, title: "Run", target: Day(iso: "2027-06-30")!, status: .active, createdOn: thursday)
-    let run = Routine(id: RecordID(), goal: goal.id, title: "Easy run", status: .active, days: .weekly(Weekdays(iso: [4, 5])))
+    let run = Routine(id: RecordID(), goal: goal.id, title: "Easy run", status: .active, days: .weekly(Weekdays(iso: [4, 5])), createdOn: thursday)
     func action(_ title: String, on day: Day = thursday, done: Day? = nil, dropped: Day? = nil, _ link: Action.Link = .none) throws -> Action {
         Action(title: try Title(title), doDate: day, priority: .p2, completedOn: done, droppedOn: dropped, link: link)
     }

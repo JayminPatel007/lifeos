@@ -74,7 +74,7 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
     let move = try await project("Move savings", save, "02-28")
 
     func routine(_ title: String, _ goal: RecordID<Goal>, isActive: Bool = true) async throws -> RecordID<Routine> {
-        let new = Routine(id: RecordID(), goal: goal, title: title, status: .active)
+        let new = Routine(id: RecordID(), goal: goal, title: title, status: .active, createdOn: today)
         try await server.create(new)
         if !isActive { try await server.set(Routine.Status.paused, of: new.id) }
         return new.id
