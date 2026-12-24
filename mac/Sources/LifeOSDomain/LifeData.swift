@@ -84,6 +84,8 @@ public struct LifeData: Equatable, Sendable {
     public let topics: [Topic]
     /// By title, for the names of the ones that Actions put to use.
     public let neuroBits: [NeuroBitSummary]
+    /// By name, for the ones that Actions are about.
+    public let people: [Person]
     /// Newest first.
     public let notables: [Notable]
     /// For each Project and Routine, the Action that was done last, latest first.
@@ -101,13 +103,13 @@ public struct LifeData: Equatable, Sendable {
     public init(
         today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycle: DuoCycle? = nil,
         nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [],
-        neuroBits: [NeuroBitSummary] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
+        neuroBits: [NeuroBitSummary] = [], people: [Person] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
             (today, alignment, actions, duoCycle, nextDuoCycle)
         (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
-        (self.lastDone, self.recentTrackers, self.neuroBits) = (lastDone, recentTrackers, neuroBits)
+        (self.lastDone, self.recentTrackers, self.neuroBits, self.people) = (lastDone, recentTrackers, neuroBits, people)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
         var byGoal: [RecordID<Goal>: [Action]] = [:], byProject: [RecordID<Project>: [Action]] = [:]
         for action in actions.sorted(by: { ($0.doDate, $0.priority, $0.title.text) < ($1.doDate, $1.priority, $1.title.text) }) {
@@ -241,6 +243,8 @@ public struct LifeData: Equatable, Sendable {
     }
     /// The NeuroBit that `action` puts to use.
     public func neuroBit(of action: Action) -> NeuroBitSummary? { neuroBits.first { $0.id == action.neuroBit } }
+    /// Whom `action` is about.
+    public func person(of action: Action) -> Person? { people.first { $0.id == action.person } }
 
     // MARK: What is missing
 

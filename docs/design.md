@@ -340,7 +340,7 @@ A text area has 10 of vertical padding and a line height of 20. A date field is 
 
 An error lasts as long as what it is about. When the text changes, the error goes, or follows the text if the app can tell that it is still wrong. A form that closes takes its error with it. Something that may be a mistake and is still allowed is said in `attention` under the field, with no outline.
 
-The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. An error is at its right, and the field gives it room.
+The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. A Person that it is about has the same tag. An error is at its right, and the field gives it room.
 
 ### Checkbox
 
@@ -378,7 +378,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Action row
 
-29 high, radius 6. From the left: checkbox, star, title, the mark of its note, the icon of the NeuroBit it puts to use, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
+29 high, radius 6. From the left: checkbox, star, title, the mark of its note, the icon of the NeuroBit it puts to use, the icon of the Person it is about, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
 
 | State | Look |
 |---|---|
@@ -514,6 +514,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | The row menu | Opens the Action menu |
 | The note mark | Opens the Action menu, which has the note. The tooltip has it too |
 | The NeuroBit icon | Opens the NeuroBit |
+| The Person icon | Opens the Person. The tooltip has the name |
 
 **Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
@@ -547,10 +548,13 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
 - **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
+- **Choose a Person** sets the one that the Action is about, by name, or "No Person". It is a row like the one for the NeuroBit, and is there once you have a Person.
 - **Choose a NeuroBit** sets the one that the Action puts to use, from all of them by title, or "No NeuroBit". The row then has its icon and name. It is a row and not a field, so that the menu still fits a window 780 high. In a lower one, the menu scrolls.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
 - **Done on 28 Jan** completes an overdue Action on its Do Date, for one that was done and not checked off. An Action completed after its Do Date has it too.
 - **Drop** lets the Action go. A done Action does not have it.
+
+**Log interaction.** When an Action about a Person is completed, "Done" shows for five seconds with **Log interaction** and **Undo ⌘Z**. The first opens the Person with the title as what you talked about, ready to change, and the day it was done. It adds nothing until you press Return there, because not every Action about someone is a talk with them. What was already typed there stays.
 
 **Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, and the drop of a Goal or a Project (section 9.6). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A move of the whole Backlog is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
 
@@ -803,7 +807,7 @@ One row of 66 per person, with the one you have not spoken to for the longest at
 
 If the last conversation is older than the chart, the whole line is dotted with "5 months ago". If older ones exist, the solid line starts at the left edge.
 
-**Side panel.** Name, note, Topics, Notable, and interactions, newest first. The first person is selected when the screen opens, and stays selected when a new interaction moves them down the list. Adding an interaction takes the date, today by default, and a note that may be empty. The field grows with the note, also while editing one. Return saves, and Option-Return starts a new line. Once something is typed, the Topic picker and **Add** show under the field. The Topics are what you talked about, and the row shows them under the note. Click the date to change it. Click an interaction to edit its date, note, and Topics in place, with **Save** and **Cancel**. An interaction cannot be deleted.
+**Side panel.** Name, note, Topics, Notable, Actions, and interactions, newest first. **Actions** has the open ones about the person, with working checkboxes, then the ones done in the last 30 days, as **Used in** does for a NeuroBit. **Add an Action** opens Day, on today, with the person in New Action. The first person is selected when the screen opens, and stays selected when a new interaction moves them down the list. Adding an interaction takes the date, today by default, and a note that may be empty. The field grows with the note, also while editing one. Return saves, and Option-Return starts a new line. Once something is typed, the Topic picker and **Add** show under the field. The Topics are what you talked about, and the row shows them under the note. Click the date to change it. Click an interaction to edit its date, note, and Topics in place, with **Save** and **Cancel**. An interaction cannot be deleted.
 
 **Edit** and **New person** open a dialog with Name, Note, and Topics.
 
@@ -893,8 +897,9 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The last done Action of each Project and Routine, however long ago | Day (cards), Life Aspiration |
 | Every Tracker over the four weeks up to a day | Day (cards), Life Aspiration |
 | The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
+| The name of every Person | Day (rows, Action menu, New Action) |
 
-An Action has one new stored text, its note. Three links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+An Action has one new stored text, its note. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 

@@ -19,6 +19,8 @@ public protocol ActionRepository: Sendable {
     func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal)
     /// An empty one clears it.
     func setNote(_ note: String, of action: RecordID<Action>) async throws(ServerRefusal)
+    /// `nil` when it is about nobody.
+    func setPerson(_ person: RecordID<Person>?, of action: RecordID<Action>) async throws(ServerRefusal)
     /// A Do Date before `today` keeps the Action, and its star.
     func reschedule(_ id: RecordID<Action>, to day: Day, today: Day) async throws(ServerRefusal)
     /// `nil` unlinks the Action.

@@ -217,6 +217,9 @@ struct NoticeBar: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(notice.text)
+            if let interaction = notice.toLog {
+                TextButton(title: "Log interaction") { store.log(interaction) }
+            }
             if notice.canUndo {
                 TextButton(title: "Undo ⌘Z", name: "Undo") { Task { await store.undo() } }.disabled(store.isUnreachable)
             }
@@ -274,16 +277,14 @@ private struct DayHeader: View {
                 .focused($isTyping)
                 .onSubmit { Task { await store.addAction() } }
             if let bit = store.life?.neuroBits.first(where: { $0.id == store.draftNeuroBit }) {
-                PlainButton("Leave out \(bit.title)") { store.draftNeuroBit = nil } label: {
-                    HStack(spacing: 6) {
-                        Icon(glyph: bit.kind.glyph)
-                        Text(bit.title).type(12.5, 550).lineLimit(1).truncationMode(.tail)
-                        Icon(glyph: .close, size: 11).foregroundStyle(theme.text2)
-                    }
-                    .padding(.horizontal, 8).frame(maxWidth: 190).frame(height: 24)
-                    .background(theme.panel, in: .rect(cornerRadius: 5))
+                draftTag(bit.title, bit.kind.glyph, "The Action is for \(bit.title). Click to leave that out.") {
+                    store.draftNeuroBit = nil
                 }
-                .fixedSize().help("The Action is for \(bit.title). Click to leave that out.")
+            }
+            if let person = store.life?.people.first(where: { $0.id == store.draftPerson }) {
+                draftTag(person.name, .person, "The Action is about \(person.name). Click to leave that out.") {
+                    store.draftPerson = nil
+                }
             }
             InlineSelect(
                 store: store, name: "Priority", chosen: store.draftPriority.name,
@@ -299,6 +300,20 @@ private struct DayHeader: View {
         .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
         .answers(.newAction, of: store) { isTyping = true }
         .disabled(store.isUnreachable)
+    }
+
+    /// Something that the new Action will have, with an × to leave it out.
+    private func draftTag(_ title: String, _ glyph: Icon.Glyph, _ help: String, leaveOut: @escaping () -> Void) -> some View {
+        PlainButton("Leave out \(title)", action: leaveOut) {
+            HStack(spacing: 6) {
+                Icon(glyph: glyph)
+                Text(title).type(12.5, 550).lineLimit(1).truncationMode(.tail)
+                Icon(glyph: .close, size: 11).foregroundStyle(theme.text2)
+            }
+            .padding(.horizontal, 8).frame(maxWidth: 190).frame(height: 24)
+            .background(theme.panel, in: .rect(cornerRadius: 5))
+        }
+        .fixedSize().help(help)
     }
 }
 
@@ -335,11 +350,8 @@ private struct ActionRow: View {
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(failure.message)
                 }
                 if !action.note.isEmpty { noteMark }
-                if let bit = snapshot.life.neuroBit(of: action) {
-                    PlainButton("Open \(bit.title)") { store.open(bit.id) } label: {
-                        Icon(glyph: bit.kind.glyph, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
-                    }.help(bit.title)
-                }
+                if let bit = snapshot.life.neuroBit(of: action) { mark(bit.title, bit.kind.glyph) { store.open(bit.id) } }
+                if let person = snapshot.life.person(of: action) { mark(person.name, .person) { store.open(person.id) } }
                 if let time = action.time {
                     Text(time.text).type(13.5).monospacedDigit().foregroundStyle(theme.text2).fixedSize()
                 }
@@ -367,6 +379,13 @@ private struct ActionRow: View {
         }
     }
 
+    /// Opens what the Action names.
+    private func mark(_ title: String, _ glyph: Icon.Glyph, open: @escaping () -> Void) -> some View {
+        PlainButton("Open \(title)", action: open) {
+            Icon(glyph: glyph, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
+        }.help(title)
+    }
+
     private var title: some View {
         Button { store.select(action.id) } label: {
             let isOver = isDone || action.isDropped
@@ -381,6 +400,7 @@ private struct ActionRow: View {
         .help(action.title.text)
         .accessibilityLabel(
             [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" },
+             snapshot.life.person(of: action).map { "about \($0.name)" },
              action.note.isEmpty ? nil : "has a note",
              action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))

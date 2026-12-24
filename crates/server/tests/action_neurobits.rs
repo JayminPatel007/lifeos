@@ -59,6 +59,7 @@ fn using(bit: &str) -> CreateActionRequest {
         priority: Priority::P2.into(),
         project_id: None,
         neurobit_id: Some(bit.into()),
+        ..CreateActionRequest::default()
     }
 }
 

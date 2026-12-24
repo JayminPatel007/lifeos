@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionDetails, ActionError, ActionId, ActionLink, ActionState, NeuroBitId, Priority,
-    ProjectId, Title, TopicSet,
+    Action, ActionDetails, ActionError, ActionId, ActionLink, ActionState, NeuroBitId, PersonId,
+    Priority, ProjectId, Title, TopicSet,
 };
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -79,6 +79,25 @@ fn a_note_is_trimmed_and_stays_whatever_becomes_of_the_action() {
 
     a.set_note(" \n ");
     assert_eq!(a.note(), "");
+}
+
+#[test]
+fn an_action_keeps_the_person_it_is_about_and_a_retry_names_the_same_one() {
+    let mut a = open_action(date(2027, 1, 11));
+    let without = a.clone();
+    let priya = PersonId::new();
+    assert_eq!(a.person(), None);
+
+    a.set_person(Some(priya));
+    assert!(!a.matches_creation(&without));
+    assert!(a.matches_creation(&a.clone()));
+    a.drop_on(date(2027, 1, 11)).unwrap();
+    a.reopen();
+    a.complete(date(2027, 1, 11));
+    assert_eq!(a.person(), Some(priya));
+
+    a.set_person(None);
+    assert_eq!(a.person(), None);
 }
 
 #[test]

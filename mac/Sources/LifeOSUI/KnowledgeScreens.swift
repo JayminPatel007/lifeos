@@ -968,6 +968,15 @@ private struct PeopleScreen: View {
             if !person.note.isEmpty { Text(person.note).type(14.5).lineSpacing(4).fixedSize(horizontal: false, vertical: true) }
             FactRow(label: "Topics") { TopicTags(store: store, topics: person.topics) }
             NotableRow(store: store, item: .person(person.id), title: person.name)
+            HStack {
+                Text("Actions").type(14, 650)
+                Spacer()
+                TextButton(title: "Add an Action", name: "Add an Action about \(person.name)") { store.planAction(about: person.id) }
+                    .disabled(store.isUnreachable)
+            }.padding(.top, 12)
+            let about = life.openAndDoneLately { $0.person == person.id }
+            if about.open.isEmpty && about.done.isEmpty { Text("No Action lately.").foregroundStyle(theme.text3) }
+            VStack(spacing: 0) { ForEach(about.open + about.done) { ActionLine(store: store, action: $0) } }
             Heading("Interactions", interactions.count).padding(.top, 12)
             NewInteraction(store: store, person: person)
             if let failure = store.failure { ErrorLine(failure.message) }
@@ -981,14 +990,21 @@ private struct PeopleScreen: View {
     }
 }
 
+/// What is typed into New interaction and not added yet.
+struct InteractionDraft: Equatable {
+    /// `nil` is today.
+    var date: String?
+    var note = "", topics: [RecordID<Topic>] = []
+    static func name(for person: Person) -> String { "Interaction with \(person.name)" }
+}
+
 private struct NewInteraction: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let person: Person
-    private struct Draft: Equatable { var date: String?, note = "", topics: [RecordID<Topic>] = [] }
     var body: some View {
         Kept(
-            store: store, name: "Interaction with \(person.name)", id: person.id.text, initial: Draft(),
+            store: store, name: InteractionDraft.name(for: person), id: person.id.text, initial: InteractionDraft(),
             isTyped: { !$0.note.isEmpty }
         ) { $draft, finish in
             let day = draft.date.map { Day(iso: $0) } ?? store.today

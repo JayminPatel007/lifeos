@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 
-use crate::{ActionId, NeuroBitId, ProjectId, RoutineId, TimeOfDay, Title, TopicSet};
+use crate::{ActionId, NeuroBitId, PersonId, ProjectId, RoutineId, TimeOfDay, Title, TopicSet};
 
 /// Declared in Focus Zone sort order, so the derived `Ord` is that order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -50,6 +50,8 @@ pub enum ActionError {
 pub struct ActionDetails {
     /// Free text over any number of lines. `''` is no note.
     pub note: String,
+    /// The Person it is about, such as the one to call.
+    pub person: Option<PersonId>,
 }
 
 #[derive(Debug, Clone)]
@@ -168,9 +170,18 @@ impl Action {
         &self.passed_days
     }
 
+    pub fn details(&self) -> &ActionDetails {
+        &self.details
+    }
+
     /// What the Action says beside its title, trimmed, or `""`.
     pub fn note(&self) -> &str {
         &self.details.note
+    }
+
+    /// The Person that the Action is about.
+    pub fn person(&self) -> Option<PersonId> {
+        self.details.person
     }
 
     /// True when the Action belongs to `day`: its Do Date is `day`, and it was
@@ -188,8 +199,8 @@ impl Action {
         matches!(self.state, ActionState::Done { completed_on } if completed_on <= day)
     }
 
-    /// True when `other` carries the id, title, Do Date, priority, link and
-    /// NeuroBit that created `self`, so a create of `other` is a retry of it.
+    /// True when `other` carries the id, title, Do Date, priority, link,
+    /// NeuroBit and Person that created `self`, so a create of `other` is a retry of it.
     /// The state, the Topics, the time and the note are not compared: a retry
     /// after one of them changed still matches.
     pub fn matches_creation(&self, other: &Action) -> bool {
@@ -199,6 +210,7 @@ impl Action {
             && self.priority == other.priority
             && self.link == other.link
             && self.neurobit == other.neurobit
+            && self.person() == other.person()
     }
 
     /// Moves the Do Date to `to`. A move before the old Do Date has passed is a
@@ -272,6 +284,11 @@ impl Action {
     /// state. It sits beside the link and the Topics.
     pub fn use_neurobit(&mut self, neurobit: Option<NeuroBitId>) {
         self.neurobit = neurobit;
+    }
+
+    /// Sets or clears the Person that the Action is about, whatever the state.
+    pub fn set_person(&mut self, person: Option<PersonId>) {
+        self.details.person = person;
     }
 
     /// Replaces the note, whatever the state. A blank one clears it.

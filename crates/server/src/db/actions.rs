@@ -4,8 +4,8 @@ use std::ops::RangeInclusive;
 use chrono::{NaiveDate, NaiveTime};
 use domain::{
     Action, ActionDetails, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState,
-    ActionUpdate, DailyEntry, DailyEntrySave, GoalId, LinkTitles, NeuroBitId, Priority, ProjectId,
-    RoutineId, TimeOfDay, Title, TopicId, WeekStart,
+    ActionUpdate, DailyEntry, DailyEntrySave, GoalId, LinkTitles, NeuroBitId, PersonId, Priority,
+    ProjectId, RoutineId, TimeOfDay, Title, TopicId, WeekStart,
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -21,7 +21,7 @@ macro_rules! action_columns {
          a.do_time, ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
          ORDER BY l.topic_id) AS topic_ids, a.dropped_on, \
          ARRAY(SELECT p.day FROM action_passed_days p WHERE p.action_id = a.id) AS passed_days, \
-         a.neurobit_id, a.note"
+         a.neurobit_id, a.note, a.person_id"
     };
 }
 
@@ -36,6 +36,9 @@ const STAR_ON_DAY: &str = "daily_entry_stars_action_on_day";
 
 /// The foreign key from an Action to the NeuroBit it puts to use.
 const NEUROBIT: &str = "actions_neurobit";
+
+/// The foreign key from an Action to the Person it is about.
+const PERSON: &str = "actions_person";
 
 pub struct PgActions {
     pool: PgPool,
@@ -69,6 +72,7 @@ struct ActionRow {
     passed_days: Vec<NaiveDate>,
     neurobit_id: Option<Uuid>,
     note: String,
+    person_id: Option<Uuid>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -110,8 +114,8 @@ impl ActionRepository for PgActions {
         let (project, routine) = link_columns(action.link());
         let result = sqlx::query(
             "INSERT INTO actions \
-             (id, title, do_date, priority, project_id, routine_id, neurobit_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
+             (id, title, do_date, priority, project_id, routine_id, neurobit_id, person_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
@@ -120,6 +124,7 @@ impl ActionRepository for PgActions {
         .bind(project)
         .bind(routine)
         .bind(action.neurobit().map(Uuid::from))
+        .bind(action.person().map(Uuid::from))
         .execute(&self.pool)
         .await;
         Ok(match written(result, action)? {
@@ -127,6 +132,7 @@ impl ActionRepository for PgActions {
             Written::Rows(_) => ActionInsert::IdTaken,
             Written::LinkMissing => ActionInsert::LinkMissing,
             Written::NeuroBitMissing(bit) => ActionInsert::NeuroBitMissing(bit),
+            Written::PersonMissing(person) => ActionInsert::PersonMissing(person),
             Written::RoutineDayTaken => ActionInsert::RoutineDayTaken,
         })
     }
@@ -508,11 +514,11 @@ async fn update_row(
     let result = sqlx::query(
         "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
          project_id = $6, routine_id = $7, do_time = $8, dropped_on = $9, \
-         neurobit_id = $10, note = $11 \
+         neurobit_id = $10, note = $11, person_id = $12 \
          WHERE id = $1 \
          AND (title, do_date, priority, completed_on, project_id, routine_id, do_time, \
-         dropped_on, neurobit_id, note) \
-         IS NOT DISTINCT FROM ($12, $13, $14, $15, $16, $17, $18, $19, $20, $21)",
+         dropped_on, neurobit_id, note, person_id) \
+         IS NOT DISTINCT FROM ($13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)",
     )
     .bind(Uuid::from(action.id()))
     .bind(action.title().as_str())
@@ -525,6 +531,7 @@ async fn update_row(
     .bind(dropped_on(action.state()))
     .bind(action.neurobit().map(Uuid::from))
     .bind(action.note())
+    .bind(action.person().map(Uuid::from))
     .bind(loaded.title().as_str())
     .bind(loaded.do_date())
     .bind(priority_column(loaded.priority()))
@@ -535,6 +542,7 @@ async fn update_row(
     .bind(dropped_on(loaded.state()))
     .bind(loaded.neurobit().map(Uuid::from))
     .bind(loaded.note())
+    .bind(loaded.person().map(Uuid::from))
     .execute(executor)
     .await;
     Ok(match written(result, action)? {
@@ -542,6 +550,7 @@ async fn update_row(
         Written::Rows(_) => ActionUpdate::Stale,
         Written::LinkMissing => ActionUpdate::LinkMissing,
         Written::NeuroBitMissing(bit) => ActionUpdate::NeuroBitMissing(bit),
+        Written::PersonMissing(person) => ActionUpdate::PersonMissing(person),
         Written::RoutineDayTaken => ActionUpdate::RoutineDayTaken,
     })
 }
@@ -553,6 +562,8 @@ enum Written {
     LinkMissing,
     /// The NeuroBit the Action puts to use is not stored.
     NeuroBitMissing(NeuroBitId),
+    /// The Person the Action is about is not stored.
+    PersonMissing(PersonId),
     /// The Routine already has another Action on the Do Date. The id is
     /// never the clash: an INSERT skips a taken id and an UPDATE keeps it.
     RoutineDayTaken,
@@ -567,11 +578,12 @@ fn written(
         Err(sqlx::Error::Database(e)) => e,
         Err(e) => return Err(e.into()),
     };
-    match (error.constraint(), action.neurobit()) {
+    match (error.constraint(), action.neurobit(), action.person()) {
         // A star still names the Action on the day it is leaving, so the
         // daily entry changed since it was loaded: the write is stale.
-        (Some(STAR_ON_DAY), _) => Ok(Written::Rows(0)),
-        (Some(NEUROBIT), Some(bit)) => Ok(Written::NeuroBitMissing(bit)),
+        (Some(STAR_ON_DAY), _, _) => Ok(Written::Rows(0)),
+        (Some(NEUROBIT), Some(bit), _) => Ok(Written::NeuroBitMissing(bit)),
+        (Some(PERSON), _, Some(person)) => Ok(Written::PersonMissing(person)),
         _ if error.is_foreign_key_violation() => Ok(Written::LinkMissing),
         _ if error.is_unique_violation() => Ok(Written::RoutineDayTaken),
         _ => Err(sqlx::Error::Database(error).into()),
@@ -615,7 +627,10 @@ fn parse_row(row: ActionRow) -> Result<Action, DbError> {
         topics,
         time,
         BTreeSet::from_iter(row.passed_days),
-        ActionDetails { note: row.note },
+        ActionDetails {
+            note: row.note,
+            person: row.person_id.map(PersonId::from),
+        },
     ))
 }
 

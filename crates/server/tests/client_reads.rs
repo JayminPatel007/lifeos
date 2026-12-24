@@ -49,7 +49,7 @@ async fn list_actions_has_every_open_action_and_those_done_in_the_range() {
                 do_date: day.into(),
                 priority: Priority::P1.into(),
                 project_id: None,
-                neurobit_id: None,
+                ..CreateActionRequest::default()
             })
             .await
             .expect("CreateAction succeeds");

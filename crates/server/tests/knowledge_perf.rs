@@ -143,7 +143,7 @@ async fn topic_page_and_topic_list_p95_over_a_seeded_zone_are_within_budget() {
                 do_date,
                 priority: Priority::P2.into(),
                 project_id: None,
-                neurobit_id: None,
+                ..CreateActionRequest::default()
             })
             .await
             .expect("seed CreateAction");

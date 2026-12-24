@@ -262,6 +262,7 @@ private struct ActionMenu: View {
             if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
             theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
             VStack(spacing: 0) {
+                if !life.people.isEmpty { person }
                 if !life.neuroBits.isEmpty { neuroBit }
                 if let day = action.missedDay(before: store.today) {
                     MenuRow(store: store, glyph: .check, title: "Done on \(day.short(today: store.today))") {
@@ -324,21 +325,35 @@ private struct ActionMenu: View {
         }
     }
 
-    /// A row and not a field, so that the menu still fits the smallest window.
     private var neuroBit: some View {
-        let used = life.neuroBit(of: action)
-        let choices =
-            [Choice(title: "No NeuroBit", isOn: used == nil) { change(.use(nil)) }]
-            + life.neuroBits.map { bit in Choice(title: bit.title, isOn: bit.id == used?.id) { change(.use(bit.id)) } }
-        return MenuButton(name: "NeuroBit of \(action.title.text)") { store.show(.choices(choices), under: $0) } label: {
+        pick("NeuroBit", life.neuroBit(of: action)?.kind.glyph ?? .books, action.neuroBit, from: life.neuroBits.map { ($0.id, $0.title) }) {
+            change(.use($0))
+        }
+    }
+    private var person: some View {
+        pick("Person", .person, action.person, from: life.people.map { ($0.id, $0.name) }) { change(.setPerson($0)) }
+    }
+
+    /// A row and not a field, so that the menu still fits the smallest window.
+    private func pick<Item>(
+        _ kind: String, _ glyph: Icon.Glyph, _ chosen: RecordID<Item>?, from all: [(id: RecordID<Item>, title: String)],
+        choose: @escaping (RecordID<Item>?) -> Void
+    ) -> some View {
+        let title = all.first { $0.id == chosen }?.title
+        return MenuButton(name: "\(kind) of \(action.title.text)") { frame in
+            let choices =
+                [Choice(title: "No \(kind)", isOn: chosen == nil) { choose(nil) }]
+                + all.map { item in Choice(title: item.title, isOn: item.id == chosen) { choose(item.id) } }
+            store.show(.choices(choices), under: frame)
+        } label: {
             HStack(spacing: 8) {
-                Icon(glyph: used?.kind.glyph ?? .books)
-                Text(used?.title ?? "Choose a NeuroBit").lineLimit(1).truncationMode(.tail)
+                Icon(glyph: glyph)
+                Text(title ?? "Choose a \(kind)").lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Icon(glyph: .down)
             }.frame(minHeight: 28)
         }
-        .accessibilityValue(used?.title ?? "none")
+        .accessibilityValue(title ?? "none")
     }
 
     @ViewBuilder private var project: some View {

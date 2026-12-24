@@ -116,7 +116,7 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
                 project_id: i
                     .is_multiple_of(2)
                     .then(|| project_ids[i / 2 % project_ids.len()].clone()),
-                neurobit_id: None,
+                ..CreateActionRequest::default()
             })
             .await
             .expect("seed CreateAction");

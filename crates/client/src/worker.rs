@@ -1225,6 +1225,7 @@ fn create_request(action: &Action) -> pb::CreateActionRequest {
             ActionLink::Project(id) => Some(Uuid::from(id).to_string()),
         },
         neurobit_id: action.neurobit().map(|bit| Uuid::from(bit).to_string()),
+        ..pb::CreateActionRequest::default()
     }
 }
 

@@ -22,6 +22,8 @@ pub enum ActionInsert {
     LinkMissing,
     /// The NeuroBit the Action puts to use is not stored. Nothing changed.
     NeuroBitMissing(NeuroBitId),
+    /// The Person the Action is about is not stored. Nothing changed.
+    PersonMissing(PersonId),
     /// The Routine the Action links to already has an Action on its Do Date
     /// that is not dropped. Nothing changed.
     RoutineDayTaken,
@@ -37,6 +39,8 @@ pub enum ActionUpdate {
     LinkMissing,
     /// The NeuroBit the Action puts to use is not stored. Nothing changed.
     NeuroBitMissing(NeuroBitId),
+    /// The Person the Action is about is not stored. Nothing changed.
+    PersonMissing(PersonId),
     /// The Routine the Action links to already has another Action on its
     /// Do Date that is not dropped. Nothing changed.
     RoutineDayTaken,
@@ -53,8 +57,8 @@ pub trait ActionRepository {
     -> impl Future<Output = Result<Option<Action>, Self::Error>> + Send;
 
     /// Stores a new Action, which has no Topics yet. Changes nothing when
-    /// its id is taken, its link or NeuroBit is not stored, or its Routine
-    /// already has an Action on its Do Date.
+    /// its id is taken, its link, NeuroBit or Person is not stored, or its
+    /// Routine already has an Action on its Do Date.
     fn insert(
         &self,
         action: &Action,

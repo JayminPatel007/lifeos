@@ -31,9 +31,47 @@ extension Scenario {
         try app.press("Note of \(call)")
         try app.see("Move to")
         try check(try app.text(in: "Note of \(call)", role: kAXTextAreaRole) == note, "the mark to open the menu with the note")
+        app.key(53)
+
+        print("whom an Action is about, and the interaction once it is done")
+        let ask = "Ask about the pricing page", priya = "Priya Nair"
+        func talked() async throws -> [String] {
+            let known = try await repository.knowledge()
+            return known.people.first { $0.name == priya }.map { known.interactions(with: $0.id).map(\.note) } ?? []
+        }
+        try app.press("Knowledge")
+        try app.press("People")
+        try app.press("Person \(priya)")
+        try app.press("Add an Action about \(priya)")
+        try app.wait("the cursor in New Action") { try app.isFocused("New Action") }
+        try app.see("Leave out \(priya)")
+        try app.type(ask, into: "New Action")
+        try shoot(app, "details-new-about")
+        app.key(36)
+        try app.press("\(ask), P2, about \(priya)")
+        try app.press("More for \(ask)")
+        try app.press("Person of \(ask)")
+        try app.press("No Person")
+        try await stored("nobody") { try await action(ask).map { $0.person == nil } == true }
+        try shoot(app, "details-person-menu")
+        app.key(53)
+        app.key(z, .maskCommand)
+        try app.press("Open \(priya)")
+        try app.see("Complete \(ask)")
+        try shoot(app, "details-person-page")
+        try app.press("Day")
+        try app.press("Complete \(ask)")
+        try app.see("Log interaction")
+        try shoot(app, "details-log-interaction")
+        try app.press("Log interaction")
+        try app.press("Add interaction")
+        try await stored("the interaction") { try await talked().contains(ask) }
+        try app.press("Day")
 
         print("a title of 140 characters")
         let long = "Call Mum about the March visit, ask which week suits her, whether the spare key is still with the neighbour, and how her knee is after the fall"
+        try app.press(noted)
+        try app.press("More for \(call)")
         try app.enter(long, into: "Title of \(call)")
         try await stored("the long title") { try await action(long) != nil }
         try shoot(app, "details-long-title")

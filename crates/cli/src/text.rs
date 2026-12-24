@@ -92,6 +92,7 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
         action,
         project_id,
         neurobit_id,
+        person_id,
         topic_ids,
         ..
     } = action;
@@ -127,6 +128,10 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             Some(id) => format!("\"{title}\" uses the NeuroBit {id} now."),
             None => format!("\"{title}\" uses no NeuroBit now."),
         },
+        Change::PersonSet => match person_id {
+            Some(id) => format!("\"{title}\" is about the Person {id} now."),
+            None => format!("\"{title}\" is about no Person now."),
+        },
         Change::TopicsSet => match topic_ids.len() {
             0 => format!("\"{title}\" links to no Topic now."),
             1 => format!("\"{title}\" links to 1 Topic now."),
@@ -157,6 +162,7 @@ impl fmt::Display for FocusLine<'_> {
             starred,
             project,
             routine,
+            person,
             ..
         } = self.0;
         write!(
@@ -179,6 +185,9 @@ impl fmt::Display for FocusLine<'_> {
             Some(routine) if routine.title == action.title => write!(f, "  [Routine]")?,
             Some(routine) => write!(f, "  [Routine: {}]", OneLine(&routine.title))?,
             None => {}
+        }
+        if let Some(person) = person {
+            write!(f, "  [Person: {}]", OneLine(&person.title))?;
         }
         if !action.note.is_empty() {
             write!(f, "  [note]")?;

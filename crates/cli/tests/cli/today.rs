@@ -29,7 +29,7 @@ pub async fn create_action(
             do_date: do_date.into(),
             priority: priority.into(),
             project_id: project_id.map(Into::into),
-            neurobit_id: None,
+            ..CreateActionRequest::default()
         })
         .await
         .expect("CreateAction succeeds");
@@ -133,6 +133,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "project": { "id": project_id, "title": "Open Fieldnote" },
                     "routine": null,
                     "neurobit_id": null,
+                    "person": null,
                     "topic_ids": [],
                     "completed_on": null,
                     "dropped_on": null,
@@ -150,6 +151,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "project": null,
                     "routine": null,
                     "neurobit_id": null,
+                    "person": null,
                     "topic_ids": [],
                     "completed_on": null,
                     "dropped_on": null,
@@ -168,6 +170,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "project": null,
                     "routine": null,
                     "neurobit_id": null,
+                    "person": null,
                     "topic_ids": [],
                     "completed_on": TODAY,
                     "dropped_on": null,

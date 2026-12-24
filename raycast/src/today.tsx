@@ -46,6 +46,7 @@ export default function Today() {
       accessories={[
         ...(action.timing === "backlog" ? [{ text: action.do_date, tooltip: "Do Date" }] : []),
         ...(action.note ? [{ icon: Icon.Text, tooltip: action.note }] : []),
+        ...(action.person ? [{ icon: Icon.Person, tooltip: action.person.title }] : []),
         ...(action.time ? [{ text: action.time, icon: Icon.Clock }] : []),
         { tag: action.priority, tooltip: "Priority" },
       ]}

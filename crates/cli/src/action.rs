@@ -3,7 +3,7 @@ use std::fmt::Write;
 
 use chrono::{Datelike, Days, NaiveDate};
 use clap::{Args, Subcommand};
-use domain::{ActionId, NeuroBitId, Priority, ProjectId, TimeOfDay, Title, TopicId};
+use domain::{ActionId, NeuroBitId, PersonId, Priority, ProjectId, TimeOfDay, Title, TopicId};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
@@ -13,6 +13,7 @@ use crate::args::parse_id;
 use crate::date::{Day, parse_coming_day, parse_date, parse_day, parse_past_day};
 use crate::error::Error;
 use crate::long_text::{LongText, TextOrFile, long_text_args};
+use crate::person;
 use crate::priority;
 use crate::project;
 use crate::server::Server;
@@ -158,6 +159,19 @@ pub enum ActionCommand {
         #[arg(long)]
         no_neurobit: bool,
     },
+    /// Set or clear the Person that an Action is about
+    Person {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// An id from `lifeos person list`
+        #[arg(value_parser = parse_id::<PersonId>)]
+        #[arg(required_unless_present = "no_person", conflicts_with = "no_person")]
+        person: Option<PersonId>,
+        /// Clear it
+        #[arg(long)]
+        no_person: bool,
+    },
     /// Change the Topics that an Action links to
     Topics {
         /// The id of the Action
@@ -193,6 +207,9 @@ pub struct NewAction {
     /// The NeuroBit it puts to use
     #[arg(long, value_name = "ID", value_parser = parse_id::<NeuroBitId>)]
     neurobit: Option<NeuroBitId>,
+    /// The Person it is about, with an id from `lifeos person list`
+    #[arg(long, value_name = "ID", value_parser = parse_id::<PersonId>)]
+    person: Option<PersonId>,
     /// A Topic it links to. Repeat it for more, up to 5
     #[arg(long = "topic", value_name = "ID", value_parser = parse_id::<TopicId>)]
     topics: Vec<TopicId>,
@@ -292,6 +309,13 @@ impl ActionCommand {
                 }));
                 changed(Change::NeuroBitSet, reply.await?.action)
             }
+            ActionCommand::Person { id, person, .. } => {
+                let reply = server.call(focus.set_action_person(pb::SetActionPersonRequest {
+                    id: Uuid::from(id).to_string(),
+                    person_id: person.map(|id| Uuid::from(id).to_string()),
+                }));
+                changed(Change::PersonSet, reply.await?.action)
+            }
             ActionCommand::Topics { id, topics } => {
                 let topic_ids = match topics.flags.whole_set() {
                     Some(whole) => whole,
@@ -319,6 +343,7 @@ impl NewAction {
             priority: priority::to_proto(self.priority).into(),
             project_id: self.project.map(|id| Uuid::from(id).to_string()),
             neurobit_id: self.neurobit.map(|id| Uuid::from(id).to_string()),
+            person_id: self.person.map(|id| Uuid::from(id).to_string()),
         };
         let mut action = server
             .call(server.focus().create_action(request))
@@ -441,11 +466,12 @@ fn is_open(action: &pb::Action) -> bool {
 async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
     let (mut alignment, mut neurobits, mut topics) =
         (server.alignment(), server.knowledge(), server.knowledge());
-    let (actions, alignment, neurobits, topics) = tokio::try_join!(
+    let (actions, alignment, neurobits, topics, people) = tokio::try_join!(
         server.list_actions(filter.from, filter.to),
         server.call(alignment.list_alignment(pb::ListAlignmentRequest {})),
         server.call(neurobits.list_neuro_bit_summaries(pb::ListNeuroBitSummariesRequest {})),
         server.call(topics.list_topics(pb::ListTopicsRequest {})),
+        person::names(server),
     )?;
     if let Some(id) = filter.project {
         alignment::find(
@@ -469,6 +495,7 @@ async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
             .filter_map(|summary| summary.topic)
             .map(|topic| (topic.id, topic.title))
             .collect(),
+        people,
     };
     let mut listed = Vec::new();
     for action in actions.actions {
@@ -494,6 +521,7 @@ struct Titles {
     routines: HashMap<String, String>,
     neurobits: HashMap<String, String>,
     topics: HashMap<String, String>,
+    people: HashMap<String, String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -518,6 +546,8 @@ struct ListedAction {
     project: Option<Titled>,
     routine: Option<Titled>,
     neurobit: Option<Titled>,
+    /// The title is the Person's name.
+    person: Option<Titled>,
     topics: Vec<Titled>,
 }
 
@@ -527,6 +557,7 @@ impl ListedAction {
             project: linked(action.project_id.as_ref(), &titles.projects)?,
             routine: linked(action.routine_id.as_ref(), &titles.routines)?,
             neurobit: linked(action.neurobit_id.as_ref(), &titles.neurobits)?,
+            person: linked(action.person_id.as_ref(), &titles.people)?,
             topics: (action.topic_ids.iter())
                 .map(|id| titled(id, &titles.topics))
                 .collect::<Result<_, _>>()?,
@@ -557,6 +588,7 @@ impl View for ActionsView {
             project,
             routine,
             neurobit,
+            person,
             topics,
         } in &self.actions
         {
@@ -580,6 +612,7 @@ impl View for ActionsView {
                 ("Project", project),
                 ("Routine", routine),
                 ("NeuroBit", neurobit),
+                ("Person", person),
             ];
             let links = links
                 .into_iter()

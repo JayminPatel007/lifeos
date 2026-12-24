@@ -66,7 +66,11 @@ public final class AppStore {
         case drop(Dropped, Node)
     }
     /// Says where something went that left its place.
-    struct Notice { let text: String, canUndo: Bool }
+    struct Notice {
+        let text: String, canUndo: Bool
+        /// What was done was about a Person, so it may be an interaction to write down.
+        var toLog: Interaction?
+    }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
 
     private let repository: any LifeOSRepository
@@ -144,6 +148,7 @@ public final class AppStore {
     var draftPriority = Priority.p2 { didSet { newActionChanged() } }
     var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
     var draftNeuroBit: RecordID<NeuroBit>? { didSet { newActionChanged() } }
+    var draftPerson: RecordID<Person>? { didSet { newActionChanged() } }
     private var reflections = Drafts<DailyEntry>()
     private var weeklyNotes = Drafts<WeeklyReview>()
     private var annualTexts = Drafts<AnnualReview>()
@@ -256,6 +261,11 @@ public final class AppStore {
         let named = life?.neuroBits.first { $0.id == draftNeuroBit }?.title
         if draftTitle.allSatisfy(\.isWhitespace) || draftTitle == named { draftTitle = bit.title }
         draftNeuroBit = bit.id
+    }
+    /// Opens Day with an Action ready that is about `person`.
+    func planAction(about person: RecordID<Person>) {
+        planAction()
+        draftPerson = person
     }
     func plan(_ goal: Goal, by step: NextStep) {
         switch step {
@@ -527,9 +537,11 @@ public final class AppStore {
         let title: Title
         do { title = try Title(draftTitle) } catch { return refuse(error.reason, typedIn: .newAction) }
         forgetTyping()
+        var details = Action.Details()
+        details.person = draftPerson
         let action = Action(
             title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
-            neuroBit: draftNeuroBit)
+            neuroBit: draftNeuroBit, details: details)
         let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
             try await repository.create(action)
         }
@@ -537,7 +549,7 @@ public final class AppStore {
             // Its Action has no row yet, so the header says it.
             refuse(refusal.message, typedIn: .newAction)
         } else {
-            (draftTitle, draftPriority, draftProject, draftNeuroBit) = ("", .p2, nil, nil)
+            (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
             remember(.actions([.init(action: action, back: [.drop(on: today)])]))
         }
@@ -568,14 +580,34 @@ public final class AppStore {
         }
         guard refusal == nil, let step else { return refusal }
         remember(step)
+        let toLog = interaction(from: change, to: id)
         switch change {
         case .move(let day): say("Moved to \(name(of: day))", canUndo: true)
         case .drop: say("Dropped", canUndo: true)
         // It is on that day now, not on this one.
-        case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true)
+        case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true, toLog: toLog)
+        case .complete where toLog != nil: say("Done", canUndo: true, toLog: toLog)
         default: notice = nil
         }
         return nil
+    }
+
+    /// What there is to write down once an Action about a Person is done. It starts with the title.
+    private func interaction(from change: ActionChange, to id: RecordID<Action>) -> Interaction? {
+        guard case .complete(let day) = change, let action = life?.actions.first(where: { $0.id == id }),
+            let person = life?.person(of: action)
+        else { return nil }
+        return Interaction(person: person.id, on: day, note: action.title.text)
+    }
+    /// Opens the Person with `interaction` ready to add. What is already typed there stays.
+    func log(_ interaction: Interaction) {
+        guard let person = life?.people.first(where: { $0.id == interaction.person }) else { return }
+        notice = nil
+        open(person.id)
+        let key = InteractionDraft.name(for: person) + person.id.text
+        guard kept[key]?.isTyped != true else { return }
+        let draft = InteractionDraft(date: interaction.on == today ? nil : interaction.on.iso, note: interaction.note)
+        keep(.init(name: InteractionDraft.name(for: person), value: draft, isTyped: true), as: key)
     }
 
     /// Completes, reopens, or restores. On a past day, it is about that day.
@@ -791,8 +823,8 @@ public final class AppStore {
     private func forgetSteps() { (steps, notice) = ([], nil) }
 
     /// Shows `text` for five seconds. ⌘Z goes on working after that.
-    private func say(_ text: String, canUndo: Bool) {
-        notice = Notice(text: text, canUndo: canUndo)
+    private func say(_ text: String, canUndo: Bool, toLog: Interaction? = nil) {
+        notice = Notice(text: text, canUndo: canUndo, toLog: toLog)
         noticeTime?.cancel()
         noticeTime = Task {
             try? await Task.sleep(for: .seconds(5))

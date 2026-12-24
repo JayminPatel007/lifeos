@@ -10,7 +10,7 @@ service FocusService {
   // Stores a new open Action. A retry with the same id and fields returns the
   // stored Action. The same id with different fields fails with ALREADY_EXISTS.
   // A `project_id` that names no Project fails with NOT_FOUND, and so does a
-  // `neurobit_id` that names no NeuroBit.
+  // `neurobit_id` that names no NeuroBit or a `person_id` that names no Person.
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
@@ -29,6 +29,10 @@ service FocusService {
   // reopening the Action keep it. An unknown id or `neurobit_id` fails with
   // NOT_FOUND.
   rpc SetActionNeuroBit(SetActionNeuroBitRequest) returns (SetActionNeuroBitResponse);
+  // Sets the Person that an Action is about, whatever its state, or clears it
+  // when `person_id` is unset. Moving, completing, dropping, and reopening the
+  // Action keep it. An unknown id or `person_id` fails with NOT_FOUND.
+  rpc SetActionPerson(SetActionPersonRequest) returns (SetActionPersonResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
   // has succeeds and changes nothing. If its Do Date is `today` or later, it
   // leaves that day and loses its star. An earlier day keeps the Action and
@@ -130,6 +134,8 @@ message Action {
   // What the Action says beside its title, over any number of lines. "" when
   // it has no note.
   string note = 13;
+  // The Person that the Action is about, such as the one to call.
+  optional string person_id = 14;
 }
 
 message CreateActionRequest {
@@ -141,6 +147,8 @@ message CreateActionRequest {
   optional string project_id = 5;
   // The NeuroBit the Action puts to use. Unset for none.
   optional string neurobit_id = 6;
+  // The Person the Action is about. Unset for none.
+  optional string person_id = 7;
 }
 
 message CreateActionResponse {
@@ -273,6 +281,16 @@ message SetActionNeuroBitRequest {
 }
 
 message SetActionNeuroBitResponse {
+  Action action = 1;
+}
+
+message SetActionPersonRequest {
+  string id = 1;
+  // Unset clears it.
+  optional string person_id = 2;
+}
+
+message SetActionPersonResponse {
   Action action = 1;
 }
 

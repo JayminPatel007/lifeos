@@ -87,6 +87,8 @@ pub struct FocusItem {
     pub project: Option<Titled>,
     pub routine: Option<Titled>,
     pub neurobit_id: Option<String>,
+    /// The title is the Person's name.
+    pub person: Option<Titled>,
     pub topic_ids: Vec<String>,
 }
 
@@ -116,6 +118,7 @@ pub enum Change {
     Noted,
     Linked,
     NeuroBitSet,
+    PersonSet,
     TopicsSet,
     PutOnToday,
 }
@@ -128,6 +131,7 @@ pub struct ChangedAction {
     pub project_id: Option<String>,
     pub routine_id: Option<String>,
     pub neurobit_id: Option<String>,
+    pub person_id: Option<String>,
     pub topic_ids: Vec<String>,
 }
 
@@ -169,15 +173,18 @@ pub struct Titled {
 }
 
 impl TodayView {
-    /// `starred` holds the ids of the open success Actions.
+    /// `starred` holds the ids of the open success Actions, and `people` every
+    /// Person's name.
     pub fn new(
         date: NaiveDate,
         focus: pb::ListFocusResponse,
         starred: &[String],
+        people: HashMap<String, String>,
     ) -> Result<Self, Error> {
         let titles = LinkTitles {
             projects: focus.project_titles,
             routines: focus.routine_titles,
+            people,
         };
         Ok(TodayView {
             date,
@@ -232,6 +239,7 @@ impl ChangedView {
                 project_id: action.project_id.clone(),
                 routine_id: action.routine_id.clone(),
                 neurobit_id: action.neurobit_id.clone(),
+                person_id: action.person_id.clone(),
                 topic_ids: action.topic_ids.clone(),
                 action: ActionView::new(action)?,
             },
@@ -242,6 +250,7 @@ impl ChangedView {
 struct LinkTitles {
     projects: HashMap<String, String>,
     routines: HashMap<String, String>,
+    people: HashMap<String, String>,
 }
 
 impl FocusItem {
@@ -255,6 +264,7 @@ impl FocusItem {
             project: linked(action.project_id.as_ref(), &titles.projects)?,
             routine: linked(action.routine_id.as_ref(), &titles.routines)?,
             neurobit_id: action.neurobit_id.clone(),
+            person: linked(action.person_id.as_ref(), &titles.people)?,
             topic_ids: action.topic_ids.clone(),
             action: ActionView::new(action)?,
             timing,

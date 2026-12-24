@@ -90,7 +90,7 @@ async fn list_notables_p95_over_500_notables_is_within_budget() {
                 do_date: "2026-06-01".into(),
                 priority: Priority::P2.into(),
                 project_id: Some(project.clone()),
-                neurobit_id: None,
+                ..CreateActionRequest::default()
             })
             .await
             .expect("seed CreateAction");

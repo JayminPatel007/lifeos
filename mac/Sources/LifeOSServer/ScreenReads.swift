@@ -11,6 +11,7 @@ extension GRPCRepository {
             async let trackers = cycles.listTrackers(.init(), options: Self.options)
             async let topics = knowledgeZone.listTopics(.init(), options: Self.options)
             async let bits = knowledgeZone.listNeuroBitSummaries(.init(), options: Self.options)
+            async let people = knowledgeZone.listPeople(.init(), options: Self.options)
             async let notables = knowledgeZone.listNotables(.init(), options: Self.options)
             async let recent = readRecentTrackers(until: today)
             // The server lists DuoCycles by the year they start in.
@@ -23,7 +24,7 @@ extension GRPCRepository {
                 duoCycle: duoCycle.hasDuoCycle ? DuoCycle(duoCycle.duoCycle) : nil,
                 nextDuoCycle: (thisYear + nextYear).filter { $0.start > today }.min { $0.start < $1.start },
                 trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
-                neuroBits: bits.neurobits.map(NeuroBitSummary.init),
+                neuroBits: bits.neurobits.map(NeuroBitSummary.init), people: people.people.map { try Person($0.person) },
                 notables: notables.notables.map(Notable.init), lastDone: actions.lastDone, recentTrackers: recent)
         }
     }

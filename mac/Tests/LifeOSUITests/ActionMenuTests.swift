@@ -103,3 +103,55 @@ private let thursday = Day(iso: "2027-01-28")!
     #expect(await server.actions.first?.title.text == "Call D")
     #expect(store.typedText(in: .title, of: action) == "Call Dad")
 }
+
+@MainActor private func storeWithPriya(_ action: Action, _ priya: Person) async -> (AppStore, FakeServer) {
+    let server = FakeServer(today: thursday, actions: [action], people: [priya])
+    let store = AppStore(repository: server) { thursday }
+    await store.load()
+    return (store, server)
+}
+private func about(_ person: Person) throws -> Action {
+    var details = Action.Details()
+    details.person = person.id
+    return Action(title: try Title("Ask about pricing"), doDate: thursday, priority: .p2, details: details)
+}
+
+@MainActor @Test func aNewActionCanBeAboutAPersonAndUndoTakesALaterChoiceBack() async throws {
+    let priya = Person(name: "Priya Nair")
+    let (store, server) = await storeWithPriya(try about(priya), priya)
+    store.planAction(about: priya.id)
+    store.draftTitle = "Send her the draft"
+    await store.addAction()
+    let added = try #require(await server.actions.last)
+    #expect(added.title.text == "Send her the draft" && added.person == priya.id)
+    #expect(store.draftPerson == nil)
+    _ = await store.apply(.setPerson(nil), to: added.id)
+    #expect(await server.actions.last?.person == nil)
+    await store.undo()
+    #expect(await server.actions.last?.person == priya.id)
+}
+
+@MainActor @Test func aDoneActionAboutAPersonOffersToLogAnInteraction() async throws {
+    let priya = Person(name: "Priya Nair"), action = try about(Person(id: priya.id, name: priya.name))
+    let (store, _) = await storeWithPriya(action, priya)
+    let key = "Interaction with Priya Nair" + priya.id.text
+    await store.toggleDone(action)
+    let interaction = try #require(store.notice?.toLog)
+    #expect(interaction.note == "Ask about pricing" && interaction.on == thursday)
+    store.log(interaction)
+    #expect(store.selectedPerson == priya.id && store.notice == nil)
+    #expect(store.kept[key]?.value as? InteractionDraft == InteractionDraft(note: "Ask about pricing"))
+
+    // What is typed there already is not replaced.
+    store.keep(.init(name: "Interaction with Priya Nair", value: InteractionDraft(note: "She called"), isTyped: true), as: key)
+    store.log(interaction)
+    #expect(store.kept[key]?.value as? InteractionDraft == InteractionDraft(note: "She called"))
+}
+
+@MainActor @Test func aDoneActionAboutNobodySaysNothing() async throws {
+    let priya = Person(name: "Priya Nair")
+    let action = Action(title: try Title("Buy milk"), doDate: thursday, priority: .p2)
+    let (store, _) = await storeWithPriya(action, priya)
+    await store.toggleDone(action)
+    #expect(store.notice == nil)
+}

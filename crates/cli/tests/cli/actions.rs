@@ -56,6 +56,7 @@ async fn add_stores_every_field() {
                 "project_id": project_id,
                 "routine_id": null,
                 "neurobit_id": null,
+                "person_id": null,
                 "topic_ids": [],
                 "completed_on": null,
                 "dropped_on": null,
@@ -331,6 +332,36 @@ async fn each_field_of_an_action_changes_alone() {
 
         assert_eq!(changed["action"], action, "{command:?}");
     }
+}
+
+#[tokio::test]
+async fn an_action_names_the_person_it_is_about() {
+    let life = LifeOs::start().await;
+    let person = |name: &str| {
+        let created = life.json(&["person", "create", name]);
+        created["person"]["id"].as_str().unwrap().to_owned()
+    };
+    let (priya, omar) = (person("Priya Nair"), person("Omar"));
+
+    let added = life.json(&["action", "add", "Ask about pricing", "--person", &priya]);
+
+    assert_eq!(added["action"]["person_id"], json!(priya));
+    let id = id_of(&added);
+    let named = json!({ "id": priya, "title": "Priya Nair" });
+    assert_eq!(life.json(&["today"])["open"][0]["person"], named);
+    assert_eq!(
+        life.json(&["action", "list"])["actions"][0]["person"],
+        named
+    );
+    for list in [&["today"] as &[&str], &["action", "list"]] {
+        let text = life.run(list).stdout;
+        let line = "Ask about pricing  [Person: Priya Nair]\n";
+        assert!(text.contains(line), "{text}");
+    }
+    let changed = life.json(&["action", "person", &id, &omar]);
+    assert_eq!(changed["action"]["person_id"], json!(omar));
+    let cleared = life.json(&["action", "person", &id, "--no-person"]);
+    assert_eq!(cleared["action"]["person_id"], Value::Null);
 }
 
 #[tokio::test]

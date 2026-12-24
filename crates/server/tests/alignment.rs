@@ -744,7 +744,7 @@ async fn create_action(
             do_date: "2027-01-11".into(),
             priority: Priority::P2.into(),
             project_id: project.map(|p| p.id.clone()),
-            neurobit_id: None,
+            ..CreateActionRequest::default()
         })
         .await
         .expect("CreateAction succeeds");

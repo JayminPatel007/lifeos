@@ -9,6 +9,8 @@ public enum ActionChange: Equatable, Sendable {
     case setTime(TimeOfDay?)
     /// An empty one clears it.
     case setNote(String)
+    /// Says whom it is about, or nobody.
+    case setPerson(RecordID<Person>?)
     /// `nil` unlinks the Action.
     case link(RecordID<Project>?)
     /// Puts a NeuroBit to use, or none.
@@ -34,6 +36,7 @@ public enum ActionChange: Equatable, Sendable {
         case .prioritize(let priority): (back, isChanged) = (.prioritize(action.priority), priority != action.priority)
         case .setTime(let time): (back, isChanged) = (.setTime(action.time), time != action.time)
         case .setNote(let note): (back, isChanged) = (.setNote(action.note), note != action.note)
+        case .setPerson(let person): (back, isChanged) = (.setPerson(action.person), person != action.person)
         case .link(let project):
             switch action.link {
             case .none: (back, isChanged) = (.link(nil), project != nil)
@@ -68,6 +71,7 @@ extension ActionRepository {
         case .prioritize(let priority): try await prioritize(action.id, priority)
         case .setTime(let time): try await setTime(time, of: action.id)
         case .setNote(let note): try await setNote(note, of: action.id)
+        case .setPerson(let person): try await setPerson(person, of: action.id)
         case .link(let project): try await link(action.id, to: project)
         case .use(let bit): try await use(bit, for: action.id)
         case .toggle(let topic): try await setTopics(action.topics.toggling(topic), of: action.id)

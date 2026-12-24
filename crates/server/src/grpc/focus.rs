@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use domain::{
-    ActionId, ActionLink, ActionState, NeuroBitId, Priority, ProjectId, RoutineId, TimeOfDay,
-    Timing, Title,
+    Action, ActionId, ActionLink, ActionState, NeuroBitId, PersonId, Priority, ProjectId,
+    RoutineId, TimeOfDay, Timing, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::focus_service_server::FocusService;
@@ -43,11 +43,11 @@ impl FocusService for Focus {
         let priority = parse_priority(req.priority)?;
         let link = parse_link(req.project_id.as_deref())?;
         let neurobit = parse_neurobit(req.neurobit_id.as_deref())?;
-        let action = self
-            .zone
-            .create_action(id, title, do_date, priority, link, neurobit)
-            .await
-            .map_err(status)?;
+        let person = parse_person(req.person_id.as_deref())?;
+        let mut action = Action::create(id, title, do_date, priority, link);
+        action.use_neurobit(neurobit);
+        action.set_person(person);
+        let action = self.zone.create_action(action).await.map_err(status)?;
         Ok(Response::new(pb::CreateActionResponse {
             action: Some(to_proto(&action)),
         }))
@@ -182,6 +182,23 @@ impl FocusService for Focus {
         }))
     }
 
+    async fn set_action_person(
+        &self,
+        request: Request<pb::SetActionPersonRequest>,
+    ) -> Result<Response<pb::SetActionPersonResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let person = parse_person(req.person_id.as_deref())?;
+        let action = self
+            .zone
+            .set_action_person(id, person)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionPersonResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
     async fn set_action_note(
         &self,
         request: Request<pb::SetActionNoteRequest>,
@@ -303,6 +320,7 @@ fn status(e: FocusError) -> Status {
         FocusError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
         FocusError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         FocusError::NeuroBitNotFound(_) => Status::not_found(format!("neurobit_id: {e}")),
+        FocusError::PersonNotFound(_) => Status::not_found(format!("person_id: {e}")),
         FocusError::Action(_) | FocusError::Routine(_) | FocusError::RoutineDayTaken(_) => {
             Status::failed_precondition(e.to_string())
         }
@@ -326,6 +344,11 @@ fn parse_link(project_id: Option<&str>) -> Result<ActionLink, Status> {
 
 fn parse_neurobit(raw: Option<&str>) -> Result<Option<NeuroBitId>, Status> {
     raw.map(|raw| parse_uuid("neurobit_id", raw).map(NeuroBitId::from))
+        .transpose()
+}
+
+fn parse_person(raw: Option<&str>) -> Result<Option<PersonId>, Status> {
+    raw.map(|raw| parse_uuid("person_id", raw).map(PersonId::from))
         .transpose()
 }
 
@@ -366,7 +389,7 @@ fn timing_to_proto(timing: Timing) -> pb::Timing {
     }
 }
 
-pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
+pub(super) fn to_proto(action: &Action) -> pb::Action {
     pb::Action {
         id: Uuid::from(action.id()).to_string(),
         title: action.title().as_str().to_owned(),
@@ -391,6 +414,7 @@ pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
         neurobit_id: action.neurobit().map(|bit| Uuid::from(bit).to_string()),
         topic_ids: topic_ids(action.topics()),
         note: action.note().to_owned(),
+        person_id: action.person().map(|person| Uuid::from(person).to_string()),
         time: action.time().map(|t| t.to_string()),
         passed_days: action
             .passed_days()

@@ -135,6 +135,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action note <id> "Ask about pricing"` | Writes its note. `--append` adds a paragraph, and `''` clears it |
 | `lifeos action link <id> --project <id>` | Links it to a Project, or to none with `--no-project` |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use, or clears it with `--no-neurobit` |
+| `lifeos action person <id> <person-id>` | Sets the Person it is about, or clears it with `--no-person` |
 | `lifeos routine add-today <id>` | Puts a Routine on today's list |
 | `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
 | `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |

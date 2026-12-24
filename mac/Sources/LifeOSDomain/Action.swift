@@ -31,6 +31,8 @@ public struct Action: Identifiable, Equatable, Sendable {
     public struct Details: Equatable, Sendable {
         /// Over any number of lines, or empty.
         public var note = ""
+        /// Whom it is about, such as the one to call.
+        public var person: RecordID<Person>?
         public init() {}
     }
 
@@ -76,6 +78,8 @@ public struct Action: Identifiable, Equatable, Sendable {
 
     /// What it says beside its title.
     public var note: String { details.note }
+    /// Whom it is about.
+    public var person: RecordID<Person>? { details.person }
     public var isDone: Bool { completedOn != nil }
     public var isDropped: Bool { droppedOn != nil }
     public var isOpen: Bool { !isDone && !isDropped }

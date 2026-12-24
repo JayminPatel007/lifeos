@@ -134,6 +134,7 @@ extension Action {
         guard message.hasTime == (time != nil) else { throw unreadable("an unknown time") }
         var details = Details()
         details.note = message.note
+        details.person = message.hasPersonID ? try RecordID(wire: message.personID) : nil
         self.init(
             id: try RecordID(wire: message.id), title: title, doDate: try Day(wire: message.doDate),
             priority: priority, completedOn: message.hasCompletedOn ? try Day(wire: message.completedOn) : nil,

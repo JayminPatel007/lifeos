@@ -10,6 +10,7 @@ function action(id: string, starred = false): OpenAction {
     do_date: "2027-01-11",
     time: null,
     note: "",
+    person: null,
     priority: "p2",
     timing: "today",
     starred,

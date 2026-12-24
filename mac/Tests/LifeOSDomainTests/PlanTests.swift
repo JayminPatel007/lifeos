@@ -978,7 +978,7 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
     let project = RecordID<Project>(), topic = RecordID<Topic>(), noon = TimeOfDay(written: "12:00")
     let open = Action(title: try Title("a"), doDate: thursday, priority: .p2, link: .project(project), time: noon)
     let done = action("b", done: thursday), gone = dropped("c"), wednesday = thursday.adding(-1)
-    let friday = thursday.adding(1)
+    let friday = thursday.adding(1), priya = RecordID<Person>()
     let cases: [(ActionChange, Action, [ActionChange])] = [
         (.complete(on: thursday), open, [.reopen]), (.complete(on: friday), gone, [.reopen, .drop(on: thursday)]),
         (.complete(on: friday), done, []), (.complete(on: wednesday), done, [.reopen, .complete(on: thursday)]),
@@ -990,6 +990,7 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
         (.setTime(nil), open, [.setTime(noon)]), (.setTime(nil), done, []),
         (.link(nil), open, [.link(project)]), (.link(project), done, [.link(nil)]), (.link(nil), done, []),
         (.toggle(topic), open, [.toggle(topic)]),
+        (.setPerson(priya), done, [.setPerson(nil)]), (.setPerson(nil), open, []),
     ]
     for (change, action, back) in cases { #expect(change.undone(for: action) == back, "\(change)") }
     let move = ActionChange.move(to: friday)

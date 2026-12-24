@@ -174,7 +174,7 @@ impl FocusApi {
             do_date: do_date.to_owned(),
             priority: priority.into(),
             project_id: project_id.map(str::to_owned),
-            neurobit_id: None,
+            ..CreateActionRequest::default()
         };
         self.runtime
             .block_on(self.client.create_action(request))
