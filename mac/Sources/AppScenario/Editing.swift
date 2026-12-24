@@ -2,7 +2,7 @@ import AppDriving
 import CoreGraphics
 import LifeOSDomain
 
-/// Corrects, drops, and takes back what is on Day, with the mouse and with ⌘Z.
+/// Corrects, drops, and takes back what is on Day and in a Life Aspiration, with the mouse and with ⌘Z.
 extension Scenario {
     func editing() async throws {
         try await seed(repository, today: today)
@@ -194,5 +194,25 @@ extension Scenario {
             return shoes?.target.iso == "2027-03-01" && shoes?.status == .completed
         }
         try app.see("Project, Completed, target 1 Mar")
+
+        print("dropping a Goal, and thinking again")
+        let swim = "Swim 1 km without stopping"
+        func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
+        try app.press("Goal \(swim), Not started")
+        try app.press("Drop, \(swim)")
+        try await stored("it as dropped") { try await goal(swim)?.status == .dropped }
+        try app.see("Goal, Dropped, target 30 Sep")
+        try app.see("Undo")
+        try shoot(app, "editing-goal-dropped")
+        undo()
+        try await stored("it as not started") { try await goal(swim)?.status == .notStarted }
+        try app.see("Goal, Not started, target 30 Sep")
+        try app.press("Drop, \(swim)")
+        try await stored("it as dropped") { try await goal(swim)?.status == .dropped }
+        try app.see("Goal, Dropped, target 30 Sep")
+        try app.press("Day")
+        try app.see("Thursday, 28 January")
+        undo()
+        try await stored("it as not started from Day too") { try await goal(swim)?.status == .notStarted }
     }
 }

@@ -8,7 +8,7 @@ actor FakeServer {
     enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, life }
 
     let today: Day
-    let alignment: Alignment
+    private(set) var alignment: Alignment
     private(set) var actions: [Action]
     private(set) var cycle: DuoCycle?
     private(set) var trackers: [Tracker]
@@ -184,7 +184,23 @@ extension FakeServer: AlignmentRepository {
     func save(_ project: Project) async throws(ServerRefusal) { throw refusal }
     func create(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
     func save(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
-    func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }
+    func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal) { change(goal, to: status) }
+    func drop(_ goal: RecordID<Goal>) async throws(ServerRefusal) -> Dropped {
+        guard let before = alignment.goal(goal)?.status, before != .dropped else { return Dropped() }
+        change(goal, to: .dropped)
+        return Dropped(goal: .init(goal, before))
+    }
+    func takeBack(_ dropped: Dropped) async throws(ServerRefusal) {
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        if let goal = dropped.goal { change(goal.id, to: goal.status) }
+    }
+    private func change(_ id: RecordID<Goal>, to status: Goal.Status) {
+        alignment = Alignment(
+            aspirations: alignment.aspirations,
+            goals: alignment.goals.map {
+                $0.id != id ? $0 : Goal(id: id, aspiration: $0.aspiration, title: $0.title, target: $0.target, status: status, createdOn: $0.createdOn)
+            }, projects: alignment.projects, routines: alignment.routines)
+    }
     func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal) { throw refusal }
     func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) { throw refusal }
     func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }

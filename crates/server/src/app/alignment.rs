@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use domain::{
-    AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
+    AspirationDashboard, ChildInsert, Dropped, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
     LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
     PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
     ProjectStatus, Routine, RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId,
@@ -180,13 +180,42 @@ where
         }
     }
 
-    /// Checks the change against the stored status at save time. If another
-    /// write lands between the load and the save, it loads and checks again.
     pub async fn set_goal_status(
         &self,
         id: GoalId,
         to: GoalStatus,
     ) -> Result<Goal, AlignmentError> {
+        let (goal, _) = self.change_goal(id, |goal| goal.change_status(to)).await?;
+        Ok(goal)
+    }
+
+    /// Dropping a Dropped Goal lets go of nothing.
+    pub async fn drop_goal(&self, id: GoalId) -> Result<(Goal, Dropped), AlignmentError> {
+        let (goal, before) = self
+            .change_goal(id, |goal| goal.change_status(GoalStatus::Dropped))
+            .await?;
+        let dropped = Dropped {
+            goal: (before != GoalStatus::Dropped).then_some((id, before)),
+        };
+        Ok((goal, dropped))
+    }
+
+    pub async fn take_back_drop(&self, dropped: &Dropped) -> Result<(), AlignmentError> {
+        if let Some((id, before)) = dropped.goal {
+            self.change_goal(id, |goal| goal.take_back_drop(before))
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Returns the Goal, and the status it had before. Checks the change
+    /// against the stored status at save time. If another write lands between
+    /// the load and the save, it loads and checks again.
+    async fn change_goal(
+        &self,
+        id: GoalId,
+        change: impl Fn(&mut Goal) -> Result<(), GoalError>,
+    ) -> Result<(Goal, GoalStatus), AlignmentError> {
         loop {
             let mut goal = self
                 .goals
@@ -195,17 +224,15 @@ where
                 .map_err(storage)?
                 .ok_or(AlignmentError::GoalNotFound(id))?;
             let loaded = goal.status();
-            goal.change_status(to)?;
-            if loaded == to {
-                return Ok(goal);
-            }
-            if self
-                .goals
-                .save_status(&goal, loaded)
-                .await
-                .map_err(storage)?
+            change(&mut goal)?;
+            if loaded == goal.status()
+                || self
+                    .goals
+                    .save_status(&goal, loaded)
+                    .await
+                    .map_err(storage)?
             {
-                return Ok(goal);
+                return Ok((goal, loaded));
             }
         }
     }

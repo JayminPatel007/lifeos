@@ -285,6 +285,9 @@ struct AspirationScreen: View {
                             ScrollingContent { _ in tree(life, plan, hue, calendar) }
                         }
                     }
+                    .overlay(alignment: .bottomTrailing) {
+                        if let notice = store.notice { NoticeBar(store: store, notice: notice) }
+                    }
                     footer(life, aspiration, plan)
                 }
             }
@@ -629,8 +632,12 @@ struct AspirationScreen: View {
                 if let goal = life.alignment.goal(id) {
                     let verbs = goal.changes.map { change in
                         Verb(title: change.verb) {
-                            save(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                                try await repository.set(change.status, of: goal.id)
+                            if change.status == .dropped {
+                                Task { await store.drop(goal) }
+                            } else {
+                                save(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                                    try await repository.set(change.status, of: goal.id)
+                                }
                             }
                         }
                     }

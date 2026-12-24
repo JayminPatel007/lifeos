@@ -184,12 +184,18 @@ impl GoalCommand {
                 })
             }
             GoalCommand::Status { id, status } => {
-                let request = pb::SetGoalStatusRequest {
-                    goal_id: Uuid::from(id).to_string(),
-                    status: status.to_proto().into(),
+                let goal_id = Uuid::from(id).to_string();
+                let goal = if status == GoalStatus::Dropped {
+                    let request = pb::DropGoalRequest { goal_id };
+                    server.call(alignment.drop_goal(request)).await?.goal
+                } else {
+                    let request = pb::SetGoalStatusRequest {
+                        goal_id,
+                        status: status.to_proto().into(),
+                    };
+                    server.call(alignment.set_goal_status(request)).await?.goal
                 };
-                let reply = server.call(alignment.set_goal_status(request)).await?;
-                changed(reply.goal, |goal, title| {
+                changed(goal, |goal, title| {
                     format!("The Goal \"{title}\" is {} now.", word(goal.status))
                 })
             }

@@ -470,6 +470,16 @@ fn run(
                 let result = runtime.block_on(alignment.create_project(request));
                 Reply::ProjectCreated(project.id(), result.map(drop).map_err(user_message))
             }
+            Command::SetGoalStatus {
+                id,
+                to: GoalStatus::Dropped,
+            } => {
+                let request = pb::DropGoalRequest {
+                    goal_id: Uuid::from(id).to_string(),
+                };
+                let result = runtime.block_on(alignment.drop_goal(request));
+                Reply::ItemChanged(Item::Goal(id), result.map(drop).map_err(user_message))
+            }
             Command::SetGoalStatus { id, to } => {
                 let request = pb::SetGoalStatusRequest {
                     goal_id: Uuid::from(id).to_string(),

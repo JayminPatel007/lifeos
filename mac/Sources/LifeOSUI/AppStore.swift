@@ -28,6 +28,13 @@ public final class AppStore {
     /// A Goal, Project, or Routine in the tree of a Life Aspiration.
     enum Node: Equatable {
         case goal(RecordID<Goal>), project(RecordID<Project>), routine(RecordID<Routine>)
+        var uuid: UUID {
+            switch self {
+            case .goal(let id): id.uuid
+            case .project(let id): id.uuid
+            case .routine(let id): id.uuid
+            }
+        }
     }
     /// What is typed into a Number Tracker on one day, until it is stored.
     private struct NumberKey: Hashable { let day: Day, tracker: RecordID<Tracker> }
@@ -55,8 +62,10 @@ public final class AppStore {
         case actions([Part], entry: DailyEntry? = nil)
         /// The value that a Tracker had on a day, if any, before another took its place.
         case value(TrackedValue?, Tracker, Day)
+        /// A dropped Goal, and what brings it back.
+        case drop(Dropped, Node)
     }
-    /// Says where an Action went that left the list.
+    /// Says where something went that left its place.
     struct Notice { let text: String, canUndo: Bool }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
 
@@ -677,13 +686,27 @@ public final class AppStore {
 
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
-        guard case .day = place, dialog == nil, !isUnreachable else { return false }
+        switch place {
+        case .day, .aspiration: break
+        default: return false
+        }
+        guard dialog == nil, !isUnreachable else { return false }
         return steps.last.map(isInSight) == true || !saving.isEmpty || turns > 0
     }
-    /// The End of day panel is over the Actions, and has the Trackers.
-    private func isInSight(_ step: Step) -> Bool { if case .value = step { true } else { !isEndOfDayOpen } }
+    private func isInSight(_ step: Step) -> Bool {
+        // The End of day panel is over the Actions, and has the Trackers.
+        if case .value = step { isOnScreen(step) } else { isOnScreen(step) && !isEndOfDayOpen }
+    }
+    /// Whether the open screen shows what `step` brings back.
+    private func isOnScreen(_ step: Step) -> Bool {
+        switch (place, step) {
+        // A dropped Goal has left the cards of Day too.
+        case (.day, _), (.aspiration, .drop): true
+        default: false
+        }
+    }
 
-    /// Takes back the last change, and selects its Action.
+    /// Takes back the last change, and selects what it was about.
     func undo() async {
         guard canUndo else { return }
         await inTurn { [self] in await undoNow() }.value
@@ -695,6 +718,7 @@ public final class AppStore {
             switch step {
             case .actions(let parts, let entry): await takeBack(parts, entry)
             case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
+            case .drop(let dropped, let node): await takeBack(dropped, node)
             }
         if refusal?.reason == .unreachable { steps.append(step) }
     }
@@ -742,9 +766,23 @@ public final class AppStore {
         return refusal
     }
 
+    private func takeBack(_ dropped: Dropped, _ node: Node) async -> ServerRefusal? {
+        closePanels()
+        (notice, self.node) = (nil, node)
+        let refusal = await save(node.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.takeBack(dropped) }
+        stepNumber += 1
+        if let refusal {
+            // Day has no row that could say it.
+            if case .day = place, refusal.reason != .changedElsewhere { refuse(refusal.message) }
+        } else {
+            say("Undone", canUndo: false)
+        }
+        return refusal
+    }
+
     private func remember(_ step: Step) {
-        // Day can close while the change saves.
-        guard case .day = place else { return }
+        // The screen can close while the change saves.
+        guard isOnScreen(step) else { return }
         steps.append(step)
         stepNumber += 1
     }
@@ -1037,6 +1075,18 @@ public final class AppStore {
         let stored = try await repository.save(review)
         annualTexts.didSave(review, as: stored)
         didStore(stored)
+    }
+
+    // MARK: Dropping
+
+    /// Drops a Goal, so that ⌘Z can bring it back.
+    func drop(_ goal: Goal) async {
+        forgetTyping()
+        var dropped: Dropped?
+        await save(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in dropped = try await repository.drop(goal.id) }
+        guard let dropped, !dropped.isEmpty else { return }
+        remember(.drop(dropped, .goal(goal.id)))
+        say("Dropped", canUndo: true)
     }
 
     // MARK: DuoCycles, Trackers, and NeuroBits

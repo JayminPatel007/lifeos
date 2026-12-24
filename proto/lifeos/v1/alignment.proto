@@ -32,7 +32,16 @@ service AlignmentService {
   rpc EditProject(EditProjectRequest) returns (EditProjectResponse);
   // Changes a Goal's status. A change the Goal does not allow fails with
   // FAILED_PRECONDITION. Setting the current status succeeds and changes nothing.
+  // INVALID_ARGUMENT for DROPPED, which is what DropGoal does.
   rpc SetGoalStatus(SetGoalStatusRequest) returns (SetGoalStatusResponse);
+  // Drops a Goal that is NotStarted or Active, and returns what TakeBackDrop
+  // needs. Dropping a Dropped Goal succeeds and lets go of nothing. A Completed
+  // one fails with FAILED_PRECONDITION. NOT_FOUND when the Goal is not stored.
+  rpc DropGoal(DropGoalRequest) returns (DropGoalResponse);
+  // Brings back what a drop let go of, each as it was before. This is the only
+  // way back to NotStarted. What is no longer dropped stays as it is, so a
+  // retry changes nothing. NOT_FOUND when something in `dropped` is not stored.
+  rpc TakeBackDrop(TakeBackDropRequest) returns (TakeBackDropResponse);
   // Every aspiration, oldest first.
   rpc ListAspirations(ListAspirationsRequest) returns (ListAspirationsResponse);
   // One aspiration with its Goals and each Goal's Projects.
@@ -191,6 +200,34 @@ message SetGoalStatusRequest {
 message SetGoalStatusResponse {
   Goal goal = 1;
 }
+
+// What one drop let go of, with the status that each had before.
+message Dropped {
+  // Unset when the drop changed nothing.
+  DroppedGoal goal = 1;
+}
+
+message DroppedGoal {
+  string goal_id = 1;
+  // NOT_STARTED or ACTIVE.
+  GoalStatus status = 2;
+}
+
+message DropGoalRequest {
+  string goal_id = 1;
+}
+
+message DropGoalResponse {
+  Goal goal = 1;
+  Dropped dropped = 2;
+}
+
+message TakeBackDropRequest {
+  // As the drop returned it.
+  Dropped dropped = 1;
+}
+
+message TakeBackDropResponse {}
 
 message ListAspirationsRequest {}
 

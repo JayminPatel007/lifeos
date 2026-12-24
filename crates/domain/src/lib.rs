@@ -4,6 +4,7 @@ mod annual_review;
 mod aspiration;
 mod daily_entry;
 mod decimal;
+mod dropped;
 mod duo_cycle;
 mod focus;
 mod goal;
@@ -34,6 +35,7 @@ pub use annual_review::{
 pub use aspiration::{Activity, LifeAspiration};
 pub use daily_entry::{DailyEntry, DailyEntryError};
 pub use decimal::{Decimal, DecimalError};
+pub use dropped::Dropped;
 pub use duo_cycle::{DuoCycle, DuoCycleError, DuoPriority};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalStatus};

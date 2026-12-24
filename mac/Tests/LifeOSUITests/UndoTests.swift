@@ -93,3 +93,51 @@ private let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1)
     await store.undo()
     #expect(await server.values[thursday]?[sleep.id] == nil)
 }
+
+// MARK: Drops
+
+private let health = LifeAspiration(id: RecordID(), title: "Health that lasts", isActive: true)
+private let swim = Goal(
+    id: RecordID(), aspiration: health.id, title: "Swim 1 km without stopping", target: Day(iso: "2027-09-30")!,
+    status: .notStarted, createdOn: Day(iso: "2026-12-14")!)
+private func alignment() -> Alignment { Alignment(aspirations: [health], goals: [swim], projects: [], routines: []) }
+
+@MainActor @Test func aDroppedGoalComesBackAsItWas() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(swim)
+    #expect(await server.alignment.goals.first?.status == .dropped)
+    #expect(store.notice?.text == "Dropped")
+    #expect(store.notice?.canUndo == true)
+    await store.undo()
+    #expect(await server.alignment.goals.first?.status == .notStarted)
+    #expect(store.node == .goal(swim.id))
+    #expect(!store.canUndo)
+}
+
+@MainActor @Test func aDropCanBeTakenBackInDayAndNoLongerAnywhereElse() async throws {
+    for (place, comesBack) in [(AppStore.Place.day(thursday), true), (.overview, false)] {
+        let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+        store.go(.aspiration(health.id))
+        await store.load()
+        await store.drop(swim)
+        store.go(place)
+        await store.load()
+        await store.saveText(on: []).value
+        #expect(store.canUndo == comesBack)
+        await store.undo()
+        #expect(await server.alignment.goals.first?.status == (comesBack ? .notStarted : .dropped))
+    }
+}
+
+@MainActor @Test func anotherChangeEndsTheUndoOfADrop() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(swim)
+    await store.change { (repository, _) async throws(ServerRefusal) in try await repository.set(.active, of: swim.id) }
+    #expect(!store.canUndo)
+    await store.undo()
+    #expect(await server.alignment.goals.first?.status == .active)
+}

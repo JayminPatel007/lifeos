@@ -32,6 +32,38 @@ fn goal_in(status: GoalStatus) -> Goal {
 }
 
 #[test]
+fn a_drop_taken_back_leaves_the_goal_as_it_was() {
+    for before in [NotStarted, Active] {
+        let mut g = goal_in(before);
+        g.change_status(Dropped).unwrap();
+        // The second is a retry.
+        for _ in 0..2 {
+            assert_eq!(g.take_back_drop(before), Ok(()));
+            assert_eq!(g.status(), before);
+        }
+    }
+}
+
+#[test]
+fn a_goal_that_is_no_longer_dropped_stays_as_it_is() {
+    for status in [NotStarted, Active, Completed] {
+        let mut g = goal_in(status);
+        assert_eq!(g.take_back_drop(NotStarted), Ok(()));
+        assert_eq!(g.status(), status);
+    }
+}
+
+#[test]
+fn no_drop_comes_from_a_status_that_cannot_be_dropped() {
+    for before in [Completed, Dropped] {
+        let mut g = goal_in(Dropped);
+        let refused = Err(GoalError::NeverDropped(before));
+        assert_eq!(g.take_back_drop(before), refused);
+        assert_eq!(g.status(), Dropped);
+    }
+}
+
+#[test]
 fn a_created_goal_is_not_started_with_the_given_fields() {
     let id = GoalId::new();
     let aspiration = LifeAspirationId::new();

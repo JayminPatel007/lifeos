@@ -24,7 +24,7 @@ impl GoalStatus {
     }
 
     /// The one table of status changes. Completed and Dropped Goals reopen
-    /// as Active. Nothing returns to NotStarted.
+    /// as Active. Nothing returns to NotStarted, except by `Goal::take_back_drop`.
     fn can_become(self, to: GoalStatus) -> bool {
         use GoalStatus::*;
         matches!(
@@ -40,6 +40,8 @@ impl GoalStatus {
 pub enum GoalError {
     #[error("a {from:?} Goal cannot become {to:?}")]
     InvalidTransition { from: GoalStatus, to: GoalStatus },
+    #[error("a {0:?} Goal cannot be dropped, so no drop of one can be taken back")]
+    NeverDropped(GoalStatus),
 }
 
 #[derive(Debug, Clone)]
@@ -151,6 +153,18 @@ impl Goal {
             });
         }
         self.status = to;
+        Ok(())
+    }
+
+    /// Undoes a drop, so that the Goal is again what it was `before`. That can
+    /// be NotStarted. A Goal that is no longer Dropped stays as it is.
+    pub fn take_back_drop(&mut self, before: GoalStatus) -> Result<(), GoalError> {
+        if !before.can_become(GoalStatus::Dropped) {
+            return Err(GoalError::NeverDropped(before));
+        }
+        if self.status == GoalStatus::Dropped {
+            self.status = before;
+        }
         Ok(())
     }
 

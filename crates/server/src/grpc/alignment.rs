@@ -1,5 +1,5 @@
 use domain::{
-    Activity, AspirationDashboard, GoalId, GoalStatus, LifeAspirationId, PillarText,
+    Activity, AspirationDashboard, Dropped, GoalId, GoalStatus, LifeAspirationId, PillarText,
     PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus, RoutineId, RoutineStatus, Title,
     TrackerId, Weekdays,
 };
@@ -152,6 +152,9 @@ impl AlignmentService for Alignment {
         let req = request.into_inner();
         let id = parse_uuid("goal_id", &req.goal_id)?;
         let to = parse_goal_status(req.status)?;
+        if to == GoalStatus::Dropped {
+            return Err(invalid("status", "DropGoal drops a Goal"));
+        }
         let goal = self
             .zone
             .set_goal_status(id.into(), to)
@@ -160,6 +163,27 @@ impl AlignmentService for Alignment {
         Ok(Response::new(pb::SetGoalStatusResponse {
             goal: Some(goal_to_proto(&goal)),
         }))
+    }
+
+    async fn drop_goal(
+        &self,
+        request: Request<pb::DropGoalRequest>,
+    ) -> Result<Response<pb::DropGoalResponse>, Status> {
+        let id = parse_uuid("goal_id", &request.into_inner().goal_id)?;
+        let (goal, dropped) = self.zone.drop_goal(id.into()).await.map_err(status)?;
+        Ok(Response::new(pb::DropGoalResponse {
+            goal: Some(goal_to_proto(&goal)),
+            dropped: Some(dropped_to_proto(&dropped)),
+        }))
+    }
+
+    async fn take_back_drop(
+        &self,
+        request: Request<pb::TakeBackDropRequest>,
+    ) -> Result<Response<pb::TakeBackDropResponse>, Status> {
+        let dropped = parse_dropped(request.into_inner().dropped.unwrap_or_default())?;
+        self.zone.take_back_drop(&dropped).await.map_err(status)?;
+        Ok(Response::new(pb::TakeBackDropResponse {}))
     }
 
     async fn list_aspirations(
@@ -374,6 +398,25 @@ fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
         ProjectStatus::OnHold => pb::ProjectStatus::OnHold,
         ProjectStatus::Completed => pb::ProjectStatus::Completed,
     }
+}
+
+fn dropped_to_proto(dropped: &Dropped) -> pb::Dropped {
+    pb::Dropped {
+        goal: dropped.goal.map(|(id, before)| pb::DroppedGoal {
+            goal_id: Uuid::from(id).to_string(),
+            status: goal_status_to_proto(before).into(),
+        }),
+    }
+}
+
+fn parse_dropped(dropped: pb::Dropped) -> Result<Dropped, Status> {
+    let goal = dropped.goal.map(|goal| {
+        let id = parse_uuid("dropped.goal.goal_id", &goal.goal_id)?;
+        Ok::<_, Status>((GoalId::from(id), parse_goal_status(goal.status)?))
+    });
+    Ok(Dropped {
+        goal: goal.transpose()?,
+    })
 }
 
 fn activity_to_proto(activity: Activity) -> pb::Activity {

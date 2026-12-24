@@ -68,6 +68,18 @@ extension Lifeos_V1_GoalStatus {
         }
     }
 }
+extension Dropped {
+    init(_ m: Lifeos_V1_Dropped) throws {
+        self.init(goal: m.hasGoal ? .init(try RecordID(wire: m.goal.goalID), try Goal.Status(m.goal.status)) : nil)
+    }
+}
+extension Lifeos_V1_Dropped {
+    init(_ dropped: Dropped) {
+        self = .with { m in
+            if let goal = dropped.goal { m.goal = .with { ($0.goalID, $0.status) = (goal.id.text, .init(goal.status)) } }
+        }
+    }
+}
 extension Project.Status {
     init(_ m: Lifeos_V1_ProjectStatus) throws {
         switch m {
