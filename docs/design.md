@@ -371,6 +371,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 - **Tag:** 24 high, radius 5, `raised`, weight 550. Click to open the Topic page.
 - **Picker:** 28 high, radius 6, with a 1 point `text_3` outline. When on, it is `accent` with a check. When five are on, the rest are disabled, with their outline in `line`, and the hint reads "5 of 5".
+- **New Topic** is last in every picker, on `raised` with a plus. It turns into a field of 180 × 28. Return makes the Topic and chooses it, and what else is typed in the form stays. The title of a Topic that is there already chooses that one. Escape leaves only the field. While a title is typed, the form cannot be saved and says "Press Return in the new Topic, or Escape.", so that the Topic is not left out. A description can be added on its page.
 
 ### Section tab
 

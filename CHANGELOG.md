@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **New Topic** is at the end of the Topics to choose from, in every form and menu of the app. It makes the Topic and chooses it, and the form keeps what you typed. ([#210])
 - Search finds what you wrote: reflections, the notes of weekly reviews, and annual reviews, each with its day, week, or year. This is so in the app, `lifeos search`, and Raycast. `lifeos search --kind action` keeps to one kind, so that an AI agent need not see private texts. ([#237])
 - The search field, which ⌘F opens, finds Actions too, by a word of the title or the note. Each says its day, and whether it is done, dropped, or waiting, and a click opens it on its day. ([#181])
 - `lifeos search` finds Actions too, of any day, by a word of the title or the note. It says of each whether it is open, waiting, done, or dropped, and on which day. **Search Knowledge** in Raycast lists them, and opens one to complete or reopen it. Install the Raycast extension again to use it with this version. ([#217])
@@ -298,6 +299,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
+[#210]: https://github.com/JayminPatel007/lifeos/issues/210
 [#217]: https://github.com/JayminPatel007/lifeos/issues/217
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223

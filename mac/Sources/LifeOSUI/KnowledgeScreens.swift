@@ -993,7 +993,7 @@ private struct PeopleScreen: View {
             VStack(spacing: 0) { ForEach(about.open + about.done) { ActionLine(store: store, action: $0) } }
             Heading("Interactions", interactions.count).padding(.top, 12)
             NewInteraction(store: store, person: person)
-            if let failure = store.failure { ErrorLine(failure.message) }
+            if let failure = store.failure, !store.isRefused(.newTopic) { ErrorLine(failure.message) }
             if interactions.isEmpty { Text("No interactions yet. Add the first above.").foregroundStyle(theme.text3) }
             VStack(spacing: 0) {
                 ForEach(Array(interactions.enumerated()), id: \.element.id) { index, interaction in
@@ -1055,7 +1055,7 @@ private struct NewInteraction: View {
             if isBad { ErrorLine("Write a date up to today as YYYY-MM-DD.") }
             // Out of the way until there is something to give a Topic.
             if !draft.note.isEmpty || !draft.topics.isEmpty {
-                TopicPicker(topics: store.life?.topics ?? [], chosen: draft.topics) { draft.topics = draft.topics.toggling($0) }
+                TopicPicker(store: store, name: "interaction", chosen: draft.topics) { draft.topics = draft.topics.toggling($0) }
                 HStack {
                     Spacer()
                     TextButton(title: "Add", name: "Add interaction", action: add).disabled(isBad || store.isUnreachable)
@@ -1100,7 +1100,7 @@ private struct InteractionRow: View {
                         Field(
                             name: "Edited note", text: Binding(get: { draft?.note ?? "" }, set: { draft?.note = $0 }),
                             startsFocused: true, grows: true, submit: save)
-                        TopicPicker(topics: store.life?.topics ?? [], chosen: draft?.topics ?? []) { topic in
+                        TopicPicker(store: store, name: interaction.id.text, chosen: draft?.topics ?? []) { topic in
                             draft?.topics = (draft?.topics ?? []).toggling(topic)
                         }
                         HStack(spacing: 6) {

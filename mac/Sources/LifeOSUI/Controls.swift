@@ -517,17 +517,20 @@ struct ErrorLine: View {
 
 // MARK: Topics
 
+/// The Topics to choose from, and a way to add one that is missing.
 struct TopicPicker: View {
     @Environment(\.theme) private var theme
-    let topics: [Topic]
+    let store: AppStore
+    /// Tells it from another picker on the screen.
+    let name: String
     let chosen: [RecordID<Topic>]
     /// Adds the Topic, or takes it off.
     let toggle: (RecordID<Topic>) -> Void
     var body: some View {
-        if topics.isEmpty { Text("No Topics yet.").foregroundStyle(theme.text3).frame(height: 28) }
+        let isFull = chosen.count >= Topic.maxPerItem
         Flow(spacing: 6) {
-            ForEach(topics) { topic in
-                let isOn = chosen.contains(topic.id), isOff = !isOn && chosen.count >= Topic.maxPerItem
+            ForEach(store.life?.topics ?? []) { topic in
+                let isOn = chosen.contains(topic.id), isOff = !isOn && isFull
                 PlainButton(topic.title, drawsOff: true) {
                     toggle(topic.id)
                 } label: {
@@ -545,7 +548,33 @@ struct TopicPicker: View {
                 .disabled(isOff)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
+            if store.newTopic?.picker == name { newTitle } else {
+                PlainButton("New Topic", drawsOff: true) { store.newTopic = .init(picker: name) } label: {
+                    HStack(spacing: 6) {
+                        Icon(glyph: .plus, size: 13)
+                        Text("New Topic").type(13)
+                    }
+                    .foregroundStyle(isFull ? theme.text3 : theme.text2).padding(.horizontal, 11).frame(height: 28)
+                    .background(isFull ? .clear : theme.raised, in: .rect(cornerRadius: 6))
+                }
+                .disabled(isFull || store.isUnreachable)
+            }
         }
+        if store.newTopic?.picker == name, store.isRefused(.newTopic), let failure = store.failure { ErrorLine(failure.message) }
+    }
+
+    /// Return makes the Topic and chooses it.
+    private var newTitle: some View {
+        Field(
+            name: "Title of the new Topic",
+            text: Binding(
+                get: { store.newTopic?.title ?? "" },
+                set: { if $0 != store.newTopic?.title, store.newTopic?.picker == name { store.newTopic = .init(picker: name, title: $0) } }),
+            prompt: "New Topic, then Return", isInvalid: store.isRefused(.newTopic), height: 28, startsFocused: true
+        ) {
+            Task { await store.addTopic { if !chosen.contains($0) { toggle($0) } } }
+        }
+        .frame(width: 180)
     }
 }
 

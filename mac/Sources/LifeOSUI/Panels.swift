@@ -105,7 +105,7 @@ private struct PanelContent: View {
             if let life = store.life, let goal = life.alignment.goal(id) {
                 VStack(alignment: .leading, spacing: 9) {
                     PanelHeading(title: "Topics", count: "\(goal.topics.count) of \(Topic.maxPerItem)")
-                    TopicPicker(topics: life.topics, chosen: goal.topics) { topic in
+                    TopicPicker(store: store, name: "goal", chosen: goal.topics) { topic in
                         Task {
                             await store.change(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
                                 // As they are now, in case the last pick was still being saved.
@@ -114,7 +114,7 @@ private struct PanelContent: View {
                             }
                         }
                     }
-                    if let failure = store.failure { ErrorLine(failure.message) }
+                    if let failure = store.failure, !store.isRefused(.newTopic) { ErrorLine(failure.message) }
                 }
                 .padding(14).frame(width: 300, alignment: .leading)
             }
@@ -264,7 +264,7 @@ private struct ActionMenu: View {
                 }
             }.padding(.top, 5)
             PanelHeading(title: "Topics", count: "\(action.topics.count) of \(Topic.maxPerItem)").padding(.top, 5)
-            TopicPicker(topics: life.topics, chosen: action.topics) { change(.toggle($0)) }
+            TopicPicker(store: store, name: "action", chosen: action.topics) { change(.toggle($0)) }
             if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
             theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
             VStack(spacing: 0) {
