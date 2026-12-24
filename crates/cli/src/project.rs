@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::goal;
 use crate::server::Server;
 use crate::text::OneLine;
-use crate::view::{Answer, Titled, View, titled};
+use crate::view::{ActionView, Answer, Titled, View, titled};
 
 pub const NAMES: (&str, &str) = ("Project", "project");
 
@@ -28,9 +28,9 @@ pub enum ProjectCommand {
         #[arg(long)]
         status: Option<ProjectStatus>,
     },
-    /// Show a Project and its Goal
+    /// Show a Project, its Goal, and every Action it has had
     ///
-    /// `lifeos action list --project <ID>` lists its Actions.
+    /// `lifeos action list --project <ID>` says more about its open Actions.
     Show {
         /// An id from `lifeos project list`
         #[arg(value_parser = parse_id::<ProjectId>)]
@@ -143,7 +143,10 @@ impl ProjectCommand {
             ProjectCommand::Show { id } => {
                 let all = listed(&alignment::read(server).await?)?;
                 let project = alignment::find(NAMES, id, all, |project| &project.project.id)?;
-                Ok(ShownView { project }.into())
+                let actions = (server.project_actions(id).await?.into_iter())
+                    .map(ActionView::new)
+                    .collect::<Result<_, _>>()?;
+                Ok(ShownView { project, actions }.into())
             }
             ProjectCommand::Create(new) => {
                 let id = new.id.unwrap_or_else(ProjectId::new);
@@ -254,6 +257,8 @@ struct ProjectsView {
 #[derive(Debug, Serialize)]
 struct ShownView {
     project: ListedProject,
+    /// Open, done, and dropped, by Do Date.
+    actions: Vec<ActionView>,
 }
 
 #[derive(Debug, Serialize)]
@@ -319,7 +324,7 @@ impl View for ProjectsView {
 impl View for ShownView {
     fn text(&self) -> String {
         let ListedProject { project, goal } = &self.project;
-        format!(
+        let mut text = format!(
             "{}\nId: {}\nStatus: {}\nTarget: {}\nGoal: {}  {}",
             OneLine(&project.title),
             project.id,
@@ -327,7 +332,20 @@ impl View for ShownView {
             project.target,
             goal.id,
             OneLine(&goal.title)
-        )
+        );
+        if !self.actions.is_empty() {
+            text += "\nActions:";
+        }
+        for action in &self.actions {
+            text += &format!(
+                "\n  {}  {}  {:<7}  {}",
+                action.id,
+                action.do_date,
+                word(action.state),
+                OneLine(&action.title)
+            );
+        }
+        text
     }
 }
 

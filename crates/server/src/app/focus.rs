@@ -429,6 +429,14 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         let last_done = self.actions.last_done().await.map_err(storage)?;
         Ok((actions, open_success, last_done))
     }
+
+    /// Every Action of `project`, by Do Date.
+    pub async fn list_project_actions(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<Action>, FocusError> {
+        self.actions.of_project(project).await.map_err(storage)
+    }
 }
 
 /// The error for a write that named a Project or Routine that is not stored.
@@ -611,6 +619,10 @@ mod tests {
         }
 
         async fn last_done(&self) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change never lists Actions")
+        }
+
+        async fn of_project(&self, _: ProjectId) -> Result<Vec<Action>, Infallible> {
             unreachable!("a change never lists Actions")
         }
     }

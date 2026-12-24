@@ -228,6 +228,14 @@ public struct LifeData: Equatable, Sendable {
     public func work(for goal: Goal) -> OpenWork { listed(openByGoal[goal.id] ?? []) }
     /// What is left to do in `project`.
     public func work(in project: Project) -> OpenWork { listed(openByProject[project.id] ?? []) }
+    /// Every Action of `project` but the dropped ones: what is left to do, and what is done, latest first.
+    /// `stored` is from the server, for the ones done long ago. Where both have an Action, this has it as it is now.
+    public func actions(in project: RecordID<Project>, stored: [Action]) -> (work: OpenWork, done: [Action]) {
+        let known = Set(actions.map(\.id))
+        let all = (actions + stored.filter { !known.contains($0.id) }).filter { $0.link == .project(project) }
+        let done = all.filter(\.isDone).sorted { ($0.completedOn!, $0.doDate) > ($1.completedOn!, $1.doDate) }
+        return (listed(Self.inOrder(all.filter(\.isOpen))), done)
+    }
     /// Without missed ones that no list shows, because their Routine has brought another since.
     private func listed(_ open: [Action]) -> OpenWork {
         let late = open.filter { $0.isOverdue(on: today) }, shown = late.filter { !hasComeAgain($0, by: today) }

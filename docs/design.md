@@ -704,7 +704,7 @@ The first tab. It has no time strip.
 
 | Row | Drawing |
 |---|---|
-| Active Project with Actions | Solid to its last planned Action, then dotted to its target. Hollow dots for Actions, and the first one named with what else is left to do, in short: "+2, 1 overdue" |
+| Active Project with Actions | Solid to its last planned Action, then dotted to its target. Hollow dots for Actions, and the first one named with what else is left to do, in short: "+2, 1 overdue". A click on the count lists the Actions |
 | Active Project without | Dotted `attention` line, "No next Action", and **Add one** |
 | Active Routine | A dot for each day it is on until the end of the DuoCycle, and **Add today**. Once added, "Added for today" in `done`. When it has coming days, the dots run 13 above the middle of the row and the words are under them, so that no day is covered |
 | Active Routine of a Goal that is not active | Quiet, like a paused one, and with no **Add today**. "Starts with the Goal" before the Goal is active, and "Stopped with the Goal" after |
@@ -728,7 +728,9 @@ The first tab. It has no time strip.
 | Routine | Active | Edit, Pause |
 | Routine | Paused | Edit, Resume |
 
-**Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put those two behind a ⋯ button.
+**Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Project has **Actions**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put notable and Topics behind a ⋯ button.
+
+**The Actions of a Project.** The count in the calendar and **Actions** in the footer open a list, 400 wide and at most 460 high. **To do** has what is ahead by day, then what is overdue. **Done** has every one that is done, the latest first, however long ago. The checkboxes work, and a click on a title opens its day with the Action selected. Dropped ones are not in it. The server reads all the Actions of one Project for this, because the app holds only the done ones of the last weeks.
 
 **Dropping a Goal or a Project.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. Either takes along what is unfinished under it, so that nothing asks for work on what you let go. For a Project, that is its open Actions, also those of the Backlog. For a Goal, it is its Projects that are planned, active, or on hold, and the open Actions of all its Projects and Routines. A Routine keeps its status, and says "Stopped with the Goal". "Dropped, with 1 Project and 3 Actions" says what went, and the day lists the Actions under Dropped. The missed Actions of a Routine that has come again since are dropped too. The count and the day leave them out, because no list had them (section 9.1). One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts the one Goal or Project, and brings back nothing that went with it.
 
@@ -928,6 +930,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | Completed Actions per Goal per week, for a DuoCycle | DuoCycle |
 | All Goals of all Life Aspirations | Year, Overview |
 | The next Actions of a Project, by title and date | Life Aspiration |
+| Every Action of one Project | Life Aspiration, when the list opens |
 | The number of things to fix per Life Aspiration | Tabs, Overview, DuoCycle |
 | The active Goals of every Topic, in one read | Topics, NeuroBit panel |
 | Interactions of every Person in the last 84 days | People |

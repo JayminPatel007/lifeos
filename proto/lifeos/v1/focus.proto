@@ -20,6 +20,9 @@ service FocusService {
   // more than 400 days, fail with INVALID_ARGUMENT. Beside them, what was
   // last done for each Project and Routine, however long ago.
   rpc ListActions(ListActionsRequest) returns (ListActionsResponse);
+  // Every Action of one Project, open, done, or dropped, however long ago, by
+  // Do Date, then id. A Project that is not stored has none.
+  rpc ListProjectActions(ListProjectActionsRequest) returns (ListProjectActionsResponse);
   // Links an open or done Action to `project_id`, or unlinks it when
   // `project_id` is unset. Either replaces a link to a Routine. Repeating a link succeeds and changes nothing. An
   // unknown id or `project_id` fails with NOT_FOUND.
@@ -224,6 +227,14 @@ message ListActionsResponse {
   // For each Project and Routine that has a done Action, the one completed
   // last, latest first. Of two completed on the same day, the newer one.
   repeated Action last_done = 3;
+}
+
+message ListProjectActionsRequest {
+  string project_id = 1;
+}
+
+message ListProjectActionsResponse {
+  repeated Action actions = 1;
 }
 
 message RescheduleActionRequest {

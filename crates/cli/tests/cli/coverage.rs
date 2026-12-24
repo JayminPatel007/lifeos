@@ -35,6 +35,7 @@ const CALLS: &[(&str, Use)] = &[
             "day reflect",
         ]),
     ),
+    ("ListProjectActions", By(&["project show"])),
     ("LinkAction", By(&["action link"])),
     ("SetActionNeuroBit", By(&["action neurobit"])),
     ("RescheduleAction", By(&["action move"])),

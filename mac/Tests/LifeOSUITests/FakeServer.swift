@@ -31,6 +31,10 @@ actor FakeServer {
         self.entries = Dictionary(uniqueKeysWithValues: entries.map { ($0.date, $0) })
     }
 
+    /// Only in the list of their Project.
+    private var doneLongAgo: [Action] = []
+    func set(doneLongAgo: [Action]) { self.doneLongAgo = doneLongAgo }
+
     /// While it is away, it renames and records nothing.
     var isAway = false
     func set(isAway: Bool) { self.isAway = isAway }
@@ -79,6 +83,10 @@ extension FakeServer: ScreenReader {
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
     func knowledge() async throws(ServerRefusal) -> KnowledgeData {
         KnowledgeData(neuroBits: bits, people: people, interactions: [])
+    }
+    func actions(in project: RecordID<Project>) async throws(ServerRefusal) -> [Action] {
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        return (actions + doneLongAgo).filter { $0.link == .project(project) }
     }
     /// Finds Actions by a part of the title.
     func search(_ query: String) async throws(ServerRefusal) -> SearchResult {

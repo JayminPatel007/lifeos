@@ -386,9 +386,7 @@ public final class AppStore {
         case .neuroBit(let bit): open(bit)
         case .person(let person), .interaction(_, let person, _): open(person)
         case .action(let action):
-            guard let life else { return }
-            open(life.day(listing: action))
-            select(action.id)
+            open(action)
         case .reflection(let day):
             open(day)
             isEndOfDayOpen = true
@@ -397,6 +395,17 @@ public final class AppStore {
             openReview()
         case .annualReview(let year): go(.annualReview(year))
         }
+    }
+
+    /// Opens the day whose list has an Action, with it selected.
+    func open(_ action: SearchResult.FoundAction) {
+        guard let life else { return }
+        open(life.day(listing: action))
+        select(action.id)
+    }
+    /// What the server has of a Project beyond `life`: the Actions done long ago.
+    func actions(in project: RecordID<Project>) async -> Result<[Action], ServerRefusal> {
+        do { return .success(try await repository.actions(in: project)) } catch { return .failure(error) }
     }
 
     /// Selects an Action, and gives its list the keyboard.

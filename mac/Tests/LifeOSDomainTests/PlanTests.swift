@@ -771,6 +771,16 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
         #expect(inProject.rest().more + inProject.rest().overdue == long)
     }
 }
+@Test func aProjectListsWhatIsOpenAndAllThatIsDone() {
+    let w = World(), link = Action.Link.project(w.project.id), long = thursday.adding(-200)
+    let now = action("now", .p2, link), late = action("late", on: thursday.adding(-1), link)
+    let done = action("done", on: thursday, done: thursday, link), ago = action("ago", on: long, done: long, link)
+    let life = w.life([now, late, done, action("of none", .p2)], goals: [w.run])
+    // The server's copy of one is older than the app's.
+    let older = Action(id: done.id, title: done.title, doDate: done.doDate, priority: done.priority, link: link)
+    let (work, over) = life.actions(in: w.project.id, stored: [ago, older, now])
+    #expect(work.ahead == [now] && work.overdue == [late] && over == [done, ago])
+}
 @Test func aRoutineIsNoLongCountOfWhatIsLeft() {
     let w = World(), routine = spanish(w, [1, 2, 3, 4, 5, 6, 7])
     let missed = (1...3).map { action("missed", on: thursday.adding(-$0), Action.Link.routine(routine.id)) }

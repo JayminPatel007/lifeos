@@ -152,8 +152,19 @@ extension Scenario {
         try shoot(app, "goals-duocycle-count")
         try app.press("Alignment Zone")
         try app.press("Work I would show my kids")
-        try app.see("+2, 1 overdue")
+        let count = "+2, 1 overdue, show the Actions of Open the beta"
+        try app.see(count)
         try shoot(app, "goals-project-count")
+
+        print("the Actions of a Project")
+        try app.press(count)
+        try app.see("To do")
+        try app.see("Done")
+        try shoot(app, "goals-project-actions")
+        try app.press("Show Finish the pricing page draft")
+        try app.see("End of day")
+        try app.press("Alignment Zone")
+        try app.press("Work I would show my kids")
         try app.press("Week")
 
         print("a week with a Goal that is over")

@@ -120,6 +120,17 @@ impl FocusService for Focus {
         }))
     }
 
+    async fn list_project_actions(
+        &self,
+        request: Request<pb::ListProjectActionsRequest>,
+    ) -> Result<Response<pb::ListProjectActionsResponse>, Status> {
+        let project = parse_uuid("project_id", &request.into_inner().project_id)?.into();
+        let actions = self.zone.list_project_actions(project).await;
+        Ok(Response::new(pb::ListProjectActionsResponse {
+            actions: actions.map_err(status)?.iter().map(to_proto).collect(),
+        }))
+    }
+
     async fn link_action(
         &self,
         request: Request<pb::LinkActionRequest>,

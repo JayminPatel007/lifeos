@@ -171,6 +171,12 @@ pub trait ActionRepository {
     /// last, latest first. Of two completed on the same day, the one that was
     /// created last.
     fn last_done(&self) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+
+    /// Every Action that links to `project`, whatever its state, by Do Date, then id.
+    fn of_project(
+        &self,
+        project: ProjectId,
+    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 }
 
 /// What happened when a Goal, Project or Routine was offered for storage.

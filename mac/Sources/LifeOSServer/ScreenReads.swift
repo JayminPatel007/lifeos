@@ -134,6 +134,13 @@ extension GRPCRepository {
         }
     }
 
+    public func actions(in project: RecordID<Project>) async throws(ServerRefusal) -> [Action] {
+        try await ask {
+            try await focus.listProjectActions(.with { $0.projectID = project.text }, options: Self.options)
+                .actions.map(Action.init)
+        }
+    }
+
     public func search(_ query: String) async throws(ServerRefusal) -> SearchResult {
         try await ask {
             let reply = try await searching.search(.with { $0.query = query }, options: Self.options)

@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- A Project lists its Actions, open and done: click “+2, 1 overdue” in the calendar, or **Actions** in the footer. A click on one opens its day. `lifeos project show` lists them too. ([#190])
 - The title of **Day** and of **Week** opens **Go to**, where you type a date, such as “18 July”, “last Friday”, or “July 2025”. A date without a year is the last one that there was, and the next one is offered under it. [docs/dates.md](docs/dates.md#in-go-to) says how each is read. ([#232])
 - **Move to** and **Move all…** say how full each day already is, such as “14 planned” under **Tomorrow**, and beside a date that you type. The Actions that your Routines will bring on that day are in it. ([#235])
 - **End of day** says how many Actions are still open, with **Move all…** to move them to another day from there. **Undo ⌘Z** brings all of them back. ([#189])
@@ -310,6 +311,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#187]: https://github.com/JayminPatel007/lifeos/issues/187
 [#188]: https://github.com/JayminPatel007/lifeos/issues/188
 [#189]: https://github.com/JayminPatel007/lifeos/issues/189
+[#190]: https://github.com/JayminPatel007/lifeos/issues/190
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#192]: https://github.com/JayminPatel007/lifeos/issues/192
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194

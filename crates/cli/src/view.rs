@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use chrono::NaiveDate;
+use clap::ValueEnum;
 use proto::lifeos::v1 as pb;
 use serde::{Serialize, Serializer};
 
@@ -159,7 +160,7 @@ pub struct ActionView {
     pub dropped_on: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum State {
     Open,

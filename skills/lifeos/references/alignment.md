@@ -16,7 +16,7 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | `lifeos goal status <id> <status>` | Sets `active`, `completed`, or `dropped`. `dropped` also drops its Projects that are not completed, and the open Actions of its Projects and Routines |
 | `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it. `--no-tracker` in place of the id clears it |
 | `lifeos project list` | Lists the Projects, also those that are not active. `--goal <id>` and `--status <status>` choose some |
-| `lifeos project show <id>` | Shows a Project and its Goal. `lifeos action list --project <id>` lists its Actions |
+| `lifeos project show <id>` | Shows a Project, its Goal, and in `actions` every Action it has had: open, done, and dropped, by Do Date |
 | `lifeos project create '<title>' --goal <id> --target <date>` | Adds a Project, which is planned and not active yet |
 | `lifeos project edit <id>` | Changes only what you give of `--title` and `--target` |
 | `lifeos project status <id> <status>` | Sets `active`, `on-hold`, `completed`, or `dropped`. `dropped` also drops its open Actions |

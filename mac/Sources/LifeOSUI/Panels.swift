@@ -30,6 +30,7 @@ struct Choice: Identifiable {
 struct Panel: Identifiable {
     enum Content {
         case choices([Choice]), action(RecordID<Action>), move([RecordID<Action>]), goalTopics(RecordID<Goal>), gaps(Gap.Scope), goTo
+        case actions(RecordID<Project>)
     }
     let id = UUID()
     let content: Content
@@ -105,6 +106,7 @@ private struct PanelContent: View {
                 .padding(14).frame(width: 300, alignment: .leading)
             }
         case .goTo: GoTo(store: store)
+        case .actions(let project): if let life = store.life { ProjectActions(store: store, life: life, project: project) }
         case .goalTopics(let id):
             if let life = store.life, let goal = life.alignment.goal(id) {
                 VStack(alignment: .leading, spacing: 9) {
@@ -131,6 +133,49 @@ private struct PanelContent: View {
                     if gaps.isEmpty { Text("Nothing left to fix.").frame(maxWidth: .infinity, minHeight: 32, alignment: .leading) }
                 }
                 .padding(14).frame(width: 640)
+            }
+        }
+    }
+}
+
+/// What a Project has left to do, and what is done.
+private struct ProjectActions: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let project: RecordID<Project>
+    @State private var read: Result<[Action], ServerRefusal>?
+    var body: some View {
+        let (work, done) = life.actions(in: project, stored: (try? read?.get()) ?? [])
+        FittingScroll {
+            VStack(alignment: .leading, spacing: 9) {
+                if !work.isEmpty {
+                    PanelHeading(title: "To do", count: "\(work.ahead.count + work.overdue.count)")
+                    list(work.ahead + work.overdue)
+                }
+                if !done.isEmpty {
+                    PanelHeading(title: "Done", count: "\(done.count)").padding(.top, work.isEmpty ? 0 : 6)
+                    list(done)
+                }
+                if case .failure(let refusal) = read { ErrorLine(refusal.message) } else if work.isEmpty && done.isEmpty {
+                    Text(read == nil ? "Loading…" : "No Actions yet.").foregroundStyle(theme.text2)
+                }
+                if let failure = store.failure { ErrorLine(failure.message) }
+            }
+            .padding(14).frame(width: 400, alignment: .leading)
+        }
+        .frame(maxHeight: 460)
+        .task { read = await store.actions(in: project) }
+    }
+    private func list(_ actions: [Action]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(actions) { action in
+                ActionLine(store: store, action: action) {
+                    store.open(
+                        .init(
+                            id: action.id, doDate: action.doDate, completedOn: action.completedOn, droppedOn: action.droppedOn,
+                            waitingSince: action.waitingSince))
+                }
             }
         }
     }

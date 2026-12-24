@@ -580,7 +580,11 @@ struct AspirationScreen: View {
                         HStack(spacing: 4) {
                             Text(first.title.text).lineLimit(1).truncationMode(.tail)
                                 .foregroundStyle(first.isOverdue(on: life.today) ? theme.attention : theme.text)
-                            RestOfWork(work: work, isShort: true)
+                            if !(rest.more + rest.overdue).isEmpty {
+                                MenuButton(name: "\(rest.more)\(rest.overdue), show the Actions of \(project.title)") { store.show(.actions(project.id), under: $0) } label: {
+                                    RestOfWork(work: work, isShort: true).frame(height: 24).contentShape(.rect)
+                                }
+                            }
                         }
                         .help(first.title.text).patch(theme.panel)
                     }
@@ -679,7 +683,13 @@ struct AspirationScreen: View {
                                 }
                             }
                         }, id: project.id.uuid
-                    ) { more(.project(project.id), project.title, topicsOf: nil) }
+                    ) {
+                        MenuButton(name: "Actions of \(project.title)") { store.show(.actions(project.id), under: $0) } label: {
+                            Text("Actions").type(12.5, 600).padding(.horizontal, 10).frame(height: 28)
+                                .background(theme.raised, in: .rect(cornerRadius: 6))
+                        }
+                        more(.project(project.id), project.title, topicsOf: nil)
+                    }
                 }
             case .routine(let id):
                 if let routine = life.alignment.routines.first(where: { $0.id == id }) {

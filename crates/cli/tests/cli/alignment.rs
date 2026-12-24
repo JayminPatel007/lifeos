@@ -281,6 +281,43 @@ async fn a_list_leaves_out_long_texts_and_names_each_parent() {
 }
 
 #[tokio::test]
+async fn show_lists_every_action_of_a_project() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let base = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let add = |title: &str, date: &str| {
+        let added = life.json(&["action", "add", title, "--project", &base, "--do", date]);
+        id_of(&added, "action")
+    };
+    let (run, shoes, map) = (
+        add("Easy run", "+3d"),
+        add("Buy shoes", "today"),
+        add("Draw a map", "+1d"),
+    );
+    life.json(&["action", "add", "Of no Project"]);
+    life.json(&["action", "complete", &shoes]);
+    life.json(&["action", "drop", &map]);
+
+    let shown = life.json(&["project", "show", &base]);
+    assert_eq!(
+        titles(&shown["actions"]),
+        ["Buy shoes", "Draw a map", "Easy run"]
+    );
+    let states: Vec<_> = (0..3).map(|n| &shown["actions"][n]["state"]).collect();
+    assert_eq!(states, ["done", "dropped", "open"]);
+    let text = life.run(&["project", "show", &base]).stdout;
+    let last = format!(
+        "  {run}  {}  open     Easy run\n",
+        shown["actions"][2]["do_date"].as_str().unwrap()
+    );
+    assert!(
+        text.contains("\nActions:\n") && text.ends_with(&last),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn show_names_what_a_goal_links_to() {
     let life = LifeOs::start().await;
     let health = create_aspiration(&life, "Health");
