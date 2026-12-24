@@ -40,3 +40,5 @@ A weekday never means a day that has passed.
 A weekday can be cut to three letters or more, and capitals make no difference.
 
 The app also reads a date with the name of its month, such as "1 May 2027", "May 1", or "Sat, 1 May". Without a year it is the next such date, today included.
+
+A day that its month does not have is never moved to a real one. The app says "February has no 31st.", or "February 2027 has no 29th." when another year has that day.

@@ -10,6 +10,6 @@ import Testing
     for row in rows {
         let cells = row.split(separator: "|").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " `")) }
         let today = try #require(Day(iso: String(cells[0].prefix(10))))
-        #expect(Day(written: cells[1], today: today)?.iso == cells[2], "\(row)")
+        #expect((try? Day(written: cells[1], today: today))?.iso == cells[2], "\(row)")
     }
 }

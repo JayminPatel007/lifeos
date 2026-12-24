@@ -184,8 +184,6 @@ private struct Under: View {
     }
 }
 
-let dateExample = "Such as 1 May 2027 or 2027-05-01."
-
 /// A date in words, so that it shows how it was read.
 private struct DateRow: View {
     let store: AppStore
@@ -195,11 +193,16 @@ private struct DateRow: View {
     @Binding var text: String
     let submit: () -> Void
     var body: some View {
-        let day = Day(written: text, today: store.today)
+        let reading = Result { () throws(Day.Unreadable) in try Day(written: text, today: store.today) }
+        let day = try? reading.get()
         let isPast = day.map { $0 < store.today && $0 != stored } ?? false
         let words = day.map { $0.long(today: store.today) + (isPast ? ". That is in the past." : "") }
-        FormRow(label: label, hint: text.isEmpty ? hint : words ?? dateExample, isDoubtful: isPast) {
-            Field(name: label, text: $text, prompt: "1 May 2027", submit: submit).frame(width: 180)
+        let error: String? = if case .failure(let why) = reading, why != .notADate { why.reason } else { nil }
+        FormRow(
+            label: label, hint: text.isEmpty ? hint : words ?? "Such as 1 May 2027 or 2027-05-01.", isDoubtful: isPast,
+            error: error
+        ) {
+            Field(name: label, text: $text, prompt: "1 May 2027", isInvalid: error != nil, submit: submit).frame(width: 180)
         }
     }
 }
@@ -228,7 +231,7 @@ private struct GoalForm: View {
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
-            let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
+            let title = try? Title(draft.title), target = try? Day(written: draft.target, today: store.today)
             DialogBox(
                 store: store, title: editing == nil ? "New Goal" : "Edit Goal", verb: editing == nil ? "Create" : "Save",
                 canSave: title != nil && target != nil,
@@ -312,7 +315,7 @@ private struct ProjectForm: View {
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
-            let title = try? Title(draft.title), target = Day(written: draft.target, today: store.today)
+            let title = try? Title(draft.title), target = try? Day(written: draft.target, today: store.today)
             DialogBox(
                 store: store, title: editing == nil ? "New Project" : "Edit Project",
                 verb: editing == nil ? "Create" : "Save", canSave: title != nil && target != nil,
@@ -468,7 +471,7 @@ private struct DuoCycleForm: View {
             let existing = editing == nil ? [store.life?.duoCycle, store.life?.nextDuoCycle].compactMap { $0 } : []
             let startError: String? = {
                 do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: existing) } catch {
-                    return error == .notADate ? nil : error.reason
+                    return error == .unreadable(.notADate) ? nil : error.reason
                 }
                 return nil
             }()
@@ -499,9 +502,10 @@ private struct DuoCycleForm: View {
             } content: { submit in
                 Text("Eight weeks toward one to three priorities. They lock when the second week begins.")
                     .foregroundStyle(theme.text2)
-                let start = Day(written: draft.start, today: store.today)
+                let start = try? Day(written: draft.start, today: store.today)
                 FormRow(
-                    label: "Starts", hint: start?.long(today: store.today) ?? DuoCycle.Invalid.notADate.reason, error: startError
+                    label: "Starts", hint: start?.long(today: store.today) ?? "Such as 1 March or 2027-03-01.",
+                    error: startError
                 ) {
                     Field(
                         name: "Starts", text: $draft.start, prompt: "1 March", isInvalid: startError != nil,

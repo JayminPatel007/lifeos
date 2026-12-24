@@ -12,6 +12,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 - A title or time typed in the Action menu is saved when you then move the Action, change something else, or close the menu. Before, only Return saved it, and a typed time was lost. ([#179])
 - In **Year**, the name of a Goal is beside its mark. In a past year and late in this one, the check mark was on top of the name or far from it, and “Completed” was cut off. ([#224])
+- A date that does not exist says so, such as “February has no 31st.” Before, it got an example of a date, which looked like a hint. Other text in **Move to** gets “Not a date. Try 1 May.” ([#187])
 
 ## [1.4.1] - 2026-12-24
 
@@ -270,4 +271,5 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#172]: https://github.com/JayminPatel007/lifeos/issues/172
 [#179]: https://github.com/JayminPatel007/lifeos/issues/179
 [#186]: https://github.com/JayminPatel007/lifeos/issues/186
+[#187]: https://github.com/JayminPatel007/lifeos/issues/187
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224

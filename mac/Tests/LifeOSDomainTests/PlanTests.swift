@@ -464,7 +464,9 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
 @Test func aDuoCycleSaysWhatIsWrongWithIt() throws {
     let current = DuoCycle(start: Day(iso: "2027-01-04")!)
     let run = [DuoCycle.Priority(title: " Run ")]
-    #expect(throws: DuoCycle.Invalid.notADate) { try DuoCycle.new(start: "soon", today: thursday, priorities: run, existing: []) }
+    #expect(throws: DuoCycle.Invalid.unreadable(.notADate)) {
+        try DuoCycle.new(start: "soon", today: thursday, priorities: run, existing: [])
+    }
     #expect(throws: DuoCycle.Invalid.notAMonday(before: Day(iso: "2027-03-01")!)) {
         try DuoCycle.new(start: "2027-03-02", today: thursday, priorities: run, existing: [current])
     }
@@ -553,14 +555,23 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     ("Sat, 1 May", "2027-05-01"), ("28 Jan", "2027-01-28"), ("27 jan", "2028-01-27"), ("29 Feb", "2028-02-29"),
     ("3 Sept 2028", "2028-09-03"), ("Today", "2027-01-28"), ("tomorrow", "2027-01-29"),
 ]) func aDateIsReadAsPeopleWriteIt(text: String, iso: String) {
-    #expect(Day(written: text, today: thursday)?.iso == iso)
+    #expect((try? Day(written: text, today: thursday))?.iso == iso)
 }
 @Test(arguments: [
-    "", "soon", "May", "May 2027", "31 April", "1 May 27", "1 Ma", "01/05/2027", "2027-5-1", "1 May 2027 noon", "7 5", "th", "next",
+    "", "soon", "May", "May 2027", "0 May", "2027-13-01", "2027-05-00", "1 May 27", "1 Ma", "01/05/2027", "2027-5-1", "1 May 2027 noon", "7 5", "th", "next",
     "next May", "last Thursday", "next next Thursday", "Thursday next", "Thursday noon",
 ])
 func whatIsNoClearDateIsRefused(text: String) {
-    #expect(Day(written: text, today: thursday) == nil)
+    #expect(throws: Day.Unreadable.notADate) { try Day(written: text, today: thursday) }
+}
+@Test(arguments: [
+    ("31 feb", "February has no 31st."), ("Feb 30, 2028", "February has no 30th."), ("2027-02-31", "February has no 31st."),
+    ("Wed, 31 April", "April has no 31st."), ("32 May", "May has no 32nd."), ("43 may 2027", "May has no 43rd."),
+    ("29 Feb 2027", "February 2027 has no 29th."), ("2100-02-29", "February 2100 has no 29th."),
+])
+func aDayThatItsMonthDoesNotHaveIsNamed(text: String, reason: String) throws {
+    let why = #expect(throws: Day.Unreadable.self) { try Day(written: text, today: thursday) }
+    #expect(why?.reason == reason)
 }
 
 private func spanish(_ w: World, _ days: [Int], _ status: Routine.Status = .active) -> Routine {

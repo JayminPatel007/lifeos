@@ -20,25 +20,46 @@ public struct Day: Hashable, Comparable, Sendable {
 
     /// Reads `YYYY-MM-DD`.
     public init?(iso: String) {
-        let fields = iso.split(separator: "-", omittingEmptySubsequences: false)
+        guard let (y, m, d) = Self.isoParts(iso) else { return nil }
+        self.init(year: y, month: m, day: d)
+    }
+    private static func isoParts(_ text: String) -> (year: Int, month: Int, day: Int)? {
+        let fields = text.split(separator: "-", omittingEmptySubsequences: false)
         guard fields.map(\.count) == [4, 2, 2],
             let y = Int(fields[0]), let m = Int(fields[1]), let d = Int(fields[2])
         else { return nil }
-        self.init(year: y, month: m, day: d)
+        return (y, m, d)
+    }
+
+    /// Why a text is not read as a date.
+    public enum Unreadable: Error, Equatable {
+        case notADate
+        /// The month, from 1 to 12, is not that long. The year is there when another year has the day.
+        case noSuchDay(Int, month: Int, year: Int? = nil)
+        public var reason: String {
+            switch self {
+            case .notADate: "Not a date. Try 1 May."
+            case .noSuchDay(let day, let month, let year):
+                "\(Day.months[month - 1])\(year.map { " \($0)" } ?? "") has no \(Day.ordinal(day))."
+            }
+        }
     }
 
     /// Reads a date as people write one: `2027-05-01`, "1 May 2027", "May 1", "tomorrow", or "next Thursday".
     /// `docs/dates.md` says what each means.
-    public init?(written text: String, today: Day) {
+    public init(written text: String, today: Day) throws(Unreadable) {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         switch words {
         case ["today"]: self = today
         case ["tomorrow"]: self = today.adding(1)
         default:
-            let trimmed = text.split(separator: " ").joined(separator: " ")
-            if let day = Day(iso: trimmed) { self = day; return }
-            guard let day = Day(weekday: words, today: today) ?? Day(words: words, today: today) else { return nil }
-            self = day
+            if let (y, m, d) = Self.isoParts(text.split(separator: " ").joined(separator: " ")) {
+                self = try Day(named: d, month: m, year: y)
+            } else if let day = Day(weekday: words, today: today) {
+                self = day
+            } else {
+                self = try Day(words: words, today: today)
+            }
         }
     }
 
@@ -51,23 +72,35 @@ public struct Day: Hashable, Comparable, Sendable {
         default: return nil
         }
     }
-    private init?(words: [String], today: Day) {
+    private init(words: [String], today: Day) throws(Unreadable) {
         var words = words
         if let first = words.first, Self.weekday(first) != nil { words.removeFirst() }
         guard (2...3).contains(words.count),
             let named = words.prefix(2).firstIndex(where: { $0.first!.isLetter }), words[named].count >= 3,
             let month = Self.months.firstIndex(where: { $0.lowercased().hasPrefix(words[named]) || words[named] == "sept" && $0 == "September" }),
             let day = Self.dayNumber(words[1 - named])
-        else { return nil }
+        else { throw .notADate }
         if words.count == 3 {
-            guard words[2].count == 4, let year = Int(words[2]) else { return nil }
-            self.init(year: year, month: month + 1, day: day)
+            guard words[2].count == 4, let year = Int(words[2]) else { throw .notADate }
+            try self.init(named: day, month: month + 1, year: year)
         } else {
             // 29 February can be up to eight years away.
             let coming = (0...8).lazy.compactMap { Day(year: today.year + $0, month: month + 1, day: day) }.first { $0 >= today }
-            guard let coming else { return nil }
+            guard let coming else { throw day == 0 ? .notADate : .noSuchDay(day, month: month + 1) }
             self = coming
         }
+    }
+    private init(named day: Int, month: Int, year: Int) throws(Unreadable) {
+        guard let real = Day(year: year, month: month, day: day) else {
+            guard (1...9999).contains(year), (1...12).contains(month), day >= 1 else { throw .notADate }
+            throw .noSuchDay(day, month: month, year: (month, day) == (2, 29) ? year : nil)
+        }
+        self = real
+    }
+    /// "31st"
+    private static func ordinal(_ day: Int) -> String {
+        let ending = (11...13).contains(day % 100) ? "th" : [1: "st", 2: "nd", 3: "rd"][day % 10] ?? "th"
+        return "\(day)\(ending)"
     }
     /// "thu" to "thursday", as 0 for Monday to 6 for Sunday.
     private static func weekday(_ word: String) -> Int? {
