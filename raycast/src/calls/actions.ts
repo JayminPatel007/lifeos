@@ -22,8 +22,10 @@ const openAction = titled.extend({
   // An older LifeOS has none of these.
   note: z.string().default(""),
   person: titled.nullable().default(null),
+  waiting_since: z.string().nullable().default(null),
   priority: z.enum(PRIORITIES),
-  timing: z.enum(["backlog", "today"]),
+  // None for an Action that waits.
+  timing: z.enum(["backlog", "today"]).nullable(),
   starred: z.boolean(),
   project: titled.nullable(),
   routine: titled.nullable(),
@@ -59,6 +61,14 @@ export function actionCalls(run: Run) {
   return {
     /** The open Actions of the Backlog and today, in the server's order. */
     today: () => run(only("open", z.array(openAction)), ["today"]),
+    /** The same, and after them what waits for someone else, the longest wait first. */
+    todayAndWaiting: () =>
+      run(
+        z
+          .object({ open: z.array(openAction), waiting: z.array(openAction).default([]) })
+          .transform(({ open, waiting }) => [...open, ...waiting]),
+        ["today"],
+      ),
     /** The open Actions of a Project by Do Date. The CLI also lists what ended today. */
     projectActions: (projectId: string) =>
       run(
@@ -95,6 +105,8 @@ export function actionCalls(run: Run) {
       ]),
     setNeuroBit: (id: string, neurobitId?: string) =>
       run(action, ["action", "neurobit", id, neurobitId ?? "--no-neurobit"]),
+    wait: (id: string) => run(action, ["action", "wait", id]),
+    resume: (id: string) => run(action, ["action", "resume", id]),
     setTopics: (id: string, topicIds: string[]) =>
       run(action, [
         ...["action", "topics", id],

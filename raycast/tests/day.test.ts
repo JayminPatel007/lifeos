@@ -11,6 +11,7 @@ function action(id: string, starred = false): OpenAction {
     time: null,
     note: "",
     person: null,
+    waiting_since: null,
     priority: "p2",
     timing: "today",
     starred,

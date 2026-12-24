@@ -127,6 +127,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "do_date": TODAY,
                     "time": "15:30",
                     "note": "",
+                    "waiting_since": null,
                     "priority": "urgent",
                     "timing": "today",
                     "starred": true,
@@ -145,6 +146,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "do_date": YESTERDAY,
                     "time": null,
                     "note": "",
+                    "waiting_since": null,
                     "priority": "p2",
                     "timing": "backlog",
                     "starred": false,
@@ -157,6 +159,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "dropped_on": null,
                 },
             ],
+            "waiting": [],
             "completed_today": [
                 {
                     "id": done,
@@ -165,6 +168,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "do_date": TODAY,
                     "time": null,
                     "note": "",
+                    "waiting_since": null,
                     "priority": "quick",
                     "timing": null,
                     "project": null,
@@ -208,7 +212,7 @@ async fn an_empty_day_says_so() {
 
     assert_eq!(
         life.json(&["today"]),
-        json!({ "schema_version": 1, "date": TODAY, "open": [], "completed_today": [] })
+        json!({ "schema_version": 1, "date": TODAY, "open": [], "waiting": [], "completed_today": [] })
     );
     assert_eq!(
         life.run(&["today"]).stdout,

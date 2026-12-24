@@ -33,6 +33,8 @@ public struct Action: Identifiable, Equatable, Sendable {
         public var note = ""
         /// Whom it is about, such as the one to call.
         public var person: RecordID<Person>?
+        /// The day it began to wait for someone else.
+        public var waitingSince: Day?
         public init() {}
     }
 
@@ -80,10 +82,16 @@ public struct Action: Identifiable, Equatable, Sendable {
     public var note: String { details.note }
     /// Whom it is about.
     public var person: RecordID<Person>? { details.person }
+    /// The day since which the next move is someone else's. Only an open Action waits.
+    public var waitingSince: Day? { isOpen ? details.waitingSince : nil }
+    public var isWaiting: Bool { waitingSince != nil }
+    /// Whether it still waits, and did on `day`.
+    public func isWaiting(on day: Day) -> Bool { waitingSince.map { $0 <= day } ?? false }
     public var isDone: Bool { completedOn != nil }
     public var isDropped: Bool { droppedOn != nil }
     public var isOpen: Bool { !isDone && !isDropped }
-    public func isOverdue(on today: Day) -> Bool { isOpen && doDate < today }
+    /// Its Do Date has passed, and nobody else is to blame.
+    public func isOverdue(on today: Day) -> Bool { isOpen && !isWaiting && doDate < today }
     /// Whether it belongs to `day`: it is due then, and was not dropped before
     /// that day had passed. A past day keeps the Actions it had.
     public func isOn(_ day: Day) -> Bool {

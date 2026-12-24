@@ -68,6 +68,23 @@ extension Scenario {
         try await stored("the interaction") { try await talked().contains(ask) }
         try app.press("Day")
 
+        print("an overdue Action that waits for someone else")
+        let reply = "Reply to Anika about the contract"
+        try app.press("\(reply), P1, serves Open Fieldnote to customers")
+        try app.press("More for \(reply)")
+        try app.press("Person of \(reply)")
+        try app.press("Anika Rao")
+        try await stored("Anika") { try await action(reply)?.person != nil }
+        try app.press("More for \(reply)")
+        try app.press("Mark waiting on Anika Rao")
+        try app.see("Waiting, 1")
+        try app.see("\(reply), P1, serves Open Fieldnote to customers, about Anika Rao, waiting since 28 Jan")
+        try await stored("that it waits since today") { try await action(reply)?.waitingSince == today }
+        try shoot(app, "details-waiting")
+        app.key(z, .maskCommand)
+        try app.gone("Waiting, 1")
+        try await stored("that it waits no more") { try await action(reply)?.waitingSince == nil }
+
         print("a title of 140 characters")
         let long = "Call Mum about the March visit, ask which week suits her, whether the spare key is still with the neighbour, and how her knee is after the fall"
         try app.press(noted)

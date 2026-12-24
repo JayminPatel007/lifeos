@@ -97,7 +97,8 @@ pub trait ActionRepository {
     ) -> impl Future<Output = Result<ActionUpdate, Self::Error>> + Send;
 
     /// Every Action that `FocusView::build` could show for `today`: open ones
-    /// with a Do Date on or before `today`, and ones completed on `today`.
+    /// with a Do Date on or before `today` or that wait, and ones completed on
+    /// `today`.
     /// Beside them, the title of each Project and Routine those Actions link to.
     fn focus_candidates(
         &self,

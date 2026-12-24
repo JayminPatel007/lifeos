@@ -52,6 +52,7 @@ async fn add_stores_every_field() {
                 "do_date": TOMORROW,
                 "time": null,
                 "note": "",
+                "waiting_since": null,
                 "priority": "p1",
                 "project_id": project_id,
                 "routine_id": null,
@@ -362,6 +363,36 @@ async fn an_action_names_the_person_it_is_about() {
     assert_eq!(changed["action"]["person_id"], json!(omar));
     let cleared = life.json(&["action", "person", &id, "--no-person"]);
     assert_eq!(cleared["action"]["person_id"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_action_that_waits_has_a_list_of_its_own() {
+    let life = LifeOs::start().await;
+    let id = id_of(&life.json(&["action", "add", "Hear from the landlord"]));
+
+    let waiting = life.json(&["action", "wait", &id, "--since", "2027-01-08"]);
+
+    assert_eq!(waiting["action"]["waiting_since"], "2027-01-08");
+    let today = life.json(&["today"]);
+    assert_eq!(today["open"], json!([]));
+    assert_eq!(today["waiting"][0]["id"], json!(id));
+    assert_eq!(today["waiting"][0]["timing"], Value::Null);
+    let text = life.run(&["today"]).stdout;
+    assert!(text.contains("\nWaiting (1)\n"), "{text}");
+    assert!(
+        text.contains("the landlord  [since 2027-01-08]\n"),
+        "{text}"
+    );
+    let text = life.run(&["action", "list"]).stdout;
+    assert!(text.contains("  [waiting since 2027-01-08]\n"), "{text}");
+    let future = life.run(&["action", "wait", &id, "--since", "tomorrow"]);
+    assert_eq!(future.exit, 2, "{}", future.stderr);
+
+    let resumed = life.json(&["action", "resume", &id]);
+    assert_eq!(resumed["action"]["waiting_since"], Value::Null);
+    let today = life.json(&["today"]);
+    assert_eq!(today["open"][0]["id"], json!(id));
+    assert_eq!(today["waiting"], json!([]));
 }
 
 #[tokio::test]

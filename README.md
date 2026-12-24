@@ -121,7 +121,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | Command | Does |
 | --- | --- |
 | `lifeos status` | Says whether LifeOS answers, and its version |
-| `lifeos today` | Lists the Backlog, today's Actions, and what is done today, each with its id |
+| `lifeos today` | Lists the Backlog, today's Actions, what waits for someone else, and what is done today, each with its id |
 | `lifeos projects` | Lists the Active Projects, each with its id |
 | `lifeos action add "Buy milk"` | Adds an Action. `--do` sets the Do Date, `--time` the time, `--priority` the priority, and `--project` the Project |
 | `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names |
@@ -136,6 +136,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action link <id> --project <id>` | Links it to a Project, or to none with `--no-project` |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use, or clears it with `--no-neurobit` |
 | `lifeos action person <id> <person-id>` | Sets the Person it is about, or clears it with `--no-person` |
+| `lifeos action wait <id>` | Says that it waits for someone else, since `--since` or today. `resume <id>` ends the wait |
 | `lifeos routine add-today <id>` | Puts a Routine on today's list |
 | `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
 | `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |

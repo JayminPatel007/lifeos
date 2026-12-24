@@ -172,6 +172,23 @@ pub enum ActionCommand {
         #[arg(long)]
         no_person: bool,
     },
+    /// Say that an open Action waits for someone else
+    ///
+    /// It leaves the Backlog and the day's list for the list of what waits.
+    Wait {
+        /// An id from `lifeos today`
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// The day it began to wait: today, yesterday, or an earlier YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
+        since: Day,
+    },
+    /// Say that an Action waits for no one, so that it is yours to do again
+    Resume {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+    },
     /// Change the Topics that an Action links to
     Topics {
         /// The id of the Action
@@ -316,6 +333,13 @@ impl ActionCommand {
                 }));
                 changed(Change::PersonSet, reply.await?.action)
             }
+            ActionCommand::Wait { id, since } => {
+                let since = Some(since.date(today));
+                changed(Change::Waits, set_waiting(server, id, since).await?)
+            }
+            ActionCommand::Resume { id } => {
+                changed(Change::Resumed, set_waiting(server, id, None).await?)
+            }
             ActionCommand::Topics { id, topics } => {
                 let topic_ids = match topics.flags.whole_set() {
                     Some(whole) => whole,
@@ -379,6 +403,21 @@ async fn set_time(
         time: time.map(|time| time.to_string()),
     };
     let reply = server.call(server.focus().set_action_time(request)).await?;
+    Ok(reply.action)
+}
+
+async fn set_waiting(
+    server: &Server,
+    id: ActionId,
+    since: Option<NaiveDate>,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionWaitingRequest {
+        id: Uuid::from(id).to_string(),
+        since: since.map(|day| day.to_string()),
+    };
+    let reply = server
+        .call(server.focus().set_action_waiting(request))
+        .await?;
     Ok(reply.action)
 }
 
@@ -607,6 +646,9 @@ impl View for ActionsView {
                 State::Open => {}
                 State::Done => text += "  [done]",
                 State::Dropped => text += "  [dropped]",
+            }
+            if let Some(since) = &action.waiting_since {
+                text += &format!("  [waiting since {since}]");
             }
             let links = [
                 ("Project", project),

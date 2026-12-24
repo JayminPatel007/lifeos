@@ -352,6 +352,7 @@ private struct ActionRow: View {
                 if !action.note.isEmpty { noteMark }
                 if let bit = snapshot.life.neuroBit(of: action) { mark(bit.title, bit.kind.glyph) { store.open(bit.id) } }
                 if let person = snapshot.life.person(of: action) { mark(person.name, .person) { store.open(person.id) } }
+                if let since = action.waitingSince { wait(since) }
                 if let time = action.time {
                     Text(time.text).type(13.5).monospacedDigit().foregroundStyle(theme.text2).fixedSize()
                 }
@@ -386,6 +387,17 @@ private struct ActionRow: View {
         }.help(title)
     }
 
+    private func wait(_ since: Day) -> some View {
+        let since = "since \(since.short(today: store.today))"
+        return HStack(spacing: 4) {
+            Icon(glyph: .hourglass)
+            Text(since).type(12.5).fixedSize()
+        }
+        .foregroundStyle(theme.text2)
+        .help("Waiting \(snapshot.life.person(of: action).map { "on \($0.name) " } ?? "")\(since)")
+        .accessibilityHidden(true)
+    }
+
     private var title: some View {
         Button { store.select(action.id) } label: {
             let isOver = isDone || action.isDropped
@@ -401,6 +413,7 @@ private struct ActionRow: View {
         .accessibilityLabel(
             [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" },
              snapshot.life.person(of: action).map { "about \($0.name)" },
+             action.waitingSince.map { "waiting since \($0.short(today: store.today))" },
              action.note.isEmpty ? nil : "has a note",
              action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))

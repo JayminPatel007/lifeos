@@ -72,6 +72,8 @@ pub struct TodayView {
     pub date: NaiveDate,
     /// In Focus Zone order.
     pub open: Vec<FocusItem>,
+    /// What waits for someone else, whatever its Do Date, the longest wait first.
+    pub waiting: Vec<FocusItem>,
     pub completed_today: Vec<FocusItem>,
 }
 
@@ -80,7 +82,7 @@ pub struct TodayView {
 pub struct FocusItem {
     #[serde(flatten)]
     pub action: ActionView,
-    /// Absent for a done Action, which is in neither.
+    /// Absent for one that waits or is done, which is in neither.
     pub timing: Option<Timing>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starred: Option<bool>,
@@ -119,6 +121,8 @@ pub enum Change {
     Linked,
     NeuroBitSet,
     PersonSet,
+    Waits,
+    Resumed,
     TopicsSet,
     PutOnToday,
 }
@@ -146,6 +150,8 @@ pub struct ActionView {
     pub priority: &'static str,
     /// Over any number of lines, or `""`.
     pub note: String,
+    /// The day an open Action began to wait for someone else.
+    pub waiting_since: Option<String>,
     pub completed_on: Option<String>,
     pub dropped_on: Option<String>,
 }
@@ -206,6 +212,14 @@ impl TodayView {
                         .ok_or_else(|| Error::unreadable("an item without its Action"))?;
                     let starred = starred.contains(&action.id);
                     FocusItem::new(action, Some(timing), Some(starred), &titles)
+                })
+                .collect::<Result<_, _>>()?,
+            waiting: focus
+                .waiting
+                .into_iter()
+                .map(|action| {
+                    let starred = starred.contains(&action.id);
+                    FocusItem::new(action, None, Some(starred), &titles)
                 })
                 .collect::<Result<_, _>>()?,
             completed_today: focus
@@ -289,6 +303,7 @@ impl ActionView {
             do_date: action.do_date,
             time: action.time,
             note: action.note,
+            waiting_since: action.waiting_since,
             completed_on: action.completed_on,
             dropped_on: action.dropped_on,
         })

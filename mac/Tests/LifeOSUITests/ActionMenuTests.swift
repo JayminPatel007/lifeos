@@ -155,3 +155,14 @@ private func about(_ person: Person) throws -> Action {
     await store.toggleDone(action)
     #expect(store.notice == nil)
 }
+
+@MainActor @Test func anActionThatWaitsSaysOnWhomAndIsTakenBack() async throws {
+    let priya = Person(name: "Priya Nair")
+    let (store, _) = await storeWithPriya(try about(priya), priya)
+    let action = try #require(store.life?.actions.first)
+    _ = await store.apply(.wait(since: thursday), to: action.id)
+    #expect(store.notice?.text == "Waiting on Priya Nair")
+    #expect(store.plan?.sections.map(\.kind) == [.waiting])
+    await store.undo()
+    #expect(store.plan?.sections.map(\.kind) == [.today])
+}

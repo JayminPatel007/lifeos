@@ -43,8 +43,11 @@ struct DayLayout {
         var y: CGFloat = 0
         for section in plan.sections {
             y += Self.rowHeight
-            // A dropped Action does nothing for its Goal.
-            guard section.kind != .dropped else { continue }
+            // A dropped Action does nothing for its Goal, and one that waits nothing today.
+            guard section.isCounted else {
+                y += Self.rowHeight * CGFloat(section.actions.count)
+                continue
+            }
             for action in section.actions {
                 defer { y += Self.rowHeight }
                 guard let goal = alignment.goal(servedBy: action),

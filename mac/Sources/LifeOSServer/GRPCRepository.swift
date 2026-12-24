@@ -178,6 +178,16 @@ extension GRPCRepository {
         }
     }
 
+    public func wait(_ action: RecordID<Action>, since day: Day?) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionWaiting(
+                .with {
+                    $0.id = action.text
+                    if let day { $0.since = day.iso }
+                }, options: Self.options)
+        }
+    }
+
     public func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal) {
         try await ask {
             _ = try await knowledgeZone.setActionTopics(

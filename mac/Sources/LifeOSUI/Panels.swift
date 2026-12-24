@@ -263,6 +263,12 @@ private struct ActionMenu: View {
             theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
             VStack(spacing: 0) {
                 if !life.people.isEmpty { person }
+                if action.isOpen {
+                    let whom = life.person(of: action).map { " on \($0.name)" } ?? ""
+                    MenuRow(store: store, glyph: .hourglass, title: action.isWaiting ? "Stop waiting\(whom)" : "Mark waiting\(whom)") {
+                        change(.wait(since: action.isWaiting ? nil : store.today))
+                    }
+                }
                 if !life.neuroBits.isEmpty { neuroBit }
                 if let day = action.missedDay(before: store.today) {
                     MenuRow(store: store, glyph: .check, title: "Done on \(day.short(today: store.today))") {
@@ -402,7 +408,7 @@ private struct MenuRow: View {
         } label: {
             HStack(spacing: 8) {
                 Icon(glyph: glyph)
-                Text(title)
+                Text(title).lineLimit(1).truncationMode(.tail)
             }.frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         }
     }

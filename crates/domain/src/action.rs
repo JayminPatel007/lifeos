@@ -39,9 +39,9 @@ pub enum ActionLink {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ActionError {
-    #[error("a done Action cannot be moved or dropped")]
+    #[error("a done Action cannot be moved or dropped, and cannot wait")]
     AlreadyDone,
-    #[error("a dropped Action cannot be moved")]
+    #[error("a dropped Action cannot be moved, and cannot wait")]
     Dropped,
 }
 
@@ -52,6 +52,9 @@ pub struct ActionDetails {
     pub note: String,
     /// The Person it is about, such as the one to call.
     pub person: Option<PersonId>,
+    /// The day it began to wait for someone else. A done or dropped Action
+    /// keeps it, and waits again when it is reopened.
+    pub waiting_since: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone)]
@@ -184,6 +187,15 @@ impl Action {
         self.details.person
     }
 
+    /// The day the Action began to wait for someone else, and `None` when it
+    /// does not wait. Only an open Action waits.
+    pub fn waiting_since(&self) -> Option<NaiveDate> {
+        match self.state {
+            ActionState::Open => self.details.waiting_since,
+            ActionState::Done { .. } | ActionState::Dropped { .. } => None,
+        }
+    }
+
     /// True when the Action belongs to `day`: its Do Date is `day`, and it was
     /// not dropped before `day` had passed. A day that has passed keeps the
     /// Actions it had, so dropping or moving one later changes nothing there.
@@ -289,6 +301,28 @@ impl Action {
     /// Sets or clears the Person that the Action is about, whatever the state.
     pub fn set_person(&mut self, person: Option<PersonId>) {
         self.details.person = person;
+    }
+
+    /// Says that the next move is someone else's since `since`. One that
+    /// waits already keeps the earlier day.
+    pub fn wait(&mut self, since: NaiveDate) -> Result<(), ActionError> {
+        match self.state {
+            ActionState::Open => {
+                let first = self
+                    .details
+                    .waiting_since
+                    .map_or(since, |day| day.min(since));
+                self.details.waiting_since = Some(first);
+                Ok(())
+            }
+            ActionState::Done { .. } => Err(ActionError::AlreadyDone),
+            ActionState::Dropped { .. } => Err(ActionError::Dropped),
+        }
+    }
+
+    /// Says that the next move is yours again, whatever the state.
+    pub fn stop_waiting(&mut self) {
+        self.details.waiting_since = None;
     }
 
     /// Replaces the note, whatever the state. A blank one clears it.

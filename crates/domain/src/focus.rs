@@ -26,8 +26,12 @@ pub fn timing(do_date: NaiveDate, today: NaiveDate) -> Timing {
 
 #[derive(Debug, Clone)]
 pub struct FocusView {
-    /// Open Backlog and Today Actions in Focus Zone order. Future ones are left out.
+    /// Open Backlog and Today Actions in Focus Zone order. Future ones are
+    /// left out, and so are those that wait.
     pub open: Vec<(Action, Timing)>,
+    /// Open Actions that wait for someone else, whatever their Do Date, the
+    /// longest wait first.
+    pub waiting: Vec<Action>,
     /// Actions completed on `today`, in the same order as `open`.
     pub completed_today: Vec<Action>,
 }
@@ -36,9 +40,11 @@ impl FocusView {
     /// `today` is the client's local date. The domain never reads a clock.
     pub fn build(actions: impl IntoIterator<Item = Action>, today: NaiveDate) -> Self {
         let mut open = Vec::new();
+        let mut waiting = Vec::new();
         let mut completed_today = Vec::new();
         for action in actions {
             match action.state() {
+                ActionState::Open if action.waiting_since().is_some() => waiting.push(action),
                 ActionState::Open => match timing(action.do_date(), today) {
                     Timing::Future => {}
                     t => open.push((action, t)),
@@ -50,9 +56,11 @@ impl FocusView {
             }
         }
         open.sort_by_key(|(action, _)| focus_order(action));
+        waiting.sort_by_key(|action| (action.waiting_since(), focus_order(action)));
         completed_today.sort_by_key(focus_order);
         Self {
             open,
+            waiting,
             completed_today,
         }
     }

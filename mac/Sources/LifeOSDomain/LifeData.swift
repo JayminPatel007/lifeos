@@ -136,6 +136,12 @@ public struct LifeData: Equatable, Sendable {
     /// again since is left out, so that missed days do not pile up, also when the newer one was dropped.
     public var overdue: [Action] { actions.filter { $0.isOverdue(on: today) && !hasComeAgain($0, by: today) } }
 
+    /// Every open Action that waits for someone else, whatever its Do Date, the longest wait first.
+    public var waiting: [Action] {
+        let ordered = Self.inOrder(actions.filter(\.isWaiting))
+        return Dictionary(grouping: ordered) { $0.waitingSince! }.sorted { $0.key < $1.key }.flatMap(\.value)
+    }
+
     /// Whether a Routine with days has brought `action` again since, up to `day`.
     private func hasComeAgain(_ action: Action, by day: Day) -> Bool {
         guard case .routine(let id) = action.link, alignment.routine(id)?.days.isEmpty == false else { return false }
@@ -168,9 +174,9 @@ public struct LifeData: Equatable, Sendable {
 
     public func serves(_ action: Action, _ goal: Goal) -> Bool { served[action.id] == goal.id }
 
-    /// Open Actions for `goal` from today on, by day.
+    /// Open Actions for `goal` from today on, by day. One that waits is a plan too, also after its Do Date.
     public func planned(for goal: Goal) -> [Action] {
-        (openByGoal[goal.id] ?? []).filter { $0.doDate >= today }
+        (openByGoal[goal.id] ?? []).filter { $0.doDate >= today || $0.isWaiting }
     }
     /// Open Actions of `project`, by day, overdue ones included.
     public func open(in project: Project) -> [Action] {

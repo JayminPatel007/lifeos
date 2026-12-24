@@ -21,7 +21,7 @@ macro_rules! action_columns {
          a.do_time, ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
          ORDER BY l.topic_id) AS topic_ids, a.dropped_on, \
          ARRAY(SELECT p.day FROM action_passed_days p WHERE p.action_id = a.id) AS passed_days, \
-         a.neurobit_id, a.note, a.person_id"
+         a.neurobit_id, a.note, a.person_id, a.waiting_since"
     };
 }
 
@@ -73,6 +73,7 @@ struct ActionRow {
     neurobit_id: Option<Uuid>,
     note: String,
     person_id: Option<Uuid>,
+    waiting_since: Option<NaiveDate>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -201,7 +202,8 @@ impl ActionRepository for PgActions {
              FROM actions a \
              LEFT JOIN projects p ON p.id = a.project_id \
              LEFT JOIN routines r ON r.id = a.routine_id \
-             WHERE (a.completed_on IS NULL AND a.dropped_on IS NULL AND a.do_date <= $1) \
+             WHERE (a.completed_on IS NULL AND a.dropped_on IS NULL \
+             AND (a.do_date <= $1 OR a.waiting_since IS NOT NULL)) \
              OR a.completed_on = $1"
         ))
         .bind(today)
@@ -514,11 +516,11 @@ async fn update_row(
     let result = sqlx::query(
         "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
          project_id = $6, routine_id = $7, do_time = $8, dropped_on = $9, \
-         neurobit_id = $10, note = $11, person_id = $12 \
+         neurobit_id = $10, note = $11, person_id = $12, waiting_since = $13 \
          WHERE id = $1 \
          AND (title, do_date, priority, completed_on, project_id, routine_id, do_time, \
-         dropped_on, neurobit_id, note, person_id) \
-         IS NOT DISTINCT FROM ($13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23)",
+         dropped_on, neurobit_id, note, person_id, waiting_since) \
+         IS NOT DISTINCT FROM ($14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)",
     )
     .bind(Uuid::from(action.id()))
     .bind(action.title().as_str())
@@ -532,6 +534,7 @@ async fn update_row(
     .bind(action.neurobit().map(Uuid::from))
     .bind(action.note())
     .bind(action.person().map(Uuid::from))
+    .bind(action.details().waiting_since)
     .bind(loaded.title().as_str())
     .bind(loaded.do_date())
     .bind(priority_column(loaded.priority()))
@@ -543,6 +546,7 @@ async fn update_row(
     .bind(loaded.neurobit().map(Uuid::from))
     .bind(loaded.note())
     .bind(loaded.person().map(Uuid::from))
+    .bind(loaded.details().waiting_since)
     .execute(executor)
     .await;
     Ok(match written(result, action)? {
@@ -630,6 +634,7 @@ fn parse_row(row: ActionRow) -> Result<Action, DbError> {
         ActionDetails {
             note: row.note,
             person: row.person_id.map(PersonId::from),
+            waiting_since: row.waiting_since,
         },
     ))
 }

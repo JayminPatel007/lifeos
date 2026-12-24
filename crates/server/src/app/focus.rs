@@ -236,6 +236,22 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Makes an open Action wait since a day, or ends its wait.
+    pub async fn set_action_waiting(
+        &self,
+        id: ActionId,
+        since: Option<NaiveDate>,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| match since {
+            Some(since) => action.wait(since),
+            None => {
+                action.stop_waiting();
+                Ok(())
+            }
+        })
+        .await
+    }
+
     /// Replaces the note, whatever the state of the Action.
     pub async fn set_action_note(&self, id: ActionId, note: &str) -> Result<Action, FocusError> {
         self.change(id, |action| {

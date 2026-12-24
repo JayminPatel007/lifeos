@@ -153,6 +153,9 @@ extension FakeServer: ActionRepository {
     func setNote(_ note: String, of action: RecordID<Action>) async throws(ServerRefusal) {
         try describe(action) { $0.note = note }
     }
+    func wait(_ action: RecordID<Action>, since day: Day?) async throws(ServerRefusal) {
+        try describe(action) { $0.waitingSince = day }
+    }
     private func describe(_ id: RecordID<Action>, _ edit: (inout Action.Details) -> Void) throws(ServerRefusal) {
         try change(id) {
             var details = $0.details

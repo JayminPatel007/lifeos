@@ -9,7 +9,7 @@ Run `lifeos` in a shell. Put the command first and the flags after it, as below,
 
 | Command | Does |
 | --- | --- |
-| `lifeos today --prod --json` | Lists the Backlog, today's Actions, and what is done today |
+| `lifeos today --prod --json` | Lists the Backlog, today's Actions, what waits for someone else, and what is done today |
 | `lifeos projects --prod --json` | Lists the Active Projects |
 | `lifeos status --prod --json` | Says whether LifeOS answers, and its version |
 | `lifeos action add '<title>' --prod --json` | Adds an Action. `--do <date>` sets its day (default `today`), and `--project <id>` its Project |
@@ -43,6 +43,7 @@ Use these words with the user.
 - **Action**: one thing to do on one day. Do not call it a task. It is `open`, `done`, or `dropped`.
 - **Do Date**: the day the user plans to do it.
 - **Backlog**: open Actions whose Do Date has passed.
+- **Waiting**: an open Action whose next move is someone else's. It is not in the Backlog.
 - **Success Action**: one of up to three that would make the day a success. It is starred.
 - **Routine**: a behavior the user repeats for a Goal. It puts its Actions on the day by itself.
 - **Life Aspiration**: a direction for the user's life. Its Goals serve it.
@@ -57,7 +58,7 @@ Use these words with the user.
 
 ## Answers
 
-`today` has `open` and `completed_today`, both in the order LifeOS shows. An open Action has `timing`, which is `backlog` or `today`, and `starred`, which marks a Success Action, in the Backlog one of an earlier day. An error leaves stdout empty and prints `{"error": {"code", "message"}}` on stderr.
+`today` has `open`, `waiting`, and `completed_today`, each in the order LifeOS shows. An Action in `open` has `timing`, which is `backlog` or `today`, and `starred`, which marks a Success Action, in the Backlog one of an earlier day. An error leaves stdout empty and prints `{"error": {"code", "message"}}` on stderr.
 
 | Exit | Code | Do |
 | --- | --- | --- |
@@ -84,7 +85,7 @@ Use these words with the user.
 
 ## Examples
 
-"What should I do today?" Run `lifeos today --prod --json`. Start with today's Success Actions, then the rest of today, then the Backlog with its Do Dates.
+"What should I do today?" Run `lifeos today --prod --json`. Start with today's Success Actions, then the rest of today, then the Backlog with its Do Dates. Say what is `waiting` last, with since when and on whom, because it is not the user's to do.
 
 "Add a call with the bank tomorrow." Run `lifeos action add 'Call the bank' --do tomorrow --prod --json`. Then say the title and the `do_date` from the answer.
 

@@ -52,7 +52,7 @@ async function add(title: string, doDate = new Date(2027, 0, 11)) {
 }
 
 async function read(id: string): Promise<OpenAction> {
-  const found = valueOf(await lifeos.today()).find((action) => action.id === id);
+  const found = valueOf(await lifeos.todayAndWaiting()).find((action) => action.id === id);
   assert.ok(found, "the Action is on today's list");
   return found;
 }
@@ -182,6 +182,8 @@ test("each change of an Action changes that and nothing else", async () => {
     [async () => valueOf(await lifeos.setNeuroBit(id)), { neurobit_id: null }],
     [async () => valueOf(await lifeos.setProject(id)), { project: null }],
     [async () => valueOf(await lifeos.setTime(id, "")), { time: null }],
+    [async () => valueOf(await lifeos.wait(id)), { waiting_since: "2027-01-11", timing: null }],
+    [async () => valueOf(await lifeos.resume(id)), { waiting_since: null, timing: "today" }],
     [
       async () => valueOf(await lifeos.move(id, new Date(2027, 0, 9))),
       { do_date: "2027-01-09", timing: "backlog" },

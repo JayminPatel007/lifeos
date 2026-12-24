@@ -587,6 +587,9 @@ public final class AppStore {
         // It is on that day now, not on this one.
         case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true, toLog: toLog)
         case .complete where toLog != nil: say("Done", canUndo: true, toLog: toLog)
+        case .wait(since: .some):
+            let whom = life.flatMap { life in life.actions.first { $0.id == id }.flatMap(life.person) }
+            say(whom.map { "Waiting on \($0.name)" } ?? "Waiting", canUndo: true)
         default: notice = nil
         }
         return nil
@@ -650,7 +653,7 @@ public final class AppStore {
         }
     }
 
-    /// Stars or unstars. In the Backlog, it brings the Action to today with a star.
+    /// Stars or unstars. For one of an earlier day, it brings the Action to today with a star.
     func toggleStar(_ action: Action) async {
         await inTurn { [self] in await toggleStarNow(action) }.value
     }
@@ -658,7 +661,7 @@ public final class AppStore {
         failure = nil
         guard let before = snapshot?.entry else { return }
         var entry = before
-        let comesToday = action.isOverdue(on: today)
+        let comesToday = action.isOpen && action.doDate < today
         do throws(DailyEntry.Refused) {
             try entry.toggleStar(comesToday ? action.moved(to: today, today: today) : action)
         } catch {

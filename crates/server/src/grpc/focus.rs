@@ -82,6 +82,7 @@ impl FocusService for Focus {
                     timing: timing_to_proto(*timing).into(),
                 })
                 .collect(),
+            waiting: view.waiting.iter().map(to_proto).collect(),
             completed_today: view.completed_today.iter().map(to_proto).collect(),
             project_titles,
             routine_titles,
@@ -195,6 +196,25 @@ impl FocusService for Focus {
             .await
             .map_err(status)?;
         Ok(Response::new(pb::SetActionPersonResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_waiting(
+        &self,
+        request: Request<pb::SetActionWaitingRequest>,
+    ) -> Result<Response<pb::SetActionWaitingResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let since = (req.since.as_deref())
+            .map(|raw| parse_date("since", raw))
+            .transpose()?;
+        let action = self
+            .zone
+            .set_action_waiting(id, since)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionWaitingResponse {
             action: Some(to_proto(&action)),
         }))
     }
@@ -415,6 +435,7 @@ pub(super) fn to_proto(action: &Action) -> pb::Action {
         topic_ids: topic_ids(action.topics()),
         note: action.note().to_owned(),
         person_id: action.person().map(|person| Uuid::from(person).to_string()),
+        waiting_since: action.waiting_since().map(|day| day.to_string()),
         time: action.time().map(|t| t.to_string()),
         passed_days: action
             .passed_days()

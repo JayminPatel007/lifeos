@@ -101,6 +101,40 @@ fn an_action_keeps_the_person_it_is_about_and_a_retry_names_the_same_one() {
 }
 
 #[test]
+fn an_action_waits_from_the_first_day_until_it_stops() {
+    let (monday, tuesday) = (date(2027, 1, 11), date(2027, 1, 12));
+    let mut a = open_action(monday);
+    assert_eq!(a.waiting_since(), None);
+
+    a.wait(tuesday).unwrap();
+    a.wait(date(2027, 1, 20)).unwrap();
+    assert_eq!(a.waiting_since(), Some(tuesday), "it waits already");
+    a.wait(monday).unwrap();
+    assert_eq!(a.waiting_since(), Some(monday), "it began before");
+    a.reschedule(tuesday, monday).unwrap();
+    assert_eq!(a.waiting_since(), Some(monday), "a move keeps it");
+
+    a.stop_waiting();
+    assert_eq!(a.waiting_since(), None);
+}
+
+#[test]
+fn only_an_open_action_waits() {
+    let day = date(2027, 1, 11);
+    let mut a = open_action(day);
+    a.wait(day).unwrap();
+
+    a.complete(day);
+    assert_eq!(a.waiting_since(), None);
+    assert_eq!(a.wait(day), Err(ActionError::AlreadyDone));
+    a.reopen();
+    assert_eq!(a.waiting_since(), Some(day), "as it was before");
+    a.drop_on(day).unwrap();
+    assert_eq!(a.waiting_since(), None);
+    assert_eq!(a.wait(day), Err(ActionError::Dropped));
+}
+
+#[test]
 fn a_restored_action_keeps_its_stored_fields() {
     let id = ActionId::new();
     let done = ActionState::Done {

@@ -62,6 +62,7 @@ fn today_text(today: &TodayView) -> String {
     for (heading, items) in [
         ("Backlog", backlog),
         ("Today", on_today),
+        ("Waiting", today.waiting.iter().collect()),
         ("Done today", today.completed_today.iter().collect()),
     ] {
         if !items.is_empty() {
@@ -71,7 +72,8 @@ fn today_text(today: &TodayView) -> String {
             }
         }
     }
-    if today.open.iter().any(|item| item.starred == Some(true)) {
+    let mut open = today.open.iter().chain(&today.waiting);
+    if open.any(|item| item.starred == Some(true)) {
         text += "\n★ is a success Action: it would make the day a success.\n";
     }
     text
@@ -132,6 +134,11 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             Some(id) => format!("\"{title}\" is about the Person {id} now."),
             None => format!("\"{title}\" is about no Person now."),
         },
+        Change::Waits => format!(
+            "\"{title}\" waits for someone else{}.",
+            since(&action.waiting_since)
+        ),
+        Change::Resumed => format!("\"{title}\" waits for no one now, for {do_date}."),
         Change::TopicsSet => match topic_ids.len() {
             0 => format!("\"{title}\" links to no Topic now."),
             1 => format!("\"{title}\" links to 1 Topic now."),
@@ -143,6 +150,12 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
         ),
     };
     format!("{what}\nId: {}", action.id)
+}
+
+fn since(day: &Option<String>) -> String {
+    day.as_ref()
+        .map(|day| format!(" since {day}"))
+        .unwrap_or_default()
 }
 
 fn on(day: &Option<String>) -> String {
@@ -176,6 +189,9 @@ impl fmt::Display for FocusLine<'_> {
         )?;
         if *timing == Some(Timing::Backlog) {
             write!(f, "  [from {}]", action.do_date)?;
+        }
+        if let Some(since) = &action.waiting_since {
+            write!(f, "  [since {since}]")?;
         }
         if let Some(project) = project {
             write!(f, "  [Project: {}]", OneLine(&project.title))?;

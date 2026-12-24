@@ -131,7 +131,7 @@ struct Icon: View {
         case project = "\u{e25a}", routine = "\u{e3f6}", goal = "\u{e47c}", action = "\u{e184}"
         case media = "\u{e3d2}", note = "\u{e3b4}", document = "\u{e23a}", books = "\u{e758}"
         case person = "\u{e4c2}", interaction = "\u{e168}", search = "\u{e30c}", link = "\u{e2e2}", archive = "\u{e00c}"
-        case text = "\u{e484}"
+        case text = "\u{e484}", hourglass = "\u{e2b2}"
     }
     let glyph: Glyph
     var size: CGFloat = 13.5

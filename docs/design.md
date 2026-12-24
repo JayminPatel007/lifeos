@@ -378,7 +378,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Action row
 
-29 high, radius 6. From the left: checkbox, star, title, the mark of its note, the icon of the NeuroBit it puts to use, the icon of the Person it is about, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
+29 high, radius 6. From the left: checkbox, star, title, the mark of its note, the icon of the NeuroBit it puts to use, the icon of the Person it is about, the hourglass and "since 5 Jan" of one that waits, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
 
 | State | Look |
 |---|---|
@@ -396,7 +396,7 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 
 ### Goal card
 
-362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and the seven days of the week. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned". With nothing today, it says when something was last done: "Nothing today, last done Wed" in this week, and "Nothing done since 12 Sep" before it.
+362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and the seven days of the week. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done, 1 waiting". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned". With nothing today, it says what waits, as "Nothing today, 1 waiting", or when something was last done: "Nothing today, last done Wed" in this week, and "Nothing done since 12 Sep" before it.
 
 The days to target count from the open day, not from today. Once the target has passed they read "3 days late", in `attention`.
 
@@ -493,9 +493,10 @@ The picture is from before **Today** came above **Backlog**.
 
 1. **Today a success if**, with "1 of 3 done". Starred Actions, done or not.
 2. **Today**. Open Actions without a star.
-3. **Backlog**. Overdue Actions, the success Actions of their Do Date first. With two or more, **Move all…** beside the heading opens the choices of **Move to** for all of them.
-4. **Completed**. Done today without a star.
-5. **Dropped**. Dropped today. They have no curve, and "6 of 13 serve a Goal" and the Goal cards leave them out.
+3. **Backlog**. Overdue Actions that do not wait, the success Actions of their Do Date first. With two or more, **Move all…** beside the heading opens the choices of **Move to** for all of them.
+4. **Waiting**. Every open Action that waits for someone else, whatever its Do Date, the longest wait first. A starred one stays in the first section.
+5. **Completed**. Done today without a star.
+6. **Dropped**. Dropped today. Neither what waits nor what was dropped has a curve, and "6 of 13 serve a Goal" and the Goal cards leave them out. A Goal card only says how many wait.
 
 Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. A section with nothing in it is not shown.
 
@@ -516,7 +517,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | The NeuroBit icon | Opens the NeuroBit |
 | The Person icon | Opens the Person. The tooltip has the name |
 
-**Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
+**Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, **Waiting** for what waited by then and still does, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**, and **Waiting** for the ones of that day. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
 **Nothing planned.** "Nothing planned for today" and one sentence take the place of the list, beside the Goal cards. Only with no Goal cards either is it the centered empty state of section 8.
 
@@ -533,7 +534,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 After a step the button shows the next one. **Add an Action** opens Day with New Action focused and the Project chosen. The day is the one you are looking at: the open day, today in this week, the Monday of a coming week, and today from every other screen.
 
-**Action menu.** Opens from the row's ⋯ button, or with Enter on the selected Action. The cursor starts in the date field of **Move to**. What you change shows in the row, and the menu stays open for the next change. Only moving, dropping, and the Notable dialog close it.
+**Action menu.** Opens from the row's ⋯ button, or with Enter on the selected Action. The cursor starts in the date field of **Move to**. What you change shows in the row, and the menu stays open for the next change. Only moving, dropping, waiting, and the Notable dialog close it.
 
 ![Action menu](design/menu.png)
 
@@ -549,6 +550,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Choose a Person** sets the one that the Action is about, by name, or "No Person". It is a row like the one for the NeuroBit, and is there once you have a Person.
+- **Mark waiting** says that the next move is someone else's, since today, and puts the Action under **Waiting**. With a Person it reads **Mark waiting on Priya Nair**. There is no field for whom, because the Person of the Action says it. "Waiting on Priya Nair" with **Undo ⌘Z** shows for five seconds. On one that waits, it reads **Stop waiting**. A done Action does not have it.
 - **Choose a NeuroBit** sets the one that the Action puts to use, from all of them by title, or "No NeuroBit". The row then has its icon and name. It is a row and not a field, so that the menu still fits a window 780 high. In a lower one, the menu scrolls.
 - **Mark notable…** opens the Notable dialog. On a Notable it reads **Unmark notable**, and **Edit note** is above it.
 - **Done on 28 Jan** completes an overdue Action on its Do Date, for one that was done and not checked off. An Action completed after its Do Date has it too.
@@ -574,6 +576,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 - The Goal's line runs at the height of the first chip. It is solid up to the last day with an Action and dotted after.
 - Past days show done and not-done squares. Today and later days show chips.
+- An Action that waits is a chip on its Do Date like any other, but it is neither overdue nor not done after it.
 - Overdue Actions sit first in today's column. Today's finished ones are squares below the chips.
 - Upkeep shows at most 3 chips, then "2 more", which opens Day.
 - The status reads "7 done", "2 planned" when nothing is done yet, or "1 done, nothing planned" or "Nothing planned" in `attention`. A row with only overdue Actions has none, and neither has a past week with nothing done.
@@ -899,7 +902,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 | The name of every Person | Day (rows, Action menu, New Action) |
 
-An Action has one new stored text, its note. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+An Action has one new stored text, its note, and one new stored day, since when it waits. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 

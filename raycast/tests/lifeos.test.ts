@@ -25,6 +25,7 @@ const TODAY = JSON.stringify({
       time: "15:30",
       note: "Ask Ana for the logs",
       person: { id: "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", title: "Ana" },
+      waiting_since: null,
       priority: "p1",
       completed_on: null,
       dropped_on: null,
@@ -99,6 +100,7 @@ test("today has the open Actions", async () => {
         time: "15:30",
         note: "Ask Ana for the logs",
         person: { id: "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", title: "Ana" },
+        waiting_since: null,
         priority: "p1",
         timing: "today",
         starred: true,
@@ -110,6 +112,17 @@ test("today has the open Actions", async () => {
     ],
   });
   assert.deepEqual(program.args(), ["--dev", "--json", "today"]);
+});
+
+test("an older LifeOS that has no list of what waits still answers", async () => {
+  const older = await at(standIn({ stdout: TODAY }).path).todayAndWaiting();
+  assert.equal(older.ok && older.value.length, 1);
+
+  const { open, ...rest } = JSON.parse(TODAY);
+  const waiting = [{ ...open[0], timing: null, waiting_since: "2027-01-08" }];
+  const stdout = JSON.stringify({ ...rest, open, waiting });
+  const today = await at(standIn({ stdout }).path).todayAndWaiting();
+  assert.deepEqual(today.ok && today.value.map((a) => a.waiting_since), [null, "2027-01-08"]);
 });
 
 for (const title of ["-5 °C, wear gloves", "--prod", `say "hi" to 'Ann' $(whoami) \`id\` 🏔️`]) {

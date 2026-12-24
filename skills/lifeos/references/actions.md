@@ -17,6 +17,8 @@ Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for a
 | `lifeos action link <id> --project <id>` | Links it to a Project. `--no-project` unlinks it. Either takes it away from its Routine |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use. `--no-neurobit` in place of the id clears it |
 | `lifeos action person <id> <person-id>` | Sets the Person it is about, from `lifeos person list`. `--no-person` in place of the id clears it |
+| `lifeos action wait <id>` | Says that it waits for someone else since today, or since `--since <date>`. It leaves the Backlog and the day for `waiting` |
+| `lifeos action resume <id>` | Says that it waits for no one, so that it is the user's to do again |
 | `lifeos routine add-today <routine-id>` | Puts an Active Routine on today's list. `--priority <p>` sets the priority. A repeat adds nothing |
 
 `action add` takes `--do <date>`, `--priority <p>` (default `p2`), `--time <time>`, `--note '<text>'` or `--note-file <path>`, `--project <id>`, `--neurobit <id>`, `--person <id>`, and `--topic <id>`, which can be repeated.
@@ -25,7 +27,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 
 ## Answers
 
-`today` prints this. `completed_today` has the same items, with a `null` `timing` and no `starred`.
+`today` prints this. `waiting` has the same items, with a `null` `timing` and the day in `waiting_since`, whatever their `do_date`. `completed_today` has them with a `null` `timing` and no `starred`.
 
 ```json
 {
@@ -39,6 +41,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
       "do_date": "2027-01-11",
       "time": "15:30",
       "note": "- Ask Ana for the logs",
+      "waiting_since": null,
       "priority": "p1",
       "completed_on": null,
       "dropped_on": null,
@@ -51,6 +54,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
       "topic_ids": []
     }
   ],
+  "waiting": [],
   "completed_today": []
 }
 ```
@@ -63,6 +67,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 
 - `action add` with `--time`, `--note`, or `--topic` can add the Action and then fail. The error then says that the Action was added. Correct the command and run it again with `--id <action_id>`.
 - Put details in the `note` and keep the title short. A plain `action note` replaces the note, so use `--append` to add to one.
+- When the user has done their part and someone else has to answer, use `action wait`, not a move to another day. Set the Person too, because that says on whom it waits.
 - When an Action is about a Person, link them with `--person`. Completing it logs no interaction. If the user did talk to them, offer to add one with `lifeos interaction add`.
 - For an Action that is not on `today`, find its id with `action list`.
 - An open Action of a day that has passed is in the Backlog. Move it to today when the user wants to do it now.

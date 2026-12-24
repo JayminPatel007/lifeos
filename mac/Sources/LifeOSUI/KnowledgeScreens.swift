@@ -578,7 +578,7 @@ private struct ActionLine: View {
                 .foregroundStyle(action.isDone ? theme.text2 : theme.text).lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             let day = action.completedOn ?? action.doDate
-            Text(day == store.today && !action.isDone ? "Today" : day.short(today: store.today)).type(12.5)
+            Text(action.isWaiting ? "Waiting" : day == store.today && !action.isDone ? "Today" : day.short(today: store.today)).type(12.5)
                 .foregroundStyle(action.isOverdue(on: store.today) ? theme.attention : theme.text2)
         }.frame(height: 32)
     }

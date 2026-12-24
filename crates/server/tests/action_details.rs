@@ -8,8 +8,8 @@ use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::{
     Action, CompleteActionRequest, CreateActionRequest, CreatePersonRequest, DropActionRequest,
-    ListActionsRequest, Priority, ReopenActionRequest, RescheduleActionRequest,
-    SetActionNoteRequest, SetActionPersonRequest,
+    ListActionsRequest, ListFocusRequest, Priority, ReopenActionRequest, RescheduleActionRequest,
+    SetActionNoteRequest, SetActionPersonRequest, SetActionWaitingRequest,
 };
 use tonic::transport::Channel;
 use tonic::{Code, Status};
@@ -68,6 +68,15 @@ async fn set_person(focus: &mut Focus, id: &str, who: Option<&str>) -> Result<Ac
         person_id: who.map(Into::into),
     };
     let reply = focus.set_action_person(request).await?;
+    Ok(reply.into_inner().action.unwrap())
+}
+
+async fn set_waiting(focus: &mut Focus, id: &str, since: Option<&str>) -> Result<Action, Status> {
+    let request = SetActionWaitingRequest {
+        id: id.into(),
+        since: since.map(Into::into),
+    };
+    let reply = focus.set_action_waiting(request).await?;
     Ok(reply.into_inner().action.unwrap())
 }
 
@@ -191,4 +200,45 @@ async fn an_action_keeps_the_person_it_is_about_until_another_is_chosen() {
     let cleared = set_person(&mut focus, &write.id, None).await.unwrap();
     assert_eq!(cleared.person_id, None);
     assert_eq!(listed(&mut focus).await, [cleared]);
+}
+
+#[tokio::test]
+async fn an_action_that_waits_leaves_the_day_for_the_waiting_list() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(&server).await;
+    let ask = create(&mut focus, "Hear from the landlord").await;
+    let mine = create(&mut focus, "Buy milk").await;
+    assert_eq!(ask.waiting_since, None);
+
+    let waiting = set_waiting(&mut focus, &ask.id, Some(TOMORROW)).await;
+    assert_eq!(waiting.unwrap().waiting_since.as_deref(), Some(TOMORROW));
+    let waiting = set_waiting(&mut focus, &ask.id, Some(TODAY)).await.unwrap();
+    assert_eq!(waiting.waiting_since.as_deref(), Some(TODAY));
+
+    // A week later it is not overdue, and a week before its Do Date it is there.
+    for day in ["2027-01-18", "2027-01-04"] {
+        let request = ListFocusRequest { today: day.into() };
+        let listed = focus.list_focus(request).await.unwrap().into_inner();
+        assert_eq!(listed.waiting, std::slice::from_ref(&waiting), "{day}");
+        let open = listed.open.into_iter().map(|item| item.action.unwrap().id);
+        let expected = (day > TODAY).then(|| mine.id.clone());
+        assert_eq!(open.collect::<Vec<_>>(), Vec::from_iter(expected), "{day}");
+    }
+    let states = through_every_state(&mut focus, &ask).await;
+    let since: Vec<_> = states.iter().map(|a| a.waiting_since.as_deref()).collect();
+    assert_eq!(since, [Some(TODAY), None, Some(TODAY), None]);
+
+    let result = set_waiting(&mut focus, &ask.id, Some(TODAY)).await;
+    assert_eq!(result.unwrap_err().code(), Code::FailedPrecondition);
+    let result = set_waiting(&mut focus, &mine.id, Some("soon")).await;
+    assert_eq!(refused(result), (Code::InvalidArgument, "since".into()));
+    let result = set_waiting(&mut focus, &id(), None).await;
+    assert_eq!(refused(result), (Code::NotFound, "id".into()));
+
+    set_waiting(&mut focus, &mine.id, Some(TODAY))
+        .await
+        .unwrap();
+    let ended = set_waiting(&mut focus, &mine.id, None).await.unwrap();
+    assert_eq!(ended, mine);
 }

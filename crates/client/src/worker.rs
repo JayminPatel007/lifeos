@@ -1236,6 +1236,8 @@ fn parse_focus_view(response: pb::ListFocusResponse) -> Result<(FocusView, LinkT
             .into_iter()
             .map(parse_focus_row)
             .collect::<Result<_, _>>()?,
+        // This client does not list them.
+        waiting: Vec::new(),
         completed_today: response
             .completed_today
             .into_iter()

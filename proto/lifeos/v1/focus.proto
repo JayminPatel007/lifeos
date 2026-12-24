@@ -33,6 +33,13 @@ service FocusService {
   // when `person_id` is unset. Moving, completing, dropping, and reopening the
   // Action keep it. An unknown id or `person_id` fails with NOT_FOUND.
   rpc SetActionPerson(SetActionPersonRequest) returns (SetActionPersonResponse);
+  // Says that an open Action waits for someone else since the day `since`, or
+  // that it does not wait when `since` is unset. One that waits already keeps
+  // the earlier day. Moving the Action keeps the wait. Completing or dropping
+  // it ends the wait, and reopening it brings the wait back. An unknown id
+  // fails with NOT_FOUND. A `since` for a done or dropped Action fails with
+  // FAILED_PRECONDITION.
+  rpc SetActionWaiting(SetActionWaitingRequest) returns (SetActionWaitingResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
   // has succeeds and changes nothing. If its Do Date is `today` or later, it
   // leaves that day and loses its star. An earlier day keeps the Action and
@@ -136,6 +143,9 @@ message Action {
   string note = 13;
   // The Person that the Action is about, such as the one to call.
   optional string person_id = 14;
+  // The day since which an open Action waits for someone else. Unset when it
+  // does not wait, and when it is done or dropped.
+  optional string waiting_since = 15;
 }
 
 message CreateActionRequest {
@@ -165,7 +175,7 @@ message FocusAction {
 }
 
 message ListFocusResponse {
-  // Open Backlog and Today Actions in Focus Zone order.
+  // Open Backlog and Today Actions in Focus Zone order, without those that wait.
   repeated FocusAction open = 1;
   // Actions completed on `today`, in the same order.
   repeated Action completed_today = 2;
@@ -175,6 +185,8 @@ message ListFocusResponse {
   // The title of each Routine that a listed Action belongs to, keyed by
   // routine id.
   map<string, string> routine_titles = 4;
+  // Every open Action that waits, whatever its Do Date, the longest wait first.
+  repeated Action waiting = 5;
 }
 
 message ListActionsRequest {
@@ -291,6 +303,16 @@ message SetActionPersonRequest {
 }
 
 message SetActionPersonResponse {
+  Action action = 1;
+}
+
+message SetActionWaitingRequest {
+  string id = 1;
+  // Unset ends the wait.
+  optional string since = 2;
+}
+
+message SetActionWaitingResponse {
   Action action = 1;
 }
 
