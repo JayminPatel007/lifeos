@@ -149,6 +149,14 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// The Action, and whether it is a success Action of its Do Date.
+    pub async fn get_action(&self, id: ActionId) -> Result<(Action, bool), FocusError> {
+        let action = self.actions.get(id).await.map_err(storage)?;
+        let action = action.ok_or(FocusError::NotFound(id))?;
+        let success = self.entries.starred(&[id]).await.map_err(storage)?;
+        Ok((action, !success.is_empty()))
+    }
+
     pub async fn rename_action(&self, id: ActionId, title: Title) -> Result<Action, FocusError> {
         self.change(id, |action| {
             action.rename(title.clone());

@@ -12,6 +12,9 @@ service FocusService {
   // A `project_id` that names no Project fails with NOT_FOUND, and so does a
   // `neurobit_id` that names no NeuroBit or a `person_id` that names no Person.
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
+  // One Action, whatever its state and however long ago. An unknown id fails
+  // with NOT_FOUND.
+  rpc GetAction(GetActionRequest) returns (GetActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
   // Every open Action, whatever its Do Date, every Action completed or dropped
@@ -192,6 +195,16 @@ message CreateActionRequest {
 
 message CreateActionResponse {
   Action action = 1;
+}
+
+message GetActionRequest {
+  string id = 1;
+}
+
+message GetActionResponse {
+  Action action = 1;
+  // Whether it is a success Action of its Do Date, also when it is done.
+  bool is_success = 2;
 }
 
 message ListFocusRequest {

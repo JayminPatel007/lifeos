@@ -5,6 +5,7 @@ Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for a
 | Command | Does |
 | --- | --- |
 | `lifeos action list` | Lists every open Action, whatever its Do Date, and those done, dropped, or due today. `--from <date>` and `--to <date>` choose other days, `--days-only` leaves out the open Actions due on any other day, and `--project <id>` lists those of one Project |
+| `lifeos action show <id>` | Shows one Action, whatever its day and state, with its note and its links |
 | `lifeos action add '<title>'` | Adds an Action. Options are below |
 | `lifeos action complete <id>` | Marks it done. `--on <date>` if it was done on an earlier day |
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
@@ -62,6 +63,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 ```
 
 - `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, `person`, and `topics` with their titles, `starred` as in `today`, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
+- `action show` prints one such `action`, and `passed_days`, the days it was planned for and that passed with it still open.
 - Every change prints the changed `action`, with `project_id`, `routine_id`, `neurobit_id`, `person_id`, and `topic_ids`.
 - `projects` prints `projects`, each with `id` and `title`.
 
@@ -72,5 +74,5 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 - The `do_date` is when the user plans to do it, and the `deadline` is when it is too late. For "due Friday" or "by Friday", set the deadline, and ask or choose the Do Date by itself. Tell the user when an open Action has a `deadline` that is near, or a `do_date` after it.
 - When the user has done their part and someone else has to answer, use `action wait`, not a move to another day. Set the Person too, because that says on whom it waits.
 - When an Action is about a Person, link them with `--person`. Completing it logs no interaction. If the user did talk to them, offer to add one with `lifeos interaction add`.
-- For an Action that is not on `today`, find its id with `lifeos search '<words>' --kind action`, also when it is done or dropped. [knowledge.md](knowledge.md) has its answer. `action list` lists the ones of some days.
+- For an Action that is not on `today`, find its id with `lifeos search '<words>' --kind action`, also when it is done or dropped. [knowledge.md](knowledge.md) has its answer, and `action show` the rest of the Action. `action list` lists the ones of some days.
 - An open Action of a day that has passed is in the Backlog. Move it to today when the user wants to do it now.

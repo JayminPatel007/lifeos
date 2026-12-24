@@ -3,7 +3,7 @@ use proto::lifeos::v1::{CreateNeuroBitRequest, CreateTopicRequest, NeuroBitKind}
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::rig::{LifeOs, TODAY, YESTERDAY};
+use crate::rig::{LifeOs, TODAY, YESTERDAY, lifeos};
 use crate::today::create_monday_routine;
 
 const TOMORROW: &str = "2027-01-12";
@@ -520,6 +520,63 @@ async fn list_has_every_open_action_and_the_others_of_the_days() {
         (&json!("2027-02-01"), &json!("2027-02-01"))
     );
     assert_eq!(titles(&ahead["actions"]), ["Swim", "Race"]);
+}
+
+#[tokio::test]
+async fn show_has_all_of_one_action_however_long_ago() {
+    let life = LifeOs::start().await;
+    let goal_id = life.create_goal().await;
+    let project_id = life.create_project(&goal_id, "Build a base").await;
+    let topic_id = create_topic(&life, "Running").await;
+    let added = life.json(&[
+        "action",
+        "add",
+        "Buy shoes",
+        "--time",
+        "15:30",
+        "--deadline",
+        "friday",
+        "--note",
+        "Size 42\nNot white",
+        "--project",
+        &project_id,
+        "--topic",
+        &topic_id,
+    ]);
+    let id = id_of(&added);
+    life.json(&["day", "star", &id]);
+
+    let shown = life.json(&["action", "show", &id]);
+
+    let listed = life.json(&["action", "list"])["actions"][0].take();
+    let mut expected = listed.clone();
+    expected["passed_days"] = json!([]);
+    assert_eq!(shown, json!({ "schema_version": 1, "action": expected }));
+    assert_eq!(listed["starred"], true);
+    let addr = life.addr().to_string();
+    let next_day = |args: &[&str]| {
+        let run = lifeos(&[args, &["--server", &addr, "--today", TOMORROW]].concat());
+        assert_eq!(run.exit, 0, "{run:?}");
+        run.stdout
+    };
+    next_day(&["action", "move", &id, "--to", "today"]);
+    assert_eq!(
+        next_day(&["action", "show", &id]),
+        format!(
+            "Buy shoes\nId: {id}\nState: open\nDo Date: {TOMORROW}\nTime: 15:30\n\
+             Deadline: 2027-01-15\nPriority: p2\nProject: {project_id}  Build a base\n\
+             Topic: {topic_id}  Running\nWas planned for: {TODAY}\n\nNote\nSize 42\nNot white\n"
+        )
+    );
+
+    life.json(&["action", "complete", &id, "--on", "2020-05-01"]);
+    let old = life.json(&["action", "show", &id]);
+    assert_eq!(old["action"]["completed_on"], "2020-05-01");
+    let unknown = life.run(&["action", "show", &topic_id, "--json"]);
+    assert_eq!(
+        (unknown.exit, &unknown.error()["code"]),
+        (4, &json!("not_found"))
+    );
 }
 
 #[tokio::test]

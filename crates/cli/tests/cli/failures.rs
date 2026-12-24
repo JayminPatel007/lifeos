@@ -18,6 +18,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["action", "move", ID, "--to", "tomorrow"],
     &["action", "drop", ID],
     &["action", "list", "--from", TODAY],
+    &["action", "show", ID],
     &["action", "rename", ID, "Buy oat milk"],
     &["action", "priority", ID, "p1"],
     &["action", "time", ID, "15:30"],

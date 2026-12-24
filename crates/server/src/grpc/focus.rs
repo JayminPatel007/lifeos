@@ -123,6 +123,18 @@ impl FocusService for Focus {
         }))
     }
 
+    async fn get_action(
+        &self,
+        request: Request<pb::GetActionRequest>,
+    ) -> Result<Response<pb::GetActionResponse>, Status> {
+        let id = parse_id(&request.into_inner().id)?;
+        let (action, is_success) = self.zone.get_action(id).await.map_err(status)?;
+        Ok(Response::new(pb::GetActionResponse {
+            action: Some(to_proto(&action)),
+            is_success,
+        }))
+    }
+
     async fn list_project_actions(
         &self,
         request: Request<pb::ListProjectActionsRequest>,

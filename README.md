@@ -129,6 +129,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action move <id> --to tomorrow` | Moves an open Action to another day |
 | `lifeos action drop <id>` | Drops an open Action |
 | `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to`. `--days-only` leaves out the open ones of other days, and `--project <id>` lists one Project's |
+| `lifeos action show <id>` | Shows one Action with its note and all that it links to |
 | `lifeos action rename <id> "Buy oat milk"` | Changes an Action's title |
 | `lifeos action priority <id> p1` | Changes its priority |
 | `lifeos action time <id> 3pm` | Sets its time of day, or clears it with `--no-time` |
@@ -227,7 +228,7 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
 {
   "permissions": {
     "allow": [
-      "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
+      "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)", "Bash(lifeos action show *)",
       "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
       "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos duo-cycle list *)", "Bash(lifeos tracker list *)",

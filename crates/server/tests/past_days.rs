@@ -10,9 +10,9 @@ use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, CompleteActionRequest, CreateActionRequest, DailyEntry, GetDailyEntryRequest,
-    GetWeeklyReviewRequest, ListActionsRequest, ListActionsResponse, Priority,
-    RescheduleActionRequest, SaveDailyEntryRequest,
+    Action, CompleteActionRequest, CreateActionRequest, DailyEntry, GetActionRequest,
+    GetDailyEntryRequest, GetWeeklyReviewRequest, ListActionsRequest, ListActionsResponse,
+    Priority, RescheduleActionRequest, SaveDailyEntryRequest,
 };
 use sqlx::migrate::Migrate;
 use sqlx::{Connection, PgConnection};
@@ -221,9 +221,14 @@ async fn the_success_actions_are_those_starred_on_their_do_date() {
     );
     let mut success = list(&mut focus, THURSDAY).await.success_ids;
     success.sort();
-    let mut expected = [left, done];
+    let mut expected = [left, done.clone()];
     expected.sort();
     assert_eq!(success, expected);
+    for (id, is_success) in [(done, true), (moved, false)] {
+        let request = GetActionRequest { id };
+        let got = focus.get_action(request).await.unwrap().into_inner();
+        assert_eq!(got.is_success, is_success);
+    }
 }
 
 /// A reflection saved for the day before, while its success Action moves.

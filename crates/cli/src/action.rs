@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::NaiveDate;
 use clap::{Args, Subcommand};
 use domain::{ActionId, NeuroBitId, PersonId, Priority, ProjectId, TimeOfDay, Title, TopicId};
 use proto::lifeos::v1 as pb;
@@ -17,17 +17,12 @@ use crate::person;
 use crate::priority;
 use crate::project;
 use crate::server::Server;
-use crate::text::OneLine;
+use crate::text::{OneLine, Paragraphs};
 use crate::time::parse_time;
 use crate::topic_flags::{self, RequiredTopicFlags};
 use crate::view::{
     ActionView, Answer, Change, ChangedView, State, Titled, View, iso_date, linked, titled,
 };
-
-/// The most days that one `ListActions` takes.
-const MAX_LISTED_DAYS: u64 = 400;
-/// No Action ended before this year.
-const FIRST_YEAR: i32 = 2000;
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 pub enum ActionCommand {
@@ -49,6 +44,12 @@ pub enum ActionCommand {
         /// Only those of this Project, with an id from `lifeos project list`
         #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]
         project: Option<ProjectId>,
+    },
+    /// Show one Action with all that it has, however long ago it was
+    Show {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
     },
     /// Add an Action
     #[command(alias = "create")]
@@ -279,6 +280,7 @@ impl ActionCommand {
                 };
                 list(server, filter).await
             }
+            ActionCommand::Show { id } => show(server, id).await,
             ActionCommand::Add(new) => new.add(server, today).await,
             ActionCommand::Complete { id, on } => {
                 let reply = server.call(focus.complete_action(pb::CompleteActionRequest {
@@ -328,7 +330,7 @@ impl ActionCommand {
             ActionCommand::Note { id, note, append } => {
                 let note = note.read()?;
                 let stored = match append {
-                    true => find(server, id, today).await?.note,
+                    true => get(server, id).await?.0.note,
                     false => String::new(),
                 };
                 let note = LongText::over(note, &stored, append);
@@ -373,7 +375,7 @@ impl ActionCommand {
                 let topic_ids = match topics.flags.whole_set() {
                     Some(whole) => whole,
                     None => {
-                        let mut stored = find(server, id, today).await?.topic_ids;
+                        let mut stored = get(server, id).await?.0.topic_ids;
                         topics.flags.apply(&mut stored);
                         stored
                     }
@@ -502,27 +504,21 @@ async fn set_topics(
     Ok(reply.action)
 }
 
-/// Finds an Action of any day. No call reads one by its id. The first list
-/// has every open Action, and those done or dropped in about a year. One that
-/// ended before that is in the list for the day it ended, so this goes back
-/// list by list.
-async fn find(server: &Server, id: ActionId, today: NaiveDate) -> Result<pb::Action, Error> {
-    let wanted = Uuid::from(id).to_string();
-    // A day of done can be tomorrow, for one completed in a later time zone.
-    let mut to = today + Days::new(30);
-    while to.year() >= FIRST_YEAR {
-        let from = to - Days::new(MAX_LISTED_DAYS - 1);
-        let listed = server.list_actions(from, to).await?.actions;
-        if let Some(action) = listed.into_iter().find(|action| action.id == wanted) {
-            return Ok(action);
-        }
-        to = from - Days::new(1);
-    }
-    Err(Error::not_found("Action", &wanted, "action"))
+async fn get(server: &Server, id: ActionId) -> Result<(pb::Action, bool), Error> {
+    let request = pb::GetActionRequest {
+        id: Uuid::from(id).to_string(),
+    };
+    let reply = server.call(server.focus().get_action(request)).await?;
+    let action = reply.action.ok_or_else(no_action)?;
+    Ok((action, reply.is_success))
+}
+
+fn no_action() -> Error {
+    Error::unreadable("an answer without its Action")
 }
 
 pub fn changed(change: Change, action: Option<pb::Action>) -> Result<Answer, Error> {
-    let action = action.ok_or_else(|| Error::unreadable("an answer without its Action"))?;
+    let action = action.ok_or_else(no_action)?;
     Ok(ChangedView::new(change, action)?.into())
 }
 
@@ -555,44 +551,36 @@ fn is_open(action: &pb::Action) -> bool {
     action.completed_on.is_none() && action.dropped_on.is_none()
 }
 
-async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
-    let (mut alignment, mut neurobits, mut topics) =
-        (server.alignment(), server.knowledge(), server.knowledge());
-    let (actions, alignment, neurobits, topics, people) = tokio::try_join!(
-        server.list_actions(filter.from, filter.to),
-        server.call(alignment.list_alignment(pb::ListAlignmentRequest {})),
-        server.call(neurobits.list_neuro_bit_summaries(pb::ListNeuroBitSummariesRequest {})),
-        server.call(topics.list_topics(pb::ListTopicsRequest {})),
-        person::names(server),
-    )?;
-    if let Some(id) = filter.project {
-        alignment::find(
-            project::NAMES,
-            id,
-            alignment.projects.iter().collect(),
-            |project| &project.id,
-        )?;
+async fn show(server: &Server, id: ActionId) -> Result<Answer, Error> {
+    let (action, is_success) = get(server, id).await?;
+    // After the Action, so that whatever it links to is there.
+    let titles = Titles::read(server).await?;
+    let passed_days = action.passed_days.clone();
+    Ok(ShownView {
+        action: ShownAction {
+            action: ListedAction::new(action, is_success, &titles)?,
+            passed_days,
+        },
     }
-    let titles = Titles {
-        projects: (alignment.projects.into_iter())
-            .map(|project| (project.id, project.title))
-            .collect(),
-        routines: (alignment.routines.into_iter())
-            .map(|routine| (routine.id, routine.title))
-            .collect(),
-        neurobits: (neurobits.neurobits.into_iter())
-            .map(|neurobit| (neurobit.id, neurobit.title))
-            .collect(),
-        topics: (topics.topics.into_iter())
-            .filter_map(|summary| summary.topic)
-            .map(|topic| (topic.id, topic.title))
-            .collect(),
-        people,
-    };
+    .into())
+}
+
+async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
+    let (actions, titles) = tokio::try_join!(
+        server.list_actions(filter.from, filter.to),
+        Titles::read(server),
+    )?;
+    if let Some(id) = filter.project.map(|id| Uuid::from(id).to_string())
+        && !titles.projects.contains_key(&id)
+    {
+        let (thing, command) = project::NAMES;
+        return Err(Error::not_found(thing, &id, command));
+    }
     let mut listed = Vec::new();
     for action in actions.actions {
         if filter.keeps(&action)? {
-            listed.push(ListedAction::new(action, &actions.success_ids, &titles)?);
+            let is_success = actions.success_ids.contains(&action.id);
+            listed.push(ListedAction::new(action, is_success, &titles)?);
         }
     }
     Ok(ActionsView {
@@ -604,12 +592,41 @@ async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
     .into())
 }
 
+/// Of all that an Action can link to.
 struct Titles {
     projects: HashMap<String, String>,
     routines: HashMap<String, String>,
     neurobits: HashMap<String, String>,
     topics: HashMap<String, String>,
     people: HashMap<String, String>,
+}
+
+impl Titles {
+    async fn read(server: &Server) -> Result<Self, Error> {
+        let (mut neurobits, mut topics) = (server.knowledge(), server.knowledge());
+        let (alignment, neurobits, topics, people) = tokio::try_join!(
+            alignment::read(server),
+            server.call(neurobits.list_neuro_bit_summaries(pb::ListNeuroBitSummariesRequest {})),
+            server.call(topics.list_topics(pb::ListTopicsRequest {})),
+            person::names(server),
+        )?;
+        Ok(Titles {
+            projects: (alignment.projects.into_iter())
+                .map(|project| (project.id, project.title))
+                .collect(),
+            routines: (alignment.routines.into_iter())
+                .map(|routine| (routine.id, routine.title))
+                .collect(),
+            neurobits: (neurobits.neurobits.into_iter())
+                .map(|neurobit| (neurobit.id, neurobit.title))
+                .collect(),
+            topics: (topics.topics.into_iter())
+                .filter_map(|summary| summary.topic)
+                .map(|topic| (topic.id, topic.title))
+                .collect(),
+            people,
+        })
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -639,7 +656,7 @@ struct ListedAction {
 }
 
 impl ListedAction {
-    fn new(action: pb::Action, starred: &[String], titles: &Titles) -> Result<Self, Error> {
+    fn new(action: pb::Action, starred: bool, titles: &Titles) -> Result<Self, Error> {
         Ok(ListedAction {
             project: linked(action.project_id.as_ref(), &titles.projects)?,
             routine: linked(action.routine_id.as_ref(), &titles.routines)?,
@@ -648,9 +665,81 @@ impl ListedAction {
             topics: (action.topic_ids.iter())
                 .map(|id| titled(id, &titles.topics))
                 .collect::<Result<_, _>>()?,
-            starred: starred.contains(&action.id),
+            starred,
             action: ActionView::new(action)?,
         })
+    }
+
+    /// Each with the word for what it is.
+    fn links(&self) -> impl Iterator<Item = (&'static str, &Titled)> {
+        [
+            ("Project", &self.project),
+            ("Routine", &self.routine),
+            ("NeuroBit", &self.neurobit),
+            ("Person", &self.person),
+        ]
+        .into_iter()
+        .filter_map(|(kind, link)| link.as_ref().map(|link| (kind, link)))
+        .chain(self.topics.iter().map(|topic| ("Topic", topic)))
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct ShownView {
+    action: ShownAction,
+}
+
+#[derive(Debug, Serialize)]
+struct ShownAction {
+    #[serde(flatten)]
+    action: ListedAction,
+    /// The days that passed with it open on them, before it moved on.
+    passed_days: Vec<String>,
+}
+
+impl View for ShownView {
+    fn text(&self) -> String {
+        let ShownAction {
+            action: listed,
+            passed_days,
+        } = &self.action;
+        let action = &listed.action;
+        let state = match (&action.completed_on, &action.dropped_on) {
+            (Some(day), _) => format!("done on {day}"),
+            (_, Some(day)) => format!("dropped on {day}"),
+            (None, None) => "open".to_owned(),
+        };
+        let star = if listed.starred {
+            ", ★ success Action"
+        } else {
+            ""
+        };
+        let mut text = format!(
+            "{}\nId: {}\nState: {state}\nDo Date: {}{star}\n",
+            OneLine(&action.title),
+            action.id,
+            action.do_date,
+        );
+        for (name, value) in [
+            ("Time", &action.time),
+            ("Deadline", &action.deadline),
+            ("Waiting since", &action.waiting_since),
+        ] {
+            if let Some(value) = value {
+                text += &format!("{name}: {value}\n");
+            }
+        }
+        text += &format!("Priority: {}\n", action.priority);
+        for (kind, link) in listed.links() {
+            text += &format!("{kind}: {}  {}\n", link.id, OneLine(&link.title));
+        }
+        if !passed_days.is_empty() {
+            text += &format!("Was planned for: {}\n", passed_days.join(", "));
+        }
+        if !action.note.is_empty() {
+            text += &format!("\nNote\n{}\n", Paragraphs(&action.note));
+        }
+        text
     }
 }
 
@@ -669,16 +758,10 @@ impl View for ActionsView {
             };
         }
         let mut text = String::new();
-        for ListedAction {
-            action,
-            starred,
-            project,
-            routine,
-            neurobit,
-            person,
-            topics,
-        } in &self.actions
-        {
+        for listed in &self.actions {
+            let ListedAction {
+                action, starred, ..
+            } = listed;
             let star = if *starred { "★" } else { " " };
             let time = action.time.as_deref().unwrap_or("");
             write!(
@@ -701,16 +784,7 @@ impl View for ActionsView {
             if let Some(since) = &action.waiting_since {
                 text += &format!("  [waiting since {since}]");
             }
-            let links = [
-                ("Project", project),
-                ("Routine", routine),
-                ("NeuroBit", neurobit),
-                ("Person", person),
-            ];
-            let links = links
-                .into_iter()
-                .filter_map(|(kind, link)| link.as_ref().map(|link| (kind, link)));
-            for (kind, link) in links.chain(topics.iter().map(|topic| ("Topic", topic))) {
+            for (kind, link) in listed.links() {
                 text += &format!("  [{kind}: {}]", OneLine(&link.title));
             }
             if !action.note.is_empty() {

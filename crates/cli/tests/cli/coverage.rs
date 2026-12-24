@@ -22,13 +22,16 @@ const CALLS: &[(&str, Use)] = &[
     ("Ping", By(&["status"])),
     // Focus
     ("CreateAction", By(&["action add"])),
+    (
+        "GetAction",
+        By(&["action note", "action show", "action topics"]),
+    ),
     ("ListFocus", By(&["today"])),
     (
         "ListActions",
         By(&[
             "today",
             "action list",
-            "action topics",
             "day show",
             "day star",
             "day unstar",
@@ -79,6 +82,7 @@ const CALLS: &[(&str, Use)] = &[
         "ListAlignment",
         By(&[
             "action list",
+            "action show",
             "annual-review show",
             "duo-cycle create",
             "duo-cycle list",
@@ -222,6 +226,7 @@ const CALLS: &[(&str, Use)] = &[
         "ListTopics",
         By(&[
             "action list",
+            "action show",
             "goal show",
             "goal topics",
             "interaction add",
@@ -258,7 +263,7 @@ const CALLS: &[(&str, Use)] = &[
             "neurobit stage",
         ]),
     ),
-    ("ListNeuroBitSummaries", By(&["action list"])),
+    ("ListNeuroBitSummaries", By(&["action list", "action show"])),
     ("CreatePerson", By(&["person create"])),
     ("SavePerson", By(&["person edit"])),
     (
@@ -266,6 +271,7 @@ const CALLS: &[(&str, Use)] = &[
         By(&[
             "today",
             "action list",
+            "action show",
             "person list",
             "topic show",
             "interaction list",
