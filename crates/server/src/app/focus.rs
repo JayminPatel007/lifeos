@@ -252,6 +252,19 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Sets or clears the deadline, whatever the state of the Action.
+    pub async fn set_action_deadline(
+        &self,
+        id: ActionId,
+        deadline: Option<NaiveDate>,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.set_deadline(deadline);
+            Ok(())
+        })
+        .await
+    }
+
     /// Replaces the note, whatever the state of the Action.
     pub async fn set_action_note(&self, id: ActionId, note: &str) -> Result<Action, FocusError> {
         self.change(id, |action| {

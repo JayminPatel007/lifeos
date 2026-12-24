@@ -35,6 +35,8 @@ public struct Action: Identifiable, Equatable, Sendable {
         public var person: RecordID<Person>?
         /// The day it began to wait for someone else.
         public var waitingSince: Day?
+        /// The last day on which doing it still counts.
+        public var deadline: Day?
         public init() {}
     }
 
@@ -82,6 +84,21 @@ public struct Action: Identifiable, Equatable, Sendable {
     public var note: String { details.note }
     /// Whom it is about.
     public var person: RecordID<Person>? { details.person }
+    /// The last day on which doing it still counts. The Do Date is the day it is planned for.
+    public var deadline: Day? { details.deadline }
+    /// How a deadline asks for attention.
+    public enum DeadlineCall: Equatable, Sendable {
+        /// It is near, or the Do Date is after it.
+        case due(Day)
+        case missed(Day)
+    }
+    public static let deadlineIsNear = 7
+    /// What to say of its deadline on `today`. `nil` while there is time, and once it is done or dropped.
+    public func deadlineCall(on today: Day) -> DeadlineCall? {
+        guard isOpen, let deadline else { return nil }
+        if deadline < today { return .missed(deadline) }
+        return today.days(until: deadline) <= Self.deadlineIsNear || doDate > deadline ? .due(deadline) : nil
+    }
     /// The day since which the next move is someone else's. Only an open Action waits.
     public var waitingSince: Day? { isOpen ? details.waitingSince : nil }
     public var isWaiting: Bool { waitingSince != nil }

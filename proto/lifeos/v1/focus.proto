@@ -40,6 +40,11 @@ service FocusService {
   // fails with NOT_FOUND. A `since` for a done or dropped Action fails with
   // FAILED_PRECONDITION.
   rpc SetActionWaiting(SetActionWaitingRequest) returns (SetActionWaitingResponse);
+  // Sets the deadline of an Action, whatever its state, or clears it when
+  // `deadline` is unset. It can be before the Do Date or in the past. Moving,
+  // completing, dropping, and reopening the Action keep it. An unknown id
+  // fails with NOT_FOUND.
+  rpc SetActionDeadline(SetActionDeadlineRequest) returns (SetActionDeadlineResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
   // has succeeds and changes nothing. If its Do Date is `today` or later, it
   // leaves that day and loses its star. An earlier day keeps the Action and
@@ -146,6 +151,9 @@ message Action {
   // The day since which an open Action waits for someone else. Unset when it
   // does not wait, and when it is done or dropped.
   optional string waiting_since = 15;
+  // The last day on which doing it still counts. `do_date` is the day it is
+  // planned for.
+  optional string deadline = 16;
 }
 
 message CreateActionRequest {
@@ -313,6 +321,16 @@ message SetActionWaitingRequest {
 }
 
 message SetActionWaitingResponse {
+  Action action = 1;
+}
+
+message SetActionDeadlineRequest {
+  string id = 1;
+  // Unset clears it.
+  optional string deadline = 2;
+}
+
+message SetActionDeadlineResponse {
   Action action = 1;
 }
 

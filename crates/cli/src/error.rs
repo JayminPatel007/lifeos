@@ -39,7 +39,7 @@ pub enum Error {
     },
     /// The Action is there, and a later call of the same add failed.
     #[error(
-        "The Action was added with the id {id}, but its time or Topics are not all set: {cause} \
+        "The Action was added with the id {id}, but not all of its details are set: {cause} \
          To finish it, run the command again with --id {id}, corrected if need be"
     )]
     HalfAdded { id: Uuid, cause: Box<Error> },

@@ -356,6 +356,7 @@ private struct ActionRow: View {
                 if let time = action.time {
                     Text(time.text).type(13.5).monospacedDigit().foregroundStyle(theme.text2).fixedSize()
                 }
+                if let call = action.deadlineCall(on: store.today) { deadline(call) }
                 if snapshot.day == store.today, action.isOverdue(on: store.today) {
                     Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
                 }
@@ -387,6 +388,19 @@ private struct ActionRow: View {
         }.help(title)
     }
 
+    private func deadlineText(_ call: Action.DeadlineCall) -> String {
+        switch call {
+        case .due(let day): day == store.today ? "Due today" : "Due \(day.short(today: store.today))"
+        case .missed(let day): "Was due \(day.short(today: store.today))"
+        }
+    }
+    /// It starts with "Due", because the overdue Do Date beside it is a day too.
+    private func deadline(_ call: Action.DeadlineCall) -> some View {
+        let isMissed = if case .missed = call { true } else { false }
+        return Text(deadlineText(call)).type(12.5, 600).foregroundStyle(isMissed ? theme.error : theme.attention).fixedSize()
+            .accessibilityHidden(true)
+    }
+
     private func wait(_ since: Day) -> some View {
         let since = "since \(since.short(today: store.today))"
         return HStack(spacing: 4) {
@@ -414,6 +428,7 @@ private struct ActionRow: View {
             [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" },
              snapshot.life.person(of: action).map { "about \($0.name)" },
              action.waitingSince.map { "waiting since \($0.short(today: store.today))" },
+             action.deadlineCall(on: store.today).map { deadlineText($0) },
              action.note.isEmpty ? nil : "has a note",
              action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))

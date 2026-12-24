@@ -23,6 +23,7 @@ const openAction = titled.extend({
   note: z.string().default(""),
   person: titled.nullable().default(null),
   waiting_since: z.string().nullable().default(null),
+  deadline: z.string().nullable().default(null),
   priority: z.enum(PRIORITIES),
   // None for an Action that waits.
   timing: z.enum(["backlog", "today"]).nullable(),

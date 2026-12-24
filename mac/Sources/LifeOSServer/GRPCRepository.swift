@@ -178,6 +178,16 @@ extension GRPCRepository {
         }
     }
 
+    public func setDeadline(_ day: Day?, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionDeadline(
+                .with {
+                    $0.id = action.text
+                    if let day { $0.deadline = day.iso }
+                }, options: Self.options)
+        }
+    }
+
     public func wait(_ action: RecordID<Action>, since day: Day?) async throws(ServerRefusal) {
         try await ask {
             _ = try await focus.setActionWaiting(

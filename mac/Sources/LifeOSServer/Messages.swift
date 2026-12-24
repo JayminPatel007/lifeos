@@ -135,6 +135,7 @@ extension Action {
         var details = Details()
         details.note = message.note
         details.person = message.hasPersonID ? try RecordID(wire: message.personID) : nil
+        details.deadline = message.hasDeadline ? try Day(wire: message.deadline) : nil
         details.waitingSince = message.hasWaitingSince ? try Day(wire: message.waitingSince) : nil
         self.init(
             id: try RecordID(wire: message.id), title: title, doDate: try Day(wire: message.doDate),

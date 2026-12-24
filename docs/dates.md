@@ -47,7 +47,7 @@ The app also reads a date with the name of its month, such as "1 May 2027", "May
 
 `lifeos` also reads `yesterday`, and `+2d` as two days after today. Which words it takes depends on what the day is for, so that a word for the wrong side of today is an error and not a wrong date. A full date works everywhere.
 
-- **A day to plan for**, such as `action add --do`, `action move --to`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
+- **A day to plan for**, such as `action add --do`, `action move --to`, `action deadline`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
 - **A day something was done**, which is `--on` of `action complete`, `tracker record`, `tracker clear`, and `interaction`, takes only `today` and `yesterday`.
 - **Any other day**, such as `day show` or `--week`, may be past or coming. It takes every word but a weekday, because `monday` on a Tuesday could be meant either way.
 

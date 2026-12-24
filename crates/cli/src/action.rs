@@ -159,6 +159,24 @@ pub enum ActionCommand {
         #[arg(long)]
         no_neurobit: bool,
     },
+    /// Set or clear the last day on which doing an Action still counts
+    ///
+    /// The Do Date, which `move` changes, is the day you plan to do it.
+    Deadline {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// today, tomorrow, a weekday such as friday, +2d, or YYYY-MM-DD
+        #[arg(value_parser = parse_coming_day)]
+        #[arg(
+            required_unless_present = "no_deadline",
+            conflicts_with = "no_deadline"
+        )]
+        deadline: Option<Day>,
+        /// Clear it
+        #[arg(long)]
+        no_deadline: bool,
+    },
     /// Set or clear the Person that an Action is about
     Person {
         /// The id of the Action
@@ -224,6 +242,9 @@ pub struct NewAction {
     /// The NeuroBit it puts to use
     #[arg(long, value_name = "ID", value_parser = parse_id::<NeuroBitId>)]
     neurobit: Option<NeuroBitId>,
+    /// The last day on which doing it still counts, written as for `--do`
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
+    deadline: Option<Day>,
     /// The Person it is about, with an id from `lifeos person list`
     #[arg(long, value_name = "ID", value_parser = parse_id::<PersonId>)]
     person: Option<PersonId>,
@@ -326,6 +347,13 @@ impl ActionCommand {
                 }));
                 changed(Change::NeuroBitSet, reply.await?.action)
             }
+            ActionCommand::Deadline { id, deadline, .. } => {
+                let deadline = deadline.map(|day| day.date(today));
+                changed(
+                    Change::DeadlineSet,
+                    set_deadline(server, id, deadline).await?,
+                )
+            }
             ActionCommand::Person { id, person, .. } => {
                 let reply = server.call(focus.set_action_person(pb::SetActionPersonRequest {
                     id: Uuid::from(id).to_string(),
@@ -356,7 +384,7 @@ impl ActionCommand {
 }
 
 impl NewAction {
-    /// The create takes no time, no note, and no Topics, so each needs a call after it.
+    /// The create takes no time, no deadline, no note, and no Topics, so each needs a call after it.
     async fn add(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         let note = self.note.read()?.unwrap_or_default();
         let id = self.id.unwrap_or_else(ActionId::new);
@@ -376,6 +404,12 @@ impl NewAction {
             .action;
         if self.time.is_some() {
             action = set_time(server, id, self.time)
+                .await
+                .map_err(|e| e.after_add(id))?;
+        }
+        if self.deadline.is_some() {
+            let deadline = self.deadline.map(|day| day.date(today));
+            action = set_deadline(server, id, deadline)
                 .await
                 .map_err(|e| e.after_add(id))?;
         }
@@ -403,6 +437,21 @@ async fn set_time(
         time: time.map(|time| time.to_string()),
     };
     let reply = server.call(server.focus().set_action_time(request)).await?;
+    Ok(reply.action)
+}
+
+async fn set_deadline(
+    server: &Server,
+    id: ActionId,
+    deadline: Option<NaiveDate>,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionDeadlineRequest {
+        id: Uuid::from(id).to_string(),
+        deadline: deadline.map(|day| day.to_string()),
+    };
+    let reply = server
+        .call(server.focus().set_action_deadline(request))
+        .await?;
     Ok(reply.action)
 }
 
@@ -646,6 +695,9 @@ impl View for ActionsView {
                 State::Open => {}
                 State::Done => text += "  [done]",
                 State::Dropped => text += "  [dropped]",
+            }
+            if let Some(deadline) = &action.deadline {
+                text += &format!("  [due {deadline}]");
             }
             if let Some(since) = &action.waiting_since {
                 text += &format!("  [waiting since {since}]");

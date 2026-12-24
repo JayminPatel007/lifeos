@@ -85,6 +85,28 @@ extension Scenario {
         try app.gone("Waiting, 1")
         try await stored("that it waits no more") { try await action(reply)?.waitingSince == nil }
 
+        print("a deadline")
+        let passport = "Check passport expiry", due = "Deadline of \(passport)"
+        try app.press("\(passport), Reminder")
+        try app.press("More for \(passport)")
+        try app.enter("31 Feb", into: due)
+        try app.see("February has no 31st.")
+        try app.type("4 Feb", into: due)
+        try app.see("Thursday, 4 February. Press Return to save.")
+        app.key(36)
+        try await stored("the deadline") { try await action(passport)?.deadline == Day(iso: "2027-02-04") }
+        try app.see("Saved")
+        try app.enter("9:30", into: "Time of \(passport)")
+        try await stored("the time beside it") { try await action(passport)?.time?.text == "09:30" }
+        try app.enter("8 Feb", into: "Move to date")
+        try await stored("a Do Date after the deadline") { try await action(passport)?.doDate == Day(iso: "2027-02-08") }
+        app.key(z, .maskCommand)
+        try app.see("\(passport), at 09:30, Reminder, Due 4 Feb")
+        try app.press("More for \(passport)")
+        try shoot(app, "details-deadline-menu")
+        app.key(53)
+        try shoot(app, "details-deadline")
+
         print("a title of 140 characters")
         let long = "Call Mum about the March visit, ask which week suits her, whether the spare key is still with the neighbour, and how her knee is after the fall"
         try app.press(noted)

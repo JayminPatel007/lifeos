@@ -51,6 +51,7 @@ async fn add_stores_every_field() {
                 "state": "open",
                 "do_date": TOMORROW,
                 "time": null,
+                "deadline": null,
                 "note": "",
                 "waiting_since": null,
                 "priority": "p1",
@@ -311,6 +312,12 @@ async fn each_field_of_an_action_changes_alone() {
         (&["time", &id, "08:05"], "time", json!("08:05")),
         (&["time", &id, "--no-time"], "time", Value::Null),
         (
+            &["deadline", &id, "friday"],
+            "deadline",
+            json!("2027-01-15"),
+        ),
+        (&["deadline", &id, "--no-deadline"], "deadline", Value::Null),
+        (
             &["link", &id, "--project", &other_project],
             "project_id",
             json!(other_project),
@@ -393,6 +400,23 @@ async fn an_action_that_waits_has_a_list_of_its_own() {
     let today = life.json(&["today"]);
     assert_eq!(today["open"][0]["id"], json!(id));
     assert_eq!(today["waiting"], json!([]));
+}
+
+#[tokio::test]
+async fn a_deadline_stands_beside_the_do_date() {
+    let life = LifeOs::start().await;
+
+    let added = life.json(&["action", "add", "Send the tax return", "--deadline", "+2d"]);
+
+    assert_eq!(added["action"]["do_date"], TODAY);
+    assert_eq!(added["action"]["deadline"], "2027-01-13");
+    for list in [&["today"] as &[&str], &["action", "list"]] {
+        let text = life.run(list).stdout;
+        assert!(text.contains("tax return  [due 2027-01-13]\n"), "{text}");
+    }
+    let id = id_of(&added);
+    let moved = life.json(&["action", "move", &id, "--to", "2027-01-20"]);
+    assert_eq!(moved["action"]["deadline"], "2027-01-13");
 }
 
 #[tokio::test]

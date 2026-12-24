@@ -40,6 +40,7 @@ const CALLS: &[(&str, Use)] = &[
     ("RescheduleAction", By(&["action move"])),
     ("SetActionTime", By(&["action add", "action time"])),
     ("SetActionPerson", By(&["action person"])),
+    ("SetActionDeadline", By(&["action add", "action deadline"])),
     ("SetActionWaiting", By(&["action wait", "action resume"])),
     ("SetActionNote", By(&["action add", "action note"])),
     ("RenameAction", By(&["action rename"])),

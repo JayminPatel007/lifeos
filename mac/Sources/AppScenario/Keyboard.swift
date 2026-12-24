@@ -67,6 +67,8 @@ extension Scenario {
         app.key(tab)
         try reaches("Time of Finish the pricing page draft", "on Tab")
         app.key(tab)
+        try reaches("Deadline of Finish the pricing page draft", "on Tab again")
+        app.key(tab)
         try reaches("Title of Finish the pricing page draft", "on Tab from the last field, and not one behind the menu")
         app.key(tab)
         try reaches("Note of Finish the pricing page draft", "on Tab from the title", role: "AXTextArea")

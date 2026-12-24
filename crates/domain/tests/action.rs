@@ -135,6 +135,19 @@ fn only_an_open_action_waits() {
 }
 
 #[test]
+fn a_deadline_stays_when_the_do_date_goes_past_it() {
+    let (monday, friday) = (date(2027, 1, 11), date(2027, 1, 15));
+    let mut a = open_action(monday);
+    a.set_deadline(Some(friday));
+
+    a.reschedule(date(2027, 1, 18), monday).unwrap();
+    assert_eq!(a.deadline(), Some(friday));
+    a.complete(date(2027, 1, 18));
+    a.set_deadline(None);
+    assert_eq!(a.deadline(), None);
+}
+
+#[test]
 fn a_restored_action_keeps_its_stored_fields() {
     let id = ActionId::new();
     let done = ActionState::Done {

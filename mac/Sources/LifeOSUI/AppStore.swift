@@ -1027,14 +1027,14 @@ public final class AppStore {
         // Closing the menu and what closed it both ask for this. The second finds nothing left to change.
         while saving.contains(id.uuid) { await end(of: id.uuid) }
         guard let draft = actionDrafts[id], let action = life?.actions.first(where: { $0.id == id }) else { return nil }
-        for change in draft.changes(to: action) {
+        for change in draft.changes(to: action, today: today) {
             guard let refusal = await applyNow(change, to: id) else { continue }
             if refusal.reason == .unreachable { textWaitsForServer = true }
             failure?.text = .action(id)
             return refusal
         }
         // It may have been typed in meanwhile.
-        if let stored = life?.actions.first(where: { $0.id == id }) { actionDrafts[id] = actionDrafts[id]?.unsaved(in: stored) }
+        if let stored = life?.actions.first(where: { $0.id == id }) { actionDrafts[id] = actionDrafts[id]?.unsaved(in: stored, today: today) }
         return nil
     }
     private func saveActionDrafts() async { for id in actionDrafts.keys { await saveTyped(in: id) } }

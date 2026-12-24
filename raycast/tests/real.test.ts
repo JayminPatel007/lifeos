@@ -55,6 +55,7 @@ test("an Action with an odd title and a Project comes back as it was sent", asyn
       note: "",
       person: null,
       waiting_since: null,
+      deadline: null,
       priority: "urgent",
       timing: "backlog",
       starred: false,

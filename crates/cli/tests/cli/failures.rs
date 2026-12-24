@@ -25,6 +25,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["action", "link", ID, "--no-project"],
     &["action", "neurobit", ID, "--no-neurobit"],
     &["action", "person", ID, "--no-person"],
+    &["action", "deadline", ID, "--no-deadline"],
     &["action", "wait", ID],
     &["action", "resume", ID],
     &["aspiration", "list"],

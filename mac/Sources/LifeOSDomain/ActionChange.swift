@@ -9,6 +9,8 @@ public enum ActionChange: Equatable, Sendable {
     case setTime(TimeOfDay?)
     /// An empty one clears it.
     case setNote(String)
+    /// Without a day, clears it.
+    case setDeadline(Day?)
     /// Says whom it is about, or nobody.
     case setPerson(RecordID<Person>?)
     /// Waits for someone else since a day, or no longer.
@@ -38,6 +40,7 @@ public enum ActionChange: Equatable, Sendable {
         case .prioritize(let priority): (back, isChanged) = (.prioritize(action.priority), priority != action.priority)
         case .setTime(let time): (back, isChanged) = (.setTime(action.time), time != action.time)
         case .setNote(let note): (back, isChanged) = (.setNote(action.note), note != action.note)
+        case .setDeadline(let day): (back, isChanged) = (.setDeadline(action.deadline), day != action.deadline)
         case .setPerson(let person): (back, isChanged) = (.setPerson(action.person), person != action.person)
         case .wait(let day): (back, isChanged) = (.wait(since: action.waitingSince), day != action.waitingSince)
         case .link(let project):
@@ -74,6 +77,7 @@ extension ActionRepository {
         case .prioritize(let priority): try await prioritize(action.id, priority)
         case .setTime(let time): try await setTime(time, of: action.id)
         case .setNote(let note): try await setNote(note, of: action.id)
+        case .setDeadline(let day): try await setDeadline(day, of: action.id)
         case .setPerson(let person): try await setPerson(person, of: action.id)
         case .wait(let day): try await wait(action.id, since: day)
         case .link(let project): try await link(action.id, to: project)

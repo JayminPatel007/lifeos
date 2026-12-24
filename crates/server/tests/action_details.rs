@@ -9,7 +9,8 @@ use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::{
     Action, CompleteActionRequest, CreateActionRequest, CreatePersonRequest, DropActionRequest,
     ListActionsRequest, ListFocusRequest, Priority, ReopenActionRequest, RescheduleActionRequest,
-    SetActionNoteRequest, SetActionPersonRequest, SetActionWaitingRequest,
+    SetActionDeadlineRequest, SetActionNoteRequest, SetActionPersonRequest,
+    SetActionWaitingRequest,
 };
 use tonic::transport::Channel;
 use tonic::{Code, Status};
@@ -77,6 +78,15 @@ async fn set_waiting(focus: &mut Focus, id: &str, since: Option<&str>) -> Result
         since: since.map(Into::into),
     };
     let reply = focus.set_action_waiting(request).await?;
+    Ok(reply.into_inner().action.unwrap())
+}
+
+async fn set_deadline(focus: &mut Focus, id: &str, day: Option<&str>) -> Result<Action, Status> {
+    let request = SetActionDeadlineRequest {
+        id: id.into(),
+        deadline: day.map(Into::into),
+    };
+    let reply = focus.set_action_deadline(request).await?;
     Ok(reply.into_inner().action.unwrap())
 }
 
@@ -241,4 +251,34 @@ async fn an_action_that_waits_leaves_the_day_for_the_waiting_list() {
         .unwrap();
     let ended = set_waiting(&mut focus, &mine.id, None).await.unwrap();
     assert_eq!(ended, mine);
+}
+
+#[tokio::test]
+async fn an_action_keeps_its_deadline_until_it_is_cleared() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(&server).await;
+    let tax = create(&mut focus, "Send the tax return").await;
+    assert_eq!(tax.deadline, None);
+
+    let set = set_deadline(&mut focus, &tax.id, Some(TODAY))
+        .await
+        .unwrap();
+
+    let expected = Action {
+        deadline: Some(TODAY.into()),
+        ..tax.clone()
+    };
+    assert_eq!(set, expected);
+    // The first move takes it past its deadline.
+    for action in through_every_state(&mut focus, &tax).await {
+        assert_eq!(action.deadline, expected.deadline, "{action:?}");
+    }
+    let cleared = set_deadline(&mut focus, &tax.id, None).await.unwrap();
+    assert_eq!(cleared.deadline, None);
+
+    let result = set_deadline(&mut focus, &tax.id, Some("2027-02-29")).await;
+    assert_eq!(refused(result), (Code::InvalidArgument, "deadline".into()));
+    let result = set_deadline(&mut focus, &id(), Some(TODAY)).await;
+    assert_eq!(refused(result), (Code::NotFound, "id".into()));
 }

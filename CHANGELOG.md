@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- An Action can have a deadline beside its Do Date. The row says “Due 5 Feb” when that is at most a week away or the Action is planned for after it, and “Was due 5 Feb” once it has passed. It is beside the time in the ⋯ menu, and `lifeos action deadline` sets it. ([#231])
 - An Action can wait for someone else. **Mark waiting** in the ⋯ menu takes it out of the Backlog and the day, and puts it under **Waiting**, on the Person it is about and since when. It is never overdue. `lifeos action wait` and `resume` do the same, and `lifeos today` and Raycast list what waits. ([#230])
 - An Action can name the Person it is about. Choose them in the ⋯ menu, or with **Add an Action** on their page in **People**, which lists those Actions. When you complete one, **Log interaction** starts the interaction with its title. `lifeos action person` sets it. ([#194])
 - An Action can have a note, such as the questions for a call. It is under the title in the ⋯ menu, the row has a small mark, and `lifeos action note` writes it. A long title can now be read in full in the menu. ([#184])
@@ -294,3 +295,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
+[#231]: https://github.com/JayminPatel007/lifeos/issues/231

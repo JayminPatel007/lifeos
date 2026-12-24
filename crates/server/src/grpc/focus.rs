@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, NeuroBitId, PersonId, Priority, ProjectId,
     RoutineId, TimeOfDay, Timing, Title,
@@ -206,15 +207,30 @@ impl FocusService for Focus {
     ) -> Result<Response<pb::SetActionWaitingResponse>, Status> {
         let req = request.into_inner();
         let id = parse_id(&req.id)?;
-        let since = (req.since.as_deref())
-            .map(|raw| parse_date("since", raw))
-            .transpose()?;
+        let since = parse_optional_date("since", req.since.as_deref())?;
         let action = self
             .zone
             .set_action_waiting(id, since)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::SetActionWaitingResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_deadline(
+        &self,
+        request: Request<pb::SetActionDeadlineRequest>,
+    ) -> Result<Response<pb::SetActionDeadlineResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let deadline = parse_optional_date("deadline", req.deadline.as_deref())?;
+        let action = self
+            .zone
+            .set_action_deadline(id, deadline)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionDeadlineResponse {
             action: Some(to_proto(&action)),
         }))
     }
@@ -367,6 +383,13 @@ fn parse_neurobit(raw: Option<&str>) -> Result<Option<NeuroBitId>, Status> {
         .transpose()
 }
 
+fn parse_optional_date(
+    field: &'static str,
+    raw: Option<&str>,
+) -> Result<Option<NaiveDate>, Status> {
+    raw.map(|raw| parse_date(field, raw)).transpose()
+}
+
 fn parse_person(raw: Option<&str>) -> Result<Option<PersonId>, Status> {
     raw.map(|raw| parse_uuid("person_id", raw).map(PersonId::from))
         .transpose()
@@ -435,7 +458,8 @@ pub(super) fn to_proto(action: &Action) -> pb::Action {
         topic_ids: topic_ids(action.topics()),
         note: action.note().to_owned(),
         person_id: action.person().map(|person| Uuid::from(person).to_string()),
-        waiting_since: action.waiting_since().map(|day| day.to_string()),
+        waiting_since: action.waiting_since().map(format_date),
+        deadline: action.deadline().map(format_date),
         time: action.time().map(|t| t.to_string()),
         passed_days: action
             .passed_days()

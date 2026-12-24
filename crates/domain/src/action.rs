@@ -55,6 +55,9 @@ pub struct ActionDetails {
     /// The day it began to wait for someone else. A done or dropped Action
     /// keeps it, and waits again when it is reopened.
     pub waiting_since: Option<NaiveDate>,
+    /// The last day on which doing it still counts. The Do Date is the day
+    /// you plan to do it.
+    pub deadline: Option<NaiveDate>,
 }
 
 #[derive(Debug, Clone)]
@@ -196,6 +199,11 @@ impl Action {
         }
     }
 
+    /// The last day on which doing the Action still counts.
+    pub fn deadline(&self) -> Option<NaiveDate> {
+        self.details.deadline
+    }
+
     /// True when the Action belongs to `day`: its Do Date is `day`, and it was
     /// not dropped before `day` had passed. A day that has passed keeps the
     /// Actions it had, so dropping or moving one later changes nothing there.
@@ -323,6 +331,12 @@ impl Action {
     /// Says that the next move is yours again, whatever the state.
     pub fn stop_waiting(&mut self) {
         self.details.waiting_since = None;
+    }
+
+    /// Sets or clears the deadline, whatever the state. It says nothing about
+    /// the Do Date, which can be after it. A move keeps it.
+    pub fn set_deadline(&mut self, deadline: Option<NaiveDate>) {
+        self.details.deadline = deadline;
     }
 
     /// Replaces the note, whatever the state. A blank one clears it.

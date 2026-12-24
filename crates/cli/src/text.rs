@@ -130,6 +130,10 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             Some(id) => format!("\"{title}\" uses the NeuroBit {id} now."),
             None => format!("\"{title}\" uses no NeuroBit now."),
         },
+        Change::DeadlineSet => match &action.deadline {
+            Some(day) => format!("\"{title}\" is due by {day}, and planned for {do_date}."),
+            None => format!("\"{title}\" has no deadline now."),
+        },
         Change::PersonSet => match person_id {
             Some(id) => format!("\"{title}\" is about the Person {id} now."),
             None => format!("\"{title}\" is about no Person now."),
@@ -189,6 +193,9 @@ impl fmt::Display for FocusLine<'_> {
         )?;
         if *timing == Some(Timing::Backlog) {
             write!(f, "  [from {}]", action.do_date)?;
+        }
+        if let Some(deadline) = &action.deadline {
+            write!(f, "  [due {deadline}]")?;
         }
         if let Some(since) = &action.waiting_since {
             write!(f, "  [since {since}]")?;

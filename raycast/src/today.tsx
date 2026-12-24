@@ -47,6 +47,9 @@ export default function Today() {
         ...(action.timing === "backlog" ? [{ text: action.do_date, tooltip: "Do Date" }] : []),
         ...(action.note ? [{ icon: Icon.Text, tooltip: action.note }] : []),
         ...(action.person ? [{ icon: Icon.Person, tooltip: action.person.title }] : []),
+        ...(action.deadline
+          ? [{ text: action.deadline, icon: Icon.Flag, tooltip: "Deadline" }]
+          : []),
         ...(action.waiting_since
           ? [{ text: action.waiting_since, icon: Icon.Hourglass, tooltip: "Waiting since" }]
           : []),

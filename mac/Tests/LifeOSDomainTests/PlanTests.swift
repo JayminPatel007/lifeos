@@ -270,6 +270,21 @@ private struct World {
     #expect(status(done) == "1 done today")
 }
 
+@Test func aDeadlineSpeaksUpWhenItIsNearOrThePlanIsPastIt() {
+    func call(_ deadline: Int?, doDate: Int = 0, done: Day? = nil) -> Action.DeadlineCall? {
+        var details = Action.Details()
+        details.deadline = deadline.map(thursday.adding)
+        let action = Action(title: try! Title("x"), doDate: thursday.adding(doDate), priority: .p2, completedOn: done, details: details)
+        return action.deadlineCall(on: thursday)
+    }
+    #expect(call(nil) == nil && call(8) == nil)
+    #expect(call(7) == .due(thursday.adding(7)) && call(0) == .due(thursday))
+    #expect(call(20, doDate: 21) == .due(thursday.adding(20)), "it is planned for after it")
+    #expect(call(20, doDate: 20) == nil)
+    #expect(call(-1) == .missed(thursday.adding(-1)))
+    #expect(call(0, done: thursday) == nil)
+}
+
 @Test func whatWaitsIsNotLateAndNotCounted() {
     let w = World(), link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2)
     func waiting(_ title: String, on day: Day, since: Day, done: Day? = nil) -> Action {
@@ -1018,6 +1033,7 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
         (.link(nil), open, [.link(project)]), (.link(project), done, [.link(nil)]), (.link(nil), done, []),
         (.toggle(topic), open, [.toggle(topic)]),
         (.setPerson(priya), done, [.setPerson(nil)]), (.setPerson(nil), open, []),
+        (.setDeadline(friday), done, [.setDeadline(nil)]), (.setDeadline(nil), open, []),
         (.wait(since: wednesday), open, [.wait(since: nil)]), (.wait(since: nil), open, []),
     ]
     for (change, action, back) in cases { #expect(change.undone(for: action) == back, "\(change)") }

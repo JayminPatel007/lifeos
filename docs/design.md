@@ -378,7 +378,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Action row
 
-29 high, radius 6. From the left: checkbox, star, title, the mark of its note, the icon of the NeuroBit it puts to use, the icon of the Person it is about, the hourglass and "since 5 Jan" of one that waits, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
+29 high, radius 6. From the left: checkbox, star, title, the mark of its note, the icon of the NeuroBit it puts to use, the icon of the Person it is about, the hourglass and "since 5 Jan" of one that waits, time, the deadline, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
 
 | State | Look |
 |---|---|
@@ -544,7 +544,8 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Note:** what the Action says beside its title, over any number of lines. It is right under the title, with "Note" as its hint and no heading, so that the menu keeps its height. It grows to eight lines and then scrolls. It saves on leaving the field, and in the same ways as the title. Return starts a new line.
 - **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads a day such as "tomorrow", "Friday", or "next Friday". On Return, the line under the field says what is wrong: "February has no 31st.", or "Not a date. Try 1 May." for any other text. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
 - **Time:** a time of day, such as "15:30" or "3:30 pm". It saves in the same ways as the title. Return says "Saved" at the right in the field, and an empty field clears the time. Text that is not a time is still there when the menu opens again, with "Such as 15:30 or 3:30 pm." under it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
-- **Priority:** a select of all eight.
+- **Deadline:** the last day on which doing it still counts. It is beside **Time**, reads the dates of **Move to**, and saves as the time does. What Return would save, and what is wrong, show under the two. With a Do Date after it, "It is planned for after its deadline." is there in `attention`. The row says "Due 5 Feb" in `attention` when that is at most 7 days away, or when the Do Date is after it, and "Was due 5 Feb" in `error` once it has passed. Otherwise the row is silent, so that a second date is not taken for the Do Date. The word "Due" tells it apart from the date of an overdue Action. It is hidden for a done Action.
+- **Priority:** a select of all eight. It is beside **Project**, so that the menu keeps its height.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
 - **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. For an Action that came from a Routine, it is plain text with the Routine's name.
@@ -902,7 +903,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 | The name of every Person | Day (rows, Action menu, New Action) |
 
-An Action has one new stored text, its note, and one new stored day, since when it waits. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+An Action has one new stored text, its note, and two new stored days, since when it waits and its deadline. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 

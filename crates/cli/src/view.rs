@@ -120,6 +120,7 @@ pub enum Change {
     Noted,
     Linked,
     NeuroBitSet,
+    DeadlineSet,
     PersonSet,
     Waits,
     Resumed,
@@ -147,6 +148,8 @@ pub struct ActionView {
     pub state: State,
     pub do_date: String,
     pub time: Option<String>,
+    /// The last day on which doing it still counts.
+    pub deadline: Option<String>,
     pub priority: &'static str,
     /// Over any number of lines, or `""`.
     pub note: String,
@@ -302,6 +305,7 @@ impl ActionView {
             title: action.title,
             do_date: action.do_date,
             time: action.time,
+            deadline: action.deadline,
             note: action.note,
             waiting_since: action.waiting_since,
             completed_on: action.completed_on,

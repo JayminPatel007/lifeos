@@ -237,7 +237,7 @@ private struct ActionMenu: View {
     let store: AppStore
     let life: LifeData
     let action: Action
-    private struct TimeState { var isSubmitted: Bool, saved: String? = nil }
+    private struct TypedState { var submitted: Set<ActionDraft.Field>, saved: [ActionDraft.Field: String] = [:] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -247,16 +247,22 @@ private struct ActionMenu: View {
             if !action.isDone {
                 PanelHeading(title: "Move to").padding(.top, 5)
                 MoveTo(store: store, except: action.doDate) { day in Task { await store.move(action, to: day) } }
-                time.padding(.top, 5)
+                timeAndDeadline.padding(.top, 5)
             }
-            PanelHeading(title: "Priority").padding(.top, 5)
-            SelectField(
-                store: store, name: "Priority of \(action.title.text)", chosen: action.priority.name,
-                choices: Priority.allCases.map { priority in
-                    Choice(title: priority.name, isOn: priority == action.priority) { change(.prioritize(priority)) }
-                })
-            PanelHeading(title: "Project").padding(.top, 5)
-            project
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 9) {
+                    PanelHeading(title: "Priority")
+                    SelectField(
+                        store: store, name: "Priority of \(action.title.text)", chosen: action.priority.name,
+                        choices: Priority.allCases.map { priority in
+                            Choice(title: priority.name, isOn: priority == action.priority) { change(.prioritize(priority)) }
+                        })
+                }.frame(width: 108)
+                VStack(alignment: .leading, spacing: 9) {
+                    PanelHeading(title: "Project")
+                    project
+                }
+            }.padding(.top, 5)
             PanelHeading(title: "Topics", count: "\(action.topics.count) of \(Topic.maxPerItem)").padding(.top, 5)
             TopicPicker(topics: life.topics, chosen: action.topics) { change(.toggle($0)) }
             if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
@@ -309,26 +315,64 @@ private struct ActionMenu: View {
         Binding(get: { store.typedText(in: field, of: action) }, set: { store.type($0, in: field, of: action) })
     }
 
-    /// Saves as the title does. An empty field clears it.
-    private var time: some View {
+    /// Beside each other, so that the menu still fits the window.
+    private var timeAndDeadline: some View {
+        let fields: [ActionDraft.Field] = [.time, .deadline]
         // Text that is still here from the last time the menu was open could not be saved.
-        Local(TimeState(isSubmitted: !ActionDraft.isTime(store.typedText(in: .time, of: action)))) { $state in
-            let text = store.typedText(in: .time, of: action), written = TimeOfDay(written: text)
-            let isWrong = state.isSubmitted && !ActionDraft.isTime(text)
+        let left = fields.filter { problem(in: $0) != nil }
+        return Local(TypedState(submitted: Set(left))) { $state in
             VStack(alignment: .leading, spacing: 9) {
-                PanelHeading(title: "Time")
-                Field(
-                    name: "Time of \(action.title.text)", text: binding(.time), prompt: "None. Such as 15:30 or 3:30 pm", isInvalid: isWrong, height: 30,
-                    status: state.saved == text ? "Saved" : nil
-                ) {
-                    guard ActionDraft.isTime(text) else { return state.isSubmitted = true }
-                    Task { if await store.saveTyped(in: action.id) == nil { state.saved = written?.text ?? "" } }
+                HStack(alignment: .top, spacing: 10) {
+                    typed(.time, prompt: "Such as 15:30", $state)
+                    typed(.deadline, prompt: "Such as 1 May", $state)
                 }
-                if isWrong { ErrorLine("Such as 15:30 or 3:30 pm.") } else if let written, written != action.time {
-                    Text("\(written.halfDayText). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
+                ForEach(fields, id: \.self) { reading(of: $0, isSubmitted: state.submitted.contains($0)) }
+                if let deadline = action.deadline, action.isOpen, action.doDate > deadline {
+                    Text("It is planned for after its deadline.").type(12.5).foregroundStyle(theme.attention)
                 }
             }
         }
+    }
+    private func problem(in field: ActionDraft.Field) -> String? {
+        ActionDraft.problem(with: store.typedText(in: field, of: action), in: field, today: store.today)
+    }
+
+    /// Saves as the title does. An empty field clears it.
+    private func typed(_ field: ActionDraft.Field, prompt: String, _ state: Binding<TypedState>) -> some View {
+        let isWrong = state.wrappedValue.submitted.contains(field) && problem(in: field) != nil
+        let isSaved = state.wrappedValue.saved[field] == store.typedText(in: field, of: action)
+        return VStack(alignment: .leading, spacing: 9) {
+            PanelHeading(title: field.rawValue)
+            Field(
+                name: "\(field.rawValue) of \(action.title.text)", text: binding(field), prompt: prompt, isInvalid: isWrong,
+                height: 30, status: isSaved ? "Saved" : nil
+            ) { submit(field, state) }
+        }
+    }
+    private func submit(_ field: ActionDraft.Field, _ state: Binding<TypedState>) {
+        guard problem(in: field) == nil else {
+            state.wrappedValue.submitted.insert(field)
+            return
+        }
+        Task {
+            guard await store.saveTyped(in: action.id) == nil else { return }
+            let stored = store.life?.actions.first { $0.id == action.id } ?? action
+            state.wrappedValue.saved[field] = field.text(of: stored)
+        }
+    }
+
+    /// Under both fields: what is wrong, or what Return would save, in words.
+    @ViewBuilder private func reading(of field: ActionDraft.Field, isSubmitted: Bool) -> some View {
+        let text = store.typedText(in: field, of: action)
+        if let problem = problem(in: field) {
+            if isSubmitted { ErrorLine(problem) }
+        } else if text != field.text(of: action), let words = words(for: text, in: field) {
+            Text("\(words). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
+        }
+    }
+    private func words(for text: String, in field: ActionDraft.Field) -> String? {
+        if field == .time { return TimeOfDay(written: text)?.halfDayText }
+        return (try? Day(written: text, today: store.today))?.long(today: store.today)
     }
 
     private var neuroBit: some View {
