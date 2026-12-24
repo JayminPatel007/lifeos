@@ -207,6 +207,13 @@ public struct Alignment: Equatable, Sendable {
     /// Active Goals of active Life Aspirations.
     public var activeGoals: [Goal] { goals.filter { $0.isActive && aspiration(of: $0)?.isActive == true } }
 
+    /// What a priority of a DuoCycle can name: the active Goals, then the ones that are not started, because
+    /// a plan for later weeks may be for a Goal that begins with them. `current` is there whatever became of it.
+    public func goalsForPriority(with current: RecordID<Goal>? = nil) -> [Goal] {
+        let ahead = goals.filter { $0.isAhead && aspiration(of: $0)?.isActive == true || $0.id == current }
+        return ahead.filter(\.isActive) + ahead.filter { !$0.isActive }
+    }
+
     /// A Goal, and the Projects under it that an Action can be for.
     public struct ProjectGroup: Equatable, Sendable {
         public let goal: Goal

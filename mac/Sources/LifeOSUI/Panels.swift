@@ -4,6 +4,8 @@ import SwiftUI
 struct Choice: Identifiable {
     let id = UUID()
     let title: String
+    /// At the right, and always whole.
+    var note = ""
     var isOn = false
     /// The Goal that a Project serves. The list names it once, over its first choice.
     var goal: Goal?
@@ -218,13 +220,14 @@ private struct ChoiceList: View {
                     .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.heading).help(goal.title)
                 }
                 Hovering { hovering in
-                    PlainButton(choice.title) {
+                    PlainButton([choice.title, choice.note].filter { !$0.isEmpty }.joined(separator: ", ")) {
                         store.closePanel()
                         choice.run()
                     } label: {
                         HStack(spacing: 8) {
                             Text(choice.title).type(13.5, choice.isOn ? 600 : 400).lineLimit(1).truncationMode(.tail)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                            if !choice.note.isEmpty { Text(choice.note).foregroundStyle(theme.text3).fixedSize() }
                             if choice.isOn { Icon(glyph: .check) }
                         }
                         .padding(.leading, choice.goal == nil ? 10 : 26).padding(.trailing, 10).frame(height: Self.row)
@@ -236,7 +239,7 @@ private struct ChoiceList: View {
         }
         .padding(6)
         Group { if height > Self.mostHeight { ScrollView { rows }.frame(height: Self.mostHeight) } else { rows } }
-            .frame(width: choices.contains { $0.goal != nil } ? 280 : 236)
+            .frame(width: choices.contains { $0.goal != nil || !$0.note.isEmpty } ? 280 : 236)
     }
 }
 

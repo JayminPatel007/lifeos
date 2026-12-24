@@ -698,6 +698,22 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(plan.others.map(\.goal) == [w.sleep] && plan.others[0].warning == "Nothing planned")
 }
 
+@Test func aPriorityCanNameAGoalThatIsNotStarted() {
+    let w = World()
+    func goal(_ title: String, _ status: Goal.Status) -> Goal {
+        Goal(
+            id: RecordID(), aspiration: w.health.id, title: title, target: Day(iso: "2027-10-31")!, status: status,
+            createdOn: thursday)
+    }
+    let (swim, done, dropped) = (goal("Swim", .notStarted), goal("Done", .completed), goal("Dropped", .dropped))
+    let life = w.life(goals: [swim, done, w.run, dropped])
+
+    #expect(life.alignment.goalsForPriority() == [w.run, swim], "active ones first, and none that is over")
+    #expect(life.alignment.goalsForPriority(with: done.id) == [w.run, swim, done], "the one it has stays")
+    let cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "Swim", goal: swim.id)])
+    #expect(CyclePlan(life, cycle).priorities[0].lane?.warning == "Not started")
+}
+
 // MARK: Year
 
 @Test func aYearPlacesEveryGoalAndTheDuoCyclesThatFit() {

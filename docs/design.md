@@ -623,7 +623,7 @@ When the review is complete, the steps and notes are read-only. "Complete" in `d
 
 **Calendar.** The gutter is 230, and 8 equal weeks fill the rest, lined up under the time strip.
 
-**Priorities.** One lane of 78 per priority. The gutter has a checkbox for achieved, the priority, and its Goal. Under them, a Goal with a number to reach says how close it is, "8 of 20". The number is on the Goal and not on the priority, because the Goal goes on after the DuoCycle and has the Tracker. A priority without a Goal has a 52 high row and no line. During week 1, **Edit** follows the heading and opens the DuoCycle form with the start date fixed. From week 2, the heading ends with "Locked since 11 January" in `text_3`.
+**Priorities.** One lane of 78 per priority. The gutter has a checkbox for achieved, the priority, and its Goal. Under them, a Goal with a number to reach says how close it is, "8 of 20". A Goal that is not started says "Not started" in `attention` where the others warn that nothing is planned. The number is on the Goal and not on the priority, because the Goal goes on after the DuoCycle and has the Tracker. A priority without a Goal has a 52 high row and no line. During week 1, **Edit** follows the heading and opens the DuoCycle form with the start date fixed. From week 2, the heading ends with "Locked since 11 January" in `text_3`.
 
 **Other active Goals.** One lane of 76 per active Goal that no priority names, with "Due 31 Mar, 8 of 20" under its title.
 
@@ -643,7 +643,7 @@ In each lane:
 
 If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities, with **Edit** under it.
 
-**DuoCycle form.** 680 wide. A start date, and three priorities with an optional Goal each. The second and third are optional.
+**DuoCycle form.** 680 wide. A start date, and three priorities with an optional Goal each. The second and third are optional. The Goals to pick from are the active ones, then the ones that are not started, with "Not started" at the right, because the next eight weeks can be the reason to begin one.
 
 ![New DuoCycle](design/duonew.png)
 

@@ -20,6 +20,7 @@ public struct CyclePlan: Equatable, Sendable {
         /// Projects that are due inside the DuoCycle and not completed.
         public let targets: [Project]
         /// "Nothing planned after 5 Feb", "Nothing from 5 Feb to 9 Mar", or `nil` when a Routine keeps coming.
+        /// "Not started" for such a Goal, whatever is planned, because that comes first.
         public let warning: String?
         /// How close the Goal is to its number, such as "8 of 20".
         public let progress: String?
@@ -60,7 +61,8 @@ public struct CyclePlan: Equatable, Sendable {
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && !$0.isOver && days.contains($0.target)
                 },
-                warning: work.ahead.contains(where: \.isExpected) ? nil : warning,
+                warning: goal.status == .notStarted
+                    ? goal.status.name : work.ahead.contains(where: \.isExpected) ? nil : warning,
                 progress: life.progress(of: goal, in: life.recentTrackers))
         }
         priorities = cycle.priorities.enumerated().map { index, priority in

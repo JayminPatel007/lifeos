@@ -591,8 +591,10 @@ private struct DuoCycleForm: View {
             store: store, name: "Goal of priority \(index + 1)",
             chosen: alignment?.goal(priority.goal)?.title ?? "No Goal",
             choices: [Choice(title: "No Goal", isOn: priority.goal == nil) { choose(nil) }]
-                + (alignment?.activeGoals ?? []).map { goal in
-                    Choice(title: goal.title, isOn: goal.id == priority.goal) { choose(goal.id) }
+                + (alignment?.goalsForPriority(with: priority.goal) ?? []).map { goal in
+                    Choice(title: goal.title, note: goal.isActive ? "" : goal.status.name, isOn: goal.id == priority.goal) {
+                        choose(goal.id)
+                    }
                 })
     }
 }

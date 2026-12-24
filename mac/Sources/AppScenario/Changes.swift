@@ -165,6 +165,8 @@ extension Scenario {
         try app.press("Plan the next DuoCycle")
         try app.type("Finish a 10K without stopping", into: "Priority 1")
         try app.press("Goal of priority 1")
+        try app.see("Swim 1 km without stopping, Not started")
+        try shoot(app, "duocycle-goals")
         try app.press("Run a 10K under 60 minutes")
         try app.press("Create")
         try app.see("The next DuoCycle starts on Monday, 1 March.")
