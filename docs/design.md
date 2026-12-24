@@ -340,7 +340,7 @@ A text area has 10 of vertical padding and a line height of 20. A date field is 
 
 An error lasts as long as what it is about. When the text changes, the error goes, or follows the text if the app can tell that it is still wrong. A form that closes takes its error with it. Something that may be a mistake and is still allowed is said in `attention` under the field, with no outline.
 
-The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. A Person that it is about has the same tag. An error is at its right, and the field gives it room.
+The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. A Person that it is about has the same tag. A day and a time that the title ends with show in a tag too, with a clock, such as "Fri 29 Jan, 15:30", as soon as they can be read. That is when the Action will be, and they are not in its title. A click keeps the words in the title. [dates.md](dates.md#in-a-new-action) says which words are read. An Action that goes to another day than the open one says "Added to Mon 1 Feb" with **Undo**. An error is at its right, and the field gives it room.
 
 ### Checkbox
 

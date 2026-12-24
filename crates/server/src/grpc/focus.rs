@@ -45,7 +45,9 @@ impl FocusService for Focus {
         let link = parse_link(req.project_id.as_deref())?;
         let neurobit = parse_neurobit(req.neurobit_id.as_deref())?;
         let person = parse_person(req.person_id.as_deref())?;
+        let time = parse_time(req.time.as_deref())?;
         let mut action = Action::create(id, title, do_date, priority, link);
+        action.set_time(time);
         action.use_neurobit(neurobit);
         action.set_person(person);
         let action = self.zone.create_action(action).await.map_err(status)?;
@@ -172,12 +174,7 @@ impl FocusService for Focus {
     ) -> Result<Response<pb::SetActionTimeResponse>, Status> {
         let req = request.into_inner();
         let id = parse_id(&req.id)?;
-        let time = req
-            .time
-            .as_deref()
-            .map(TimeOfDay::parse)
-            .transpose()
-            .map_err(|e| invalid("time", e))?;
+        let time = parse_time(req.time.as_deref())?;
         let action = self.zone.set_action_time(id, time).await.map_err(status)?;
         Ok(Response::new(pb::SetActionTimeResponse {
             action: Some(to_proto(&action)),
@@ -381,6 +378,12 @@ fn parse_link(project_id: Option<&str>) -> Result<ActionLink, Status> {
 fn parse_neurobit(raw: Option<&str>) -> Result<Option<NeuroBitId>, Status> {
     raw.map(|raw| parse_uuid("neurobit_id", raw).map(NeuroBitId::from))
         .transpose()
+}
+
+fn parse_time(raw: Option<&str>) -> Result<Option<TimeOfDay>, Status> {
+    raw.map(TimeOfDay::parse)
+        .transpose()
+        .map_err(|e| invalid("time", e))
 }
 
 fn parse_optional_date(

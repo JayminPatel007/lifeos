@@ -110,14 +110,14 @@ impl ActionRepository for PgActions {
     /// the Routine's day are checked, so a taken id wins over both.
     async fn insert(&self, action: &Action) -> Result<ActionInsert, DbError> {
         debug_assert!(action.topics().is_empty(), "a new Action has no Topics");
-        debug_assert!(action.time().is_none(), "a new Action has no time");
         debug_assert!(action.note().is_empty(), "a new Action has no note");
         debug_assert!(action.state() == ActionState::Open, "a new Action is open");
         let (project, routine) = link_columns(action.link());
         let result = sqlx::query(
             "INSERT INTO actions \
-             (id, title, do_date, priority, project_id, routine_id, neurobit_id, person_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING",
+             (id, title, do_date, priority, project_id, routine_id, neurobit_id, person_id, \
+              do_time) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
@@ -127,6 +127,7 @@ impl ActionRepository for PgActions {
         .bind(routine)
         .bind(action.neurobit().map(Uuid::from))
         .bind(action.person().map(Uuid::from))
+        .bind(action.time().map(TimeOfDay::time))
         .execute(&self.pool)
         .await;
         Ok(match written(result, action)? {

@@ -276,6 +276,7 @@ private struct DayHeader: View {
             PlainField(name: "New Action", text: $store.draftTitle, prompt: "New Action").type(13.5)
                 .focused($isTyping)
                 .onSubmit { Task { await store.addAction() } }
+            whenRead
             if let bit = store.life?.neuroBits.first(where: { $0.id == store.draftNeuroBit }) {
                 draftTag(bit.title, bit.kind.glyph, "The Action is for \(bit.title). Click to leave that out.") {
                     store.draftNeuroBit = nil
@@ -302,9 +303,25 @@ private struct DayHeader: View {
         .disabled(store.isUnreachable)
     }
 
+    /// The day and the time that adding would take out of the title.
+    @ViewBuilder private var whenRead: some View {
+        let written = store.writtenAction, today = store.today
+        let day = written.day.map { $0 == today ? "Today" : "\($0.weekdayShort) \($0.short(today: today))" }
+        let parts = [day, written.time?.text].compactMap { $0 }
+        if !parts.isEmpty {
+            let when = parts.joined(separator: ", ")
+            draftTag(
+                when, .clock, "It is added as “\(written.title)”, for \(when). Click to keep the words in the title.",
+                name: "\(when), keep it in the title"
+            ) { store.keepTitle() }
+        }
+    }
+
     /// Something that the new Action will have, with an × to leave it out.
-    private func draftTag(_ title: String, _ glyph: Icon.Glyph, _ help: String, leaveOut: @escaping () -> Void) -> some View {
-        PlainButton("Leave out \(title)", action: leaveOut) {
+    private func draftTag(
+        _ title: String, _ glyph: Icon.Glyph, _ help: String, name: String? = nil, leaveOut: @escaping () -> Void
+    ) -> some View {
+        PlainButton(name ?? "Leave out \(title)", action: leaveOut) {
             HStack(spacing: 6) {
                 Icon(glyph: glyph)
                 Text(title).type(12.5, 550).lineLimit(1).truncationMode(.tail)

@@ -144,7 +144,19 @@ public final class AppStore {
     private(set) var isReviewOpen = false
     private(set) var keyRequest: KeyRequest?
 
-    var draftTitle = "" { didSet { if draftTitle != oldValue { newActionChanged() } } }
+    var draftTitle = "" {
+        didSet {
+            guard draftTitle != oldValue else { return }
+            if draftTitle.isEmpty { keptTitle = "" }
+            newActionChanged()
+        }
+    }
+    /// The start of the title whose words all stay in it.
+    private var keptTitle = ""
+    /// What adding would make of the title.
+    var writtenAction: WrittenAction { WrittenAction(draftTitle, keeping: keptTitle, today: today) }
+    /// Leaves the day and the time that were read in the title.
+    func keepTitle() { keptTitle = draftTitle }
     var draftPriority = Priority.p2 { didSet { newActionChanged() } }
     var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
     var draftNeuroBit: RecordID<NeuroBit>? { didSet { newActionChanged() } }
@@ -259,7 +271,10 @@ public final class AppStore {
     func planAction(using bit: NeuroBit) {
         planAction()
         let named = life?.neuroBits.first { $0.id == draftNeuroBit }?.title
-        if draftTitle.allSatisfy(\.isWhitespace) || draftTitle == named { draftTitle = bit.title }
+        if draftTitle.allSatisfy(\.isWhitespace) || draftTitle == named {
+            draftTitle = bit.title
+            keepTitle()
+        }
         draftNeuroBit = bit.id
     }
     /// Opens Day with an Action ready that is about `person`.
@@ -530,18 +545,19 @@ public final class AppStore {
         guard isRefused(text) else { return }
         failure = problem.map { Failure(subject: nil, message: $0, text: text) }
     }
-    private func newActionChanged() { textChanged(.newAction, problem: Title.problem(with: draftTitle)) }
+    private func newActionChanged() { textChanged(.newAction, problem: Title.problem(with: writtenAction.title)) }
 
     func addAction() async {
         failure = nil
+        let written = writtenAction, doDate = written.day ?? day
         let title: Title
-        do { title = try Title(draftTitle) } catch { return refuse(error.reason, typedIn: .newAction) }
+        do { title = try Title(written.title) } catch { return refuse(error.reason, typedIn: .newAction) }
         forgetTyping()
         var details = Action.Details()
         details.person = draftPerson
         let action = Action(
-            title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
-            neuroBit: draftNeuroBit, details: details)
+            title: title, doDate: doDate, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
+            neuroBit: draftNeuroBit, time: written.time, details: details)
         let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
             try await repository.create(action)
         }
@@ -552,6 +568,8 @@ public final class AppStore {
             (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
             remember(.actions([.init(action: action, back: [.drop(on: today)])]))
+            // It has no row on the open day.
+            if doDate != day { say("Added to \(name(of: doDate))", canUndo: true) }
         }
     }
 

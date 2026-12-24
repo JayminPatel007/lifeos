@@ -90,6 +90,27 @@ extension Scenario {
         app.key(36)
         try await stored("the Action") { try await life().actions.contains { $0.title.text == "Post the parcel to Omar" } }
 
+        print("a day and a time in the title of New Action")
+        try app.type("Book the hall friday 3pm", into: "New Action")
+        try app.see("Fri 29 Jan, 15:00, keep it in the title")
+        try shoot(app, "new-action-when")
+        app.key(36)
+        try app.see("Added to tomorrow")
+        try await stored("the day and the time") {
+            try await life().actions.contains {
+                $0.title.text == "Book the hall" && $0.doDate == today.adding(1) && $0.time?.text == "15:00"
+            }
+        }
+        try app.type("Watch the one from friday 8pm", into: "New Action")
+        try check(!app.isShowing("Fri 29 Jan, 20:00, keep it in the title"), "a day that belongs to the title to stay in it")
+        try app.type("Hear the talk monday", into: "New Action")
+        try app.press("Mon 1 Feb, keep it in the title")
+        try app.gone("Mon 1 Feb, keep it in the title")
+        try app.enter("Hear the talk monday", into: "New Action")
+        try await stored("the title with its words") {
+            try await life().actions.contains { $0.title.text == "Hear the talk monday" && $0.doDate == today }
+        }
+
         print("the Action menu")
         func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
         let call = "Call Mum about the March visit", callDad = "Call Dad about the March visit"

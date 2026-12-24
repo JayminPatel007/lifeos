@@ -594,6 +594,8 @@ async fn a_half_done_add_says_that_the_action_exists() {
     // The message says to repeat it with the id, corrected.
     let whole = life.json(&[&add as &[&str], &[&topic_id, "--id", id]].concat());
     assert_eq!(whole["action"]["topic_ids"], json!([topic_id]));
+    let later = ["action", "add", "Buy shoes", "--time", "16:00", "--id", id];
+    assert_eq!(life.json(&later)["action"]["time"], "16:00");
     assert_eq!(titles(&life.json(&["today"])["open"]), ["Buy shoes"]);
 }
 

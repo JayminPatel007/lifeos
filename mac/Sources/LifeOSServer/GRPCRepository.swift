@@ -92,6 +92,7 @@ extension GRPCRepository {
                     if case .project(let project) = action.link { $0.projectID = project.text }
                     if let bit = action.neuroBit { $0.neurobitID = bit.text }
                     if let person = action.person { $0.personID = person.text }
+                    if let time = action.time { $0.time = time.text }
                 }, options: Self.options)
         }
     }

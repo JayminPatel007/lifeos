@@ -131,6 +131,27 @@ private func about(_ person: Person) throws -> Action {
     #expect(await server.actions.last?.person == priya.id)
 }
 
+@MainActor @Test func aNewActionTakesTheDayAndTheTimeThatEndItsTitle() async throws {
+    let server = FakeServer(today: thursday, actions: [], people: [])
+    let store = AppStore(repository: server) { thursday }
+    await store.load()
+    store.draftTitle = "Call the bank tomorrow at 3pm"
+    await store.addAction()
+    let call = try #require(await server.actions.last)
+    #expect(call.title.text == "Call the bank" && call.doDate == thursday.adding(1) && call.time?.text == "15:00")
+    #expect(store.notice?.text == "Added to tomorrow" && store.draftTitle.isEmpty)
+
+    store.draftTitle = "Watch it friday"
+    store.keepTitle()
+    await store.addAction()
+    let kept = try #require(await server.actions.last)
+    #expect(kept.title.text == "Watch it friday" && kept.doDate == thursday)
+
+    // The next title is read again.
+    store.draftTitle = "Watch it friday"
+    #expect(store.writtenAction.day == thursday.adding(1))
+}
+
 @MainActor @Test func aDoneActionAboutAPersonOffersToLogAnInteraction() async throws {
     let priya = Person(name: "Priya Nair"), action = try about(Person(id: priya.id, name: priya.name))
     let (store, _) = await storeWithPriya(action, priya)

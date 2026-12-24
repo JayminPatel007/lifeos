@@ -167,6 +167,8 @@ message CreateActionRequest {
   optional string neurobit_id = 6;
   // The Person the Action is about. Unset for none.
   optional string person_id = 7;
+  // "15:30". Unset for none.
+  optional string time = 8;
 }
 
 message CreateActionResponse {

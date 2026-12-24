@@ -384,7 +384,7 @@ impl ActionCommand {
 }
 
 impl NewAction {
-    /// The create takes no time, no deadline, no note, and no Topics, so each needs a call after it.
+    /// The create takes no deadline, no note, and no Topics, so each needs a call after it.
     async fn add(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         let note = self.note.read()?.unwrap_or_default();
         let id = self.id.unwrap_or_else(ActionId::new);
@@ -396,13 +396,16 @@ impl NewAction {
             project_id: self.project.map(|id| Uuid::from(id).to_string()),
             neurobit_id: self.neurobit.map(|id| Uuid::from(id).to_string()),
             person_id: self.person.map(|id| Uuid::from(id).to_string()),
+            time: self.time.map(|time| time.to_string()),
         };
         let mut action = server
             .call(server.focus().create_action(request))
             .await
             .map_err(|e| e.of_create("Action", id))?
             .action;
-        if self.time.is_some() {
+        // A run that finishes an earlier one can bring another time.
+        let time = self.time.map(|time| time.to_string());
+        if time.is_some() && action.as_ref().is_some_and(|stored| stored.time != time) {
             action = set_time(server, id, self.time)
                 .await
                 .map_err(|e| e.after_add(id))?;

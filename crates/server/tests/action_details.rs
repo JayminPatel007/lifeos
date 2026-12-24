@@ -254,6 +254,33 @@ async fn an_action_that_waits_leaves_the_day_for_the_waiting_list() {
 }
 
 #[tokio::test]
+async fn an_action_can_be_created_with_its_time() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut focus = connect(&server).await;
+    let request = CreateActionRequest {
+        id: id(),
+        title: "Call the bank".into(),
+        do_date: TODAY.into(),
+        priority: Priority::P2.into(),
+        time: Some("15:30".into()),
+        ..CreateActionRequest::default()
+    };
+    for _ in ["the first", "a retry"] {
+        let reply = focus.create_action(request.clone()).await.unwrap();
+        let time = reply.into_inner().action.unwrap().time;
+        assert_eq!(time.as_deref(), Some("15:30"));
+    }
+    let wrong = CreateActionRequest {
+        id: id(),
+        time: Some("25:00".into()),
+        ..request
+    };
+    let refused = focus.create_action(wrong).await.unwrap_err();
+    assert_eq!(refused.code(), Code::InvalidArgument);
+}
+
+#[tokio::test]
 async fn an_action_keeps_its_deadline_until_it_is_cleared() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());

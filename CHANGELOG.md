@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- New Action reads a day and a time at the end of the title, such as “Call the bank tomorrow at 3 pm”. The field shows what it read before you press Return, and a click on that keeps the words in the title. Words that belong to it stay, as in “Watch Freaky Friday”. [How LifeOS reads a date or a time](docs/dates.md#in-a-new-action) has the rule. ([#182])
 - An Action can have a deadline beside its Do Date. The row says “Due 5 Feb” when that is at most a week away or the Action is planned for after it, and “Was due 5 Feb” once it has passed. It is beside the time in the ⋯ menu, and `lifeos action deadline` sets it. ([#231])
 - An Action can wait for someone else. **Mark waiting** in the ⋯ menu takes it out of the Backlog and the day, and puts it under **Waiting**, on the Person it is about and since when. It is never overdue. `lifeos action wait` and `resume` do the same, and `lifeos today` and Raycast list what waits. ([#230])
 - An Action can name the Person it is about. Choose them in the ⋯ menu, or with **Add an Action** on their page in **People**, which lists those Actions. When you complete one, **Log interaction** starts the interaction with its title. `lifeos action person` sets it. ([#194])
@@ -284,6 +285,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#171]: https://github.com/JayminPatel007/lifeos/issues/171
 [#172]: https://github.com/JayminPatel007/lifeos/issues/172
 [#179]: https://github.com/JayminPatel007/lifeos/issues/179
+[#182]: https://github.com/JayminPatel007/lifeos/issues/182
 [#184]: https://github.com/JayminPatel007/lifeos/issues/184
 [#186]: https://github.com/JayminPatel007/lifeos/issues/186
 [#187]: https://github.com/JayminPatel007/lifeos/issues/187
