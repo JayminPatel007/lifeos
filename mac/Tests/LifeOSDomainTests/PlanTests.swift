@@ -276,6 +276,25 @@ private struct World {
     #expect(measure(users, ("8", thursday), reach: "20", .completed).0 == nil)
 }
 
+@Test func aTrackerIsSeenWeekByWeek() {
+    let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1)), ran = Tracker(name: "Ran", kind: .yesNo)
+    let unused = Tracker(name: "Unused", kind: .scale), energy = Tracker(name: "Energy", kind: .scale), cycle = DuoCycle(start: Day(iso: "2027-01-04")!)
+    let mondays = TrackerWeeks.mondays(of: cycle, today: thursday)
+    #expect(mondays.map(\.iso) == ["2027-01-04", "2027-01-11", "2027-01-18", "2027-01-25"])
+    let recent = TrackerWeeks.mondays(of: nil, today: thursday)
+    #expect(recent.count == 8 && recent.first!.iso == "2026-12-07" && recent.last == mondays.last)
+    func summary(_ tracker: Tracker, _ days: Int, _ average: String?, _ yes: Int? = nil) -> TrackerSummary {
+        TrackerSummary(tracker: tracker.id, daysRecorded: days, average: average, yesDays: yes)
+    }
+    let weeks = TrackerWeeks([
+        mondays[1]: [summary(sleep, 5, "7"), summary(ran, 5, nil, 3), summary(unused, 0, nil)],
+        mondays[0]: [summary(sleep, 4, "6.5"), summary(ran, 0, nil, 0), summary(energy, 3, "3")],
+    ])
+    let rows = weeks.rows([sleep, unused, ran, energy])
+    #expect(rows.map(\.figures) == [["6.5", "7.0"], ["", "3 of 5"], ["3.0", ""]])
+    #expect(rows[0].words == "Sleep, week of 4 Jan 6.5 h, week of 11 Jan 7.0 h")
+}
+
 @Test func aPastDayDoesNotShowWhatTrackersSayToday() {
     let w = World(), recent = RecentTrackers(until: thursday, summaries: [])
     let life = w.life(recent: recent)

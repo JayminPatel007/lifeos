@@ -42,6 +42,21 @@ extension GRPCRepository {
             })
     }
 
+    public func trackerWeeks(_ mondays: [Day]) async throws(ServerRefusal) -> TrackerWeeks {
+        try await ask {
+            try await withThrowingTaskGroup(of: (Day, [TrackerSummary]).self) { [cycles] group in
+                for monday in mondays {
+                    group.addTask {
+                        let reply = try await cycles.summarizeTrackers(
+                            .with { ($0.from, $0.to) = (monday.iso, monday.adding(6).iso) }, options: Self.options)
+                        return (monday, try reply.trackers.map(TrackerSummary.init))
+                    }
+                }
+                return TrackerWeeks(try await group.reduce(into: [:]) { $0[$1.0] = $1.1 })
+            }
+        }
+    }
+
     private typealias Actions = (all: [Action], openSuccess: Set<RecordID<Action>>, lastDone: [Action])
 
     /// Every open Action, and what was on a day of the last nine weeks, which

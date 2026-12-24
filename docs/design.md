@@ -752,7 +752,11 @@ The first tab. It has no time strip.
 
 ![Trackers](design/trackers.png)
 
-Opens from **Edit Trackers** in the End of day panel, and by clicking a Tracker's name in Week. The Cycles tab is current. Active Trackers are 48 high with up and down buttons, name, kind, unit, **Rename**, and **Archive**. Rename turns the name into a field with **Save** and **Cancel**. Archived ones follow with **Restore**.
+Opens from **Edit Trackers** in the End of day panel, and by clicking a Tracker's name in Week. The Cycles tab is current.
+
+**This DuoCycle**, "average of each week", comes first, a table with 32 high rows. It has one row per Tracker with a value in it, archived ones last, and one column for each of the eight weeks, under its Monday. This week is bold. A cell is the week's average with the decimal places of the Tracker, or its yes days, "3 of 5". A week with no value, and one to come, is empty. The unit is beside the name. With no DuoCycle it is **The last eight weeks**. Figures and no bars: the weeks of one Tracker are too close for bars to tell apart.
+
+Active Trackers are 48 high with up and down buttons, name, kind, unit, **Rename**, and **Archive**. Rename turns the name into a field with **Save** and **Cancel**. Archived ones follow with **Restore**.
 
 The side panel makes a new one. Unit and Decimals show only for Number. With eight active, the form is replaced by "Eight is the most at once. Archive one to add another." **Restore** is disabled too. With none, the list reads "No Trackers yet. Add the first at the right."
 
@@ -932,6 +936,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The next Actions of a Project, by title and date | Life Aspiration |
 | Every Action of one Project | Life Aspiration, when the list opens |
 | The number of things to fix per Life Aspiration | Tabs, Overview, DuoCycle |
+| Every Tracker over each week of the DuoCycle | Trackers |
 | The active Goals of every Topic, in one read | Topics, NeuroBit panel |
 | Interactions of every Person in the last 84 days | People |
 | The last done Action of each Project and Routine, however long ago | Day (cards), Life Aspiration |

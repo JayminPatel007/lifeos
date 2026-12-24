@@ -81,6 +81,7 @@ extension FakeServer: ScreenReader {
     }
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot { throw refusal }
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
+    func trackerWeeks(_ mondays: [Day]) async throws(ServerRefusal) -> TrackerWeeks { TrackerWeeks([:]) }
     func knowledge() async throws(ServerRefusal) -> KnowledgeData {
         KnowledgeData(neuroBits: bits, people: people, interactions: [])
     }

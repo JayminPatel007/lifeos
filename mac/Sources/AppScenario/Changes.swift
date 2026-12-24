@@ -299,6 +299,8 @@ extension Scenario {
         try app.see("18–24 January")
         try app.press("Back to this week")
         try app.press("Sleep, 7.0 h")
+        try app.see("Sleep, week of 4 Jan 6.7 h, week of 11 Jan 7.0 h, week of 18 Jan 7.1 h, week of 25 Jan 7.0 h")
+        try shoot(app, "tracker-weeks")
         try app.press("Move Sleep down")
         try await stored("the order") { try await names() == ["Energy", "Sleep", "Ran", "Deep work"] }
         try app.press("Move Deep work up")

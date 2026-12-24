@@ -197,3 +197,41 @@ public struct RecentTrackers: Equatable, Sendable {
         }
     }
 }
+
+/// Every Tracker week by week: is it getting better?
+public struct TrackerWeeks: Equatable, Sendable {
+    public struct Row: Identifiable, Equatable, Sendable {
+        public var id: RecordID<Tracker> { tracker.id }
+        public let tracker: Tracker
+        /// One per week, such as "6.9", "3.0", or "3 of 5". Empty for a week with no value.
+        public let figures: [String]
+        /// "Sleep, week of 4 Jan 6.9 h, …"
+        public let words: String
+    }
+    public let mondays: [Day]
+    private let summaries: [Day: [TrackerSummary]]
+    public init(_ summaries: [Day: [TrackerSummary]]) { (mondays, self.summaries) = (summaries.keys.sorted(), summaries) }
+
+    /// The weeks of the DuoCycle that have begun, or the last eight without one.
+    public static func mondays(of cycle: DuoCycle?, today: Day) -> [Day] {
+        guard let cycle else { return (0..<DuoCycle.weeks).reversed().map { today.monday.adding($0 * -7) } }
+        return cycle.weekStarts.filter { $0 <= today }
+    }
+
+    /// The Trackers with a value in one of the weeks, in the order of `trackers`.
+    public func rows(_ trackers: [Tracker]) -> [Row] {
+        trackers.compactMap { tracker in
+            let weeks = mondays.map { monday in summaries[monday]?.first { $0.tracker == tracker.id && $0.daysRecorded > 0 } }
+            guard weeks.contains(where: { $0 != nil }) else { return nil }
+            let words = zip(mondays, weeks).compactMap { monday, week in week.map { "week of \(monday.short) \($0.text(for: tracker))" } }
+            return Row(
+                tracker: tracker, figures: weeks.map { $0.map { Self.figure($0, tracker) } ?? "" },
+                words: ([tracker.name] + words).joined(separator: ", "))
+        }
+    }
+    /// Without the unit, and with as many decimal places in every week.
+    private static func figure(_ week: TrackerSummary, _ tracker: Tracker) -> String {
+        guard let average = week.average else { return week.text(for: tracker) }
+        return tracker.kind == .scale && !average.contains(".") ? "\(average).0" : tracker.padded(average)
+    }
+}

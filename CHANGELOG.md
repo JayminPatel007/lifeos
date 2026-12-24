@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **Trackers** shows each Tracker week by week over this DuoCycle, so that you can see whether sleep is getting better. Click a Tracker’s name in **Week** to get there. ([#196])
 - A Goal can have a number to reach, which the latest value of its Tracker counts toward: “Beta users, 8 of 20”. Its card, its Life Aspiration’s screen, **DuoCycle**, and Raycast show it. In `lifeos`, it is `goal tracker --reach 20`. ([#202])
 - A Project lists its Actions, open and done: click “+2, 1 overdue” in the calendar, or **Actions** in the footer. A click on one opens its day. `lifeos project show` lists them too. ([#190])
 - The title of **Day** and of **Week** opens **Go to**, where you type a date, such as “18 July”, “last Friday”, or “July 2025”. A date without a year is the last one that there was, and the next one is offered under it. [docs/dates.md](docs/dates.md#in-go-to) says how each is read. ([#232])
@@ -318,6 +319,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#192]: https://github.com/JayminPatel007/lifeos/issues/192
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#195]: https://github.com/JayminPatel007/lifeos/issues/195
+[#196]: https://github.com/JayminPatel007/lifeos/issues/196
 [#202]: https://github.com/JayminPatel007/lifeos/issues/202
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
 [#210]: https://github.com/JayminPatel007/lifeos/issues/210
