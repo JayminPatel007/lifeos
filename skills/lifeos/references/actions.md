@@ -7,10 +7,11 @@ Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for a
 | `lifeos action list` | Lists every open Action, whatever its Do Date, and those done, dropped, or due today. `--from <date>` and `--to <date>` choose other days, `--days-only` leaves out the open Actions due on any other day, and `--project <id>` lists those of one Project |
 | `lifeos action show <id>` | Shows one Action, whatever its day and state, with its note and its links |
 | `lifeos action add '<title>'` | Adds an Action. Options are below |
-| `lifeos action complete <id>` | Marks it done. `--on <date>` if it was done on an earlier day |
+| `lifeos action complete <id>...` | Marks one or several done. `--on <date>` if that was on an earlier day |
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
-| `lifeos action move <id> --to <date>` | Moves an open Action to another Do Date |
-| `lifeos action drop <id>` | Drops an open Action. Nothing is deleted |
+| `lifeos action move <id>... --to <date>` | Moves one or several open Actions to another Do Date |
+| `lifeos action move --backlog --to <date>` | Moves every open Action of the Backlog, as `today` lists it. One that waits stays |
+| `lifeos action drop <id>...` | Drops one or several open Actions. Nothing is deleted |
 | `lifeos action rename <id> '<title>'` | Changes its title |
 | `lifeos action priority <id> <priority>` | Changes its priority |
 | `lifeos action time <id> <time>` | Sets its time of day, such as `15:30`, `3pm`, or `'3:30 pm'`. `--no-time` in place of the time clears it |
@@ -65,6 +66,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 - `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, `person`, and `topics` with their titles, `starred` as in `today`, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
 - `action show` prints one such `action`, and `passed_days`, the days it was planned for and that passed with it still open.
 - Every change prints the changed `action`, with `project_id`, `routine_id`, `neurobit_id`, `person_id`, and `topic_ids`.
+- `complete`, `move`, and `drop` print `actions` in place of `action` when they changed several, or with `--backlog`. All of them change or none does, and the error names the one that could not. `--backlog` also prints `stayed`: Actions of a Routine that has another one on that day already.
 - `projects` prints `projects`, each with `id` and `title`.
 
 ## Rules

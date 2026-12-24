@@ -57,7 +57,11 @@ impl ActionGroup {
         let mut before = Vec::new();
         for (action, was) in group.actions.iter_mut().zip(&self.actions) {
             let done = match change {
-                SharedChange::Move { to, .. } if to == was.do_date() => Ok(()),
+                SharedChange::Move { to, .. }
+                    if to == was.do_date() && was.state() == ActionState::Open =>
+                {
+                    Ok(())
+                }
                 SharedChange::Move { to, today } => action.reschedule(to, today),
                 SharedChange::Complete { on } => {
                     action.complete(on);

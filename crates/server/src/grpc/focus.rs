@@ -421,8 +421,7 @@ fn status(e: FocusError) -> Status {
         FocusError::Action(_)
         | FocusError::Routine(_)
         | FocusError::RoutineDayTaken(_)
-        | FocusError::Group(_)
-        | FocusError::RoutineDayTakenInGroup(_) => Status::failed_precondition(e.to_string()),
+        | FocusError::Group { .. } => Status::failed_precondition(e.to_string()),
         FocusError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")

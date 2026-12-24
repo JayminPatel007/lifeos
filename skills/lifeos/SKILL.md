@@ -13,8 +13,8 @@ Run `lifeos` in a shell. Put the command first and the flags after it, as below,
 | `lifeos projects --prod --json` | Lists the Active Projects |
 | `lifeos status --prod --json` | Says whether LifeOS answers, and its version |
 | `lifeos action add '<title>' --prod --json` | Adds an Action. `--do <date>` sets its day (default `today`), and `--project <id>` its Project |
-| `lifeos action complete <id> --prod --json` | Marks it done. `--on <date>` if it was done on an earlier day |
-| `lifeos action move <id> --to <date> --prod --json` | Moves an open Action to another Do Date |
+| `lifeos action complete <id> --prod --json` | Marks it done. `--on <date>` if it was done on an earlier day. Takes several ids |
+| `lifeos action move <id> --to <date> --prod --json` | Moves an open Action to another Do Date. Takes several ids, or `--backlog` for the whole Backlog |
 
 For anything else, read the file for it first. Each has its commands, their answers, and its own rules.
 
@@ -77,7 +77,7 @@ Use these words with the user.
 ## Rules
 
 - Take an id from an answer of `lifeos`. Never guess one. If more than one thing fits what the user said, show them and ask which.
-- Ask before you drop an Action, a Goal, or a Project, before you replace a text that the user wrote, and before you change several things at once. To add to a text, use `--append`.
+- Ask before you drop an Action, a Goal, or a Project, before you replace a text that the user wrote, and before you change several things at once. Then change them with one command, such as `action move <id> <id> --to <date>`, so that all of them change or none does. To add to a text, use `--append`.
 - To rewrite a text, read it first, and save it with `--if-version` and the `version` you read.
 - Ask before you complete or reopen a review.
 - Reflections, reviews, notes, and People are private. Read one only when the request needs it, and do not copy it into other tools or files. `lifeos search` shows lines of all of them, so add `--kind` with the kind you need, such as `--kind action`.

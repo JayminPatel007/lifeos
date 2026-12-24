@@ -124,9 +124,9 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos today` | Lists the Backlog, today's Actions, what waits for someone else, and what is done today, each with its id |
 | `lifeos projects` | Lists the Active Projects, each with its id |
 | `lifeos action add "Buy milk"` | Adds an Action. `--do` sets the Do Date, `--time` the time, `--priority` the priority, and `--project` the Project |
-| `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names. `done` does the same |
+| `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names. `done` does the same. It takes several ids, and so do `move` and `drop`: all of them change, or none does |
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
-| `lifeos action move <id> --to tomorrow` | Moves an open Action to another day |
+| `lifeos action move <id> --to tomorrow` | Moves an open Action to another day. `--backlog` in place of the id moves all of the Backlog |
 | `lifeos action drop <id>` | Drops an open Action |
 | `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to`. `--days-only` leaves out the open ones of other days, and `--project <id>` lists one Project's |
 | `lifeos action show <id>` | Shows one Action with its note and all that it links to |

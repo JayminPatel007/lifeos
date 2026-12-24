@@ -4,8 +4,8 @@ use std::fmt::{self, Write};
 
 use crate::error::Error;
 use crate::view::{
-    Change, ChangedAction, ChangedView, FocusItem, ProjectsView, StatusView, Timing, TodayView,
-    View,
+    Change, ChangedAction, ChangedTogetherView, ChangedView, FocusItem, ProjectsView, StatusView,
+    Stayed, Timing, TodayView, View,
 };
 
 pub fn error(e: &Error) -> String {
@@ -51,6 +51,12 @@ impl View for ProjectsView {
 impl View for ChangedView {
     fn text(&self) -> String {
         changed_text(self)
+    }
+}
+
+impl View for ChangedTogetherView {
+    fn text(&self) -> String {
+        changed_together_text(self)
     }
 }
 
@@ -204,6 +210,47 @@ fn changed_text(
         ),
     };
     format!("{what}\nId: {}", action.id)
+}
+
+fn changed_together_text(view: &ChangedTogetherView) -> String {
+    let ChangedTogetherView {
+        change,
+        actions,
+        stayed,
+    } = view;
+    let mut text = match actions.as_slice() {
+        [] => "Nothing in the Backlog moved.\n".to_owned(),
+        [first, ..] => {
+            let count = counted(actions.len());
+            match change {
+                Change::Moved => format!("Moved {count} to {}.\n", first.action.do_date),
+                Change::Dropped => format!("Dropped {count}.\n"),
+                _ => format!("Completed {count}.\n"),
+            }
+        }
+    };
+    for ChangedAction { action, .. } in actions {
+        let ended = match (&action.completed_on, &action.dropped_on) {
+            (Some(day), _) => format!("  [done {day}]"),
+            (_, Some(day)) => format!("  [dropped {day}]"),
+            (None, None) => String::new(),
+        };
+        text += &format!("  {}  {}{ended}\n", action.id, OneLine(&action.title));
+    }
+    if let Some(Stayed { on, actions }) = stayed
+        && !actions.is_empty()
+    {
+        let count = counted(actions.len());
+        text += &format!("{count} left, as the Routine has another on {on}:\n");
+        for action in actions {
+            text += &format!("  {}  {}\n", action.id, OneLine(&action.title));
+        }
+    }
+    text
+}
+
+fn counted(actions: usize) -> String {
+    format!("{actions} Action{}", if actions == 1 { "" } else { "s" })
 }
 
 fn since(day: &Option<String>) -> String {

@@ -39,10 +39,17 @@ pub enum FocusError {
     Routine(#[from] RoutineError),
     #[error("the Routine already has an Action that day")]
     RoutineDayTaken(NaiveDate),
-    #[error("{0}. None of them changed")]
-    Group(#[from] GroupError),
-    #[error("“{}”: the Routine already has an Action that day. None of them changed", .0.as_str())]
-    RoutineDayTakenInGroup(Title),
+    /// One of `asked` Actions refused, so that none of them changed.
+    #[error(
+        "“{}”: {reason}{}",
+        .title.as_str(),
+        if *.asked > 1 { ". None of them changed" } else { "" }
+    )]
+    Group {
+        title: Title,
+        reason: Box<FocusError>,
+        asked: usize,
+    },
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
@@ -310,13 +317,20 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             if let Some(missing) = ids.iter().find(|id| !is_stored(id)) {
                 return Err(FocusError::NotFound(*missing));
             }
-            let (group, result) = change(&loaded)?;
+            let refused = |title: &Title, reason| FocusError::Group {
+                title: title.clone(),
+                reason: Box::new(reason),
+                asked: loaded.actions.len(),
+            };
+            let (group, result) =
+                change(&loaded).map_err(|e| refused(&e.title, FocusError::Action(e.reason)))?;
             match (self.actions.save_group(&group, &loaded).await).map_err(storage)? {
                 GroupSave::Stored => return Ok((group, result)),
                 GroupSave::RoutineDayTaken(id) => {
-                    let action = group.actions.into_iter().find(|action| action.id() == id);
+                    let action = group.actions.iter().find(|action| action.id() == id);
                     let action = action.ok_or(FocusError::NotFound(id))?;
-                    return Err(FocusError::RoutineDayTakenInGroup(action.title().clone()));
+                    let taken = FocusError::RoutineDayTaken(action.do_date());
+                    return Err(refused(action.title(), taken));
                 }
                 GroupSave::Stale => {}
             }

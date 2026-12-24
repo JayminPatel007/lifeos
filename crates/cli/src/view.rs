@@ -118,6 +118,27 @@ pub struct LinkNames {
     pub person: Option<String>,
 }
 
+/// The answer of a command that changes several Actions at once.
+#[derive(Debug, Serialize)]
+pub struct ChangedTogetherView {
+    #[serde(skip)]
+    pub change: Change,
+    pub actions: Vec<ChangedAction>,
+    /// Only for the Backlog.
+    #[serde(flatten)]
+    pub stayed: Option<Stayed>,
+}
+
+/// What was in the Backlog and could not move, because its Routine has an
+/// Action on the day `on` already.
+#[derive(Debug, Serialize)]
+pub struct Stayed {
+    #[serde(skip)]
+    pub on: NaiveDate,
+    #[serde(rename = "stayed")]
+    pub actions: Vec<Titled>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Change {
     Added,
@@ -270,14 +291,36 @@ impl ChangedView {
         Ok(ChangedView {
             change,
             names: LinkNames::default(),
-            action: ChangedAction {
-                project_id: action.project_id.clone(),
-                routine_id: action.routine_id.clone(),
-                neurobit_id: action.neurobit_id.clone(),
-                person_id: action.person_id.clone(),
-                topic_ids: action.topic_ids.clone(),
-                action: ActionView::new(action)?,
-            },
+            action: ChangedAction::new(action)?,
+        })
+    }
+}
+
+impl ChangedTogetherView {
+    pub fn new(
+        change: Change,
+        actions: Vec<pb::Action>,
+        stayed: Option<Stayed>,
+    ) -> Result<Self, Error> {
+        Ok(ChangedTogetherView {
+            change,
+            actions: (actions.into_iter())
+                .map(ChangedAction::new)
+                .collect::<Result<_, _>>()?,
+            stayed,
+        })
+    }
+}
+
+impl ChangedAction {
+    fn new(action: pb::Action) -> Result<Self, Error> {
+        Ok(ChangedAction {
+            project_id: action.project_id.clone(),
+            routine_id: action.routine_id.clone(),
+            neurobit_id: action.neurobit_id.clone(),
+            person_id: action.person_id.clone(),
+            topic_ids: action.topic_ids.clone(),
+            action: ActionView::new(action)?,
         })
     }
 }

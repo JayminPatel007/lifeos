@@ -101,7 +101,8 @@ fn one_that_cannot_change_stops_all_of_them() {
         actions: vec![action("Open", TODAY), done],
         entries: vec![],
     };
-    for change in [to(30), SharedChange::Drop { on: day(TODAY) }] {
+    // Also on the day that it is on already.
+    for change in [to(30), to(TODAY), SharedChange::Drop { on: day(TODAY) }] {
         let refused = group.changed(change).unwrap_err();
         assert_eq!(refused.title.as_str(), "Call Mum");
         assert_eq!(refused.reason, ActionError::AlreadyDone);

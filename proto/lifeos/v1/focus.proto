@@ -89,7 +89,8 @@ service FocusService {
   // means nothing, and a repeated one counts once. No ids, or no change, fail
   // with INVALID_ARGUMENT, and an unknown id with NOT_FOUND. When one of them
   // cannot change, such as a done Action that would move, the call fails with
-  // FAILED_PRECONDITION and names it, and none of them changes.
+  // FAILED_PRECONDITION and names it, and none of them changes. One id is
+  // fine: the answer says what the Action was before.
   rpc ChangeActions(ChangeActionsRequest) returns (ChangeActionsResponse);
   // Takes back what one `ChangeActions` did, all of it or nothing. A star
   // comes back in its place, if the day still has room for it. An Action that

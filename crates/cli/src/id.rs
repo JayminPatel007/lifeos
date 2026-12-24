@@ -9,6 +9,7 @@ use domain::{
 use proto::lifeos::v1 as pb;
 use uuid::Uuid;
 
+use crate::date::parse_coming_day;
 use crate::error::Error;
 use crate::server::Server;
 use crate::view::Titled;
@@ -71,6 +72,10 @@ impl<T: From<Uuid>> FromStr for IdArg<T> {
             return Ok(IdArg::Whole(id.into()));
         }
         IdStart::parse(raw).map(IdArg::Start).map_err(|_| {
+            if parse_coming_day(raw).is_ok() {
+                return "this is a day, and not an id. A day needs its flag, such as --to or --on"
+                    .to_owned();
+            }
             format!(
                 "use an id, or at least its first {} characters, such as 0198b1c2. The list \
                  commands print them, and `lifeos search` finds one by a word",

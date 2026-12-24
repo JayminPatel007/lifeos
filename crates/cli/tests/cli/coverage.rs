@@ -29,12 +29,13 @@ const CALLS: &[(&str, Use)] = &[
         "GetAction",
         By(&["action note", "action show", "action topics"]),
     ),
-    ("ListFocus", By(&["today"])),
+    ("ListFocus", By(&["action move", "today"])),
     (
         "ListActions",
         By(&[
             "today",
             "action list",
+            "action move",
             "day show",
             "day star",
             "day unstar",
@@ -44,7 +45,10 @@ const CALLS: &[(&str, Use)] = &[
     ("ListProjectActions", By(&["project show"])),
     ("LinkAction", By(&["action link"])),
     ("SetActionNeuroBit", By(&["action neurobit"])),
-    ("RescheduleAction", By(&["action move"])),
+    (
+        "RescheduleAction",
+        Never("`action move` calls ChangeActions, for one Action too"),
+    ),
     ("SetActionTime", By(&["action add", "action time"])),
     ("SetActionPerson", By(&["action person"])),
     ("SetActionDeadline", By(&["action add", "action deadline"])),
@@ -52,11 +56,17 @@ const CALLS: &[(&str, Use)] = &[
     ("SetActionNote", By(&["action add", "action note"])),
     ("RenameAction", By(&["action rename"])),
     ("SetActionPriority", By(&["action priority"])),
-    ("DropAction", By(&["action drop"])),
-    ("CompleteAction", By(&["action complete"])),
+    (
+        "DropAction",
+        Never("`action drop` calls ChangeActions, for one Action too"),
+    ),
+    (
+        "CompleteAction",
+        Never("`action complete` calls ChangeActions, for one Action too"),
+    ),
     (
         "ChangeActions",
-        Never("the app moves several selected Actions with it, and each command takes one id"),
+        By(&["action complete", "action drop", "action move"]),
     ),
     (
         "TakeBackChange",
@@ -64,7 +74,7 @@ const CALLS: &[(&str, Use)] = &[
     ),
     ("ReopenAction", By(&["action reopen"])),
     ("AddRoutineToday", By(&["routine add-today"])),
-    ("PlanRoutines", By(&["today"])),
+    ("PlanRoutines", By(&["action move", "today"])),
     // Alignment
     ("CreateAspiration", By(&["aspiration create"])),
     ("CreateGoal", By(&["goal create"])),

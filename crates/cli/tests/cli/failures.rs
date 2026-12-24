@@ -16,6 +16,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["action", "complete", ID],
     &["action", "reopen", ID],
     &["action", "move", ID, "--to", "tomorrow"],
+    &["action", "move", "--backlog", "--to", "today"],
     &["action", "drop", ID],
     &["action", "list", "--from", TODAY],
     &["action", "show", ID],
@@ -172,7 +173,11 @@ fn a_wrong_argument_says_what_to_type() {
         (&["pause", ID], "use lifeos routine pause\n"),
         (&["tody"], "'today'"),
         (&["action", "add", "Buy", "milk"], "quotes"),
-        (&["action", "move", ID, "2027-02-01"], "may need a flag"),
+        (&["action", "move", ID, "2027-02-01"], "such as --to"),
+        (
+            &["action", "complete", ID, "monday"],
+            "such as --to or --on",
+        ),
         (
             &["action", "add", "Buy milk", "--date", "today"],
             "lists its flags",
@@ -227,6 +232,12 @@ fn a_wrong_argument_says_what_to_type() {
             "leave it out to get a new one",
         ),
         (&["action", "move", ID], "--to"),
+        (&["action", "move", "--to", "today"], "<ID>"),
+        (
+            &["action", "move", ID, "--backlog", "--to", "today"],
+            "cannot be used with",
+        ),
+        (&["action", "complete"], "<ID>"),
         (&["action", "time", ID], "TIME"),
         (&["action", "time", ID, "9"], "15:30, 3pm"),
         (&["action", "time", ID, "09:30", "--no-time"], "--no-time"),

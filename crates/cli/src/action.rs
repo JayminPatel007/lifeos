@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use chrono::NaiveDate;
 use clap::{Args, Subcommand};
 use domain::{ActionId, NeuroBitId, PersonId, Priority, ProjectId, TimeOfDay, Title, TopicId};
 use proto::lifeos::v1 as pb;
+use proto::lifeos::v1::change_actions_request::{Change as SharedChange, Move};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -22,8 +23,8 @@ use crate::text::{OneLine, Paragraphs};
 use crate::time::parse_time;
 use crate::topic_flags::{self, RequiredTopicFlags, TopicChange};
 use crate::view::{
-    ActionView, Answer, Change, ChangedView, LinkNames, State, Titled, View, iso_date, linked,
-    titled,
+    ActionView, Answer, Change, ChangedTogetherView, ChangedView, LinkNames, State, Stayed, Titled,
+    View, iso_date, linked, titled,
 };
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
@@ -55,11 +56,14 @@ pub enum ActionCommand {
     /// Add an Action
     #[command(alias = "create")]
     Add(NewAction),
-    /// Mark an Action done
+    /// Mark one Action or several done
+    ///
+    /// Of several, all of them change or none does.
     #[command(visible_alias = "done")]
     Complete {
-        /// An id from `lifeos today`
-        id: IdArg<ActionId>,
+        /// The ids, from `lifeos today`
+        #[arg(value_name = "ID", required = true)]
+        ids: Vec<IdArg<ActionId>>,
         /// The day it was done: today, yesterday, or an earlier YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
         on: Day,
@@ -69,10 +73,19 @@ pub enum ActionCommand {
         /// The id of the Action
         id: IdArg<ActionId>,
     },
-    /// Move an open Action to another day
+    /// Move one open Action or several to another day
+    ///
+    /// Of several, all of them change or none does.
     Move {
-        /// An id from `lifeos today` or `lifeos action list`
-        id: IdArg<ActionId>,
+        /// The ids, from `lifeos today` or `lifeos action list`
+        #[arg(value_name = "ID", required_unless_present = "backlog")]
+        ids: Vec<IdArg<ActionId>>,
+        /// Every Action in the Backlog, instead of ids
+        ///
+        /// One of a Routine stays when the Routine has an Action on that day
+        /// already. The answer names it.
+        #[arg(long, conflicts_with = "ids")]
+        backlog: bool,
         /// The new Do Date: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
         ///
         /// A weekday is the first one from today on, so on a Monday `monday` is
@@ -80,10 +93,13 @@ pub enum ActionCommand {
         #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
         to: Day,
     },
-    /// Let an open Action go. Nothing is deleted, and reopen brings it back
+    /// Let one open Action or several go. Nothing is deleted, and reopen brings one back
+    ///
+    /// Of several, all of them change or none does.
     Drop {
-        /// An id from `lifeos today` or `lifeos action list`
-        id: IdArg<ActionId>,
+        /// The ids, from `lifeos today` or `lifeos action list`
+        #[arg(value_name = "ID", required = true)]
+        ids: Vec<IdArg<ActionId>>,
     },
     /// Change an Action's title
     Rename {
@@ -270,13 +286,10 @@ impl ActionCommand {
                 show(server, id).await
             }
             ActionCommand::Add(new) => new.add(server, today).await,
-            ActionCommand::Complete { id, on } => {
-                let id = id.whole(server).await?;
-                let reply = server.call(focus.complete_action(pb::CompleteActionRequest {
-                    id: Uuid::from(id).to_string(),
-                    on: on.date(today).to_string(),
-                }));
-                changed(Change::Completed, reply.await?.action)
+            ActionCommand::Complete { ids, on } => {
+                let ids = id::all_whole(server, ids).await?;
+                let change = SharedChange::CompleteOn(on.date(today).to_string());
+                change_all(server, &ids, Change::Completed, change).await
             }
             ActionCommand::Reopen { id } => {
                 let id = id.whole(server).await?;
@@ -285,22 +298,22 @@ impl ActionCommand {
                 }));
                 changed(Change::Reopened, reply.await?.action)
             }
-            ActionCommand::Move { id, to } => {
-                let id = id.whole(server).await?;
-                let reply = server.call(focus.reschedule_action(pb::RescheduleActionRequest {
-                    id: Uuid::from(id).to_string(),
-                    to: to.date(today).to_string(),
+            ActionCommand::Move { ids, backlog, to } => {
+                let to = to.date(today);
+                let change = SharedChange::Move(Move {
+                    to: to.to_string(),
                     today: today.to_string(),
-                }));
-                changed(Change::Moved, reply.await?.action)
+                });
+                if backlog {
+                    return move_backlog(server, today, to, change).await;
+                }
+                let ids = id::all_whole(server, ids).await?;
+                change_all(server, &ids, Change::Moved, change).await
             }
-            ActionCommand::Drop { id } => {
-                let id = id.whole(server).await?;
-                let reply = server.call(focus.drop_action(pb::DropActionRequest {
-                    id: Uuid::from(id).to_string(),
-                    on: today.to_string(),
-                }));
-                changed(Change::Dropped, reply.await?.action)
+            ActionCommand::Drop { ids } => {
+                let ids = id::all_whole(server, ids).await?;
+                let change = SharedChange::DropOn(today.to_string());
+                change_all(server, &ids, Change::Dropped, change).await
             }
             ActionCommand::Rename { id, title } => {
                 let id = id.whole(server).await?;
@@ -538,6 +551,83 @@ async fn set_topics(
         .call(server.knowledge().set_action_topics(request))
         .await?;
     Ok(reply.action)
+}
+
+/// Changes the Actions in one call, so that a failure leaves none of them
+/// behind. One of them alone answers as every other change does.
+async fn change_all(
+    server: &Server,
+    ids: &[ActionId],
+    what: Change,
+    change: SharedChange,
+) -> Result<Answer, Error> {
+    let mut actions = change_together(server, ids, change).await?;
+    if actions.len() == 1 {
+        return changed(what, actions.pop());
+    }
+    Ok(ChangedTogetherView::new(what, actions, None)?.into())
+}
+
+/// The Actions as they are now, in the order of `ids`.
+async fn change_together(
+    server: &Server,
+    ids: &[ActionId],
+    change: SharedChange,
+) -> Result<Vec<pb::Action>, Error> {
+    let ids: Vec<_> = (ids.iter()).map(|id| Uuid::from(*id).to_string()).collect();
+    let request = pb::ChangeActionsRequest {
+        ids: ids.clone(),
+        change: Some(change),
+    };
+    let reply = server.call(server.focus().change_actions(request)).await?;
+    let mut actions = reply.actions;
+    actions.sort_by_key(|action| ids.iter().position(|id| *id == action.id));
+    Ok(actions)
+}
+
+/// Moves what `lifeos today` has in the Backlog. A Routine has one Action on
+/// a day, so a second one stays where it is, as with **Move all** in the app.
+async fn move_backlog(
+    server: &Server,
+    today: NaiveDate,
+    to: NaiveDate,
+    change: SharedChange,
+) -> Result<Answer, Error> {
+    server.plan_routines(today).await?;
+    let (focus, there) = tokio::try_join!(server.list_focus(today), server.list_actions(to, to))?;
+    let day = to.to_string();
+    let mut taken: HashSet<String> = (there.actions.into_iter())
+        .filter(|action| action.do_date == day && action.dropped_on.is_none())
+        .filter_map(|action| action.routine_id)
+        .collect();
+    let (mut ids, mut stayed) = (Vec::new(), Vec::new());
+    for item in focus.open {
+        if item.timing() != pb::Timing::Backlog {
+            continue;
+        }
+        let action = item.action.ok_or_else(no_action)?;
+        match action.routine_id {
+            Some(routine) if !taken.insert(routine.clone()) => stayed.push(Titled {
+                id: action.id,
+                title: action.title,
+            }),
+            _ => ids.push(action_id(&action.id)?),
+        }
+    }
+    let moved = match ids.is_empty() {
+        true => Vec::new(),
+        false => change_together(server, &ids, change).await?,
+    };
+    let stayed = Stayed {
+        on: to,
+        actions: stayed,
+    };
+    Ok(ChangedTogetherView::new(Change::Moved, moved, Some(stayed))?.into())
+}
+
+fn action_id(raw: &str) -> Result<ActionId, Error> {
+    let id = Uuid::parse_str(raw).map_err(|_| Error::unreadable("an id it cannot have"))?;
+    Ok(id.into())
 }
 
 async fn get(server: &Server, id: ActionId) -> Result<(pb::Action, bool), Error> {

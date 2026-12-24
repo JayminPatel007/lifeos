@@ -164,6 +164,85 @@ async fn a_day_and_a_time_are_taken_as_people_say_them() {
 }
 
 #[tokio::test]
+async fn several_actions_change_in_one_command_or_none_does() {
+    let life = LifeOs::start().await;
+    let add = |title: &str| id_of(&life.json(&["action", "add", title]));
+    let (milk, bread, run) = (add("Buy milk"), add("Buy bread"), add("Run"));
+
+    let moved = life.json(&["action", "move", &bread, &milk, "--to", "tomorrow"]);
+
+    assert_eq!(titles(&moved["actions"]), ["Buy bread", "Buy milk"]);
+    assert_eq!(moved["actions"][0]["do_date"], TOMORROW);
+    assert_eq!(moved["action"], Value::Null);
+    let done = life.run(&["action", "complete", &milk, &bread]);
+    assert_eq!(
+        done.stdout,
+        format!(
+            "Completed 2 Actions.\n  {milk}  Buy milk  [done {TODAY}]\n  \
+             {bread}  Buy bread  [done {TODAY}]\n"
+        )
+    );
+
+    let refused = life.run(&["action", "drop", &run, &milk, "--json"]);
+    assert_eq!(
+        (refused.exit, &refused.error()["code"]),
+        (4, &json!("refused"))
+    );
+    let refused = life.run(&["action", "drop", &run, &milk]).stderr;
+    assert_eq!(
+        refused,
+        "error: “Buy milk”: a done Action cannot be moved or dropped, and cannot wait. \
+         None of them changed\n"
+    );
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Run"]);
+    let dropped = life.json(&["action", "drop", &run, &add("Swim")]);
+    assert_eq!(dropped["actions"][1]["state"], "dropped");
+}
+
+#[tokio::test]
+async fn the_backlog_moves_but_for_what_its_routine_brings_again() {
+    let life = LifeOs::start().await;
+    let empty = ["action", "move", "--backlog", "--to", "today"];
+    assert_eq!(life.run(&empty).stdout, "Nothing in the Backlog moved.\n");
+    let goal_id = life.create_goal().await;
+    let routine = create_monday_routine(&life, &goal_id, "Morning run").await;
+    let add = |title: &str, day: &str| id_of(&life.json(&["action", "add", title, "--do", day]));
+    let first = add("Reply to Anika", YESTERDAY);
+    let second = add("Renew the insurance", "2027-01-04");
+    let waits = add("Hear from the bank", YESTERDAY);
+    life.json(&["action", "wait", &waits]);
+    let addr = life.addr().to_string();
+    let missed = ["routine", "add-today", &routine, "--json"];
+    let on_sunday = ["--server", &addr, "--today", YESTERDAY];
+    let missed = lifeos(&[&missed as &[&str], &on_sunday].concat());
+    let missed: Value = serde_json::from_str(&missed.stdout).unwrap();
+    let missed = id_of(&missed);
+
+    let moved = life.json(&["action", "move", "--backlog", "--to", "today"]);
+
+    let mut ids: Vec<_> = (moved["actions"].as_array().unwrap().iter())
+        .map(|action| action["id"].as_str().unwrap())
+        .collect();
+    ids.sort_unstable();
+    assert_eq!(ids, [&first, &second]);
+    assert_eq!(moved["actions"][0]["do_date"], TODAY);
+    assert_eq!(
+        moved["stayed"],
+        json!([{ "id": missed, "title": "Morning run" }])
+    );
+    let again = life.run(&["action", "move", "--backlog", "--to", "today"]);
+    assert_eq!(
+        again.stdout,
+        format!(
+            "Nothing in the Backlog moved.\n\
+             1 Action left, as the Routine has another on {TODAY}:\n  {missed}  Morning run\n"
+        )
+    );
+    let waiting = &life.json(&["today"])["waiting"][0];
+    assert_eq!(waiting["do_date"], YESTERDAY);
+}
+
+#[tokio::test]
 async fn each_change_says_what_it_did() {
     let life = LifeOs::start().await;
     let id = id_of(&life.json(&["action", "add", "Buy milk"]));
