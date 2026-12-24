@@ -9,7 +9,7 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::{
     CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CurrentDuoCycleRequest,
-    CurrentDuoCycleResponse, DuoCycle, DuoPriority, SaveDuoCycleRequest,
+    CurrentDuoCycleResponse, DuoCycle, DuoPriority, ListDuoCyclesRequest, SaveDuoCycleRequest,
 };
 use tonic::transport::Channel;
 use tonic::{Code, Status};
@@ -71,6 +71,24 @@ async fn current_counts_weeks_1_to_8_and_is_empty_outside_the_cycle() {
         };
         assert_eq!(current(&mut c, today).await, expected, "{today}");
     }
+}
+
+#[tokio::test]
+async fn a_list_has_every_cycle_by_start_with_its_priorities_in_order() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    assert_eq!(list(&mut c).await, []);
+
+    let mut stored = Vec::new();
+    // More than the next one can be planned, also over the end of the year.
+    for start in ["2027-12-13", START, "2027-03-08", "2026-10-26"] {
+        let priorities = vec![priority(start), priority("B")];
+        stored.push(create(&mut c, request(&new_id(), start, priorities)).await);
+    }
+
+    stored.sort_by(|a, b| a.start.cmp(&b.start));
+    assert_eq!(list(&mut c).await, stored);
 }
 
 #[tokio::test]
@@ -440,6 +458,14 @@ async fn save(
         .into_inner()
         .duo_cycle
         .expect("SaveDuoCycle returns the cycle"))
+}
+
+async fn list(c: &mut Cycles) -> Vec<DuoCycle> {
+    c.list_duo_cycles(ListDuoCyclesRequest {})
+        .await
+        .expect("ListDuoCycles succeeds")
+        .into_inner()
+        .duo_cycles
 }
 
 async fn current(c: &mut Cycles, today: &str) -> CurrentDuoCycleResponse {

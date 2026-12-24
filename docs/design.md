@@ -635,13 +635,13 @@ In each lane:
 - At the right, "Nothing planned after 5 Feb", or "Nothing planned". With something planned after the DuoCycle, "Nothing from 5 Feb to 9 Mar" or "Nothing before 9 Mar". A Goal with an Active Routine that has days gets neither, because the Routine keeps coming.
 - Below the line, each Project target inside the DuoCycle, with its status if it is not active.
 
-**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, and Life Aspirations with no active Goal. Each has one button that fixes it: **Add an Action** for a Project, the next step for a Goal (section 9.1), and **Add a Goal** or **Activate** for a Life Aspiration. The counts in Week, the tabs, and the Overview open this same list, with only what they count. Show three, earliest target first, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form with the start date fixed.
+**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, and Life Aspirations with no active Goal. Each has one button that fixes it: **Add an Action** for a Project, the next step for a Goal (section 9.1), and **Add a Goal** or **Activate** for a Life Aspiration. The counts in Week, the tabs, and the Overview open this same list, with only what they count. Show three, earliest target first, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form with the start date fixed, and **Plan another**, which plans one after the last there is. All of them are in Year (section 9.4).
 
 **No DuoCycle.**
 
 ![No DuoCycle](design/nocycle.png)
 
-If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities, with **Edit** under it.
+If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities, with **Edit** and **Plan another** under it.
 
 **DuoCycle form.** 680 wide. A start date, and three priorities with an optional Goal each. The second and third are optional. The Goals to pick from are the active ones, then the ones that are not started, with "Not started" at the right, because the next eight weeks can be the reason to begin one.
 
@@ -663,7 +663,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 
 **Calendar.** The gutter is 230, and the 365 days fill the rest. The current DuoCycle is a `panel` band down the full height, and today is a line.
 
-- **DuoCycles, 60 high.** The current one is filled `accent`. Each later slot that fits in the year is dashed and shows its start date. Past DuoCycles are `raised` with "2 of 3". The next planned one is `raised` with its start date, and clicking it opens its form.
+- **DuoCycles, 60 high.** The current one is filled `accent`. Past DuoCycles are `raised` with "2 of 3". Each planned one is `raised` with its start date, and clicking it opens its form. Every eight weeks still to come that no DuoCycle has a day of are a dashed slot with their start date, also between two that are planned. Clicking one plans a DuoCycle from that day. So the DuoCycles of a year can be planned in one sitting, in any order.
 - **Life Aspirations.** At least 62 high, and otherwise 44 per Goal plus 12.
 - **An active Goal** is a ribbon in the full hue, 34 high, from today to its target. Its right corners have a radius of 7.
 - **A Goal not started** is a dashed outline.

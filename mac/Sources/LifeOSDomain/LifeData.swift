@@ -102,10 +102,8 @@ public struct LifeData: Equatable, Sendable {
     public let actions: [Action]
     /// The open ones that are success Actions of their Do Date.
     public let openSuccess: Set<RecordID<Action>>
-    /// The DuoCycle that holds today.
-    public let duoCycle: DuoCycle?
-    /// The first one that has not begun.
-    public let nextDuoCycle: DuoCycle?
+    /// Every one there is, by start. No two share a day.
+    public let duoCycles: [DuoCycle]
     /// Active ones in order, then archived ones.
     public let trackers: [Tracker]
     public let topics: [Topic]
@@ -128,13 +126,13 @@ public struct LifeData: Equatable, Sendable {
     private let openByProject: [RecordID<Project>: [Action]]
 
     public init(
-        today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycle: DuoCycle? = nil,
-        nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [],
+        today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycles: [DuoCycle] = [],
+        trackers: [Tracker] = [], topics: [Topic] = [],
         neuroBits: [NeuroBitSummary] = [], people: [Person] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
-        (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
-            (today, alignment, actions, duoCycle, nextDuoCycle)
+        (self.today, self.alignment, self.actions) = (today, alignment, actions)
+        self.duoCycles = duoCycles.sorted { $0.start < $1.start }
         (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
         (self.lastDone, self.recentTrackers, self.neuroBits, self.people) = (lastDone, recentTrackers, neuroBits, people)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
@@ -151,6 +149,19 @@ public struct LifeData: Equatable, Sendable {
     }
 
     public var activeTrackers: [Tracker] { trackers.filter { !$0.isArchived } }
+
+    // MARK: DuoCycles
+
+    /// The DuoCycle that holds today.
+    public var duoCycle: DuoCycle? { duoCycles.first { $0.contains(today) } }
+    /// The first one that has not begun.
+    public var nextDuoCycle: DuoCycle? { plannedDuoCycles.first }
+    /// The ones that have not begun.
+    public var plannedDuoCycles: [DuoCycle] { duoCycles.filter { $0.start > today } }
+    /// Where a new one goes when nobody says: right after the last one there is, or on the next Monday.
+    public var nextDuoCycleStart: Day {
+        max(duoCycles.last.map { $0.lastDay.adding(1) } ?? today, today.adding(6).monday)
+    }
 
     // MARK: Actions
 

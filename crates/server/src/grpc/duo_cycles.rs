@@ -10,7 +10,7 @@ use crate::db::duo_cycles::PgDuoCycles;
 type Zone = DuoCycles<PgDuoCycles>;
 
 /// The DuoCycle RPCs of `CycleService`. Each takes the request message and
-/// returns the response message, and `Cycles` hands these three RPCs to it.
+/// returns the response message, and `Cycles` hands these RPCs to it.
 pub struct DuoCycleRpcs {
     zone: Zone,
 }
@@ -52,6 +52,16 @@ impl DuoCycleRpcs {
             .map_err(status)?;
         Ok(pb::SaveDuoCycleResponse {
             duo_cycle: Some(cycle_to_proto(&cycle)),
+        })
+    }
+
+    pub async fn list(
+        &self,
+        _: pb::ListDuoCyclesRequest,
+    ) -> Result<pb::ListDuoCyclesResponse, Status> {
+        let cycles = self.zone.list().await.map_err(status)?;
+        Ok(pb::ListDuoCyclesResponse {
+            duo_cycles: cycles.iter().map(cycle_to_proto).collect(),
         })
     }
 

@@ -34,7 +34,7 @@ struct YearScreen: View {
             .modifier(HeaderBar(height: 46))
             if let snapshot = store.year {
                 ScrollingContent { width in
-                    calendar(snapshot, YearPlan(snapshot.life, year: year, cycles: snapshot.cycles), width)
+                    calendar(snapshot, YearPlan(snapshot.life, year: year), width)
                 }
                 footer(snapshot)
             } else {
@@ -161,19 +161,28 @@ struct YearScreen: View {
         .offset(x: place.x)
     }
 
-    /// The DuoCycle that is planned next opens its form.
+    /// A DuoCycle that is planned opens its form, and an empty place the form of a new one.
     @ViewBuilder private func slotButton(_ slot: YearPlan.Slot, _ life: LifeData) -> some View {
-        if let next = life.nextDuoCycle, next.start == slot.start {
-            PlainButton("Edit the DuoCycle from \(slot.start.short)") { store.dialog = .duoCycle(editing: next) } label: {
+        if let planned = life.plannedDuoCycles.first(where: { $0.start == slot.start }) {
+            PlainButton("Edit the DuoCycle from \(slot.start.short)") { store.dialog = .duoCycle(editing: planned) } label: {
                 slotView(slot)
             }
-            .help(next.priorities.map(\.title).joined(separator: "\n")).disabled(store.isUnreachable)
+            .help(planned.priorities.map(\.title).joined(separator: "\n")).disabled(store.isUnreachable)
+        } else if slot.kind == .free {
+            Hovering { isOver in
+                PlainButton("Plan a DuoCycle from \(slot.start.short)") {
+                    store.dialog = .duoCycle(editing: nil, start: slot.start)
+                } label: {
+                    slotView(slot, isOver: isOver)
+                }
+            }
+            .help("Plan a DuoCycle from \(slot.start.short)").disabled(store.isUnreachable)
         } else {
             slotView(slot)
         }
     }
 
-    private func slotView(_ slot: YearPlan.Slot) -> some View {
+    private func slotView(_ slot: YearPlan.Slot, isOver: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: 7)
         let text =
             switch slot.kind {
@@ -182,13 +191,14 @@ struct YearScreen: View {
             case .free, .planned: slot.start.short
             }
         return Text(text).type(slot.kind == .current ? 13.5 : 12.5, slot.kind == .current ? 650 : 400).lineLimit(1)
-            .foregroundStyle(slot.kind == .current ? theme.onAccent : theme.text2)
+            .foregroundStyle(slot.kind == .current ? theme.onAccent : isOver ? theme.text : theme.text2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 switch slot.kind {
                 case .current: shape.fill(theme.accent)
                 case .past, .planned: shape.fill(theme.raised)
-                case .free: shape.strokeBorder(theme.text3, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+                case .free: shape.strokeBorder(isOver ? theme.text : theme.text3, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+                        .contentShape(.rect)
                 }
             }
             .accessibilityElement().accessibilityLabel("DuoCycle from \(slot.start.short), \(text)")

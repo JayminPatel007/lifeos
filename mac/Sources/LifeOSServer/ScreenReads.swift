@@ -6,7 +6,7 @@ extension GRPCRepository {
     public func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
         try await ask {
             async let records = alignment.listAlignment(.init(), options: Self.options)
-            async let current = cycles.currentDuoCycle(.with { $0.today = today.iso }, options: Self.options)
+            async let duoCycles = cycles.listDuoCycles(.init(), options: Self.options)
             async let actions = readActions(today: today, week: week)
             async let trackers = cycles.listTrackers(.init(), options: Self.options)
             async let topics = knowledgeZone.listTopics(.init(), options: Self.options)
@@ -14,15 +14,10 @@ extension GRPCRepository {
             async let people = knowledgeZone.listPeople(.init(), options: Self.options)
             async let notables = knowledgeZone.listNotables(.init(), options: Self.options)
             async let recent = readRecentTrackers(until: today)
-            // The server lists DuoCycles by the year they start in.
-            async let thisYear = readCycles(startingIn: today.year)
-            async let nextYear = readCycles(startingIn: today.year + 1)
 
-            let duoCycle = try await current
             return try await LifeData(
                 today: today, alignment: Alignment(records), actions: actions.all, openSuccess: actions.openSuccess,
-                duoCycle: duoCycle.hasDuoCycle ? DuoCycle(duoCycle.duoCycle) : nil,
-                nextDuoCycle: (thisYear + nextYear).filter { $0.start > today }.min { $0.start < $1.start },
+                duoCycles: duoCycles.duoCycles.map(DuoCycle.init),
                 trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
                 neuroBits: bits.neurobits.map(NeuroBitSummary.init), people: people.people.map { try Person($0.person) },
                 notables: notables.notables.map(Notable.init), lastDone: actions.lastDone, recentTrackers: recent)
@@ -79,11 +74,6 @@ extension GRPCRepository {
         )
     }
 
-    private func readCycles(startingIn year: Int) async throws -> [DuoCycle] {
-        try await cycles.getAnnualReview(.with { $0.year = Int32(year) }, options: Self.options)
-            .rollup.duoCycles.map { try DuoCycle($0.duoCycle) }
-    }
-
     public func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
         try await ask {
             async let entry = cycles.getDailyEntry(.with { $0.date = day.iso }, options: Self.options)
@@ -126,7 +116,6 @@ extension GRPCRepository {
                 focus: before,
                 actionsCompleted: Int(rollup.actionsCompleted),
                 goalsCompleted: try rollup.goalsCompleted.map { try RecordID(wire: $0.id) },
-                cycles: try rollup.duoCycles.map { try DuoCycle($0.duoCycle) },
                 reviewsCompleted: Int(rollup.weeklyReviewsCompleted), weeks: Int(rollup.weeks),
                 weeksSince: rollup.hasWeeksSince ? try Day(wire: rollup.weeksSince) : nil,
                 trackers: try rollup.trackers.map {

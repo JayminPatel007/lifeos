@@ -78,6 +78,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["day", "star", ID],
     &["day", "unstar", ID],
     &["day", "reflect", "--reflection", "- Ran before work"],
+    &["duo-cycle", "list"],
     &["duo-cycle", "show"],
     &["duo-cycle", "create", "--start", TODAY, "--priority", "Run"],
     &["duo-cycle", "priority", "add", "Run"],

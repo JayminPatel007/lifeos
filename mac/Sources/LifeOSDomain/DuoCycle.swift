@@ -52,8 +52,7 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
         let start: Day
         do { start = try Day(written: raw, today: today) } catch { throw .unreadable(error) }
         guard start.weekday == 0 else { throw .notAMonday(before: start.monday) }
-        let last = start.adding(weeks * 7 - 1)
-        if let other = existing.first(where: { $0.start <= last && start <= $0.lastDay }) { throw .overlaps(other) }
+        if let other = existing.first(where: { $0.overlaps(from: start) }) { throw .overlaps(other) }
         return start
     }
 
@@ -74,9 +73,12 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
     public mutating func toggleAchieved(_ index: Int) { priorities[index].isAchieved.toggle() }
 
     public var lastDay: Day { start.adding(Self.weeks * 7 - 1) }
+    /// Whether it shares a day with a DuoCycle from `start`.
+    public func overlaps(from start: Day) -> Bool { self.start <= start.adding(Self.weeks * 7 - 1) && start <= lastDay }
     /// The days after `today`, so the last day has none left.
     public func daysLeft(after today: Day) -> Int { max(0, today.days(until: lastDay)) }
     public var weekStarts: [Day] { (0..<Self.weeks).map { start.adding($0 * 7) } }
+    public func contains(_ day: Day) -> Bool { start <= day && day <= lastDay }
     public func week(of day: Day) -> Int { start.days(until: day) / 7 }
     /// The day the titles and Goals lock.
     public var lockDay: Day { start.adding(7) }

@@ -86,6 +86,11 @@ impl<R: DuoCycleRepository> DuoCycles<R> {
         }
     }
 
+    /// The past cycles, the current one, and every planned one, by start.
+    pub async fn list(&self) -> Result<Vec<DuoCycle>, DuoCyclesError> {
+        self.cycles.list().await.map_err(storage)
+    }
+
     /// The cycle that holds `today`, and its week number from 1 to 8.
     pub async fn current(
         &self,

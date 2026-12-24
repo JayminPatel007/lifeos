@@ -16,7 +16,12 @@ struct DuoCycleScreen: View {
                 EmptyScreen(
                     title: "Your DuoCycle starts on \(next.start.long(today: life.today))",
                     text: next.priorities.map(\.title).joined(separator: "\n")
-                ) { editNext(next, .page) }
+                ) {
+                    HStack(spacing: 10) {
+                        editNext(next, .page)
+                        planAnother(.page)
+                    }
+                }
             } else {
                 EmptyScreen(
                     title: "Nothing is steering these weeks",
@@ -32,6 +37,12 @@ struct DuoCycleScreen: View {
 
     private func editNext(_ next: DuoCycle, _ size: TextButton.Size) -> some View {
         TextButton(title: "Edit", size: size, name: "Edit the next DuoCycle") { store.dialog = .duoCycle(editing: next) }
+            .disabled(store.isUnreachable)
+    }
+
+    /// After the last one there is.
+    private func planAnother(_ size: TextButton.Size) -> some View {
+        TextButton(title: "Plan another", size: size, name: "Plan another DuoCycle") { store.dialog = .duoCycle(editing: nil) }
             .disabled(store.isUnreachable)
     }
 
@@ -231,6 +242,7 @@ struct DuoCycleScreen: View {
                         Text("The next DuoCycle starts on \(next.start.long(today: life.today)).")
                         Spacer()
                         editNext(next, .small)
+                        planAnother(.small)
                     } else {
                         Text("The next DuoCycle can start on \(cycle.lastDay.adding(1).long(today: life.today)).")
                         Spacer()

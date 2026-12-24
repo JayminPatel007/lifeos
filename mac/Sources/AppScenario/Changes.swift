@@ -296,6 +296,26 @@ extension Scenario {
             try await life().nextDuoCycle?.priorities.last?.title == "Host Mum in May"
         }
         try app.gone("Edit DuoCycle")
+
+        print("the DuoCycles after the next one")
+        func planned() async throws -> [String] { try await life().plannedDuoCycles.map(\.start.iso) }
+        try app.press("Plan a DuoCycle from 21 Jun")
+        try app.see("Monday, 21 June")
+        try shoot(app, "year-plan-cycle")
+        try app.enter("Swim before breakfast", into: "Priority 1")
+        try await stored("the one planned from Year") { try await planned() == ["2027-03-01", "2027-06-21"] }
+        try app.see("DuoCycles, 3 more fit this year")
+        try app.see("Edit the DuoCycle from 21 Jun")
+        try app.see("Plan a DuoCycle from 26 Apr")
+        try shoot(app, "year-planned-cycles")
+        try app.press("DuoCycle")
+        try app.press("Plan another DuoCycle")
+        try app.see("Monday, 16 August")
+        try app.enter("2027-04-19", into: "Starts")
+        try app.see("This overlaps the DuoCycle of 1 Mar – 25 Apr.")
+        try app.press("Cancel")
+        try shoot(app, "duocycle-plan-another")
+        try app.press("Year")
         try app.press("Open annual review")
         try app.type("Rest is work too.", into: "Lessons", role: "AXTextArea")
         try app.press("Back to Year")

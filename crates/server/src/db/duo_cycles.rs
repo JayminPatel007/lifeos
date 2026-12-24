@@ -104,6 +104,17 @@ impl DuoCycleRepository for PgDuoCycles {
         Ok(DuoCycleSave::Stored)
     }
 
+    async fn list(&self) -> Result<Vec<DuoCycle>, DbError> {
+        let rows: Vec<Row> = sqlx::query_as(
+            "SELECT c.id, c.start_date, c.version, p.title, p.goal_id, p.achieved \
+             FROM duo_cycles c JOIN duo_priorities p ON p.cycle_id = c.id \
+             ORDER BY c.start_date, p.position",
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        parse_cycles(&rows)
+    }
+
     async fn containing(&self, day: NaiveDate) -> Result<Option<DuoCycle>, DbError> {
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT c.id, c.start_date, c.version, p.title, p.goal_id, p.achieved \
@@ -128,9 +139,7 @@ impl DuoCycleRepository for PgDuoCycles {
         .bind(days.end())
         .fetch_all(&self.pool)
         .await?;
-        rows.chunk_by(|a, b| a.0 == b.0)
-            .map(|cycle| parse_cycle(cycle.to_vec()).map(|c| c.expect("a chunk has a row")))
-            .collect()
+        parse_cycles(&rows)
     }
 }
 
@@ -159,6 +168,13 @@ async fn insert_priorities(
         }
     }
     Ok(true)
+}
+
+/// The rows of each cycle follow one another.
+fn parse_cycles(rows: &[Row]) -> Result<Vec<DuoCycle>, DbError> {
+    rows.chunk_by(|a, b| a.0 == b.0)
+        .map(|cycle| parse_cycle(cycle.to_vec()).map(|c| c.expect("a chunk has a row")))
+        .collect()
 }
 
 /// The rows of one cycle, in position order, or none.

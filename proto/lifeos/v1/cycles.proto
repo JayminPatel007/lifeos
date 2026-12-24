@@ -40,6 +40,9 @@ service CycleService {
   // A save equal to the stored cycle changes nothing and keeps the version.
   // An unknown id or a `goal_id` that names no Goal fails with NOT_FOUND.
   rpc SaveDuoCycle(SaveDuoCycleRequest) returns (SaveDuoCycleResponse);
+  // Every DuoCycle there is: the past ones, the current one, and each one
+  // that is planned, by start.
+  rpc ListDuoCycles(ListDuoCyclesRequest) returns (ListDuoCyclesResponse);
   // The DuoCycle that holds `today` and which of its weeks `today` is in.
   rpc CurrentDuoCycle(CurrentDuoCycleRequest) returns (CurrentDuoCycleResponse);
   // The review of one week and its roll-up. A week that was never saved has
@@ -187,6 +190,12 @@ message SaveDuoCycleRequest {
 
 message SaveDuoCycleResponse {
   DuoCycle duo_cycle = 1;
+}
+
+message ListDuoCyclesRequest {}
+
+message ListDuoCyclesResponse {
+  repeated DuoCycle duo_cycles = 1;
 }
 
 message CurrentDuoCycleRequest {

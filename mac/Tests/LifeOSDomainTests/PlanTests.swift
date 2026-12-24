@@ -60,7 +60,7 @@ private struct World {
             id: RecordID(), goal: run.id, title: "Plan", target: Day(iso: "2027-02-20")!, status: .active)
     }
     func life(
-        _ actions: [Action] = [], openSuccess: [Action] = [], goals: [Goal]? = nil, duoCycle: DuoCycle? = nil,
+        _ actions: [Action] = [], openSuccess: [Action] = [], goals: [Goal]? = nil, duoCycles: [DuoCycle] = [],
         topics: [Topic] = [], trackers: [Tracker] = [], lastDone: [Action] = [], recent: RecentTrackers? = nil,
         projects: [Project]? = nil, routines: [Routine] = []
     ) -> LifeData {
@@ -68,7 +68,7 @@ private struct World {
             today: thursday,
             alignment: Alignment(
                 aspirations: [health, home], goals: goals ?? [sleep, run], projects: projects ?? [project], routines: routines),
-            actions: actions, openSuccess: Set(openSuccess.map(\.id)), duoCycle: duoCycle, trackers: trackers,
+            actions: actions, openSuccess: Set(openSuccess.map(\.id)), duoCycles: duoCycles, trackers: trackers,
             topics: topics, lastDone: lastDone, recentTrackers: recent)
     }
     func plan(day: Day = thursday, _ actions: [Action], starred: [Action] = []) -> DayPlan {
@@ -722,13 +722,14 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
         Goal(id: RecordID(), aspiration: health, title: title, target: Day(iso: target)!, status: status, createdOn: Day(iso: "2026-12-14")!)
     }
     let cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "x")])
+    let old = DuoCycle(start: Day(iso: "2026-01-05")!, priorities: [.init(title: "x", isAchieved: true)])
     let life = w.life(
         goals: [
             goal("late", "2027-01-12", .active), goal("next year", "2028-02-01", .active), w.run,
             goal("someday", "2027-10-31", .notStarted), goal("check", "2027-01-29", .completed),
             goal("dropped", "2027-05-01", .dropped),
-        ], duoCycle: cycle)
-    let year = YearPlan(life, year: 2027, cycles: [cycle])
+        ], duoCycles: [cycle, old])
+    let year = YearPlan(life, year: 2027)
     let marks = year.rows[0].marks
     #expect(marks.map(\.goal.title) == ["late", "Run", "next year", "someday", "check"])
     #expect(marks[0].label == "Due 12 Jan, 16 days late" && marks[0].shape == .late(thursday))
@@ -740,15 +741,35 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(year.rows[0].status == "3 active, 1 completed" && year.rows[1].needsAttention)
     #expect(year.slots.map(\.start.short) == ["4 Jan", "1 Mar", "26 Apr", "21 Jun", "16 Aug", "11 Oct"])
     #expect(year.freeSlots == 5 && year.slots[0].kind == .current)
-    let past = YearPlan(life, year: 2026, cycles: [DuoCycle(start: Day(iso: "2026-01-05")!, priorities: [.init(title: "x", isAchieved: true)])])
+    let past = YearPlan(life, year: 2026)
     #expect(past.slots.map(\.kind) == [.past(achieved: 1, of: 1)] && past.rows[0].marks.isEmpty)
+}
+
+@Test func aNewDuoCycleFitsWhereNoOtherHasADay() {
+    let w = World()
+    func cycles(_ starts: String...) -> [DuoCycle] { starts.map { DuoCycle(start: Day(iso: $0)!, priorities: [.init(title: "x")]) } }
+    func free(_ life: LifeData, _ year: Int) -> [String] {
+        YearPlan(life, year: year).slots.filter { $0.kind == .free }.map(\.start.iso)
+    }
+    // Today is 28 January. Eight weeks fit between the current one and that of 26 April, and not after it before
+    // the one of 5 July. The last one reaches into the next year.
+    let life = w.life(duoCycles: cycles("2027-11-22", "2027-01-04", "2027-07-05", "2027-04-26"))
+    #expect(free(life, 2027) == ["2027-03-01", "2027-08-30"])
+    #expect(YearPlan(life, year: 2027).slots.map(\.start.iso) == [
+        "2027-01-04", "2027-03-01", "2027-04-26", "2027-07-05", "2027-08-30", "2027-11-22",
+    ])
+    #expect(free(life, 2028).first == "2028-01-17")
+    #expect((life.duoCycle?.start.iso, life.nextDuoCycle?.start.iso) == ("2027-01-04", "2027-04-26"))
+    #expect(life.nextDuoCycleStart.iso == "2028-01-17", "after the last one that is planned")
+    #expect(w.life(duoCycles: cycles("2026-10-05")).nextDuoCycleStart.iso == "2027-02-01", "never in the past")
+    #expect(w.life().nextDuoCycleStart.iso == "2027-02-01")
 }
 
 @Test func theFirstYearSaysFromWhichWeekItsReviewsCount() {
     func reviews(_ weeks: Int, since: Day? = nil) -> String {
         let life = LifeData(today: thursday, alignment: Alignment(aspirations: [], goals: [], projects: [], routines: []), actions: [])
         let year = YearSnapshot(
-            life: life, review: AnnualReview(year: 2026), actionsCompleted: 0, goalsCompleted: [], cycles: [], reviewsCompleted: 28,
+            life: life, review: AnnualReview(year: 2026), actionsCompleted: 0, goalsCompleted: [], reviewsCompleted: 28,
             weeks: weeks, weeksSince: since, trackers: [])
         return year.reviews.map { [$0.count, $0.since].compactMap { $0 }.joined(separator: ", ") } ?? "none"
     }
@@ -761,8 +782,8 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     let current = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "a", isAchieved: true), .init(title: "b")])
     let next = DuoCycle(start: Day(iso: "2027-03-01")!, priorities: [.init(title: "c")])
     let year = YearSnapshot(
-        life: World().life(), review: AnnualReview(year: 2027), actionsCompleted: 0, goalsCompleted: [],
-        cycles: [current, next], reviewsCompleted: 0, weeks: 52, trackers: [])
+        life: World().life(duoCycles: [current, next]), review: AnnualReview(year: 2027), actionsCompleted: 0, goalsCompleted: [],
+        reviewsCompleted: 0, weeks: 52, trackers: [])
     #expect(year.begunCycles == [current] && year.priorities.map(\.title) == ["a", "b"])
 }
 

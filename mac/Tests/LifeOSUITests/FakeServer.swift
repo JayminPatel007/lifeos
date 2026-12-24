@@ -74,7 +74,7 @@ extension FakeServer: ScreenReader {
     func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
         await arrive(.life)
         return LifeData(
-            today: today, alignment: alignment, actions: actions, duoCycle: cycle, trackers: trackers, topics: topics, people: people)
+            today: today, alignment: alignment, actions: actions, duoCycles: cycle.map { [$0] } ?? [], trackers: trackers, topics: topics, people: people)
     }
     func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
         DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day), values: values[day] ?? [:])

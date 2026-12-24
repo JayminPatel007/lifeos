@@ -39,15 +39,16 @@ A DuoCycle is eight weeks from a Monday, with 1 to 3 priorities: what would make
 
 | Command | Does |
 | --- | --- |
+| `lifeos duo-cycle list` | Lists every DuoCycle by start: the past ones, this one, and what is planned |
 | `lifeos duo-cycle show` | Shows the DuoCycle that holds today |
-| `lifeos duo-cycle create --start <monday> --priority '<title>'` | Starts one. Repeat `--priority` for up to 3 |
+| `lifeos duo-cycle create --start <monday> --priority '<title>'` | Plans one, for this week or for any later one that is free. Repeat `--priority` for up to 3 |
 | `lifeos duo-cycle priority add '<title>'` | Adds a priority. `--goal <id>` links it to a Goal |
 | `lifeos duo-cycle priority edit <n>` | Changes only what you name: `--title '<title>'`, and `--goal <id>` or `--no-goal` |
 | `lifeos duo-cycle priority remove <n>` | Removes a priority. The ones after it move up by one |
 | `lifeos duo-cycle priority achieve <n>` | Marks a priority achieved |
 | `lifeos duo-cycle priority unachieve <n>` | Marks it not achieved |
 
-`show` and every `priority` command take `--on <date>` for the DuoCycle that holds that day. `edit` and `remove` take `--if-version <n>`. Every command prints the DuoCycle as it is now:
+`show` and every `priority` command take `--on <date>` for the DuoCycle that holds that day. `edit` and `remove` take `--if-version <n>`. Every command but `list` prints the DuoCycle as it is now. `list` prints them under `duo_cycles`:
 
 ```json
 {
@@ -74,7 +75,7 @@ A DuoCycle is eight weeks from a Monday, with 1 to 3 priorities: what would make
 - After the first week, the titles and Goals are locked. Then only `achieve` and `unachieve` work.
 - Ask before you remove a priority or replace its title.
 - When a `priority add` exits 3, it may have landed. Show the DuoCycle before you run it again, or the priority is there twice.
-- `week` is the week of the day you asked about, and `null` after `create`.
+- `week` is the week of the day you asked about, and `null` after `create` and in `list`.
 - `not_found` can mean that no DuoCycle holds the day. Offer to start one.
 
 ## Weekly reviews

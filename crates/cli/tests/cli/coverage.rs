@@ -81,6 +81,7 @@ const CALLS: &[(&str, Use)] = &[
             "action list",
             "annual-review show",
             "duo-cycle create",
+            "duo-cycle list",
             "duo-cycle priority achieve",
             "duo-cycle priority add",
             "duo-cycle priority edit",
@@ -116,6 +117,7 @@ const CALLS: &[(&str, Use)] = &[
         By(&["day star", "day unstar", "day reflect"]),
     ),
     ("CreateDuoCycle", By(&["duo-cycle create"])),
+    ("ListDuoCycles", By(&["duo-cycle list"])),
     (
         "SaveDuoCycle",
         By(&[

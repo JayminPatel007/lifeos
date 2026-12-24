@@ -507,6 +507,9 @@ pub trait DuoCycleRepository {
         loaded: i64,
     ) -> impl Future<Output = Result<DuoCycleSave, Self::Error>> + Send;
 
+    /// Every DuoCycle, by start.
+    fn list(&self) -> impl Future<Output = Result<Vec<DuoCycle>, Self::Error>> + Send;
+
     /// The DuoCycle that `day` falls in, if any.
     fn containing(
         &self,

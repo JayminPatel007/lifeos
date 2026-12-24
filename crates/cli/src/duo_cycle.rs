@@ -20,6 +20,8 @@ use crate::view::{Answer, Titled, View, iso_date, linked};
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 pub enum DuoCycleCommand {
+    /// List every DuoCycle: the past ones, this one, and what is planned
+    List,
     /// Show the DuoCycle that holds a day, with its priorities
     Show {
         /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
@@ -132,6 +134,18 @@ impl PriorityChange {
 impl DuoCycleCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         match self {
+            DuoCycleCommand::List => {
+                let request = pb::ListDuoCyclesRequest {};
+                let listed = server
+                    .call(server.cycles().list_duo_cycles(request))
+                    .await?;
+                // After the DuoCycles, so that each of their Goals is there.
+                let goals = goal_titles(server).await?;
+                let duo_cycles = (listed.duo_cycles.into_iter())
+                    .map(|cycle| CycleView::new(cycle, None, &goals))
+                    .collect::<Result<_, _>>()?;
+                Ok(ListView { duo_cycles }.into())
+            }
             DuoCycleCommand::Show { on } => Ok(Found::read(server, on.date(today))
                 .await?
                 .view(false)?
@@ -312,18 +326,9 @@ impl Found {
     }
 
     fn view(self, saved: bool) -> Result<DuoCycleView, Error> {
-        let start = parse_date(&self.cycle.start)
-            .map_err(|_| Error::unreadable("a DuoCycle with no start date"))?;
         Ok(DuoCycleView {
             saved,
-            duo_cycle: CycleView {
-                id: self.cycle.id,
-                start,
-                end: start + Days::new(7 * DuoCycle::WEEKS as u64 - 1),
-                week: self.week,
-                priorities: priorities(self.cycle.priorities, &self.goals)?,
-                version: self.cycle.version,
-            },
+            duo_cycle: CycleView::new(self.cycle, self.week, &self.goals)?,
         })
     }
 }
@@ -335,6 +340,12 @@ fn no_cycle() -> Error {
 /// The title of each Goal, by its id.
 pub async fn goal_titles(server: &Server) -> Result<HashMap<String, String>, Error> {
     Ok(goal::titles(&alignment::read(server).await?.goals))
+}
+
+/// By start.
+#[derive(Debug, Serialize)]
+struct ListView {
+    duo_cycles: Vec<CycleView>,
 }
 
 #[derive(Debug, Serialize)]
@@ -352,10 +363,29 @@ struct CycleView {
     /// Its last day, a Sunday.
     #[serde(serialize_with = "iso_date")]
     end: NaiveDate,
-    /// 1 to 8, for the day that was asked about. Absent for a new one.
+    /// 1 to 8, for the day that was asked about. Absent for a new one, and in a list.
     week: Option<u32>,
     priorities: Vec<PriorityView>,
     version: i64,
+}
+
+impl CycleView {
+    fn new(
+        cycle: pb::DuoCycle,
+        week: Option<u32>,
+        goals: &HashMap<String, String>,
+    ) -> Result<Self, Error> {
+        let start = parse_date(&cycle.start)
+            .map_err(|_| Error::unreadable("a DuoCycle with no start date"))?;
+        Ok(CycleView {
+            id: cycle.id,
+            start,
+            end: start + Days::new(7 * DuoCycle::WEEKS as u64 - 1),
+            week,
+            priorities: priorities(cycle.priorities, goals)?,
+            version: cycle.version,
+        })
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -381,6 +411,29 @@ pub fn priorities(
             })
         })
         .collect()
+}
+
+impl View for ListView {
+    fn text(&self) -> String {
+        if self.duo_cycles.is_empty() {
+            return "No DuoCycles.".to_owned();
+        }
+        (self.duo_cycles.iter())
+            .map(|cycle| {
+                let CycleView {
+                    start,
+                    end,
+                    priorities,
+                    ..
+                } = cycle;
+                let mut text = format!("{start} to {end}\n");
+                for priority in priorities {
+                    text += &format!("  {priority}\n");
+                }
+                text
+            })
+            .collect()
+    }
 }
 
 impl View for DuoCycleView {

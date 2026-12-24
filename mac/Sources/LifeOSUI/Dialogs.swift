@@ -4,7 +4,8 @@ import SwiftUI
 /// The forms. Each is a dialog over the open screen.
 enum Dialog {
     case goal(LifeAspiration, editing: Goal?), project(Goal, editing: Project?), routine(Goal, editing: Routine?)
-    case duoCycle(editing: DuoCycle?)
+    /// A new one starts on `start`, or after the last one there is.
+    case duoCycle(editing: DuoCycle?, start: Day? = nil)
     case purpose(PillarsAndPurpose)
     case topic(editing: Topic?, title: String)
     case neuroBit(editing: NeuroBit?, topics: [RecordID<Topic>], title: String)
@@ -33,7 +34,7 @@ struct DialogLayer: View {
                 case .goal(let aspiration, let goal): GoalForm(store: store, aspiration: aspiration, editing: goal)
                 case .project(let goal, let project): ProjectForm(store: store, goal: goal, editing: project)
                 case .routine(let goal, let routine): RoutineForm(store: store, goal: goal, editing: routine)
-                case .duoCycle(let cycle): DuoCycleForm(store: store, editing: cycle)
+                case .duoCycle(let cycle, let start): DuoCycleForm(store: store, editing: cycle, start: start)
                 case .purpose(let stored): PurposeForm(store: store, stored: stored)
                 case .topic(let topic, let title): TopicForm(store: store, editing: topic, title: title)
                 case .neuroBit(let bit, let topics, let title):
@@ -494,6 +495,7 @@ private struct DuoCycleForm: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let editing: DuoCycle?
+    let start: Day?
     private struct Draft: Equatable {
         var start: String
         var priorities: [DuoCycle.Priority]
@@ -506,14 +508,13 @@ private struct DuoCycleForm: View {
             let missing = DuoCycle.maxPriorities - editing.priorities.count
             return Draft(start: editing.start.iso, priorities: editing.priorities + Array(repeating: empty, count: missing))
         }
-        // Next Monday, or the Monday after the current DuoCycle.
-        let start = store.life?.duoCycle.map { $0.lastDay.adding(1) } ?? store.today.adding(6).monday
+        let start = start ?? store.life?.nextDuoCycleStart ?? store.today.adding(6).monday
         return Draft(start: start.iso, priorities: Array(repeating: empty, count: DuoCycle.maxPriorities))
     }
 
     var body: some View {
         FormDraft(store, draft) { $draft in
-            let existing = editing == nil ? [store.life?.duoCycle, store.life?.nextDuoCycle].compactMap { $0 } : []
+            let existing = editing == nil ? store.life?.duoCycles ?? [] : []
             let startError: String? = {
                 do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: existing) } catch {
                     return error == .unreadable(.notADate) ? nil : error.reason

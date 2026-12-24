@@ -35,7 +35,7 @@ private func places(_ selection: ActionSelection?) -> [Int] { rows.indices.filte
     let all = try (0..<4).map { Action(title: try Title("a\($0)"), doDate: thursday, priority: .p2) }
     func plan(_ actions: [Action]) -> DayPlan {
         let none = Alignment(aspirations: [], goals: [], projects: [], routines: [])
-        let life = LifeData(today: thursday, alignment: none, actions: actions, duoCycle: nil, trackers: [])
+        let life = LifeData(today: thursday, alignment: none, actions: actions, trackers: [])
         return DayPlan(DaySnapshot(life: life, day: thursday, entry: DailyEntry(date: thursday)))
     }
     let before = plan(all), ids = before.actions.map(\.id)
@@ -65,7 +65,7 @@ private func places(_ selection: ActionSelection?) -> [Int] { rows.indices.filte
     let planned = try action("run", .routine(run.id))
     let life = LifeData(
         today: thursday, alignment: Alignment(aspirations: [health], goals: [goal], projects: [], routines: [run]),
-        actions: [waits, open, there, done, dropped, missed, planned], duoCycle: nil, trackers: [])
+        actions: [waits, open, there, done, dropped, missed, planned], trackers: [])
     let expected = try #require(life.actions.first { $0.isExpected && $0.doDate == thursday.adding(1) })
     let all = [waits, open, there, done, dropped, missed, planned, expected].map(\.id)
     func split(_ change: SharedChange) -> [[String]] {
@@ -83,7 +83,7 @@ private func places(_ selection: ActionSelection?) -> [Int] { rows.indices.filte
 @Test func aPastDayCompletesWhatWasDoneLater() throws {
     let late = Action(title: try Title("late"), doDate: thursday.adding(-2), priority: .p2, completedOn: thursday)
     let none = Alignment(aspirations: [], goals: [], projects: [], routines: [])
-    let life = LifeData(today: thursday, alignment: none, actions: [late], duoCycle: nil, trackers: [])
+    let life = LifeData(today: thursday, alignment: none, actions: [late], trackers: [])
     #expect(life.split([late.id], by: .complete(on: thursday.adding(-2))).go == [late])
     #expect(life.split([late.id], by: .complete(on: thursday)).go == [])
 }

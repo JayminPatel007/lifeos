@@ -103,8 +103,7 @@ public struct YearPlan: Equatable, Sendable {
     public let slots: [Slot]
     public var freeSlots: Int { slots.count { $0.kind == .free } }
 
-    /// `cycles` are the DuoCycles that start in `year`.
-    public init(_ life: LifeData, year: Int, cycles: [DuoCycle]) {
+    public init(_ life: LifeData, year: Int) {
         let today = life.today
         let first = Day(year: year, month: 1, day: 1)!, last = Day(year: year, month: 12, day: 31)!
         rows = life.alignment.aspirations.filter(\.isActive).compactMap { aspiration in
@@ -140,21 +139,24 @@ public struct YearPlan: Equatable, Sendable {
                     ? life.alignment.missingGoal(of: aspiration.id) : "\(active) active\(completed > 0 ? ", \(completed) completed" : "")",
                 needsAttention: active == 0)
         }
-        var slots = cycles.sorted { $0.start < $1.start }.map { cycle in
+        var slots = life.duoCycles.filter { $0.start.year == year }.map { cycle in
             Slot(
                 start: cycle.start,
                 kind: cycle.lastDay < today
                     ? .past(achieved: cycle.priorities.count(where: \.isAchieved), of: cycle.priorities.count)
                     : cycle.start > today ? .planned : .current)
         }
-        // Later slots follow the last DuoCycle, or start next Monday.
-        var next = slots.last?.start.adding(DuoCycle.weeks * 7) ?? max(first, today).adding(6).monday
-        if next < today { next = today.adding(6).monday }
+        // Every eight weeks that are still to come and that no DuoCycle has a day of, also between two of them.
+        var next = max(first, today).adding(6).monday
         while next.adding(DuoCycle.weeks * 7 - 1) <= last {
-            slots.append(Slot(start: next, kind: .free))
-            next = next.adding(DuoCycle.weeks * 7)
+            if let taken = life.duoCycles.first(where: { $0.overlaps(from: next) }) {
+                next = taken.lastDay.adding(1)
+            } else {
+                slots.append(Slot(start: next, kind: .free))
+                next = next.adding(DuoCycle.weeks * 7)
+            }
         }
-        self.slots = slots
+        self.slots = slots.sorted { $0.start < $1.start }
     }
 }
 
@@ -195,7 +197,6 @@ public struct YearSnapshot: Equatable, Sendable {
     public let focus: String
     public let actionsCompleted: Int
     public let goalsCompleted: [RecordID<Goal>]
-    public let cycles: [DuoCycle]
     public let reviewsCompleted: Int
     /// The weeks that there was something to review in.
     public let weeks: Int
@@ -204,12 +205,12 @@ public struct YearSnapshot: Equatable, Sendable {
     public let trackers: [TrackerYear]
     public init(
         life: LifeData, review: AnnualReview, focus: String = "", actionsCompleted: Int, goalsCompleted: [RecordID<Goal>],
-        cycles: [DuoCycle], reviewsCompleted: Int, weeks: Int, weeksSince: Day? = nil, trackers: [TrackerYear]
+        reviewsCompleted: Int, weeks: Int, weeksSince: Day? = nil, trackers: [TrackerYear]
     ) {
         (self.life, self.review, self.actionsCompleted, self.goalsCompleted) =
             (life, review, actionsCompleted, goalsCompleted)
         self.focus = focus
-        (self.cycles, self.reviewsCompleted, self.weeks, self.trackers) = (cycles, reviewsCompleted, weeks, trackers)
+        (self.reviewsCompleted, self.weeks, self.trackers) = (reviewsCompleted, weeks, trackers)
         self.weeksSince = weeksSince
     }
     /// Takes what the server stored in a save, before everything is read again.
@@ -222,6 +223,8 @@ public struct YearSnapshot: Equatable, Sendable {
         weeks == 0 ? nil : ("\(reviewsCompleted) of \(weeks)", weeksSince.map { "since \($0.short)" })
     }
     public var notables: [Notable] { life.notables.filter { $0.markedOn.year == review.year } }
+    /// The DuoCycles that start in the year.
+    public var cycles: [DuoCycle] { life.duoCycles.filter { $0.start.year == review.year } }
     /// The ones there has been a chance to do something about.
     public var begunCycles: [DuoCycle] { cycles.filter { $0.start <= life.today } }
     public var priorities: [DuoCycle.Priority] { begunCycles.flatMap(\.priorities) }

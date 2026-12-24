@@ -156,6 +156,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos day show` | Shows a day's success Actions and its reflection |
 | `lifeos day star <action-id>` | Stars a success Action of the day. `unstar` takes the star away |
 | `lifeos day reflect --reflection "Slept well."` | Writes the day's reflection |
+| `lifeos duo-cycle list` | Lists every DuoCycle: the past ones, the current one, and what is planned |
 | `lifeos duo-cycle show` | Shows the current DuoCycle and its priorities, or with `--on` the one of another day |
 | `lifeos duo-cycle create --start 2027-01-11 --priority "Run a 10K"` | Starts a DuoCycle with 1 to 3 priorities |
 | `lifeos duo-cycle priority add "Write weekly"` | Adds a priority. `edit <n>` and `remove <n>` change one, and `achieve <n>` and `unachieve <n>` mark it |
@@ -228,7 +229,7 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
       "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
       "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
-      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos tracker list *)",
+      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos duo-cycle list *)", "Bash(lifeos tracker list *)",
       "Bash(lifeos topic list *)", "Bash(lifeos topic show *)", "Bash(lifeos neurobit list *)", "Bash(lifeos neurobit show *)",
       "Bash(lifeos person list *)", "Bash(lifeos notable list *)"
     ]
