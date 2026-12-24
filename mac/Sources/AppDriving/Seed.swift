@@ -99,7 +99,7 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
         return action.id
     }
 
-    // What the three weeks before this one finished, a list for each week from its Monday on.
+    // What the three weeks before this one finished
     let past: [(RecordID<Project>, [[String]])] = [
         (plan, [
             ["Easy run, 4 km", "Tempo run, 3 km", "Long run, 6 km"], ["Easy run, 5 km", "Long run, 7 km"],

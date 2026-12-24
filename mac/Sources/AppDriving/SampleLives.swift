@@ -1,11 +1,10 @@
 import LifeOSDomain
 import LifeOSServer
 
-/// The lives that a simulated user can have. Each fits a SAMPLE-LIFE file of the user-test skill.
+/// Each fits a SAMPLE-LIFE file of the user-test skill.
 package enum SampleLife: String, CaseIterable {
     case month, crowded, long
 
-    /// Fills an empty server.
     package func fill(_ server: GRPCRepository, today: Day) async throws {
         try await seed(server, today: today)
         switch self {
@@ -24,7 +23,6 @@ private func add(
     return action.id
 }
 
-/// More directions, Goals, and Actions than anyone has hours for.
 private func crowd(_ server: GRPCRepository, today: Day) async throws {
     var aspirations: [RecordID<LifeAspiration>] = []
     for (title, why) in [
@@ -82,12 +80,10 @@ private func crowd(_ server: GRPCRepository, today: Day) async throws {
     ] { _ = try await add(title, .p2, today.adding(1), nil, to: server) }
 }
 
-/// The nine months before the sample life, which begins with the DuoCycle of 4 January 2027.
 private func addHistory(to server: GRPCRepository, today: Day) async throws {
-    let first = Day(iso: "2026-03-30")!, end = Day(iso: "2027-01-04")!
-    let days = first.days(until: end)
-    /// The weeks from 20 July to 13 September, when nothing was written down.
-    let away = 16..<24
+    let first = Day(iso: "2026-03-30")!, sampleLifeStart = Day(iso: "2027-01-04")!
+    let days = first.days(until: sampleLifeStart)
+    let summerBreak = first.days(until: Day(iso: "2026-07-20")!) / 7..<first.days(until: Day(iso: "2026-09-14")!) / 7
     func day(_ week: Int, _ weekday: Int = 0) -> Day { first.adding(week * 7 + weekday) }
 
     let life = try await server.life(today: today, week: today.monday)
@@ -119,7 +115,7 @@ private func addHistory(to server: GRPCRepository, today: Day) async throws {
     enum End { case done, dropped }
     var finished: [Day: [RecordID<Action>]] = [:]
     func spread(_ titles: [String], _ project: RecordID<Project>?, _ weeks: Range<Int>, _ ending: End = .done) async throws {
-        let open = weeks.filter { !away.contains($0) }.flatMap { week in (0..<5).map { day(week, $0) } }
+        let open = weeks.filter { !summerBreak.contains($0) }.flatMap { week in (0..<5).map { day(week, $0) } }
         for (index, title) in titles.enumerated() {
             let on = open[index * open.count / titles.count]
             let id = try await add(title, .p2, on, project, to: server)
@@ -134,13 +130,19 @@ private func addHistory(to server: GRPCRepository, today: Day) async throws {
     try await spread([
         "Count how many months of money I have", "Talk to Tom about going freelance", "Tell Mum about the plan", "List three first clients",
         "Read my notice period", "Write the resignation letter", "Tell my manager", "Hand over the parks project", "Register the business",
-        "Open a business account", "Say goodbye to the team", "Clear the desk", "First day on my own",
+        "Open a business account", "Say goodbye to the team", "Clear the desk",
     ], leave.project, 0..<13)
+    try await spread(["First day on my own"], leave.project, 13..<14)
     try await spread([
         "Buy a stopwatch", "Run one minute, walk two", "Ask Maya for a beginner plan", "Run three minutes, walk two", "First run in the rain",
-        "Run 1 km without stopping", "Run 2 km without stopping", "Start again after the summer", "Run 2 km again", "Run 3 km without stopping",
-        "See Omar about the knee", "Run 4 km without stopping", "Run 4.5 km", "Run 5 km without stopping",
-    ], five.project, 2..<30)
+        "Run 1 km without stopping", "Run 2 km without stopping",
+    ], five.project, 2..<16)
+    try await spread([
+        "Start again after the summer", "Run 2 km again", "Run 3 km without stopping", "See Omar about the knee", "Run 4 km without stopping",
+    ], five.project, 24..<29)
+    let fiveKilometres = try await add("Run 5 km without stopping", .p1, day(29, 4), five.project, to: server)
+    try await server.complete(fiveKilometres, on: day(29, 4))
+    finished[day(29, 4), default: []].append(fiveKilometres)
     try await spread([
         "Choose a name for the newsletter", "Write issue 1", "Write issue 2", "Write issue 3", "Write issue 4", "Ask five readers what they want",
         "Write issue 5",
@@ -157,11 +159,11 @@ private func addHistory(to server: GRPCRepository, today: Day) async throws {
         "Renew the passport photo", "Paint the hallway", "Dinner for eight", "Buy Christmas presents", "Post the Christmas cards",
     ], nil, 0..<40)
 
-    // Routines. One held, one faded, one never took hold.
+    // Routines
     let run = routine("Morning run"), strength = routine("Strength session"), money = routine("Friday money check")
     var runs: Set<Day> = []
-    for week in 0..<40 where !away.contains(week) {
-        let weekdays = week < 8 ? [1] : week < 16 ? [1, 5] : week < 36 ? [1, 3, 5] : [1]
+    for week in 0..<40 where !summerBreak.contains(week) {
+        let weekdays = week < 8 ? [1] : week < 16 ? [1, 5] : week < 36 ? [1, 3, 5] : [37, 38].contains(week) ? [] : [1]
         for weekday in weekdays {
             runs.insert(day(week, weekday))
             try await server.addToday(run, today: day(week, weekday))
@@ -170,7 +172,7 @@ private func addHistory(to server: GRPCRepository, today: Day) async throws {
         if [24, 25, 28].contains(week) { try await server.addToday(money, today: day(week, 4)) }
     }
     let added = try await server.life(today: today, week: today.monday).actions
-    for action in added where action.isOpen && action.doDate < end {
+    for action in added where action.isOpen && action.doDate < sampleLifeStart {
         guard case .routine = action.link else { continue }
         try await server.complete(action.id, on: action.doDate)
         finished[action.doDate, default: []].append(action.id)
@@ -180,29 +182,29 @@ private func addHistory(to server: GRPCRepository, today: Day) async throws {
     var reflections: [Day: String] = [:]
     for (week, weekday, text) in [
         (0, 0, "Starting this because I cannot say what last year was for."), (1, 3, "Told Tom out loud. It sounds less mad than it felt."),
-        (4, 1, "Tired. Up until one again."), (5, 4, "Gave notice. Slept nine hours."), (8, 2, "Issue 2 took the whole evening. Nobody replied."),
-        (10, 5, "Ran in the rain and laughed."), (12, 4, "Last day at the agency."), (13, 1, "My own desk. Did nothing until eleven."),
+        (4, 1, "Tired. Up until one again."), (6, 2, "Gave notice. Slept nine hours."), (8, 2, "Issue 2 took the whole evening. Nobody replied."),
+        (10, 5, "Ran in the rain again and laughed."), (12, 4, "Last day at the agency."), (13, 1, "My own desk. Did nothing until eleven."),
         (15, 4, "Too much at once. The list is longer than the day."), (24, 0, "Back after the summer. The list is from another life."),
-        (25, 3, "The tree team showed me their paper forms. This is it."), (27, 5, "Ran 3 km. In bed by half past ten all week."),
+        (26, 3, "The tree team showed me their paper forms. This is it."), (27, 5, "Ran 3 km. In bed by half past ten all week."),
         (29, 4, "5 km without stopping. Called Mum from the park."), (31, 2, "Let the newsletter go. Relieved, which says enough."),
         (33, 1, "Three teams said they would pay. One asked when."), (35, 3, "Skipped strength again. It is always the one that goes."),
         (37, 2, "Worked until midnight twice. Snapped at the kids."), (38, 4, "No run in two weeks. The knee is an excuse."),
         (39, 3, "Good year for work. I have not had friends over once."),
     ] { reflections[day(week, weekday)] = text }
-    for on in Set(finished.keys).union(reflections.keys) where on < end {
+    for on in Set(finished.keys).union(reflections.keys) where on < sampleLifeStart {
         try await server.save(
             DailyEntry(
                 date: on, success: Array((finished[on] ?? []).prefix(DailyEntry.maxSuccess)), reflection: reflections[on] ?? ""))
     }
 
-    // Trackers, in tenths of an hour of sleep by week. It got better with the running, and slipped in December.
-    let sleep = Array(repeating: 61, count: 10) + Array(repeating: 64, count: 14) + Array(repeating: 69, count: 12)
+    // Trackers
+    let sleepTenthsByWeek = Array(repeating: 61, count: 10) + Array(repeating: 64, count: 14) + Array(repeating: 69, count: 12)
         + Array(repeating: 62, count: 4)
     let nights = [-3, 2, 0, 4, -5, 6, 1]
     func text(_ tenths: Int) -> String { "\(tenths / 10).\(tenths % 10)" }
     let trackers = Dictionary(uniqueKeysWithValues: life.trackers.map { ($0.name, $0.id) })
-    for offset in 0..<days where !away.contains(offset / 7) && offset % 9 != 4 {
-        let on = first.adding(offset), slept = sleep[offset / 7] + nights[offset % 7]
+    for offset in 0..<days where !summerBreak.contains(offset / 7) && offset % 9 != 4 {
+        let on = first.adding(offset), slept = sleepTenthsByWeek[offset / 7] + nights[offset % 7]
         let values: [(String, TrackedValue)] = [
             ("Sleep", .number(text(slept))), ("Energy", .scale(slept < 62 ? 2 : slept < 68 ? 3 : 4)), ("Ran", .yesNo(runs.contains(on))),
         ] + (offset % 7 < 5 ? [("Deep work", .number(text(offset / 7 < 13 ? 10 + nights[offset % 7] : 28 + 2 * nights[offset % 7])))] : [])
@@ -232,7 +234,7 @@ private func addHistory(to server: GRPCRepository, today: Day) async throws {
         15: "Stopping for the summer. I will not pretend otherwise.", 26: "Sleep is better when I run. Nothing else I tried did that.",
         31: "Dropping a Goal gave me more than finishing one.", 37: "Work took everything again. Nobody made me.",
     ]
-    for week in 0..<40 where !away.contains(week) && ![7, 14, 34, 38].contains(week) {
+    for week in 0..<40 where !summerBreak.contains(week) && ![7, 14, 34, 38].contains(week) {
         try await server.save(
             WeeklyReview(week: day(week), done: Set(ReviewStep.allCases), notes: notes[week] ?? "", isComplete: true))
     }
