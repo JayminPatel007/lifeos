@@ -14,6 +14,12 @@ pub fn error(e: &Error) -> String {
             message,
             help: Some(help),
         } => format!("error: {message}\n\n{}", help.trim_end()),
+        Error::StarsTaken { stars, .. } => {
+            let stars: String = (stars.iter())
+                .map(|star| format!("\n  {}  ★ {}", star.id, OneLine(&star.title)))
+                .collect();
+            format!("error: {e}\n{stars}")
+        }
         _ => format!("error: {e}"),
     }
 }

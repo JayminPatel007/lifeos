@@ -1,11 +1,14 @@
 use std::error::Error as _;
 
-use domain::ActionId;
+use chrono::NaiveDate;
+use domain::{ActionId, DailyEntry};
 use serde_json::json;
 use tonic::{Code, Status};
 use uuid::Uuid;
 
 use crate::target::Target;
+use crate::text::OneLine;
+use crate::view::Titled;
 
 /// Why a command failed. This is the one place that gives each failure its
 /// `code` and its exit status.
@@ -24,6 +27,19 @@ pub enum Error {
     /// The server said no, in its own words.
     #[error("{message}")]
     Refused { refusal: Refusal, message: String },
+    /// The day has as many success Actions as it can. `stars` are those, and
+    /// `unstar` is the command that makes room.
+    #[error(
+        "a day has up to {} success Actions, and {date} has {}. Take the star from one of them \
+         first, with `{unstar}`",
+        DailyEntry::MAX_SUCCESS,
+        quoted(stars)
+    )]
+    StarsTaken {
+        date: NaiveDate,
+        stars: Vec<Titled>,
+        unstar: String,
+    },
     #[error("{0}")]
     Internal(String),
     /// A create that may have landed all the same. `thing` is what it makes,
@@ -118,6 +134,16 @@ impl Error {
         )
     }
 
+    pub fn is_invalid(&self) -> bool {
+        matches!(
+            self,
+            Error::Refused {
+                refusal: Refusal::Invalid,
+                ..
+            }
+        )
+    }
+
     fn no_connection(target: Target) -> Self {
         Error::Unreachable(format!(
             "cannot reach LifeOS at {}. {}",
@@ -163,6 +189,7 @@ impl Error {
                 Refusal::NotAllowed => "refused",
                 Refusal::Stale => "stale",
             },
+            Error::StarsTaken { .. } => "invalid",
             Error::Internal(_) => "internal",
             Error::CreateUnknown { cause, .. } | Error::HalfAdded { cause, .. } => cause.code(),
         }
@@ -173,7 +200,7 @@ impl Error {
             Error::Internal(_) => 1,
             Error::Usage { .. } => 2,
             Error::Unreachable(_) => 3,
-            Error::Refused { .. } => 4,
+            Error::Refused { .. } | Error::StarsTaken { .. } => 4,
             Error::CreateUnknown { cause, .. } | Error::HalfAdded { cause, .. } => {
                 cause.exit_code()
             }
@@ -197,10 +224,19 @@ impl Error {
             }
             | Error::HalfAdded { id, .. } => error["action_id"] = json!(id.to_string()),
             Error::CreateUnknown { id, .. } => error["id"] = json!(id.to_string()),
+            Error::StarsTaken { stars, .. } => error["success"] = json!(stars),
             _ => {}
         }
         json!({ "error": error }).to_string()
     }
+}
+
+/// Such as `“Buy milk”, “Run”`.
+fn quoted(things: &[Titled]) -> String {
+    let quoted: Vec<_> = (things.iter())
+        .map(|thing| format!("“{}”", OneLine(&thing.title)))
+        .collect();
+    quoted.join(", ")
 }
 
 #[cfg(test)]

@@ -28,6 +28,7 @@ Every `day` command prints the day as it is now:
 }
 ```
 
+- When the day has 3 stars already, `day star` fails with `invalid`, and `success` in the error has the three. Ask which one to `unstar`.
 - A star needs an Action that is on that day. For one on another day, move the Action first, or star it with `--on`.
 - When the user tells you about their day, use `--append`. Write what they said, in their words.
 - To rewrite a reflection, read it with `day show`, and show the user the new text before you save it with `--if-version` and that `version`.

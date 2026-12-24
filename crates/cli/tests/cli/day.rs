@@ -180,7 +180,7 @@ async fn paragraphs_added_at_once_are_kept_or_stale() {
 }
 
 #[tokio::test]
-async fn the_server_refuses_a_star_in_its_own_words() {
+async fn a_fourth_star_names_the_three_that_hold_the_day() {
     let life = LifeOs::start().await;
     let ids = ["a", "b", "c", "d"].map(|title| add(&life, title));
     for id in &ids[..3] {
@@ -188,10 +188,28 @@ async fn the_server_refuses_a_star_in_its_own_words() {
     }
 
     let fourth = life.run(&["day", "star", &ids[3], "--json"]);
+    assert_eq!(fourth.exit, 4);
     assert_eq!(
-        (fourth.exit, fourth.error()["code"].as_str()),
-        (4, Some("invalid"))
+        fourth.error(),
+        json!({
+            "code": "invalid",
+            "message": "a day has up to 3 success Actions, and 2027-01-11 has “a”, “b”, “c”. \
+                        Take the star from one of them first, with `lifeos day unstar <id>`",
+            "success": [
+                { "id": ids[0], "title": "a" },
+                { "id": ids[1], "title": "b" },
+                { "id": ids[2], "title": "c" },
+            ],
+        })
     );
+    let text = life.run(&["day", "star", &ids[3]]).stderr;
+    let [a, b, c, _] = &ids;
+    assert!(
+        text.ends_with(&format!("\n\n  {a}  ★ a\n  {b}  ★ b\n  {c}  ★ c\n")),
+        "{text}"
+    );
+    life.json(&["day", "unstar", &ids[0]]);
+    life.json(&["day", "star", &ids[3]]);
 
     let other_day = life.run(&["day", "star", &ids[3], "--on", YESTERDAY, "--json"]);
     assert_eq!(

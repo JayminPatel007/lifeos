@@ -186,7 +186,7 @@ pub enum Timing {
 }
 
 /// Something that another thing links to, by its name.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Titled {
     pub id: String,
     pub title: String,
