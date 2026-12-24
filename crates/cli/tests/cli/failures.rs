@@ -81,6 +81,8 @@ pub const COMMANDS: &[&[&str]] = &[
     &["duo-cycle", "list"],
     &["duo-cycle", "show"],
     &["duo-cycle", "create", "--start", TODAY, "--priority", "Run"],
+    &["duo-cycle", "move", "--on", "+60d", "--to", "2027-03-15"],
+    &["duo-cycle", "remove", "--on", "+60d"],
     &["duo-cycle", "priority", "add", "Run"],
     &["duo-cycle", "priority", "edit", "1", "--title", "Run"],
     &["duo-cycle", "priority", "remove", "1"],
@@ -301,6 +303,8 @@ fn a_wrong_argument_says_what_to_type() {
             "stdin is empty",
         ),
         (&["duo-cycle", "create", "--start", TODAY], "--priority"),
+        (&["duo-cycle", "move", "--to", TODAY], "--on"),
+        (&["duo-cycle", "remove"], "--on"),
         (&["duo-cycle", "priority", "edit", "1"], "--no-goal"),
         (
             &[

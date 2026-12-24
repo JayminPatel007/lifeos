@@ -477,6 +477,8 @@ pub enum DuoCycleSave {
     /// The DuoCycle is gone or another save landed since it was loaded.
     /// Nothing changed.
     Stale,
+    /// It moved onto a day of another DuoCycle. Nothing changed.
+    Overlaps,
     /// A priority names a Goal that is not stored. Nothing changed.
     GoalMissing,
 }
@@ -506,6 +508,14 @@ pub trait DuoCycleRepository {
         cycle: &DuoCycle,
         loaded: i64,
     ) -> impl Future<Output = Result<DuoCycleSave, Self::Error>> + Send;
+
+    /// Removes the DuoCycle with its priorities if the stored version is
+    /// still `loaded`. `false` when it is not, or the DuoCycle is gone.
+    fn remove(
+        &self,
+        id: DuoCycleId,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
     /// Every DuoCycle, by start.
     fn list(&self) -> impl Future<Output = Result<Vec<DuoCycle>, Self::Error>> + Send;

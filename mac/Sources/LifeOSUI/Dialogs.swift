@@ -88,17 +88,19 @@ private struct DialogBox<Content: View>: View {
     let canSave: Bool
     /// What is still to fill in, while `canSave` is off.
     var missing = ""
+    /// What takes away the thing that the form is about, with a way back.
+    var remove: (() async -> ServerRefusal?)?
     /// Returns what the server refused.
     let save: () async -> ServerRefusal?
     @ViewBuilder let content: (_ submit: @escaping () -> Void) -> Content
 
     var body: some View {
         Local(false) { $isSaving in
-            let submit = {
-                guard canSave, !store.isNamingTopic, !isSaving, !store.isUnreachable else { return }
+            let run = { (work: @escaping () async -> ServerRefusal?) in
+                guard !isSaving, !store.isUnreachable else { return }
                 isSaving = true
                 Task {
-                    let refusal = await save()
+                    let refusal = await work()
                     isSaving = false
                     if let refusal {
                         if store.dialog != nil { store.refuse(refusal.message, typedIn: .form) }
@@ -107,10 +109,11 @@ private struct DialogBox<Content: View>: View {
                     }
                 }
             }
+            let submit = { if canSave, !store.isNamingTopic { run(save) } }
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).type(20, 650).frame(height: 26).accessibilityAddTraits(.isHeader)
                 FittingScroll(margin: 4) { VStack(alignment: .leading, spacing: 14) { content(submit) } }
-                if store.isAskingToDiscard { question } else { buttons(isSaving, submit) }
+                if store.isAskingToDiscard { question } else { buttons(isSaving, submit, remove.map { remove in { run(remove) } }) }
             }
             .type(13.5).padding(24).frame(width: width)
             .background(theme.panel, in: .rect(cornerRadius: 14))
@@ -119,8 +122,9 @@ private struct DialogBox<Content: View>: View {
         }
     }
 
-    private func buttons(_ isSaving: Bool, _ submit: @escaping () -> Void) -> some View {
+    private func buttons(_ isSaving: Bool, _ submit: @escaping () -> Void, _ remove: (() -> Void)?) -> some View {
         HStack(spacing: 8) {
+            if let remove { TextButton(title: "Remove", size: .page, action: remove).disabled(isSaving || store.isUnreachable) }
             if store.isRefused(.form), let failure = store.failure {
                 ErrorLine(failure.message)
             } else if canSave, store.isNamingTopic {
@@ -514,28 +518,33 @@ private struct DuoCycleForm: View {
 
     var body: some View {
         FormDraft(store, draft) { $draft in
-            let existing = editing == nil ? store.life?.duoCycles ?? [] : []
+            let others = (store.life?.duoCycles ?? []).filter { $0.id != editing?.id }
+            // Once it has begun, its start is a fact.
+            let canMove = editing?.isAhead(of: store.today) ?? true
             let startError: String? = {
-                do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: existing) } catch {
+                guard canMove else { return nil }
+                do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: others) } catch {
                     return error == .unreadable(.notADate) ? nil : error.reason
                 }
                 return nil
             }()
             let cycle: DuoCycle? = {
                 if var editing {
-                    guard (try? editing.replacePriorities(draft.priorities)) != nil else { return nil }
-                    return editing
+                    let replanned: Void? = try? editing.replan(
+                        start: draft.start, today: store.today, priorities: draft.priorities, existing: others)
+                    return replanned.map { editing }
                 }
                 guard
                     let new = try? DuoCycle.new(
-                        start: draft.start, today: store.today, priorities: draft.priorities, existing: existing)
+                        start: draft.start, today: store.today, priorities: draft.priorities, existing: others)
                 else { return nil }
                 return DuoCycle(id: draft.id, start: new.start, priorities: new.priorities)
             }()
             DialogBox(
                 store: store, title: editing == nil ? "New DuoCycle" : "Edit DuoCycle", width: 680,
                 verb: editing == nil ? "Create" : "Save", canSave: cycle != nil,
-                missing: draft.priorities.allSatisfy { trimmed($0.title).isEmpty } ? DuoCycle.Invalid.noPriority.reason : ""
+                missing: draft.priorities.allSatisfy { trimmed($0.title).isEmpty } ? DuoCycle.Invalid.noPriority.reason : "",
+                remove: canMove ? editing.map { cycle in { await store.remove(cycle) } } : nil
             ) {
                 guard let cycle else { return nil }
                 return await store.change { (repository, today) async throws(ServerRefusal) in
@@ -556,7 +565,7 @@ private struct DuoCycleForm: View {
                     Field(
                         name: "Starts", text: $draft.start, prompt: "1 March", isInvalid: startError != nil,
                         startsFocused: editing == nil, submit: submit
-                    ).disabled(editing != nil)
+                    ).disabled(!canMove)
                 }
                 ForEach(0..<DuoCycle.maxPriorities, id: \.self) { index in
                     let priority = draft.priorities[index]

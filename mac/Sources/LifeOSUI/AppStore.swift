@@ -65,6 +65,8 @@ public final class AppStore {
         case value(TrackedValue?, Tracker, Day)
         /// A dropped Goal or Project, and what brings it back with all that went along.
         case drop(Dropped, Node)
+        /// A DuoCycle that was removed, all of it.
+        case removal(DuoCycle)
     }
     /// Says where something went that left its place.
     struct Notice {
@@ -952,7 +954,7 @@ public final class AppStore {
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
         switch place {
-        case .day, .aspiration: break
+        case .day, .aspiration, .duoCycle, .year: break
         default: return false
         }
         guard dialog == nil, !isUnreachable else { return false }
@@ -970,6 +972,8 @@ public final class AppStore {
     /// Whether the open screen shows what `step` brings back.
     private func isOnScreen(_ step: Step) -> Bool {
         switch (place, step) {
+        case (.duoCycle, .removal), (.year, .removal): true
+        case (_, .removal): false
         // What was dropped has left Day too.
         case (.day, _), (.aspiration, .drop): true
         default: false
@@ -990,6 +994,7 @@ public final class AppStore {
             case .together(let before, _): await takeBack(before)
             case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
             case .drop(let dropped, let node): await takeBack(dropped, node)
+            case .removal(let cycle): await takeBack(cycle)
             }
         if refusal?.reason == .unreachable { steps.append(step) }
     }
@@ -1066,6 +1071,16 @@ public final class AppStore {
         } else {
             say("Undone", canUndo: false)
         }
+        return refusal
+    }
+
+    private func takeBack(_ cycle: DuoCycle) async -> ServerRefusal? {
+        closePanels()
+        notice = nil
+        let refusal = await save(cycle.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.create(cycle) }
+        stepNumber += 1
+        // Neither screen has a place for an error. Another client may have planned over these weeks.
+        say(refusal?.message ?? "Undone", canUndo: false)
         return refusal
     }
 
@@ -1389,6 +1404,21 @@ public final class AppStore {
             remember(.drop(dropped, node))
             say(life?.summary(of: dropped) ?? "Dropped", canUndo: true)
         }.value
+    }
+
+    /// Removes a DuoCycle that has not begun, with its priorities, so that ⌘Z can bring it back.
+    func remove(_ cycle: DuoCycle) async -> ServerRefusal? {
+        var refusal: ServerRefusal?
+        await inTurn { [self] in
+            forgetTyping()
+            refusal = await save(cycle.id.uuid) { (repository, today) async throws(ServerRefusal) in
+                try await repository.remove(cycle, today: today)
+            }
+            guard refusal == nil else { return }
+            remember(.removal(cycle))
+            say("Removed the DuoCycle from \(cycle.start.short(today: today))", canUndo: true)
+        }.value
+        return refusal
     }
 
     // MARK: DuoCycles, Trackers, and NeuroBits

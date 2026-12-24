@@ -159,6 +159,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos duo-cycle list` | Lists every DuoCycle: the past ones, the current one, and what is planned |
 | `lifeos duo-cycle show` | Shows the current DuoCycle and its priorities, or with `--on` the one of another day |
 | `lifeos duo-cycle create --start 2027-01-11 --priority "Run a 10K"` | Starts a DuoCycle with 1 to 3 priorities |
+| `lifeos duo-cycle move --on 2027-03-15 --to 2027-04-05` | Moves the DuoCycle that holds a day, until it begins. `remove --on <day>` removes it |
 | `lifeos duo-cycle priority add "Write weekly"` | Adds a priority. `edit <n>` and `remove <n>` change one, and `achieve <n>` and `unachieve <n>` mark it |
 | `lifeos weekly-review show` | Shows the week's review and what happened on its days, or with `--week` those of another week |
 | `lifeos weekly-review check pillars` | Checks off a step. `uncheck` takes the check away |

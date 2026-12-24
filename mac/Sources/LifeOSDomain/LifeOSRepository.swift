@@ -78,7 +78,10 @@ public protocol CycleRepository: Sendable {
     @discardableResult func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview
     @discardableResult func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview
     func create(_ cycle: DuoCycle) async throws(ServerRefusal)
+    /// Its start and its priorities.
     func save(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal)
+    /// Only until it begins. `create` with the same one brings it back.
+    func remove(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal)
 }
 
 public protocol TrackerRepository: Sendable {

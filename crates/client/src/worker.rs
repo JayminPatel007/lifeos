@@ -782,6 +782,7 @@ fn run(
                 expected_version,
             } => {
                 let request = pb::SaveDuoCycleRequest {
+                    start: None,
                     id: Uuid::from(cycle.id()).to_string(),
                     priorities: cycle
                         .priorities()

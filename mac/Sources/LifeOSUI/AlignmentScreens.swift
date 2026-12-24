@@ -285,9 +285,7 @@ struct AspirationScreen: View {
                             ScrollingContent { _ in tree(life, plan, hue, calendar) }
                         }
                     }
-                    .overlay(alignment: .bottomTrailing) {
-                        if let notice = store.notice { NoticeBar(store: store, notice: notice) }
-                    }
+                    .showsNotice(of: store)
                     footer(life, aspiration, plan)
                 }
             }

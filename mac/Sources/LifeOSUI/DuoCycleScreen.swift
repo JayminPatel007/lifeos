@@ -10,7 +10,7 @@ struct DuoCycleScreen: View {
         if let life = store.life {
             if let cycle = life.duoCycle {
                 let plan = CyclePlan(life, cycle)
-                ScrollingContent { width in lanes(life, cycle, plan, width) }
+                ScrollingContent { width in lanes(life, cycle, plan, width) }.showsNotice(of: store)
                 footer(life, cycle)
             } else if let next = life.nextDuoCycle {
                 EmptyScreen(
@@ -22,6 +22,7 @@ struct DuoCycleScreen: View {
                         planAnother(.page)
                     }
                 }
+                .showsNotice(of: store)
             } else {
                 EmptyScreen(
                     title: "Nothing is steering these weeks",
@@ -29,6 +30,7 @@ struct DuoCycleScreen: View {
                 ) {
                     TextButton(title: "New DuoCycle", size: .page, isPrimary: true) { store.dialog = .duoCycle(editing: nil) }
                 }
+                .showsNotice(of: store)
             }
         } else {
             Unloaded(store: store, what: "this DuoCycle") { BlockSkeleton() }

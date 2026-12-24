@@ -315,6 +315,26 @@ extension Scenario {
         try app.see("This overlaps the DuoCycle of 1 Mar – 25 Apr.")
         try app.press("Cancel")
         try shoot(app, "duocycle-plan-another")
+
+        print("a planned DuoCycle moves and goes")
+        try app.press("Edit the next DuoCycle")
+        try app.enter("8 March", into: "Starts")
+        try app.gone("Edit DuoCycle")
+        try app.see("The next DuoCycle starts on Monday, 8 March.")
+        try await stored("the later start") { try await planned() == ["2027-03-08", "2027-06-21"] }
+        try app.press("Year")
+        try app.press("Edit the DuoCycle from 21 Jun")
+        try app.see("Remove")
+        try shoot(app, "duocycle-edit")
+        try app.press("Remove")
+        try app.see("Removed the DuoCycle from 21 Jun")
+        try await stored("one DuoCycle less") { try await planned() == ["2027-03-08"] }
+        try shoot(app, "year-removed-cycle")
+        try app.press("Undo")
+        try app.see("Edit the DuoCycle from 21 Jun")
+        try await stored("the DuoCycle again") {
+            try await life().plannedDuoCycles.last?.priorities.map(\.title) == ["Swim before breakfast"]
+        }
         try app.press("Year")
         try app.press("Open annual review")
         try app.type("Rest is work too.", into: "Lessons", role: "AXTextArea")

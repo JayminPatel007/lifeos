@@ -39,7 +39,17 @@ service CycleService {
   // nothing changes. A save that changes something adds 1 to the version.
   // A save equal to the stored cycle changes nothing and keeps the version.
   // An unknown id or a `goal_id` that names no Goal fails with NOT_FOUND.
+  // With a `start`, it also moves the cycle there. One that has begun, or a
+  // start that shares a day with another cycle, fails with
+  // FAILED_PRECONDITION, and a start that is not a Monday with
+  // INVALID_ARGUMENT.
   rpc SaveDuoCycle(SaveDuoCycleRequest) returns (SaveDuoCycleResponse);
+  // Removes a DuoCycle and its priorities. FAILED_PRECONDITION from its first
+  // day on, because its weeks have happened. ABORTED when expected_version is
+  // not the stored version. An id that is not stored succeeds and changes
+  // nothing, so a retry of a removal that landed succeeds. CreateDuoCycle
+  // with the same id, start, and priorities brings it back.
+  rpc RemoveDuoCycle(RemoveDuoCycleRequest) returns (RemoveDuoCycleResponse);
   // Every DuoCycle there is: the past ones, the current one, and each one
   // that is planned, by start.
   rpc ListDuoCycles(ListDuoCyclesRequest) returns (ListDuoCyclesResponse);
@@ -186,7 +196,17 @@ message SaveDuoCycleRequest {
   repeated DuoPriority priorities = 2;
   string today = 3;
   int64 expected_version = 4;
+  // The Monday to move it to. Unset leaves it where it is.
+  optional string start = 5;
 }
+
+message RemoveDuoCycleRequest {
+  string id = 1;
+  string today = 2;
+  int64 expected_version = 3;
+}
+
+message RemoveDuoCycleResponse {}
 
 message SaveDuoCycleResponse {
   DuoCycle duo_cycle = 1;

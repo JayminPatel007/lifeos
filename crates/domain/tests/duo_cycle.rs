@@ -173,6 +173,38 @@ fn mark_achieved_past_the_last_priority_fails() {
 }
 
 #[test]
+fn a_cycle_moves_until_its_first_day() {
+    let (sunday, monday) = (date(2027, 1, 3), start().monday());
+    let to = start().plus_weeks(2);
+
+    let mut moved = cycle(&["A"]);
+    moved.replan(to, priorities(&["B"]), sunday).unwrap();
+    assert_eq!((moved.start(), titles(&moved)), (to, vec!["B"]));
+    assert_eq!(moved.version(), 2, "both are one change");
+    moved.replan(to, priorities(&["B"]), sunday).unwrap();
+    assert_eq!(moved.version(), 2, "nothing changed");
+
+    let mut begun = cycle(&["A"]);
+    let before = begun.clone();
+    assert_eq!(
+        begun.replan(to, priorities(&["B"]), monday),
+        Err(DuoCycleError::Begun)
+    );
+    assert_eq!(begun, before);
+    begun.replan(start(), priorities(&["B"]), monday).unwrap();
+    assert_eq!(titles(&begun), ["B"], "its first week can still change");
+}
+
+#[test]
+fn a_cycle_can_be_removed_until_its_first_day() {
+    let c = cycle(&["A"]);
+    assert_eq!(c.check_ahead(date(2027, 1, 3)), Ok(()));
+    for day in [start().monday(), date(2027, 1, 11), date(2028, 1, 1)] {
+        assert_eq!(c.check_ahead(day), Err(DuoCycleError::Begun), "{day}");
+    }
+}
+
+#[test]
 fn weeks_are_eight_mondays_in_a_row() {
     let c = cycle(&["A"]);
     let mondays: Vec<NaiveDate> = c.weeks().iter().map(WeekStart::monday).collect();

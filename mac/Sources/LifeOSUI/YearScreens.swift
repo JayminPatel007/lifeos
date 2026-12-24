@@ -36,6 +36,7 @@ struct YearScreen: View {
                 ScrollingContent { width in
                     calendar(snapshot, YearPlan(snapshot.life, year: year), width)
                 }
+                .showsNotice(of: store)
                 footer(snapshot)
             } else {
                 Unloaded(store: store, what: String(year)) { BlockSkeleton() }

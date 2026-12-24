@@ -157,7 +157,7 @@ public struct LifeData: Equatable, Sendable {
     /// The first one that has not begun.
     public var nextDuoCycle: DuoCycle? { plannedDuoCycles.first }
     /// The ones that have not begun.
-    public var plannedDuoCycles: [DuoCycle] { duoCycles.filter { $0.start > today } }
+    public var plannedDuoCycles: [DuoCycle] { duoCycles.filter { $0.isAhead(of: today) } }
     /// Where a new one goes when nobody says: right after the last one there is, or on the next Monday.
     public var nextDuoCycleStart: Day {
         max(duoCycles.last.map { $0.lastDay.adding(1) } ?? today, today.adding(6).monday)

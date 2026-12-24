@@ -28,6 +28,21 @@ impl PgDuoCycles {
     pub fn new(pool: PgPool) -> Self {
         PgDuoCycles { pool }
     }
+
+    /// Creates and saves take turns. Two writes whose days overlap can each
+    /// wait on the other's exclusion check, and Postgres then aborts one with
+    /// a deadlock. In turn, each sees every earlier one committed.
+    async fn begin_in_turn(&self) -> Result<Transaction<'_, Postgres>, DbError> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query("LOCK TABLE duo_cycles IN SHARE ROW EXCLUSIVE MODE")
+            .execute(&mut *tx)
+            .await?;
+        Ok(tx)
+    }
+}
+
+fn is_overlap(error: &sqlx::Error) -> bool {
+    matches!(error, sqlx::Error::Database(e) if e.constraint() == Some("duo_cycles_no_overlap"))
 }
 
 /// Each read is one statement that joins a cycle to its priorities, so
@@ -47,14 +62,8 @@ impl DuoCycleRepository for PgDuoCycles {
         parse_cycle(rows)
     }
 
-    /// Creates take turns. Two inserts whose days overlap can each wait on
-    /// the other's exclusion check, and Postgres then aborts one with a
-    /// deadlock. In turn, each insert sees every earlier create committed.
     async fn insert(&self, cycle: &DuoCycle) -> Result<DuoCycleInsert, DbError> {
-        let mut tx = self.pool.begin().await?;
-        sqlx::query("LOCK TABLE duo_cycles IN SHARE ROW EXCLUSIVE MODE")
-            .execute(&mut *tx)
-            .await?;
+        let mut tx = self.begin_in_turn().await?;
         let result = sqlx::query(
             "INSERT INTO duo_cycles (id, start_date, version) VALUES ($1, $2, $3) \
              ON CONFLICT (id) DO NOTHING",
@@ -67,9 +76,7 @@ impl DuoCycleRepository for PgDuoCycles {
         match result {
             Ok(done) if done.rows_affected() == 0 => return Ok(DuoCycleInsert::IdTaken),
             Ok(_) => {}
-            Err(sqlx::Error::Database(e)) if e.constraint() == Some("duo_cycles_no_overlap") => {
-                return Ok(DuoCycleInsert::Overlaps);
-            }
+            Err(e) if is_overlap(&e) => return Ok(DuoCycleInsert::Overlaps),
             Err(e) => return Err(e.into()),
         }
         if !insert_priorities(&mut tx, cycle).await? {
@@ -82,16 +89,21 @@ impl DuoCycleRepository for PgDuoCycles {
     /// The version check takes the row's lock, so a second save at the same
     /// version waits for the first, then finds the version moved on.
     async fn save(&self, cycle: &DuoCycle, loaded: i64) -> Result<DuoCycleSave, DbError> {
-        let mut tx = self.pool.begin().await?;
-        let updated =
-            sqlx::query("UPDATE duo_cycles SET version = $2 WHERE id = $1 AND version = $3")
-                .bind(Uuid::from(cycle.id()))
-                .bind(cycle.version())
-                .bind(loaded)
-                .execute(&mut *tx)
-                .await?;
-        if updated.rows_affected() == 0 {
-            return Ok(DuoCycleSave::Stale);
+        let mut tx = self.begin_in_turn().await?;
+        let updated = sqlx::query(
+            "UPDATE duo_cycles SET start_date = $4, version = $2 WHERE id = $1 AND version = $3",
+        )
+        .bind(Uuid::from(cycle.id()))
+        .bind(cycle.version())
+        .bind(loaded)
+        .bind(cycle.start().monday())
+        .execute(&mut *tx)
+        .await;
+        match updated {
+            Ok(done) if done.rows_affected() == 0 => return Ok(DuoCycleSave::Stale),
+            Ok(_) => {}
+            Err(e) if is_overlap(&e) => return Ok(DuoCycleSave::Overlaps),
+            Err(e) => return Err(e.into()),
         }
         sqlx::query("DELETE FROM duo_priorities WHERE cycle_id = $1")
             .bind(Uuid::from(cycle.id()))
@@ -102,6 +114,16 @@ impl DuoCycleRepository for PgDuoCycles {
         }
         tx.commit().await?;
         Ok(DuoCycleSave::Stored)
+    }
+
+    /// The priorities go along with the cycle, by its foreign key.
+    async fn remove(&self, id: DuoCycleId, loaded: i64) -> Result<bool, DbError> {
+        let removed = sqlx::query("DELETE FROM duo_cycles WHERE id = $1 AND version = $2")
+            .bind(Uuid::from(id))
+            .bind(loaded)
+            .execute(&self.pool)
+            .await?;
+        Ok(removed.rows_affected() > 0)
     }
 
     async fn list(&self) -> Result<Vec<DuoCycle>, DbError> {

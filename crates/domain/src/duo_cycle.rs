@@ -31,13 +31,17 @@ pub enum DuoCycleError {
     TooMany,
     #[error("the priorities are locked once the DuoCycle's second week begins")]
     Locked,
+    /// It has weeks that happened, and a review can look back on them.
+    #[error("the DuoCycle has begun, so it can no longer be moved or removed")]
+    Begun,
     #[error("the DuoCycle has no priority {}", .index + 1)]
     IndexOutOfRange { index: usize },
 }
 
 /// Eight weeks from a Monday that commit to one to three priorities. The
 /// priorities can change until the second week begins. After that only
-/// whether each is achieved can change. `version` counts the changes.
+/// whether each is achieved can change. Until its first day it can also move
+/// to another Monday or be removed. `version` counts the changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DuoCycle {
     id: DuoCycleId,
@@ -111,6 +115,14 @@ impl DuoCycle {
         today >= self.start.plus_weeks(1).monday()
     }
 
+    /// Whether it can still move or be removed: only while all of it is ahead.
+    pub fn check_ahead(&self, today: NaiveDate) -> Result<(), DuoCycleError> {
+        if today >= self.start.monday() {
+            return Err(DuoCycleError::Begun);
+        }
+        Ok(())
+    }
+
     /// True when `other` carries the id and start that created `self`, so a
     /// create of `other` is a retry of that create. The priorities are not
     /// compared: a retry after a save still matches.
@@ -126,9 +138,23 @@ impl DuoCycle {
         priorities: Vec<DuoPriority>,
         today: NaiveDate,
     ) -> Result<(), DuoCycleError> {
+        self.replan(self.start, priorities, today)
+    }
+
+    /// Moves it to `start` and replaces the priorities, as one change. A
+    /// DuoCycle that has begun keeps its start.
+    pub fn replan(
+        &mut self,
+        start: WeekStart,
+        priorities: Vec<DuoPriority>,
+        today: NaiveDate,
+    ) -> Result<(), DuoCycleError> {
         check_count(&priorities)?;
-        if self.priorities == priorities {
+        if (self.start, &self.priorities) == (start, &priorities) {
             return Ok(());
+        }
+        if self.start != start {
+            self.check_ahead(today)?;
         }
         let same_commitments = self.priorities.len() == priorities.len()
             && self
@@ -139,7 +165,7 @@ impl DuoCycle {
         if !same_commitments && self.is_locked(today) {
             return Err(DuoCycleError::Locked);
         }
-        self.priorities = priorities;
+        (self.start, self.priorities) = (start, priorities);
         self.version += 1;
         Ok(())
     }

@@ -9,7 +9,8 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::{
     CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CurrentDuoCycleRequest,
-    CurrentDuoCycleResponse, DuoCycle, DuoPriority, ListDuoCyclesRequest, SaveDuoCycleRequest,
+    CurrentDuoCycleResponse, DuoCycle, DuoPriority, ListDuoCyclesRequest, RemoveDuoCycleRequest,
+    SaveDuoCycleRequest,
 };
 use tonic::transport::Channel;
 use tonic::{Code, Status};
@@ -376,6 +377,103 @@ async fn a_locked_cycle_saves_achieved_flags_and_a_repeat_keeps_the_version() {
 }
 
 #[tokio::test]
+async fn a_planned_cycle_moves_and_one_that_has_begun_stays() {
+    const DAY_BEFORE: &str = "2027-01-03";
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let id = new_id();
+    create(&mut c, request(&id, START, vec![priority("A")])).await;
+    let other = create(
+        &mut c,
+        request(&new_id(), "2027-05-03", vec![priority("Other")]),
+    )
+    .await;
+
+    // One day before it begins, and by a week, so that it overlaps itself.
+    let b = vec![priority("B")];
+    let moved = replan(&mut c, &id, Some("2027-01-11"), b.clone(), DAY_BEFORE, 1)
+        .await
+        .unwrap();
+    let expected = DuoCycle {
+        id: id.clone(),
+        start: "2027-01-11".into(),
+        priorities: b.clone(),
+        version: 2,
+    };
+    assert_eq!(moved, expected);
+
+    for (start, today, code, says) in [
+        (
+            "2027-05-10",
+            DAY_BEFORE,
+            Code::FailedPrecondition,
+            "shares days with another",
+        ),
+        (
+            "2027-01-12",
+            DAY_BEFORE,
+            Code::InvalidArgument,
+            "starts on a Monday",
+        ),
+        (
+            "2027-01-18",
+            "2027-01-11",
+            Code::FailedPrecondition,
+            "has begun",
+        ),
+    ] {
+        let status = replan(&mut c, &id, Some(start), b.clone(), today, 2)
+            .await
+            .unwrap_err();
+        assert_eq!(status.code(), code, "{status:?}");
+        assert!(status.message().starts_with("start: "), "{status:?}");
+        assert!(status.message().contains(says), "{status:?}");
+    }
+    // Its own start is no move.
+    let same = replan(
+        &mut c,
+        &id,
+        Some("2027-01-11"),
+        vec![priority("C")],
+        "2027-01-12",
+        2,
+    );
+    let same = same.await.unwrap();
+    assert_eq!((same.start.as_str(), same.version), ("2027-01-11", 3));
+    assert_eq!(list(&mut c).await, [same, other]);
+}
+
+#[tokio::test]
+async fn a_planned_cycle_can_be_removed_and_brought_back() {
+    const DAY_BEFORE: &str = "2027-01-03";
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let id = new_id();
+    let priorities = vec![priority("A"), priority("B")];
+    let created = create(&mut c, request(&id, START, priorities.clone())).await;
+
+    for (today, version, code) in [
+        (START, 1, Code::FailedPrecondition),
+        (DAY_BEFORE, 2, Code::Aborted),
+    ] {
+        let status = remove(&mut c, &id, today, version).await.unwrap_err();
+        assert_eq!(status.code(), code, "{status:?}");
+        assert_eq!(list(&mut c).await, std::slice::from_ref(&created));
+    }
+
+    remove(&mut c, &id, DAY_BEFORE, 1).await.unwrap();
+    assert_eq!(list(&mut c).await, []);
+    remove(&mut c, &id, DAY_BEFORE, 1)
+        .await
+        .expect("a retry of a removal that landed succeeds");
+
+    let back = create(&mut c, request(&id, START, priorities)).await;
+    assert_eq!(back, created);
+}
+
+#[tokio::test]
 async fn a_cycle_survives_a_server_restart() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
@@ -446,18 +544,45 @@ async fn save(
     today: &str,
     expected_version: i64,
 ) -> Result<DuoCycle, Status> {
+    replan(c, id, None, priorities, today, expected_version).await
+}
+
+async fn replan(
+    c: &mut Cycles,
+    id: &str,
+    start: Option<&str>,
+    priorities: Vec<DuoPriority>,
+    today: &str,
+    expected_version: i64,
+) -> Result<DuoCycle, Status> {
     let response = c
         .save_duo_cycle(SaveDuoCycleRequest {
             id: id.into(),
             priorities,
             today: today.into(),
             expected_version,
+            start: start.map(str::to_owned),
         })
         .await?;
     Ok(response
         .into_inner()
         .duo_cycle
         .expect("SaveDuoCycle returns the cycle"))
+}
+
+async fn remove(
+    c: &mut Cycles,
+    id: &str,
+    today: &str,
+    expected_version: i64,
+) -> Result<(), Status> {
+    c.remove_duo_cycle(RemoveDuoCycleRequest {
+        id: id.into(),
+        today: today.into(),
+        expected_version,
+    })
+    .await
+    .map(|_| ())
 }
 
 async fn list(c: &mut Cycles) -> Vec<DuoCycle> {

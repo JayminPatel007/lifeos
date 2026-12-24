@@ -765,6 +765,23 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(w.life().nextDuoCycleStart.iso == "2027-02-01")
 }
 
+@Test func aDuoCycleMovesUntilItBegins() throws {
+    let current = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "Now")])
+    let next = DuoCycle(start: Day(iso: "2027-03-01")!, priorities: [.init(title: "Next")])
+    let all = [current, next]
+
+    var moved = next
+    try moved.replan(start: "8 March", today: thursday, priorities: [.init(title: "Later")], existing: all)
+    #expect(moved.start.iso == "2027-03-08" && moved.priorities == [.init(title: "Later")], "it does not overlap itself")
+    #expect(throws: DuoCycle.Invalid.overlaps(current)) {
+        try moved.replan(start: "1 February", today: thursday, priorities: next.priorities, existing: all)
+    }
+    var begun = current
+    try begun.replan(start: "2027-05-03", today: thursday, priorities: [.init(title: "Still now")], existing: all)
+    #expect(begun.start == current.start && begun.priorities == [.init(title: "Still now")])
+    #expect(!next.isAhead(of: next.start) && next.isAhead(of: next.start.adding(-1)))
+}
+
 @Test func theFirstYearSaysFromWhichWeekItsReviewsCount() {
     func reviews(_ weeks: Int, since: Day? = nil) -> String {
         let life = LifeData(today: thursday, alignment: Alignment(aspirations: [], goals: [], projects: [], routines: []), actions: [])

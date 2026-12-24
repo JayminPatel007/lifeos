@@ -31,7 +31,7 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
     }
 
     public let id: RecordID<DuoCycle>
-    public let start: Day
+    public private(set) var start: Day
     public private(set) var priorities: [Priority]
     public let version: Int64
 
@@ -63,11 +63,18 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Other titles or Goals. The server refuses them from week 2 on.
-    public mutating func replacePriorities(_ new: [Priority]) throws(Invalid) {
+    /// Whether it still can move to another Monday, or go away. Later there are weeks to look back on.
+    public func isAhead(of today: Day) -> Bool { start > today }
+
+    /// Another start, titles, or Goals, from what was typed. The start stays once it has begun, and the server
+    /// refuses other titles and Goals from week 2 on.
+    public mutating func replan(
+        start raw: String, today: Day, priorities new: [Priority], existing: [DuoCycle]
+    ) throws(Invalid) {
+        let start = isAhead(of: today) ? try Self.checkedStart(raw, today: today, existing: existing.filter { $0.id != id }) : start
         let named = Self.named(new)
         guard !named.isEmpty else { throw .noPriority }
-        priorities = named
+        (self.start, priorities) = (start, named)
     }
 
     public mutating func toggleAchieved(_ index: Int) { priorities[index].isAchieved.toggle() }

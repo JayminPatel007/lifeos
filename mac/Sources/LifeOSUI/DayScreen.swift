@@ -225,6 +225,13 @@ struct NoticeBar: View {
     var body: some View { NoticeLine(store: store, notice: notice).modifier(FloatingBar(endsInButton: notice.canUndo)) }
 }
 
+extension View {
+    /// Has the notice at its bottom right, while there is one.
+    func showsNotice(of store: AppStore) -> some View {
+        overlay(alignment: .bottomTrailing) { if let notice = store.notice { NoticeBar(store: store, notice: notice) } }
+    }
+}
+
 private struct NoticeLine: View {
     let store: AppStore
     let notice: AppStore.Notice

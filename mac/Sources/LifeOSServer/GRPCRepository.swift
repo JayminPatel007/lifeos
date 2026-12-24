@@ -456,8 +456,16 @@ extension GRPCRepository {
             _ = try await cycles.saveDuoCycle(
                 .with {
                     ($0.id, $0.today, $0.expectedVersion) = (cycle.id.text, today.iso, cycle.version)
-                    $0.priorities = cycle.priorities.map(Lifeos_V1_DuoPriority.init)
+                    ($0.start, $0.priorities) = (cycle.start.iso, cycle.priorities.map(Lifeos_V1_DuoPriority.init))
                 }, options: Self.options)
+        }
+    }
+
+    public func remove(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal) {
+        try await ask(about: "DuoCycle") {
+            _ = try await cycles.removeDuoCycle(
+                .with { ($0.id, $0.today, $0.expectedVersion) = (cycle.id.text, today.iso, cycle.version) },
+                options: Self.options)
         }
     }
 }
