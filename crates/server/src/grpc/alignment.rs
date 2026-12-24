@@ -1,7 +1,7 @@
 use domain::{
-    Activity, AspirationDashboard, Dropped, GoalId, GoalStatus, LifeAspirationId, PillarText,
-    PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus, RoutineId, RoutineStatus, Title,
-    TrackerId, Weekdays,
+    Activity, AspirationDashboard, Dropped, DroppedAction, GoalId, GoalStatus, LifeAspirationId,
+    PillarText, PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus, RoutineId,
+    RoutineStatus, Title, TrackerId, Weekdays,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -11,8 +11,9 @@ use uuid::Uuid;
 use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::alignment::{AlignmentError, AlignmentZone};
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
+use crate::db::branches::PgBranches;
 
-type Zone = AlignmentZone<PgAspirations, PgGoals, PgProjects, PgPillars, PgRoutines>;
+type Zone = AlignmentZone<PgAspirations, PgGoals, PgProjects, PgPillars, PgRoutines, PgBranches>;
 
 pub struct Alignment {
     zone: Zone,
@@ -177,6 +178,21 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn drop_project(
+        &self,
+        request: Request<pb::DropProjectRequest>,
+    ) -> Result<Response<pb::DropProjectResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("project_id", &req.project_id)?;
+        let today = parse_date("today", &req.today)?;
+        let (project, dropped) =
+            (self.zone.drop_project(id.into(), today).await).map_err(status)?;
+        Ok(Response::new(pb::DropProjectResponse {
+            project: Some(project_to_proto(&project)),
+            dropped: Some(dropped_to_proto(&dropped)),
+        }))
+    }
+
     async fn take_back_drop(
         &self,
         request: Request<pb::TakeBackDropRequest>,
@@ -315,6 +331,9 @@ impl AlignmentService for Alignment {
         let req = request.into_inner();
         let id = parse_uuid("project_id", &req.project_id)?;
         let to = parse_project_status(req.status)?;
+        if to == ProjectStatus::Dropped {
+            return Err(invalid("status", "DropProject drops a Project"));
+        }
         let project = self
             .zone
             .set_project_status(id.into(), to)
@@ -344,7 +363,7 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
         AlignmentError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         AlignmentError::TrackerNotFound(_) => Status::not_found(format!("tracker_id: {e}")),
-        AlignmentError::Goal(_) | AlignmentError::Project(_) => {
+        AlignmentError::Goal(_) | AlignmentError::Project(_) | AlignmentError::Drop(_) => {
             Status::failed_precondition(e.to_string())
         }
         AlignmentError::Pillars(_) => invalid("pillars", e),
@@ -379,6 +398,7 @@ fn parse_project_status(raw: i32) -> Result<ProjectStatus, Status> {
         pb::ProjectStatus::Active => ProjectStatus::Active,
         pb::ProjectStatus::OnHold => ProjectStatus::OnHold,
         pb::ProjectStatus::Completed => ProjectStatus::Completed,
+        pb::ProjectStatus::Dropped => ProjectStatus::Dropped,
     })
 }
 
@@ -397,6 +417,7 @@ fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
         ProjectStatus::Active => pb::ProjectStatus::Active,
         ProjectStatus::OnHold => pb::ProjectStatus::OnHold,
         ProjectStatus::Completed => pb::ProjectStatus::Completed,
+        ProjectStatus::Dropped => pb::ProjectStatus::Dropped,
     }
 }
 
@@ -406,6 +427,18 @@ fn dropped_to_proto(dropped: &Dropped) -> pb::Dropped {
             goal_id: Uuid::from(id).to_string(),
             status: goal_status_to_proto(before).into(),
         }),
+        projects: (dropped.projects.iter())
+            .map(|(id, before)| pb::DroppedProject {
+                project_id: Uuid::from(*id).to_string(),
+                status: project_status_to_proto(*before).into(),
+            })
+            .collect(),
+        actions: (dropped.actions.iter())
+            .map(|action| pb::DroppedAction {
+                action_id: Uuid::from(action.id).to_string(),
+                star: action.star.map(|place| place as u32),
+            })
+            .collect(),
     }
 }
 
@@ -414,8 +447,22 @@ fn parse_dropped(dropped: pb::Dropped) -> Result<Dropped, Status> {
         let id = parse_uuid("dropped.goal.goal_id", &goal.goal_id)?;
         Ok::<_, Status>((GoalId::from(id), parse_goal_status(goal.status)?))
     });
+    let projects = dropped.projects.iter().map(|project| {
+        let id = parse_uuid("dropped.projects.project_id", &project.project_id)?;
+        Ok((id.into(), parse_project_status(project.status)?))
+    });
+    let actions = dropped.actions.iter().map(|action| {
+        let id = parse_uuid("dropped.actions.action_id", &action.action_id)?;
+        let star = action.star.map(|place| place as usize);
+        Ok(DroppedAction {
+            id: id.into(),
+            star,
+        })
+    });
     Ok(Dropped {
         goal: goal.transpose()?,
+        projects: projects.collect::<Result<_, Status>>()?,
+        actions: actions.collect::<Result<_, Status>>()?,
     })
 }
 

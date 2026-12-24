@@ -80,6 +80,22 @@ impl DailyEntryRepository for PgDailyEntries {
     }
 }
 
+/// The entry of each of `days`. A day that was never saved has an empty one.
+pub async fn entries_on(pool: &PgPool, days: &[NaiveDate]) -> Result<Vec<DailyEntry>, DbError> {
+    let rows: Vec<(NaiveDate, String, i64, Vec<Uuid>)> = sqlx::query_as(
+        "SELECT d.date, COALESCE(e.reflection, ''), COALESCE(e.version, 0), \
+         ARRAY(SELECT s.action_id FROM daily_entry_stars s \
+               WHERE s.date = d.date ORDER BY s.position) \
+         FROM unnest($1::date[]) AS d(date) LEFT JOIN daily_entries e ON e.date = d.date",
+    )
+    .bind(days)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|(date, reflection, version, success)| restore(date, success, &reflection, version))
+        .collect()
+}
+
 fn restore(
     date: NaiveDate,
     success: Vec<Uuid>,

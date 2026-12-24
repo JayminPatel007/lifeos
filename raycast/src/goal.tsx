@@ -181,23 +181,39 @@ const PROJECT_ICONS = {
   active: Icon.Play,
   "on-hold": Icon.Pause,
   completed: Icon.CheckCircle,
+  dropped: Icon.XMarkCircle,
 } satisfies Record<Project["status"], Icon>;
 
 function ProjectStatusActions({ project, reload }: { project: Project; reload: () => void }) {
+  async function set(to: Project["status"]) {
+    const confirmed =
+      to !== "dropped" ||
+      (await confirmAlert({
+        title: `Drop “${project.title}”?`,
+        message:
+          "Its open Actions are dropped too. Nothing is deleted. You can reopen the Project, and restore each Action in the LifeOS app.",
+        primaryAction: { title: "Drop", style: Alert.ActionStyle.Destructive },
+      }));
+    if (!confirmed) return;
+    await change({
+      title: project.title,
+      run: () => lifeos.setProjectStatus(project.id, to),
+      done: `The Project is ${label(to)}`,
+      failed: "Could not change the Project",
+    });
+    reload();
+  }
+
   return PROJECT_CHANGES[project.status].map(({ title, to }) => (
     <Action
       key={to}
-      title={title}
+      title={to === "dropped" ? `${title} Project` : title}
       icon={PROJECT_ICONS[to]}
-      onAction={async () => {
-        await change({
-          title: project.title,
-          run: () => lifeos.setProjectStatus(project.id, to),
-          done: `The Project is ${label(to)}`,
-          failed: "Could not change the Project",
-        });
-        reload();
-      }}
+      {...(to === "dropped" && {
+        style: Action.Style.Destructive,
+        shortcut: Keyboard.Shortcut.Common.Remove,
+      })}
+      onAction={() => set(to)}
     />
   ));
 }

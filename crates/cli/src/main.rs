@@ -8,6 +8,7 @@ mod args;
 mod aspiration;
 mod date;
 mod day;
+mod dropped;
 mod duo_cycle;
 mod error;
 mod goal;

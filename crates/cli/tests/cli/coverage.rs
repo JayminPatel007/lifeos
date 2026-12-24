@@ -55,6 +55,7 @@ const CALLS: &[(&str, Use)] = &[
     ("EditProject", By(&["project edit"])),
     ("SetGoalStatus", By(&["goal status"])),
     ("DropGoal", By(&["goal status"])),
+    ("DropProject", By(&["project status"])),
     (
         "TakeBackDrop",
         Never("⌘Z in the app sends back what its drop returned, and the CLI has no undo"),

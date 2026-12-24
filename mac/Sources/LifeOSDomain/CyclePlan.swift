@@ -48,7 +48,7 @@ public struct CyclePlan: Equatable, Sendable {
                 start: max(cycle.start, min(goal.createdOn, firstDone ?? goal.createdOn)),
                 planned: planned,
                 targets: life.alignment.projects.filter {
-                    $0.goal == goal.id && $0.status != .completed && days.contains($0.target)
+                    $0.goal == goal.id && !$0.isOver && days.contains($0.target)
                 },
                 warning: life.planned(for: goal).contains(where: \.isExpected) ? nil : warning)
         }

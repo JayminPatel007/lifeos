@@ -5,9 +5,27 @@ public struct Dropped: Equatable, Sendable {
         public let status: Status
         public init(_ id: RecordID<Record>, _ status: Status) { (self.id, self.status) = (id, status) }
     }
+    /// It was open.
+    public struct Item: Equatable, Sendable {
+        public let id: RecordID<Action>
+        /// The place of the star that it lost, among the success Actions of its day. 0 is the first.
+        public let star: Int?
+        public init(_ id: RecordID<Action>, star: Int? = nil) { (self.id, self.star) = (id, star) }
+    }
     public let goal: Before<Goal, Goal.Status>?
-    public init(goal: Before<Goal, Goal.Status>? = nil) { self.goal = goal }
+    public let projects: [Before<Project, Project.Status>]
+    public let actions: [Item]
+    public init(
+        goal: Before<Goal, Goal.Status>? = nil, projects: [Before<Project, Project.Status>] = [], actions: [Item] = []
+    ) {
+        (self.goal, self.projects, self.actions) = (goal, projects, actions)
+    }
 
     /// It was dropped already.
-    public var isEmpty: Bool { goal == nil }
+    public var isEmpty: Bool { goal == nil && projects.isEmpty }
+
+    /// Such as "Dropped, with 3 Actions".
+    public var summary: String {
+        actions.isEmpty ? "Dropped" : "Dropped, with \(actions.count) Action\(actions.count == 1 ? "" : "s")"
+    }
 }

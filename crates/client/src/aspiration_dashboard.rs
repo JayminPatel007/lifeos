@@ -49,6 +49,7 @@ pub const ACTIVE_COLOR: Color32 = Color32::from_rgb(76, 175, 110);
 pub const COMPLETED_COLOR: Color32 = Color32::from_rgb(72, 145, 235);
 const IDLE_COLOR: Color32 = Color32::from_rgb(140, 140, 140);
 const ON_HOLD_COLOR: Color32 = Color32::from_rgb(230, 145, 56);
+const DROPPED_COLOR: Color32 = Color32::from_rgb(190, 120, 110);
 /// The text of a Project row's Notable button, whose space a Routine row keeps.
 const NOTABLE: &str = "Notable";
 /// The priority of the Action that **Add today** makes, the Focus Zone's default.
@@ -866,7 +867,8 @@ fn project_row(ui: &mut Ui, row: ProjectRow<'_>) -> Option<Event> {
         if let Some(ask) = notables.button(ui, item, title) {
             asked = Some(Event::Notable(ask));
         }
-        let next = project.status().allowed_next();
+        // New buttons go to the Mac app, which can also undo a drop.
+        let next = (project.status().allowed_next()).filter(|to| *to != ProjectStatus::Dropped);
         if let Some(to) = status_controls(ui, title, change, next, project_verb) {
             asked = Some(Event::SetStatus(StatusChange::Project(project.id(), to)));
         }
@@ -1162,8 +1164,9 @@ fn project_verb(to: ProjectStatus) -> &'static str {
         ProjectStatus::Active => "Activate",
         ProjectStatus::OnHold => "Hold",
         ProjectStatus::Completed => "Complete",
-        // No Project returns to Planned, so no button offers it.
+        // No button offers these two.
         ProjectStatus::Planned => "Plan",
+        ProjectStatus::Dropped => "Drop",
     }
 }
 
@@ -1172,7 +1175,7 @@ pub fn goal_status_look(status: GoalStatus) -> (&'static str, Color32) {
         GoalStatus::NotStarted => ("Not started", IDLE_COLOR),
         GoalStatus::Active => ("Active", ACTIVE_COLOR),
         GoalStatus::Completed => ("Completed", COMPLETED_COLOR),
-        GoalStatus::Dropped => ("Dropped", Color32::from_rgb(190, 120, 110)),
+        GoalStatus::Dropped => ("Dropped", DROPPED_COLOR),
     }
 }
 
@@ -1182,6 +1185,7 @@ fn project_status_look(status: ProjectStatus) -> (&'static str, Color32) {
         ProjectStatus::Active => ("Active", ACTIVE_COLOR),
         ProjectStatus::OnHold => ("On hold", ON_HOLD_COLOR),
         ProjectStatus::Completed => ("Completed", COMPLETED_COLOR),
+        ProjectStatus::Dropped => ("Dropped", DROPPED_COLOR),
     }
 }
 

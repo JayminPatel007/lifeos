@@ -16,6 +16,7 @@ mod db {
     pub mod actions;
     pub mod alignment;
     pub mod annual_reviews;
+    pub mod branches;
     pub mod cycles;
     pub mod duo_cycles;
     pub mod knowledge;

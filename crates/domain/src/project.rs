@@ -10,14 +10,17 @@ pub enum ProjectStatus {
     Active,
     OnHold,
     Completed,
+    /// Let go. It is not completed and not to do.
+    Dropped,
 }
 
 impl ProjectStatus {
-    pub const ALL: [ProjectStatus; 4] = [
+    pub const ALL: [ProjectStatus; 5] = [
         ProjectStatus::Planned,
         ProjectStatus::Active,
         ProjectStatus::OnHold,
         ProjectStatus::Completed,
+        ProjectStatus::Dropped,
     ];
 
     /// The statuses a Project in this status can change to, in `ALL` order.
@@ -26,14 +29,16 @@ impl ProjectStatus {
     }
 
     /// The one table of status changes. Only an Active Project completes, a
-    /// Completed one reopens as Active, and nothing returns to Planned.
+    /// Completed or Dropped one reopens as Active, and nothing returns to
+    /// Planned, except by `Project::take_back_drop`.
     fn can_become(self, to: ProjectStatus) -> bool {
         use ProjectStatus::*;
         matches!(
             (self, to),
-            (Planned, Active | OnHold)
-                | (Active, OnHold | Completed)
-                | (OnHold | Completed, Active)
+            (Planned, Active | OnHold | Dropped)
+                | (Active, OnHold | Completed | Dropped)
+                | (OnHold, Active | Dropped)
+                | (Completed | Dropped, Active)
         )
     }
 }
@@ -42,7 +47,7 @@ impl ProjectStatus {
 /// Project with no open Actions stalled. It is a hint and blocks nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProjectHealth {
-    /// Planned, On hold or Completed. Only an Active Project needs a next Action.
+    /// Planned, On hold, Completed or Dropped. Only an Active Project needs a next Action.
     NotActive,
     OpenActions(NonZeroU32),
     NoNextAction,
@@ -55,6 +60,8 @@ pub enum ProjectError {
         from: ProjectStatus,
         to: ProjectStatus,
     },
+    #[error("a {0:?} Project cannot be dropped, so no drop of one can be taken back")]
+    NeverDropped(ProjectStatus),
 }
 
 #[derive(Debug, Clone)]
@@ -135,6 +142,18 @@ impl Project {
             });
         }
         self.status = to;
+        Ok(())
+    }
+
+    /// Undoes a drop, so that the Project is again what it was `before`. That
+    /// can be Planned. A Project that is no longer Dropped stays as it is.
+    pub fn take_back_drop(&mut self, before: ProjectStatus) -> Result<(), ProjectError> {
+        if !before.can_become(ProjectStatus::Dropped) {
+            return Err(ProjectError::NeverDropped(before));
+        }
+        if self.status == ProjectStatus::Dropped {
+            self.status = before;
+        }
         Ok(())
     }
 

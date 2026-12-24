@@ -5,7 +5,7 @@ import LifeOSDomain
 /// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
 /// What no test asks for yet refuses.
 actor FakeServer {
-    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, life }
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, dropProject, life }
 
     let today: Day
     private(set) var alignment: Alignment
@@ -193,6 +193,38 @@ extension FakeServer: AlignmentRepository {
     func takeBack(_ dropped: Dropped) async throws(ServerRefusal) {
         if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
         if let goal = dropped.goal { change(goal.id, to: goal.status) }
+        for project in dropped.projects { change(project.id, to: project.status) }
+        for item in dropped.actions {
+            try change(item.id) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, link: $0.link) }
+            guard let star = item.star, let day = actions.first(where: { $0.id == item.id })?.doDate else { continue }
+            let entry = entries[day] ?? DailyEntry(date: day)
+            var success = entry.success
+            success.insert(item.id, at: star)
+            entries[day] = DailyEntry(date: day, success: success, reflection: entry.reflection, version: entry.version + 1)
+        }
+    }
+    func drop(_ project: RecordID<Project>, on day: Day) async throws(ServerRefusal) -> Dropped {
+        await arrive(.dropProject)
+        guard let before = alignment.projects.first(where: { $0.id == project })?.status, before != .dropped else { return Dropped() }
+        let open = actions.filter { $0.isOpen && $0.link == .project(project) }
+        let went = open.map { action in
+            Dropped.Item(action.id, star: entries[action.doDate]?.success.firstIndex(of: action.id))
+        }
+        change(project, to: .dropped)
+        for action in open {
+            takeStar(of: action.id)
+            try change(action.id) {
+                Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, droppedOn: day, link: $0.link)
+            }
+        }
+        return Dropped(projects: [.init(project, before)], actions: went)
+    }
+    private func change(_ id: RecordID<Project>, to status: Project.Status) {
+        alignment = Alignment(
+            aspirations: alignment.aspirations, goals: alignment.goals,
+            projects: alignment.projects.map {
+                $0.id != id ? $0 : Project(id: id, goal: $0.goal, title: $0.title, target: $0.target, status: status)
+            }, routines: alignment.routines)
     }
     private func change(_ id: RecordID<Goal>, to status: Goal.Status) {
         alignment = Alignment(
@@ -201,7 +233,7 @@ extension FakeServer: AlignmentRepository {
                 $0.id != id ? $0 : Goal(id: id, aspiration: $0.aspiration, title: $0.title, target: $0.target, status: status, createdOn: $0.createdOn)
             }, projects: alignment.projects, routines: alignment.routines)
     }
-    func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal) { throw refusal }
+    func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal) { change(project, to: status) }
     func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) { throw refusal }
     func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }
 }

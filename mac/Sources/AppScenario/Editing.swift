@@ -195,6 +195,22 @@ extension Scenario {
         }
         try app.see("Project, Completed, target 1 Mar")
 
+        print("dropping a Project, and thinking again")
+        let knee = "Fix the left knee", physio = "Book physio for the left knee"
+        let starred = try await stars(today)
+        try app.press("Project \(knee)")
+        try app.press("Drop, \(knee)")
+        try await stored("it as dropped") { try await project(knee)?.status == .dropped }
+        try await stored("its Action as dropped") { try await action(physio)?.droppedOn == today }
+        try app.see("Dropped, with 1 Action")
+        try app.see("Project, Dropped, target 28 Feb")
+        try shoot(app, "editing-project-dropped")
+        undo()
+        try await stored("it as active") { try await project(knee)?.status == .active }
+        try await stored("its Action as open") { try await action(physio)?.isOpen == true }
+        try check(try await stars(today) == starred, "every star to be where it was")
+        try app.see("Project, Active, target 28 Feb")
+
         print("dropping a Goal, and thinking again")
         let swim = "Swim 1 km without stopping"
         func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }

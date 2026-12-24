@@ -43,6 +43,7 @@ use crate::app::weekly_reviews::WeeklyReviews;
 use crate::db::actions::PgActions;
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 use crate::db::annual_reviews::PgAnnualReviews;
+use crate::db::branches::PgBranches;
 use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycles::PgDuoCycles;
 use crate::db::knowledge::PgTopics;
@@ -72,6 +73,7 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgProjects::new(pool.clone()),
                 PgPillars::new(pool.clone()),
                 PgRoutines::new(pool.clone()),
+                PgBranches::new(pool.clone()),
             ),
         )))
         .add_service(CycleServiceServer::new(cycles::Cycles::new(

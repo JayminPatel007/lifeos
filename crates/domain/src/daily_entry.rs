@@ -92,6 +92,17 @@ impl DailyEntry {
         Ok(())
     }
 
+    /// Stars `action` again in the `place` it had, 0 for the first. It gets no
+    /// star when the day has no room left, or when it is not on this day.
+    pub fn restore_star(&mut self, action: &Action, place: usize) {
+        if self.add(action) == Ok(true) {
+            self.success.pop();
+            let place = place.min(self.success.len());
+            self.success.insert(place, action.id());
+            self.version += 1;
+        }
+    }
+
     pub fn unstar(&mut self, id: ActionId) {
         let before = self.success.len();
         self.success.retain(|starred| *starred != id);

@@ -1815,6 +1815,7 @@ fn parse_project(project: pb::Project) -> Result<Project, String> {
         Ok(pb::ProjectStatus::Active) => ProjectStatus::Active,
         Ok(pb::ProjectStatus::OnHold) => ProjectStatus::OnHold,
         Ok(pb::ProjectStatus::Completed) => ProjectStatus::Completed,
+        Ok(pb::ProjectStatus::Dropped) => ProjectStatus::Dropped,
         Ok(pb::ProjectStatus::Unspecified) | Err(_) => {
             return Err(format!("unknown Project status {}", project.status));
         }
@@ -1853,6 +1854,7 @@ fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
         ProjectStatus::Active => pb::ProjectStatus::Active,
         ProjectStatus::OnHold => pb::ProjectStatus::OnHold,
         ProjectStatus::Completed => pb::ProjectStatus::Completed,
+        ProjectStatus::Dropped => pb::ProjectStatus::Dropped,
     }
 }
 

@@ -363,6 +363,87 @@ impl ActionRepository for PgActions {
     }
 }
 
+/// The open Actions that link to `project`, by Do Date.
+pub async fn open_of_project(pool: &PgPool, project: ProjectId) -> Result<Vec<Action>, DbError> {
+    let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        action_columns!(),
+        " FROM actions a WHERE a.project_id = $1 \
+         AND a.completed_on IS NULL AND a.dropped_on IS NULL ORDER BY a.do_date, a.id"
+    ))
+    .bind(Uuid::from(project))
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(parse_row).collect()
+}
+
+/// The dropped Actions among `ids`, without those that have to stay so because
+/// their Routine has another Action on that day now.
+pub async fn reopenable(pool: &PgPool, ids: &[ActionId]) -> Result<Vec<Action>, DbError> {
+    let ids: Vec<Uuid> = ids.iter().copied().map(Uuid::from).collect();
+    let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        action_columns!(),
+        " FROM actions a WHERE a.id = ANY($1) AND a.dropped_on IS NOT NULL \
+         AND NOT EXISTS (SELECT FROM actions o WHERE o.routine_id = a.routine_id \
+         AND o.do_date = a.do_date AND o.dropped_on IS NULL) ORDER BY a.do_date, a.id"
+    ))
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(parse_row).collect()
+}
+
+/// Stores each of `actions` that was dropped or reopened since it was `loaded`,
+/// and nothing else of it. `false` when one of them changed since. The caller
+/// commits only on `true`.
+pub async fn store_drops(
+    executor: impl PgExecutor<'_>,
+    actions: &[Action],
+    loaded: &[Action],
+) -> Result<bool, DbError> {
+    let changed: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> =
+        std::iter::zip(actions, loaded)
+            .map(|(now, was)| {
+                (
+                    now.id().into(),
+                    dropped_on(now.state()),
+                    dropped_on(was.state()),
+                )
+            })
+            .filter(|(_, now, was)| now != was)
+            .collect();
+    let (ids, now, was) = changed.into_iter().fold(
+        (Vec::new(), Vec::new(), Vec::new()),
+        |mut columns, (id, now, was)| {
+            columns.0.push(id);
+            columns.1.push(now);
+            columns.2.push(was);
+            columns
+        },
+    );
+    let result = sqlx::query(
+        "UPDATE actions a SET dropped_on = c.now \
+         FROM unnest($1::uuid[], $2::date[], $3::date[]) AS c(id, now, was) \
+         WHERE a.id = c.id AND a.completed_on IS NULL AND a.dropped_on IS NOT DISTINCT FROM c.was",
+    )
+    .bind(&ids)
+    .bind(&now)
+    .bind(&was)
+    .execute(executor)
+    .await;
+    match result {
+        Ok(done) => Ok(done.rows_affected() == ids.len() as u64),
+        // A star or a Routine's Action that landed since the load.
+        Err(sqlx::Error::Database(e))
+            if e.is_foreign_key_violation() || e.is_unique_violation() =>
+        {
+            Ok(false)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// `update_row` inside `conn`'s transaction, with the passed days and the
 /// Topics if they changed. The caller commits only on `Stored`.
 ///

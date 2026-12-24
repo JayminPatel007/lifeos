@@ -5,8 +5,8 @@ use domain::{
     PillarsRepository, Project, ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId,
     RoutineRepository, RoutineStatus, Title, TopicId, TopicsSave, TrackerId, Weekdays,
 };
-use sqlx::PgPool;
 use sqlx::postgres::PgQueryResult;
+use sqlx::{PgExecutor, PgPool};
 use uuid::Uuid;
 
 use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
@@ -133,6 +133,21 @@ impl LifeAspirationRepository for PgAspirations {
     }
 }
 
+/// Stores the status over the one that is still `loaded`. `false` when it is not.
+pub async fn store_goal_status(
+    executor: impl PgExecutor<'_>,
+    goal: &Goal,
+    loaded: GoalStatus,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE goals SET status = $2 WHERE id = $1 AND status = $3")
+        .bind(Uuid::from(goal.id()))
+        .bind(goal_status_column(goal.status()))
+        .bind(goal_status_column(loaded))
+        .execute(executor)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 impl GoalRepository for PgGoals {
     type Error = DbError;
 
@@ -167,13 +182,7 @@ impl GoalRepository for PgGoals {
     }
 
     async fn save_status(&self, goal: &Goal, loaded: GoalStatus) -> Result<bool, DbError> {
-        let result = sqlx::query("UPDATE goals SET status = $2 WHERE id = $1 AND status = $3")
-            .bind(Uuid::from(goal.id()))
-            .bind(goal_status_column(goal.status()))
-            .bind(goal_status_column(loaded))
-            .execute(&self.pool)
-            .await?;
-        Ok(result.rows_affected() == 1)
+        Ok(store_goal_status(&self.pool, goal, loaded).await?)
     }
 
     async fn save_details(&self, goal: &Goal) -> Result<bool, DbError> {
@@ -255,6 +264,33 @@ impl GoalRepository for PgGoals {
     }
 }
 
+/// Like `store_goal_status`.
+pub async fn store_project_status(
+    executor: impl PgExecutor<'_>,
+    project: &Project,
+    loaded: ProjectStatus,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE projects SET status = $2 WHERE id = $1 AND status = $3")
+        .bind(Uuid::from(project.id()))
+        .bind(project_status_column(project.status()))
+        .bind(project_status_column(loaded))
+        .execute(executor)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// The stored ones among `ids`.
+pub async fn projects_among(pool: &PgPool, ids: &[ProjectId]) -> Result<Vec<Project>, DbError> {
+    let ids: Vec<Uuid> = ids.iter().copied().map(Uuid::from).collect();
+    let rows: Vec<ChildRow> = sqlx::query_as(
+        "SELECT id, goal_id, title, target, status FROM projects WHERE id = ANY($1) ORDER BY id",
+    )
+    .bind(&ids)
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(parse_project).collect()
+}
+
 impl ProjectRepository for PgProjects {
     type Error = DbError;
 
@@ -283,13 +319,7 @@ impl ProjectRepository for PgProjects {
     }
 
     async fn save_status(&self, project: &Project, loaded: ProjectStatus) -> Result<bool, DbError> {
-        let result = sqlx::query("UPDATE projects SET status = $2 WHERE id = $1 AND status = $3")
-            .bind(Uuid::from(project.id()))
-            .bind(project_status_column(project.status()))
-            .bind(project_status_column(loaded))
-            .execute(&self.pool)
-            .await?;
-        Ok(result.rows_affected() == 1)
+        Ok(store_project_status(&self.pool, project, loaded).await?)
     }
 
     async fn list_for_aspiration(
@@ -678,6 +708,7 @@ fn project_status_column(status: ProjectStatus) -> &'static str {
         ProjectStatus::Active => "active",
         ProjectStatus::OnHold => "on_hold",
         ProjectStatus::Completed => "completed",
+        ProjectStatus::Dropped => "dropped",
     }
 }
 
@@ -687,6 +718,7 @@ fn parse_project_status(column: &str) -> Option<ProjectStatus> {
         "active" => ProjectStatus::Active,
         "on_hold" => ProjectStatus::OnHold,
         "completed" => ProjectStatus::Completed,
+        "dropped" => ProjectStatus::Dropped,
         _ => return None,
     })
 }

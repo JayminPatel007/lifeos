@@ -144,7 +144,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it, or none with `--no-tracker` |
 | `lifeos project list` | Lists the Projects of every status, or some with `--goal` and `--status`. `show <id>` has one |
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
-| `lifeos project status <id> active` | Starts, holds, completes, or reopens a Project |
+| `lifeos project status <id> active` | Starts, holds, completes, drops, or reopens a Project. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists the Routines. `show <id>` has one |
 | `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `edit <id>` changes its title or days |
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |

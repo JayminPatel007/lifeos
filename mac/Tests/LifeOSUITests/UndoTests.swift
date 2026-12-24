@@ -100,7 +100,9 @@ private let health = LifeAspiration(id: RecordID(), title: "Health that lasts", 
 private let swim = Goal(
     id: RecordID(), aspiration: health.id, title: "Swim 1 km without stopping", target: Day(iso: "2027-09-30")!,
     status: .notStarted, createdOn: Day(iso: "2026-12-14")!)
-private func alignment() -> Alignment { Alignment(aspirations: [health], goals: [swim], projects: [], routines: []) }
+private let pool = Project(
+    id: RecordID(), goal: swim.id, title: "Find a pool", target: Day(iso: "2027-03-31")!, status: .planned)
+private func alignment() -> Alignment { Alignment(aspirations: [health], goals: [swim], projects: [pool], routines: []) }
 
 @MainActor @Test func aDroppedGoalComesBackAsItWas() async throws {
     let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
@@ -140,4 +142,60 @@ private func alignment() -> Alignment { Alignment(aspirations: [health], goals: 
     #expect(!store.canUndo)
     await store.undo()
     #expect(await server.alignment.goals.first?.status == .active)
+}
+
+@MainActor @Test func aDroppedProjectSaysWhatWentAlongAndAllOfItComesBack() async throws {
+    func action(_ title: String) throws -> Action {
+        Action(title: try Title(title), doDate: thursday, priority: .p2, link: .project(pool.id))
+    }
+    for count in 0...2 {
+        let actions = try ["Ask about lanes", "Buy goggles"].prefix(count).map(action)
+        let server = FakeServer(today: thursday, alignment: alignment(), actions: actions), store = await open(server)
+        store.go(.aspiration(health.id))
+        await store.load()
+        await store.drop(pool)
+        #expect(await server.alignment.projects.first?.status == .dropped)
+        #expect(await server.actions.filter(\.isDropped).count == count)
+        #expect(store.notice?.text == ["Dropped", "Dropped, with 1 Action", "Dropped, with 2 Actions"][count])
+        await store.undo()
+        #expect(await server.alignment.projects.first?.status == .planned)
+        #expect(await server.actions.filter(\.isOpen).count == count)
+        #expect(store.node == .project(pool.id))
+    }
+}
+
+@MainActor @Test func undoWaitsForADropThatStillSaves() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await server.hold(.dropProject)
+    let drop = Task { await store.drop(pool) }
+    while await server.waiting(.dropProject) == 0 { await Task.yield() }
+    #expect(store.canUndo)
+    let undo = Task { await store.undo() }
+    try await Task.sleep(for: .milliseconds(30))
+    await server.release(.dropProject)
+    await drop.value
+    await undo.value
+    #expect(await server.alignment.projects.first?.status == .planned)
+}
+
+/// The star that comes back changes the day, which has text that is not saved yet.
+@MainActor @Test func whatIsTypedInDayOutlivesADropTakenBackThere() async throws {
+    let lanes = Action(title: try Title("Ask about lanes"), doDate: thursday, priority: .p2, link: .project(pool.id))
+    let entry = DailyEntry(date: thursday, success: [lanes.id], reflection: "", version: 3)
+    let server = FakeServer(today: thursday, alignment: alignment(), actions: [lanes], entries: [entry])
+    let store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(pool)
+    #expect(await server.entries[thursday]?.success == [])
+    store.go(.day(thursday))
+    await store.load()
+    store.reflection = "A good day"
+    await store.undo()
+    await store.saveText(on: [.day(thursday)]).value
+    #expect(store.conflict == nil)
+    #expect(await server.entries[thursday]?.reflection == "A good day")
+    #expect(await server.entries[thursday]?.success == [lanes.id])
 }

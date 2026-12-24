@@ -386,7 +386,7 @@ struct AspirationScreen: View {
                 width: isActive ? 2.5 : 1.5)
             switch child {
             case .project(let project):
-                guard project.status != .completed else { continue }
+                guard !project.isOver else { continue }
                 let isLate = project.isActive && project.target < life.today
                 let end = calendar.x(max(project.target, life.today))
                 let planned = life.open(in: project).filter { $0.doDate >= life.today }
@@ -532,7 +532,7 @@ struct AspirationScreen: View {
             let x = calendar.x(max(goal.target, store.today)) + 7, width = Fonts.width(text, 12.5)
             // Left of its tick where the last Project's date is in the way.
             let last: CGFloat? =
-                if case .project(let project)? = placed.branch.children.last, project.status != .completed {
+                if case .project(let project)? = placed.branch.children.last, !project.isOver {
                     calendar.x(max(project.target, store.today))
                 } else { nil }
             // And where the edge is too close to have it on the right.
@@ -550,8 +550,8 @@ struct AspirationScreen: View {
         let today = calendar.todayX
         switch child {
         case .project(let project):
-            if project.status == .completed {
-                Text("Completed").type(12.5).foregroundStyle(theme.text3).at(today + 10, y - 9, nil, 18)
+            if project.isOver {
+                Text(project.status.name).type(12.5).foregroundStyle(theme.text3).at(today + 10, y - 9, nil, 18)
             } else {
                 let isLate = project.isActive && project.target < life.today
                 let end = calendar.x(max(project.target, life.today)), goalX = calendar.x(max(goal.target, life.today))
@@ -669,8 +669,12 @@ struct AspirationScreen: View {
                             }
                         ] + project.changes.map { change in
                             Verb(title: change.verb) {
-                                save(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                                    try await repository.set(change.status, of: project.id)
+                                if change.status == .dropped {
+                                    Task { await store.drop(project) }
+                                } else {
+                                    save(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                                        try await repository.set(change.status, of: project.id)
+                                    }
                                 }
                             }
                         }, id: project.id.uuid

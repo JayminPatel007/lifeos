@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::alignment;
 use crate::args::{parse_id, word};
 use crate::date::{Day, parse_coming_day};
+use crate::dropped::DroppedView;
 use crate::error::Error;
 use crate::goal;
 use crate::server::Server;
@@ -46,9 +47,11 @@ pub enum ProjectCommand {
         #[command(flatten)]
         edit: ProjectEdit,
     },
-    /// Start, hold, complete, or reopen a Project
+    /// Start, hold, complete, drop, or reopen a Project
     ///
-    /// active starts a Project, and also reopens a completed one.
+    /// active starts a Project, and reopens a completed or dropped one. A
+    /// Project cannot be deleted. Dropping one keeps it, and drops its open
+    /// Actions too. `lifeos action reopen` brings one of those back.
     Status {
         /// The id of the Project
         #[arg(value_parser = parse_id::<ProjectId>)]
@@ -93,6 +96,7 @@ pub enum ProjectStatus {
     Active,
     OnHold,
     Completed,
+    Dropped,
 }
 
 impl ProjectStatus {
@@ -102,6 +106,7 @@ impl ProjectStatus {
             ProjectStatus::Active => pb::ProjectStatus::Active,
             ProjectStatus::OnHold => pb::ProjectStatus::OnHold,
             ProjectStatus::Completed => pb::ProjectStatus::Completed,
+            ProjectStatus::Dropped => pb::ProjectStatus::Dropped,
         }
     }
 
@@ -114,6 +119,7 @@ impl ProjectStatus {
             pb::ProjectStatus::Active => ProjectStatus::Active,
             pb::ProjectStatus::OnHold => ProjectStatus::OnHold,
             pb::ProjectStatus::Completed => ProjectStatus::Completed,
+            pb::ProjectStatus::Dropped => ProjectStatus::Dropped,
         })
     }
 }
@@ -149,7 +155,7 @@ impl ProjectCommand {
                 };
                 let reply = server.call(alignment.create_project(request)).await;
                 let project = reply.map_err(|e| e.of_create("Project", id))?.project;
-                changed(project, |project, title| {
+                changed(project, None, |project, title| {
                     format!(
                         "Added the Project \"{title}\", to finish by {}.",
                         project.target
@@ -166,7 +172,7 @@ impl ProjectCommand {
                         .map_or(stored.target, |target| target.date(today).to_string()),
                 };
                 let reply = server.call(alignment.edit_project(request)).await?;
-                changed(reply.project, |project, title| {
+                changed(reply.project, None, |project, title| {
                     format!(
                         "Saved the Project \"{title}\", to finish by {}.",
                         project.target
@@ -174,13 +180,26 @@ impl ProjectCommand {
                 })
             }
             ProjectCommand::Status { id, status } => {
-                let request = pb::SetProjectStatusRequest {
-                    project_id: Uuid::from(id).to_string(),
-                    status: status.to_proto().into(),
+                let project_id = Uuid::from(id).to_string();
+                let (project, dropped) = if status == ProjectStatus::Dropped {
+                    let request = pb::DropProjectRequest {
+                        project_id,
+                        today: today.to_string(),
+                    };
+                    let reply = server.call(alignment.drop_project(request)).await?;
+                    (reply.project, reply.dropped.map(DroppedView::new))
+                } else {
+                    let request = pb::SetProjectStatusRequest {
+                        project_id,
+                        status: status.to_proto().into(),
+                    };
+                    let reply = server.call(alignment.set_project_status(request)).await?;
+                    (reply.project, None)
                 };
-                let reply = server.call(alignment.set_project_status(request)).await?;
-                changed(reply.project, |project, title| {
-                    format!("The Project \"{title}\" is {} now.", word(project.status))
+                let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
+                changed(project, dropped, |project, title| {
+                    let status = word(project.status);
+                    format!("The Project \"{title}\" is {status} now{with}.")
                 })
             }
         }
@@ -201,6 +220,7 @@ fn listed(all: &pb::ListAlignmentResponse) -> Result<Vec<ListedProject>, Error> 
 
 fn changed(
     project: Option<pb::Project>,
+    dropped: Option<DroppedView>,
     says: impl Fn(&ProjectView, OneLine) -> String,
 ) -> Result<Answer, Error> {
     let project = project.ok_or_else(|| Error::unreadable("an answer without its Project"))?;
@@ -211,6 +231,7 @@ fn changed(
             project: view,
             goal_id: project.goal_id,
         },
+        dropped,
     }
     .into())
 }
@@ -247,6 +268,9 @@ struct ChangedView {
     #[serde(skip)]
     says: String,
     project: ChangedProject,
+    /// Only after a drop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dropped: Option<DroppedView>,
 }
 
 /// A Project as a change returns it, with the id of its Goal and no title.

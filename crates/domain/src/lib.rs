@@ -35,7 +35,7 @@ pub use annual_review::{
 pub use aspiration::{Activity, LifeAspiration};
 pub use daily_entry::{DailyEntry, DailyEntryError};
 pub use decimal::{Decimal, DecimalError};
-pub use dropped::Dropped;
+pub use dropped::{Branch, DropError, Dropped, DroppedAction};
 pub use duo_cycle::{DuoCycle, DuoCycleError, DuoPriority};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalStatus};
@@ -53,9 +53,9 @@ pub use person::{Person, PersonName, PersonNameError, PersonPage};
 pub use pillars::{PillarText, PillarTextError, PillarsAndPurpose, PillarsError};
 pub use project::{Project, ProjectError, ProjectHealth, ProjectStatus};
 pub use repository::{
-    ActionInsert, ActionRepository, ActionUpdate, AnnualReviewRepository, ChildInsert,
-    DailyEntryRepository, DailyEntrySave, DuoCycleInsert, DuoCycleRepository, DuoCycleSave,
-    GoalRepository, InteractionInsert, InteractionRepository, InteractionUpdate,
+    ActionInsert, ActionRepository, ActionUpdate, AnnualReviewRepository, BranchRepository,
+    ChildInsert, DailyEntryRepository, DailyEntrySave, DuoCycleInsert, DuoCycleRepository,
+    DuoCycleSave, GoalRepository, InteractionInsert, InteractionRepository, InteractionUpdate,
     LifeAspirationRepository, NeuroBitInsert, NeuroBitRepository, NeuroBitSave, NotableInsert,
     NotableRepository, PersonInsert, PersonRepository, PersonSave, PillarsRepository,
     ProjectRepository, RoutineRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,

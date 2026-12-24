@@ -9,7 +9,7 @@ const goal = titled.extend({
   aspiration: titled,
 });
 const project = titled.extend({
-  status: z.enum(["planned", "active", "on-hold", "completed"]),
+  status: z.enum(["planned", "active", "on-hold", "completed", "dropped"]),
   target: z.string(),
 });
 const routine = titled.extend({
@@ -50,13 +50,19 @@ export const PROJECT_CHANGES: Record<Project["status"], Change<Project["status"]
   planned: [
     { title: "Start", to: "active" },
     { title: "Put on Hold", to: "on-hold" },
+    { title: "Drop", to: "dropped" },
   ],
   active: [
     { title: "Complete", to: "completed" },
     { title: "Put on Hold", to: "on-hold" },
+    { title: "Drop", to: "dropped" },
   ],
-  "on-hold": [{ title: "Resume", to: "active" }],
+  "on-hold": [
+    { title: "Resume", to: "active" },
+    { title: "Drop", to: "dropped" },
+  ],
   completed: [{ title: "Reopen", to: "active" }],
+  dropped: [{ title: "Reopen", to: "active" }],
 };
 
 /** `target` is YYYY-MM-DD. */

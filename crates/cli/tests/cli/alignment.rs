@@ -394,6 +394,8 @@ async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
                 ),
                 (&["status", "active"], "status", json!("active")),
                 (&["status", "completed"], "status", json!("completed")),
+                (&["status", "active"], "status", json!("active")),
+                (&["status", "dropped"], "status", json!("dropped")),
             ],
         ),
         (
@@ -500,6 +502,47 @@ async fn each_change_says_what_it_did() {
 
         assert_eq!(run.exit, 0, "{run:?}");
         assert_eq!(run.stdout, format!("{says}\nId: {id}\n"));
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_project_names_the_open_actions_that_went_with_it() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    for (titles, says) in [
+        (&[] as &[&str], ""),
+        (&["Buy shoes"], ", with 1 Action"),
+        (&["Easy run", "Long run"], ", with 2 Actions"),
+    ] {
+        let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+        let add = |title: &&str| {
+            let added = life.json(&["action", "add", title, "--project", &project]);
+            id_of(&added, "action")
+        };
+        let mut open: Vec<String> = titles.iter().map(add).collect();
+        let done = add(&"Pick a plan");
+        life.json(&["action", "complete", &done]);
+        let status = ["project", "status", &project, "dropped"];
+
+        let mut dropped = life.json(&status);
+
+        let ids = dropped["dropped"]["action_ids"].as_array_mut().unwrap();
+        ids.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+        open.sort();
+        assert_eq!(*ids, open);
+        let listed = life.json(&["project", "list", "--status", "dropped"]);
+        let listed = listed["projects"].as_array().unwrap();
+        assert!(listed.iter().any(|one| one["id"] == project));
+
+        // Started again, it has none of them until each is reopened.
+        life.json(&["project", "status", &project, "active"]);
+        for id in &open {
+            life.json(&["action", "reopen", id]);
+        }
+        let run = life.run(&status);
+        let now = format!("The Project \"Build a base\" is dropped now{says}.");
+        assert_eq!(run.stdout, format!("{now}\nId: {project}\n"));
     }
 }
 

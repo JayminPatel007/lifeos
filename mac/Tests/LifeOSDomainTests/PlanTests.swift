@@ -384,6 +384,7 @@ private struct World {
     #expect(step([held], [bare, paused]) == .setDays(bare))
     #expect(step([held], [paused]) == .activate(held))
     #expect(step([project("done", "2027-01-30", .completed)], [paused]) == .resume(paused))
+    #expect(step([project("gone", "2027-01-30", .dropped)]) == .addProject)
     #expect(step() == .addProject)
     #expect(w.life(projects: [project("other", "2027-02-01", .active)]).nextStep(for: w.sleep) == .addProject)
 }
@@ -798,14 +799,15 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
         alignment: Alignment(
             aspirations: [world.health, world.home], goals: [dropped, world.run, world.sleep],
             projects: [
-                project("Late", thursday.adding(20)), project("Finished", thursday.adding(-5), .completed),
+                project("Let go", thursday.adding(-9), .dropped), project("Late", thursday.adding(20)),
+                project("Finished", thursday.adding(-5), .completed),
                 project("Early", thursday.adding(10)),
             ],
             routines: [routine]),
         actions: [])
     let plan = AspirationPlan(life, world.health)
     #expect(plan.goals.map(\.goal.title) == ["Sleep", "Run", "Swim"])
-    #expect(plan.goals[1].children.map(\.title) == ["Early", "Late", "Finished", "Jog"])
+    #expect(plan.goals[1].children.map(\.title) == ["Early", "Late", "Finished", "Let go", "Jog"])
     #expect(AspirationPlan(life, world.home).goals.isEmpty)
 }
 

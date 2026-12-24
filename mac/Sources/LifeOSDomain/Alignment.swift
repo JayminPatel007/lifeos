@@ -99,13 +99,14 @@ public struct Goal: Identifiable, Equatable, Sendable {
 
 public struct Project: Identifiable, Equatable, Sendable {
     public enum Status: Sendable {
-        case planned, active, onHold, completed
+        case planned, active, onHold, completed, dropped
         public var name: String {
             switch self {
             case .planned: "Planned"
             case .active: "Active"
             case .onHold: "On hold"
             case .completed: "Completed"
+            case .dropped: "Dropped"
             }
         }
     }
@@ -118,11 +119,16 @@ public struct Project: Identifiable, Equatable, Sendable {
         (self.id, self.goal, self.title, self.target, self.status) = (id, goal, title, target, status)
     }
     public var isActive: Bool { status == .active }
+    /// Completed or dropped.
+    public var isOver: Bool { status == .completed || status == .dropped }
     public var changes: [Change<Status>] {
-        switch status {
-        case .planned: [Change(verb: "Activate", status: .active), Change(verb: "Hold", status: .onHold)]
-        case .active: [Change(verb: "Hold", status: .onHold), Change(verb: "Complete", status: .completed)]
-        case .onHold, .completed: [Change(verb: "Activate", status: .active)]
+        let activate = Change(verb: "Activate", status: Status.active), hold = Change(verb: "Hold", status: Status.onHold)
+        let drop = Change(verb: "Drop", status: Status.dropped)
+        return switch status {
+        case .planned: [activate, hold, drop]
+        case .active: [hold, Change(verb: "Complete", status: .completed), drop]
+        case .onHold: [activate, drop]
+        case .completed, .dropped: [activate]
         }
     }
 }

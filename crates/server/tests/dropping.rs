@@ -1,24 +1,38 @@
-//! Dropping a Goal, and taking the drop back, through the real `server` binary
+//! Dropping a Goal or a Project, and taking the drop back, through the real `server` binary
 //! and the gRPC client only.
 
 mod common;
 
+use std::time::{Duration, Instant};
+
 use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
+use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
+use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    CreateAspirationRequest, CreateGoalRequest, DropGoalRequest, DropGoalResponse, Dropped,
-    DroppedGoal, GoalStatus, ListAlignmentRequest, SetGoalStatusRequest, TakeBackDropRequest,
+    CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
+    CreateProjectRequest, DropActionRequest, DropGoalRequest, DropGoalResponse, DropProjectRequest,
+    DropProjectResponse, Dropped, DroppedGoal, GetDailyEntryRequest, GoalStatus,
+    ListActionsRequest, ListAlignmentRequest, Priority, ProjectStatus, SaveDailyEntryRequest,
+    SetGoalStatusRequest, SetProjectStatusRequest, TakeBackDropRequest,
 };
+use sqlx::migrate::Migrate;
+use sqlx::{Connection, PgConnection};
 use tonic::transport::Channel;
 use tonic::{Code, Status};
 use uuid::Uuid;
 
+/// The day of each drop here.
+const TODAY: &str = "2027-01-28";
+
 /// A server with one Life Aspiration.
 struct Rig {
     alignment: AlignmentServiceClient<Channel>,
+    focus: FocusServiceClient<Channel>,
+    cycles: CycleServiceClient<Channel>,
     aspiration: String,
     _server: ServerProcess,
-    _db: TestDatabase,
+    db: TestDatabase,
 }
 
 impl Rig {
@@ -26,7 +40,9 @@ impl Rig {
         let db = TestDatabase::create().await;
         let server = ServerProcess::start(&db.url());
         let url = format!("http://{}", server.addr);
-        let mut alignment = AlignmentServiceClient::connect(url).await.unwrap();
+        let mut alignment = AlignmentServiceClient::connect(url.clone()).await.unwrap();
+        let focus = FocusServiceClient::connect(url.clone()).await.unwrap();
+        let cycles = CycleServiceClient::connect(url).await.unwrap();
         let aspiration = new_id();
         let request = CreateAspirationRequest {
             id: aspiration.clone(),
@@ -36,9 +52,11 @@ impl Rig {
         alignment.create_aspiration(request).await.unwrap();
         Rig {
             alignment,
+            focus,
+            cycles,
             aspiration,
             _server: server,
-            _db: db,
+            db,
         }
     }
 
@@ -82,6 +100,112 @@ impl Rig {
             dropped: Some(dropped.clone()),
         };
         self.alignment.take_back_drop(request).await.map(drop)
+    }
+
+    async fn project(&mut self, goal: &str, status: ProjectStatus) -> String {
+        let id = new_id();
+        let request = CreateProjectRequest {
+            id: id.clone(),
+            goal_id: goal.to_owned(),
+            title: "Build a base".into(),
+            target: "2027-03-31".into(),
+        };
+        self.alignment.create_project(request).await.unwrap();
+        let steps: &[ProjectStatus] = match status {
+            ProjectStatus::Planned => &[],
+            ProjectStatus::Completed => &[ProjectStatus::Active, ProjectStatus::Completed],
+            _ => &[status],
+        };
+        for step in steps {
+            self.set_project(&id, *step).await.unwrap();
+        }
+        id
+    }
+
+    async fn set_project(&mut self, id: &str, status: ProjectStatus) -> Result<(), Status> {
+        let request = SetProjectStatusRequest {
+            project_id: id.to_owned(),
+            status: status.into(),
+        };
+        self.alignment.set_project_status(request).await.map(drop)
+    }
+
+    async fn drop_project(&mut self, id: &str) -> Result<DropProjectResponse, Status> {
+        let request = DropProjectRequest {
+            project_id: id.to_owned(),
+            today: TODAY.into(),
+        };
+        let reply = self.alignment.drop_project(request).await?;
+        Ok(reply.into_inner())
+    }
+
+    async fn action(&mut self, project: &str, do_date: &str) -> String {
+        let id = new_id();
+        let request = CreateActionRequest {
+            id: id.clone(),
+            title: "Easy run".into(),
+            do_date: do_date.into(),
+            priority: Priority::P1.into(),
+            project_id: Some(project.to_owned()),
+            neurobit_id: None,
+        };
+        self.focus.create_action(request).await.unwrap();
+        id
+    }
+
+    async fn star(&mut self, day: &str, ids: &[&String]) {
+        let entry = self
+            .cycles
+            .get_daily_entry(GetDailyEntryRequest { date: day.into() });
+        let entry = entry.await.unwrap().into_inner().daily_entry.unwrap();
+        let request = SaveDailyEntryRequest {
+            date: day.into(),
+            success_ids: ids.iter().map(|id| id.to_string()).collect(),
+            reflection: entry.reflection,
+            expected_version: entry.version,
+        };
+        self.cycles.save_daily_entry(request).await.unwrap();
+    }
+
+    async fn stars(&mut self, day: &str) -> Vec<String> {
+        let entry = self
+            .cycles
+            .get_daily_entry(GetDailyEntryRequest { date: day.into() });
+        entry
+            .await
+            .unwrap()
+            .into_inner()
+            .daily_entry
+            .unwrap()
+            .success_ids
+    }
+
+    /// Everything that a drop can touch, to compare before and after.
+    async fn everything(&mut self) -> String {
+        let all = self.alignment.list_alignment(ListAlignmentRequest {});
+        let all = all.await.unwrap().into_inner();
+        let days = ListActionsRequest {
+            from: "2027-01-01".into(),
+            to: "2027-12-31".into(),
+        };
+        let mut actions = self
+            .focus
+            .list_actions(days)
+            .await
+            .unwrap()
+            .into_inner()
+            .actions;
+        actions.sort_by(|a, b| a.id.cmp(&b.id));
+        let stars = [self.stars("2027-01-27").await, self.stars(TODAY).await];
+        format!(
+            "{:#?}\n{:#?}\n{actions:#?}\n{stars:#?}",
+            all.goals, all.projects
+        )
+    }
+
+    async fn sql(&self, statement: &'static str) {
+        let mut sql = PgConnection::connect(&self.db.url()).await.unwrap();
+        sqlx::raw_sql(statement).execute(&mut sql).await.unwrap();
     }
 
     async fn goal_status(&mut self, id: &str) -> GoalStatus {
@@ -151,8 +275,198 @@ async fn a_drop_the_rules_do_not_allow_is_refused() {
             goal_id: goal.clone(),
             status: GoalStatus::Completed.into(),
         }),
+        ..Dropped::default()
     };
     let refused = rig.take_back(&forged).await.unwrap_err();
     assert_eq!(refused.code(), Code::FailedPrecondition);
     assert_eq!(rig.goal_status(&goal).await, GoalStatus::Dropped);
+}
+
+#[tokio::test]
+async fn a_project_and_its_open_actions_come_back_as_they_were() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    for before in [
+        ProjectStatus::Planned,
+        ProjectStatus::Active,
+        ProjectStatus::OnHold,
+    ] {
+        let project = rig.project(&goal, before).await;
+        let missed = rig.action(&project, "2027-01-27").await;
+        let first = rig.action(&project, TODAY).await;
+        let last = rig.action(&project, TODAY).await;
+        let later = rig.action(&project, "2027-02-03").await;
+        let (done, gone) = (
+            rig.action(&project, TODAY).await,
+            rig.action(&project, TODAY).await,
+        );
+        let sibling = rig.project(&goal, ProjectStatus::Active).await;
+        let other = rig.action(&sibling, TODAY).await;
+        rig.star("2027-01-27", &[&missed]).await;
+        rig.star(TODAY, &[&first, &other, &last]).await;
+        let complete = CompleteActionRequest {
+            id: done,
+            on: TODAY.into(),
+        };
+        rig.focus.complete_action(complete).await.unwrap();
+        let drop_one = DropActionRequest {
+            id: gone,
+            on: TODAY.into(),
+        };
+        rig.focus.drop_action(drop_one).await.unwrap();
+        let was = rig.everything().await;
+
+        let reply = rig.drop_project(&project).await.unwrap();
+
+        assert_eq!(reply.project.unwrap().status(), ProjectStatus::Dropped);
+        let dropped = reply.dropped.unwrap();
+        let mut went: Vec<_> = (dropped.actions.iter())
+            .map(|action| (action.action_id.clone(), action.star))
+            .collect();
+        went.sort();
+        let mut expected = vec![
+            (missed.clone(), None),
+            (first, Some(0)),
+            (last, Some(2)),
+            (later, None),
+        ];
+        expected.sort();
+        assert_eq!(went, expected);
+        assert_eq!(rig.stars(TODAY).await, [other]);
+        assert_eq!(
+            rig.stars("2027-01-27").await,
+            [missed],
+            "that day has passed"
+        );
+        let again = rig.drop_project(&project).await.unwrap().dropped.unwrap();
+        assert_eq!(again, Dropped::default(), "a second drop drops nothing");
+
+        rig.take_back(&dropped).await.unwrap();
+        let now = rig.everything().await;
+        assert_eq!(now, was);
+        rig.take_back(&dropped).await.unwrap();
+        assert_eq!(rig.everything().await, was, "a retry changes nothing");
+        // The next round has the days to itself.
+        rig.star("2027-01-27", &[]).await;
+        rig.star(TODAY, &[]).await;
+    }
+}
+
+#[tokio::test]
+async fn a_project_status_that_cannot_be_dropped_is_refused() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    let done = rig.project(&goal, ProjectStatus::Completed).await;
+
+    let refused = rig.drop_project(&done).await.unwrap_err();
+    assert_eq!(refused.code(), Code::FailedPrecondition);
+    let refused = rig.drop_project(&new_id()).await.unwrap_err();
+    assert_eq!(refused.code(), Code::NotFound);
+    let refused = rig.set_project(&done, ProjectStatus::Dropped).await;
+    assert_eq!(refused.unwrap_err().code(), Code::InvalidArgument);
+
+    // Started again, it is Active, and no longer comes back with an undo.
+    let project = rig.project(&goal, ProjectStatus::OnHold).await;
+    let dropped = rig.drop_project(&project).await.unwrap().dropped.unwrap();
+    rig.set_project(&project, ProjectStatus::Active)
+        .await
+        .unwrap();
+    let active = rig.everything().await;
+    rig.take_back(&dropped).await.unwrap();
+    assert_eq!(rig.everything().await, active);
+}
+
+#[tokio::test]
+async fn a_drop_that_fails_midway_changes_nothing() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    let project = rig.project(&goal, ProjectStatus::Active).await;
+    let action = rig.action(&project, TODAY).await;
+    rig.star(TODAY, &[&action]).await;
+    // The Actions are written after the entry and the Project.
+    rig.sql(
+        "CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql \
+         AS $$ BEGIN RAISE EXCEPTION 'the disk is full'; END $$; \
+         CREATE TRIGGER fail BEFORE UPDATE ON actions FOR EACH ROW EXECUTE FUNCTION fail()",
+    )
+    .await;
+    let was = rig.everything().await;
+    let failed = rig.drop_project(&project).await.unwrap_err();
+    assert_eq!(failed.code(), Code::Internal);
+    assert_eq!(rig.everything().await, was);
+
+    rig.sql("ALTER TABLE actions DISABLE TRIGGER fail").await;
+    let dropped = rig.drop_project(&project).await.unwrap().dropped.unwrap();
+    rig.sql("ALTER TABLE actions ENABLE TRIGGER fail").await;
+    let was = rig.everything().await;
+    let failed = rig.take_back(&dropped).await.unwrap_err();
+    assert_eq!(failed.code(), Code::Internal);
+    assert_eq!(rig.everything().await, was);
+}
+
+/// The client gives up after 2 seconds.
+#[tokio::test]
+async fn a_project_with_a_thousand_actions_drops_within_the_time_of_a_request() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    let project = rig.project(&goal, ProjectStatus::Active).await;
+    rig.action(&project, TODAY).await;
+    rig.sql(
+        "INSERT INTO actions (id, title, do_date, priority, project_id) \
+         SELECT gen_random_uuid(), title, do_date + n, priority, project_id \
+         FROM actions, generate_series(1, 999) n",
+    )
+    .await;
+
+    let started = Instant::now();
+    let dropped = rig.drop_project(&project).await.unwrap().dropped.unwrap();
+    rig.take_back(&dropped).await.unwrap();
+
+    assert_eq!(dropped.actions.len(), 1000);
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(2), "both took {took:?}");
+}
+
+/// The Projects from before the migration keep their statuses.
+#[tokio::test]
+async fn the_dropped_project_migration_keeps_what_was_stored_before_it() {
+    static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+    let db = TestDatabase::create().await;
+    let mut sql = PgConnection::connect(&db.url()).await.unwrap();
+    let table = &MIGRATOR.table_name;
+    sql.ensure_migrations_table(table).await.unwrap();
+    for migration in MIGRATOR.iter().filter(|m| m.version < 24) {
+        sql.apply(table, migration).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO life_aspirations (id, title, why, activity) \
+         VALUES (gen_random_uuid(), 'Health', '', 'active'); \
+         INSERT INTO goals (id, aspiration_id, title, target, status, created_on) \
+         SELECT gen_random_uuid(), id, 'Run', '2027-06-30', 'dropped', '2027-01-04' \
+         FROM life_aspirations; \
+         INSERT INTO projects (id, goal_id, title, target, status) \
+         SELECT gen_random_uuid(), g.id, s, '2027-06-30', s FROM goals g, \
+         unnest(ARRAY['planned', 'active', 'on_hold', 'completed']) s",
+    )
+    .execute(&mut sql)
+    .await
+    .unwrap();
+
+    let server = ServerProcess::start(&db.url());
+    let url = format!("http://{}", server.addr);
+    let mut alignment = AlignmentServiceClient::connect(url).await.unwrap();
+    let all = alignment.list_alignment(ListAlignmentRequest {}).await;
+
+    let projects = all.unwrap().into_inner().projects;
+    let mut kept: Vec<_> = (projects.iter())
+        .map(|project| (project.title.as_str(), project.status()))
+        .collect();
+    kept.sort();
+    let expected = [
+        ("active", ProjectStatus::Active),
+        ("completed", ProjectStatus::Completed),
+        ("on_hold", ProjectStatus::OnHold),
+        ("planned", ProjectStatus::Planned),
+    ];
+    assert_eq!(kept, expected);
 }

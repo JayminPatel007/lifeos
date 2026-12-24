@@ -62,7 +62,7 @@ public final class AppStore {
         case actions([Part], entry: DailyEntry? = nil)
         /// The value that a Tracker had on a day, if any, before another took its place.
         case value(TrackedValue?, Tracker, Day)
-        /// A dropped Goal, and what brings it back.
+        /// A dropped Goal or Project, and what brings it back with all that went along.
         case drop(Dropped, Node)
     }
     /// Says where something went that left its place.
@@ -700,7 +700,7 @@ public final class AppStore {
     /// Whether the open screen shows what `step` brings back.
     private func isOnScreen(_ step: Step) -> Bool {
         switch (place, step) {
-        // A dropped Goal has left the cards of Day too.
+        // What was dropped has left Day too.
         case (.day, _), (.aspiration, .drop): true
         default: false
         }
@@ -769,7 +769,9 @@ public final class AppStore {
     private func takeBack(_ dropped: Dropped, _ node: Node) async -> ServerRefusal? {
         closePanels()
         (notice, self.node) = (nil, node)
-        let refusal = await save(node.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.takeBack(dropped) }
+        let refusal = await save(node.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.takeBack(dropped)
+        }
         stepNumber += 1
         if let refusal {
             // Day has no row that could say it.
@@ -1081,12 +1083,26 @@ public final class AppStore {
 
     /// Drops a Goal, so that ⌘Z can bring it back.
     func drop(_ goal: Goal) async {
-        forgetTyping()
-        var dropped: Dropped?
-        await save(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in dropped = try await repository.drop(goal.id) }
-        guard let dropped, !dropped.isEmpty else { return }
-        remember(.drop(dropped, .goal(goal.id)))
-        say("Dropped", canUndo: true)
+        await drop(.goal(goal.id)) { (repository, _) async throws(ServerRefusal) in try await repository.drop(goal.id) }
+    }
+    /// Drops a Project with its open Actions, so that ⌘Z can bring all of them back.
+    func drop(_ project: Project) async {
+        await drop(.project(project.id)) { (repository, today) async throws(ServerRefusal) in
+            try await repository.drop(project.id, on: today)
+        }
+    }
+    /// In turn, because it can take stars, which changes days that may be being saved.
+    private func drop(_ node: Node, _ work: @escaping (LifeOSRepository, Day) async throws(ServerRefusal) -> Dropped) async {
+        await inTurn { [self] in
+            forgetTyping()
+            var dropped = Dropped()
+            let refusal = await save(node.uuid) { (repository, today) async throws(ServerRefusal) in
+                dropped = try await work(repository, today)
+            }
+            guard refusal == nil, !dropped.isEmpty else { return }
+            remember(.drop(dropped, node))
+            say(dropped.summary, canUndo: true)
+        }.value
     }
 
     // MARK: DuoCycles, Trackers, and NeuroBits
