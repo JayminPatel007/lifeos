@@ -4,10 +4,13 @@
 # touch neither the development nor the installed data.
 #
 #   scripts/user-test.sh setup                     check this Mac, build, and print a new run's name
-#   scripts/user-test.sh open <run>/<name> [empty] [later=<days>] [light] [terminal]
+#   scripts/user-test.sh open <run>/<name> [empty] [life=<life>] [later=<days>] [light] [terminal] [agent]
 #                                                  start a session. It has the sample life, on the day that
 #                                                  life is written for, in the dark theme, unless told otherwise.
-#                                                  A terminal session has the lifeos command and no window
+#                                                  life=crowded has more to do than hours, and life=long nine
+#                                                  months of history. A terminal session has the lifeos command
+#                                                  and no window. An agent session is a terminal in which --prod
+#                                                  means the session, so that the lifeos skill works as written
 #   scripts/user-test.sh help                      the commands for using the app
 #   scripts/user-test.sh close <run>[/<name>]      stop the sessions and drop their databases
 #   scripts/user-test.sh publish <run> <name>/<number>...
@@ -31,6 +34,7 @@ scripts/user-test.sh <command> <run>/<name> [arguments]
   scroll down|up|left|right [area]
   reopen                        quit the app and open it again
   next-day                      quit the app and open it the next morning
+  skip <days>                   the same, that many days later, up to 28
 
 Every command prints a screenshot's path, then what can be named on the window. An action is a
 press, fill, type, key, or scroll. Hovering, dragging, and clicking at a point are not possible.
@@ -39,6 +43,7 @@ In a terminal session there is no window, and these are the only commands:
 
   run <arguments>               run lifeos with these arguments, such as: run <run>/<name> --help
   next-day                      go on to the next morning
+  skip <days>                   go on that many days, up to 28
 
 It prints what lifeos printed, and its exit code. Each run is an action.
 HELP
@@ -119,12 +124,20 @@ look() {
   "$bin/AppSession" "$(cat "$dir/app.pid")" "$dir/snapshot.png" look "$shot"
 }
 
+advance() { # <days>
+  [[ $1 =~ ^[1-9][0-9]?$ ]] && (($1 <= 28)) || die "skip takes a number of days, from 1 to 28"
+  date -j -v+"$1"d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"
+  mv "$dir/today.new" "$dir/today"
+}
+
 run_cli() { # <arguments>
-  local count word output code=0
+  local count word output code=0 words=()
   count=$(cat "$dir/actions.count")
   ((count < ${USER_TEST_ACTIONS:-60})) || die "that was the last action. Write your report."
   # The session chooses its server and its day, so nothing can reach the user's own data.
   for word in "$@"; do
+    [[ $word != --prod || ! -f $dir/agent ]] || continue
+    words+=("$word")
     case $word in
     --prod | --dev | --server | --server=* | --today | --today=*)
       die "leave out ${word%%=*}. This session has its own server and day." ;;
@@ -132,20 +145,23 @@ run_cli() { # <arguments>
   done
   echo $((count + 1)) >"$dir/actions.count"
   { printf '%s' "$((count + 1)). lifeos"; [[ $# -eq 0 ]] || printf ' "%s"' "$@"; echo; } >>"$dir/log.txt"
-  output=$("$bin/cli/lifeos" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" "$@" </dev/null 2>&1) || code=$?
+  output=$("$bin/cli/lifeos" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" ${words[@]+"${words[@]}"} </dev/null 2>&1) || code=$?
   { [[ -z $output ]] || sed 's/^/    /' <<<"$output"; echo "    exit $code"; } >>"$dir/log.txt"
   today_line
   [[ -z $output ]] || printf '%s\n' "$output"
   echo "exit $code"
 }
 
-open_session() { # [empty] [later=<days>] [light] [terminal]
-  local word data=sample later=0 theme=dark terminal=""
+open_session() { # [empty] [life=<life>] [later=<days>] [light] [terminal] [agent]
+  local word life=month later=0 theme=dark terminal="" agent=""
   for word in "$@"; do
     case $word in
-    empty) data=empty ;;
+    empty) life="" ;;
+    life=month | life=crowded | life=long) life=${word#life=} ;;
+    life=*) die "life= takes month, crowded, or long" ;;
     light) theme=light ;;
     terminal) terminal=yes ;;
+    agent) terminal=yes agent=yes ;;
     later=*)
       later=${word#later=}
       [[ $later =~ ^[0-9]{1,3}$ ]] || die "later= takes a number of days"
@@ -158,6 +174,7 @@ open_session() { # [empty] [later=<days>] [light] [terminal]
   [[ -z $terminal || -x $bin/cli/lifeos ]] || die "this checkout has no lifeos command, so there is no terminal session. See issue #157."
   mkdir -p "$dir/shots"
   [[ -z $terminal ]] || touch "$dir/terminal"
+  [[ -z $agent ]] || touch "$dir/agent"
   db="lifeos_user_test_$(echo "$session" | tr -- '-/' '__')"
   sql "CREATE DATABASE $db"
   echo "$db" >"$dir/database"
@@ -177,7 +194,7 @@ open_session() { # [empty] [later=<days>] [light] [terminal]
   done
   [[ -n $port ]] || die "the server did not start: $(cat "$dir/server.log")"
   echo "$port" >"$dir/port"
-  [[ $data == empty ]] || "$bin/AppSession" seed "$port" "$(cat "$dir/today")"
+  [[ -z $life ]] || "$bin/AppSession" seed "$port" "$(cat "$dir/today")" "$life"
   date -j -v+"$later"d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"
   mv "$dir/today.new" "$dir/today"
   echo "open${*:+ $*}" >"$dir/log.txt"
@@ -258,13 +275,12 @@ if [[ $command == open ]]; then open_session "$@"; exit; fi
 if is_terminal; then
   case $command in
   run) run_cli "$@" ;;
-  next-day)
-    date -j -v+1d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"
-    mv "$dir/today.new" "$dir/today"
-    echo "$command" >>"$dir/log.txt"
+  next-day | skip)
+    if [[ $command == skip ]]; then advance "${1:-}"; else advance 1; fi
+    echo "$command${1:+ $1}" >>"$dir/log.txt"
     today_line
     ;;
-  *) die "$session is a terminal, with no window. It has run and next-day." ;;
+  *) die "$session is a terminal, with no window. It has run, next-day, and skip." ;;
   esac
   exit
 fi
@@ -272,11 +288,13 @@ fi
 case $command in
 look) look ;;
 run) die "$session is a window, with no terminal" ;;
-reopen | next-day)
+reopen | next-day | skip)
+  case $command in
+  next-day) advance 1 ;;
+  skip) advance "${1:-}" ;;
+  esac
   stop "$dir/app.pid" "$bin/LifeOS"
-  [[ $command == reopen ]] || date -j -v+1d -f %Y-%m-%d "$(cat "$dir/today")" +%Y-%m-%d >"$dir/today.new"
-  [[ $command == reopen ]] || mv "$dir/today.new" "$dir/today"
-  echo "$command" >>"$dir/log.txt"
+  echo "$command${1:+ $1}" >>"$dir/log.txt"
   start_app
   look
   ;;

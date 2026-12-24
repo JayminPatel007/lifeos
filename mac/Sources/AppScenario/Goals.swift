@@ -115,21 +115,21 @@ extension Scenario {
         try app.press("Tracker")
         try app.press("Ran")
         try app.press("Save")
-        try app.see("Ran 3 of 4 days in the last 4 weeks")
+        try app.see("Ran 12 of 19 days in the last 4 weeks")
         let ran = try await life().trackers.first { $0.name == "Ran" }!
         try check(try await goal("Speak Spanish with Lucia")?.tracker == ran.id, "the Goal to name its Tracker")
         try await repository.save(ran.with(isArchived: true))
         try app.press("Overview")
         try app.press("Money without worry")
         try app.press("Goal Speak Spanish with Lucia, Active")
-        try app.see("Ran, archived, 3 of 4 days in the last 4 weeks")
+        try app.see("Ran, archived, 12 of 19 days in the last 4 weeks")
         try app.press("Edit, Speak Spanish with Lucia")
         try app.press("Tracker")
         // Offered here only because the Goal has it.
         try app.see("Ran, archived")
         try app.press("No Tracker")
         try app.press("Save")
-        try app.gone("Ran, archived, 3 of 4 days in the last 4 weeks")
+        try app.gone("Ran, archived, 12 of 19 days in the last 4 weeks")
         try await stored("no Tracker for it") { try await goal("Speak Spanish with Lucia")?.tracker == nil }
 
         print("one order of Goals")
