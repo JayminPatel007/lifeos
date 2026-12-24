@@ -687,7 +687,7 @@ The first tab. It has no time strip.
 
 - **Purpose** at 26, at most 900 wide. **Edit** opens it.
 - **Pillars** in one line, 30 high, as plain text at weight 600, because they cannot be pressed. **Edit** opens them with the Purpose.
-- **Life Aspirations**, 58 high each: title, why it matters, active Goals, and "2 to fix", "Nothing left out", or "Inactive". "2 to fix" opens the list of them.
+- **Life Aspirations**, 58 high each: title, why it matters, active Goals, and "2 to fix", "Nothing left out", or "Inactive". "2 to fix" is the count on its tab, and opens the list of them. An active one with no active Goal has that to fix, so "Inactive" is only for one that you made inactive.
 - **New Life Aspiration**, with a title and why it matters. Enter creates it.
 
 **Editing Purpose and Pillars.** A 560 wide dialog titled "Purpose and Pillars". A three-line text area for the Purpose, then one field per Pillar with an × at its right, and **Add Pillar**, which is hidden at six. The hint is "Two to six work best." Buttons are **Cancel** and **Save**. Errors go under the Pillar: "A Pillar is required", "Already a Pillar", "Longer than 60 characters".

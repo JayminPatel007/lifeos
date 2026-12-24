@@ -150,7 +150,7 @@ struct OverviewScreen: View {
         let active = life.alignment.goals.count { $0.aspiration == aspiration.id && $0.isActive }
         let scope = Gap.Scope.aspiration(aspiration.id), found = life.gaps(scope), gaps = found.count
         let goals = active == 0 ? "No active Goal" : "\(active) active Goal\(active == 1 ? "" : "s")"
-        let state = active == 0 ? "Inactive" : gaps == 0 ? "Nothing left out" : "\(gaps) to fix"
+        let state = gaps > 0 ? "\(gaps) to fix" : aspiration.isActive ? "Nothing left out" : "Inactive"
         return Hovering { hovering in
             PlainButton("\(aspiration.title), \(goals), \(state)") { store.go(.aspiration(aspiration.id)) } label: {
                 HStack(spacing: 16) {
@@ -162,7 +162,7 @@ struct OverviewScreen: View {
                     }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     Text(goals).foregroundStyle(active == 0 ? theme.attention : theme.text2)
                         .frame(width: 130, alignment: .leading)
-                    Text(gaps > 0 && active > 0 ? "" : state).foregroundStyle(theme.text3).frame(width: 130, alignment: .leading)
+                    Text(gaps > 0 ? "" : state).foregroundStyle(theme.text3).frame(width: 130, alignment: .leading)
                     Icon(glyph: .right).frame(width: 16)
                 }
                 .frame(height: 57).background(hovering ? theme.panel : .clear)
@@ -170,7 +170,7 @@ struct OverviewScreen: View {
             }
             // Beside the row's own button, because a button inside another cannot be pressed.
             .overlay(alignment: .trailing) {
-                if gaps > 0, active > 0 {
+                if gaps > 0 {
                     GapCount(
                         store: store, gaps: found, scope: scope, text: state, name: "What to fix in \(aspiration.title)"
                     )

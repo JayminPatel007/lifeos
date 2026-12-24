@@ -44,6 +44,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- In **Overview**, a Life Aspiration with no active Goal says “1 to fix”, as its tab does, and the count opens what to fix. Before, the row said “Inactive”. ([#193])
 - A Life Aspiration’s screen and **DuoCycle** count what is left to do in the same way, and name what is overdue: “and 2 more, 1 overdue”. Before, **DuoCycle** left out the overdue one, and what is planned after its eight weeks. ([#192])
 - **Week** keeps the Actions of a Goal that you completed or dropped, in a row that says “Completed, 7 done”. Before, the row went, and took what you did that week with it. A Goal that is not started has a row too in a week with Actions for it. ([#228])
 - When you complete an Action of a coming day, the app says “Done today. It is in today’s list.” Before, it said “Done on today” and did not say where the Action went. ([#180])
@@ -321,6 +322,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#190]: https://github.com/JayminPatel007/lifeos/issues/190
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#192]: https://github.com/JayminPatel007/lifeos/issues/192
+[#193]: https://github.com/JayminPatel007/lifeos/issues/193
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#195]: https://github.com/JayminPatel007/lifeos/issues/195
 [#196]: https://github.com/JayminPatel007/lifeos/issues/196
