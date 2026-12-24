@@ -141,6 +141,12 @@ extension GRPCRepository {
         }
     }
 
+    public func setNote(_ note: String, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionNote(.with { ($0.id, $0.note) = (action.text, note) }, options: Self.options)
+        }
+    }
+
     public func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) {
         try await ask {
             _ = try await focus.linkAction(

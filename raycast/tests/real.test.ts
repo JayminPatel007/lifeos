@@ -52,6 +52,7 @@ test("an Action with an odd title and a Project comes back as it was sent", asyn
       title: ODD_TITLE,
       do_date: "2027-01-10",
       time: null,
+      note: "",
       priority: "urgent",
       timing: "backlog",
       starred: false,

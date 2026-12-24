@@ -72,6 +72,7 @@ async fn a_retried_create_returns_the_stored_action_and_stores_it_once() {
             topic_ids: vec![],
             time: None,
             neurobit_id: None,
+            ..Action::default()
         }
     );
     let view = list(&mut focus, TODAY).await;

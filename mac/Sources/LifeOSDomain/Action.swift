@@ -27,6 +27,13 @@ public struct Action: Identifiable, Equatable, Sendable {
         case routine(RecordID<Routine>)
     }
 
+    /// What an Action can hold beside its plan. A new one has none of it.
+    public struct Details: Equatable, Sendable {
+        /// Over any number of lines, or empty.
+        public var note = ""
+        public init() {}
+    }
+
     public let id: RecordID<Action>
     public let title: Title
     public let doDate: Day
@@ -41,17 +48,20 @@ public struct Action: Identifiable, Equatable, Sendable {
     public let time: TimeOfDay?
     /// The days that passed with it still open on them, before it was moved.
     public let passedDays: Set<Day>
+    public let details: Details
     /// A Routine will store it when its day comes. Until then nothing can change it.
     public let isExpected: Bool
 
     public init(
         id: RecordID<Action> = RecordID(), title: Title, doDate: Day, priority: Priority,
         completedOn: Day? = nil, droppedOn: Day? = nil, link: Link = .none, neuroBit: RecordID<NeuroBit>? = nil,
-        topics: [RecordID<Topic>] = [], time: TimeOfDay? = nil, passedDays: Set<Day> = []
+        topics: [RecordID<Topic>] = [], time: TimeOfDay? = nil, passedDays: Set<Day> = [],
+        details: Details = Details()
     ) {
         (self.id, self.title, self.doDate, self.priority, self.completedOn, self.link, self.topics) =
             (id, title, doDate, priority, completedOn, link, topics)
         (self.droppedOn, self.neuroBit, self.time, self.passedDays) = (droppedOn, neuroBit, time, passedDays)
+        self.details = details
         isExpected = false
     }
 
@@ -61,8 +71,11 @@ public struct Action: Identifiable, Equatable, Sendable {
         id = routine.id.expectedAction(on: day)
         (self.title, doDate, priority, completedOn, droppedOn) = (title, day, .p2, nil, nil)
         (link, neuroBit, topics, time, passedDays, isExpected) = (.routine(routine.id), nil, [], nil, [], true)
+        details = Details()
     }
 
+    /// What it says beside its title.
+    public var note: String { details.note }
     public var isDone: Bool { completedOn != nil }
     public var isDropped: Bool { droppedOn != nil }
     public var isOpen: Bool { !isDone && !isDropped }
@@ -94,7 +107,7 @@ public struct Action: Identifiable, Equatable, Sendable {
         Action(
             id: id, title: title, doDate: day, priority: priority, completedOn: completedOn, droppedOn: droppedOn,
             link: link, neuroBit: neuroBit, topics: topics, time: time,
-            passedDays: passedDays.union(doDate < today ? [doDate] : []).subtracting([day]))
+            passedDays: passedDays.union(doDate < today ? [doDate] : []).subtracting([day]), details: details)
     }
 }
 

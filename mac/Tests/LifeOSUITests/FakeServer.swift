@@ -136,11 +136,18 @@ extension FakeServer: ActionRepository {
     func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal) {
         await arrive(.rename)
         if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
-        try change(id) { Action(id: id, title: title, doDate: $0.doDate, priority: $0.priority, time: $0.time) }
+        try change(id) { Action(id: id, title: title, doDate: $0.doDate, priority: $0.priority, time: $0.time, details: $0.details) }
     }
     func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal) { throw refusal }
     func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) {
-        try change(action) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: time) }
+        try change(action) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: time, details: $0.details) }
+    }
+    func setNote(_ note: String, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try change(action) {
+            var details = $0.details
+            details.note = note
+            return Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: $0.time, details: details)
+        }
     }
     private func change(_ id: RecordID<Action>, _ edit: (Action) -> Action) throws(ServerRefusal) {
         guard let index = actions.firstIndex(where: { $0.id == id }) else { throw refusal }

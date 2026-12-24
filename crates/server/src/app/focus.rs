@@ -223,6 +223,15 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Replaces the note, whatever the state of the Action.
+    pub async fn set_action_note(&self, id: ActionId, note: &str) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.set_note(note);
+            Ok(())
+        })
+        .await
+    }
+
     /// Sets or clears the time of day, on an open or a done Action.
     pub async fn set_action_time(
         &self,
@@ -377,6 +386,7 @@ mod tests {
         ActionLink,
         Option<NeuroBitId>,
         Option<TimeOfDay>,
+        String,
     ) {
         (
             a.title().clone(),
@@ -386,6 +396,7 @@ mod tests {
             a.link(),
             a.neurobit(),
             a.time(),
+            a.note().to_owned(),
         )
     }
 

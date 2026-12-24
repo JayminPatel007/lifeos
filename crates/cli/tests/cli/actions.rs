@@ -51,6 +51,7 @@ async fn add_stores_every_field() {
                 "state": "open",
                 "do_date": TOMORROW,
                 "time": null,
+                "note": "",
                 "priority": "p1",
                 "project_id": project_id,
                 "routine_id": null,
@@ -300,6 +301,11 @@ async fn each_field_of_an_action_changes_alone() {
             json!("Buy trail shoes"),
         ),
         (&["priority", &id, "p1"], "priority", json!("p1")),
+        (
+            &["note", &id, "For the race"],
+            "note",
+            json!("For the race"),
+        ),
         (&["time", &id, "08:05"], "time", json!("08:05")),
         (&["time", &id, "--no-time"], "time", Value::Null),
         (
@@ -325,6 +331,32 @@ async fn each_field_of_an_action_changes_alone() {
 
         assert_eq!(changed["action"], action, "{command:?}");
     }
+}
+
+#[tokio::test]
+async fn a_note_is_written_added_to_and_cleared() {
+    let life = LifeOs::start().await;
+    let ask = "- Ask about pricing";
+
+    let added = life.json(&["action", "add", "Call Priya", "--note", ask]);
+
+    assert_eq!(added["action"]["note"], ask);
+    let id = id_of(&added);
+    assert_eq!(life.json(&["today"])["open"][0]["note"], ask);
+    assert!(life.run(&["today"]).stdout.contains("Call Priya  [note]"));
+    let list = life.run(&["action", "list"]).stdout;
+    assert!(list.contains("Call Priya  [note]"), "{list}");
+    life.json(&["action", "complete", &id]);
+    let longer = life.json(&["action", "note", &id, "And dates.", "--append"]);
+    assert_eq!(
+        longer["action"]["note"],
+        "- Ask about pricing\n\nAnd dates."
+    );
+    assert_eq!(
+        life.run(&["action", "note", &id, ""]).stdout,
+        format!("\"Call Priya\" has no note now.\nId: {id}\n")
+    );
+    assert_eq!(life.json(&["today"])["completed_today"][0]["note"], "");
 }
 
 #[tokio::test]

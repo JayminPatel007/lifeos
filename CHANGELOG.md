@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- An Action can have a note, such as the questions for a call. It is under the title in the ⋯ menu, the row has a small mark, and `lifeos action note` writes it. A long title can now be read in full in the menu. ([#184])
 - **Move to** and every other field for a coming date read weekdays, such as “Thursday” and “next Thursday”. The line under the field shows which date that is. [docs/dates.md](docs/dates.md) says how each is read. ([#186])
 - You can drop a Project that you let go, instead of putting it on hold for good. Its open Actions are dropped too, the app says how many, and one **Undo ⌘Z** brings all of it back. `lifeos project status <id> dropped` and Raycast can do it as well. ([#229])
 - When you drop a Goal, the app says “Dropped”, with **Undo ⌘Z**. That brings the Goal back as it was, also one that was not started. ([#206])
@@ -280,6 +281,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#171]: https://github.com/JayminPatel007/lifeos/issues/171
 [#172]: https://github.com/JayminPatel007/lifeos/issues/172
 [#179]: https://github.com/JayminPatel007/lifeos/issues/179
+[#184]: https://github.com/JayminPatel007/lifeos/issues/184
 [#186]: https://github.com/JayminPatel007/lifeos/issues/186
 [#187]: https://github.com/JayminPatel007/lifeos/issues/187
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191

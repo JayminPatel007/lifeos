@@ -73,6 +73,24 @@ impl LongText {
     }
 }
 
+/// A text that is the last word of a command, or in a file.
+#[derive(Debug, PartialEq, Eq, clap::Args)]
+#[group(required = true, multiple = false)]
+pub struct TextOrFile {
+    /// The text, in quotes. '' means no text
+    #[arg(allow_hyphen_values = true, value_parser = LongText::typed)]
+    text: Option<LongText>,
+    /// A file with the text, or - for stdin
+    #[arg(long, value_name = "PATH", allow_hyphen_values = true, value_parser = LongText::file)]
+    file: Option<LongText>,
+}
+
+impl TextOrFile {
+    pub fn read(self) -> Result<String, Error> {
+        (self.text.or(self.file)).map_or_else(|| Ok(String::new()), LongText::read)
+    }
+}
+
 /// Defines `$name`, with the arguments `--<field>` and `--<field>-file`, to
 /// flatten into a command. Its name is also that of its group.
 macro_rules! long_text_args {

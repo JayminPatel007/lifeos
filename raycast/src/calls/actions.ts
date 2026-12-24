@@ -19,6 +19,8 @@ export type Priority = (typeof PRIORITIES)[number];
 const openAction = titled.extend({
   do_date: z.string(),
   time: z.string().nullable(),
+  // An older LifeOS has none of these.
+  note: z.string().default(""),
   priority: z.enum(PRIORITIES),
   timing: z.enum(["backlog", "today"]),
   starred: z.boolean(),

@@ -12,6 +12,7 @@ use crate::alignment;
 use crate::args::parse_id;
 use crate::date::{Day, parse_coming_day, parse_date, parse_day, parse_past_day};
 use crate::error::Error;
+use crate::long_text::{LongText, TextOrFile, long_text_args};
 use crate::priority;
 use crate::project;
 use crate::server::Server;
@@ -115,6 +116,17 @@ pub enum ActionCommand {
         #[arg(long)]
         no_time: bool,
     },
+    /// Write or clear the note of an Action
+    Note {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        #[command(flatten)]
+        note: TextOrFile,
+        /// Add the text as a paragraph after what is there
+        #[arg(long)]
+        append: bool,
+    },
     /// Link an Action to a Project, or to none
     ///
     /// Either replaces the link of an Action that belongs to a Routine.
@@ -173,6 +185,8 @@ pub struct NewAction {
     /// The time of day it is for, such as 15:30, 3pm, or '3:30 pm'
     #[arg(long, value_name = "TIME", value_parser = parse_time)]
     time: Option<TimeOfDay>,
+    #[command(flatten)]
+    note: NoteText,
     /// The Project it belongs to, with an id from `lifeos projects`
     #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]
     project: Option<ProjectId>,
@@ -186,6 +200,8 @@ pub struct NewAction {
     #[arg(long, value_name = "UUID", value_parser = parse_id::<ActionId>)]
     id: Option<ActionId>,
 }
+
+long_text_args!(NoteText, note, note_file);
 
 impl ActionCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
@@ -253,6 +269,15 @@ impl ActionCommand {
             ActionCommand::Time { id, time, .. } => {
                 changed(Change::Timed, set_time(server, id, time).await?)
             }
+            ActionCommand::Note { id, note, append } => {
+                let note = note.read()?;
+                let stored = match append {
+                    true => find(server, id, today).await?.note,
+                    false => String::new(),
+                };
+                let note = LongText::over(note, &stored, append);
+                changed(Change::Noted, set_note(server, id, note).await?)
+            }
             ActionCommand::Link { id, project, .. } => {
                 let reply = server.call(focus.link_action(pb::LinkActionRequest {
                     id: Uuid::from(id).to_string(),
@@ -283,8 +308,9 @@ impl ActionCommand {
 }
 
 impl NewAction {
-    /// The create takes no time and no Topics, so each needs a call after it.
+    /// The create takes no time, no note, and no Topics, so each needs a call after it.
     async fn add(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
+        let note = self.note.read()?.unwrap_or_default();
         let id = self.id.unwrap_or_else(ActionId::new);
         let request = pb::CreateActionRequest {
             id: Uuid::from(id).to_string(),
@@ -301,6 +327,11 @@ impl NewAction {
             .action;
         if self.time.is_some() {
             action = set_time(server, id, self.time)
+                .await
+                .map_err(|e| e.after_add(id))?;
+        }
+        if !note.trim().is_empty() {
+            action = set_note(server, id, note)
                 .await
                 .map_err(|e| e.after_add(id))?;
         }
@@ -323,6 +354,19 @@ async fn set_time(
         time: time.map(|time| time.to_string()),
     };
     let reply = server.call(server.focus().set_action_time(request)).await?;
+    Ok(reply.action)
+}
+
+async fn set_note(
+    server: &Server,
+    id: ActionId,
+    note: String,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionNoteRequest {
+        id: Uuid::from(id).to_string(),
+        note,
+    };
+    let reply = server.call(server.focus().set_action_note(request)).await?;
     Ok(reply.action)
 }
 
@@ -542,6 +586,9 @@ impl View for ActionsView {
                 .filter_map(|(kind, link)| link.as_ref().map(|link| (kind, link)));
             for (kind, link) in links.chain(topics.iter().map(|topic| ("Topic", topic))) {
                 text += &format!("  [{kind}: {}]", OneLine(&link.title));
+            }
+            if !action.note.is_empty() {
+                text += "  [note]";
             }
             text.push('\n');
         }

@@ -110,7 +110,7 @@ extension Scenario {
         try app.press("More for \(callDad)")
         try app.type(call, into: "Title of \(callDad)")
         try app.press("Cooking")
-        try await stored("the title with a Topic") { try await action(call)?.topics.count == 1 }
+        try await stored("the title with a Topic") { try await action(call)?.topics.count == 2 }
         try app.type("", into: "Time of \(call)")
         app.key(53)
         try app.gone("Move to")

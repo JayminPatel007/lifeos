@@ -115,6 +115,10 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             Some(time) => format!("Set the time of \"{title}\" to {time}."),
             None => format!("\"{title}\" has no time now."),
         },
+        Change::Noted => match action.note.is_empty() {
+            true => format!("\"{title}\" has no note now."),
+            false => format!("Wrote the note of \"{title}\"."),
+        },
         Change::Linked => match project_id {
             Some(id) => format!("Linked \"{title}\" to the Project {id}."),
             None => format!("\"{title}\" belongs to no Project now."),
@@ -175,6 +179,9 @@ impl fmt::Display for FocusLine<'_> {
             Some(routine) if routine.title == action.title => write!(f, "  [Routine]")?,
             Some(routine) => write!(f, "  [Routine: {}]", OneLine(&routine.title))?,
             None => {}
+        }
+        if !action.note.is_empty() {
+            write!(f, "  [note]")?;
         }
         Ok(())
     }

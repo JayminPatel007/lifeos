@@ -39,6 +39,7 @@ const CALLS: &[(&str, Use)] = &[
     ("SetActionNeuroBit", By(&["action neurobit"])),
     ("RescheduleAction", By(&["action move"])),
     ("SetActionTime", By(&["action add", "action time"])),
+    ("SetActionNote", By(&["action add", "action note"])),
     ("RenameAction", By(&["action rename"])),
     ("SetActionPriority", By(&["action priority"])),
     ("DropAction", By(&["action drop"])),

@@ -975,17 +975,14 @@ public final class AppStore {
         } catch { typedNumbers[key]?.error = error.reason }
     }
 
-    func titleText(of action: Action) -> String { actionDrafts[action.id]?.title ?? action.title.text }
-    func timeText(of action: Action) -> String { actionDrafts[action.id]?.time ?? action.time?.text ?? "" }
-    func typeTitle(_ text: String, of action: Action) {
-        // A field also sets its text when the keyboard leaves it.
-        guard text != titleText(of: action) else { return }
-        actionDrafts[action.id, default: ActionDraft()].title = text
-        textChanged(.action(action.id))
+    /// What `field` in the menu of `action` shows.
+    func typedText(in field: ActionDraft.Field, of action: Action) -> String {
+        actionDrafts[action.id]?[field] ?? field.text(of: action)
     }
-    func typeTime(_ text: String, of action: Action) {
-        guard text != timeText(of: action) else { return }
-        actionDrafts[action.id, default: ActionDraft()].time = text
+    func type(_ text: String, in field: ActionDraft.Field, of action: Action) {
+        // A field also sets its text when the keyboard leaves it.
+        guard text != typedText(in: field, of: action) else { return }
+        actionDrafts[action.id, default: ActionDraft()][field] = text
         textChanged(.action(action.id))
     }
 
@@ -1033,7 +1030,7 @@ public final class AppStore {
     private var unsavedInMenus: [String] {
         actionDrafts.flatMap { id, draft in
             let title = life?.actions.first { $0.id == id }?.title.text ?? "an Action"
-            return (draft.title == nil ? [] : ["Title of \(title)"]) + (draft.time == nil ? [] : ["Time of \(title)"])
+            return draft.fields.map { "\($0.rawValue) of \(title)" }
         }.sorted()
     }
     /// What only a person can finish.

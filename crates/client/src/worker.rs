@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Activity, AnnualReflection, AnnualReview,
-    AspirationDashboard, DailyEntry, DayRollup, Decimal, Decimals, DuoCycle, DuoCycleId,
-    DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus, Interaction, InteractionId,
-    LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit, NeuroBitId,
-    NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable, NotableEntry, NotableId, NotableItem,
-    NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
+    Action, ActionDetails, ActionId, ActionLink, ActionState, Activity, AnnualReflection,
+    AnnualReview, AspirationDashboard, DailyEntry, DayRollup, Decimal, Decimals, DuoCycle,
+    DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus, Interaction,
+    InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit,
+    NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable, NotableEntry, NotableId,
+    NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
     PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Rating,
     ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
     TimeOfDay, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
@@ -1307,6 +1307,8 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
             .iter()
             .map(|day| parse_date(day))
             .collect::<Result<_, _>>()?,
+        // This client shows none of them.
+        ActionDetails::default(),
     ))
 }
 

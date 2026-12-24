@@ -41,6 +41,10 @@ service FocusService {
   // `time` is unset. A move to another day keeps the time. An unknown id
   // fails with NOT_FOUND.
   rpc SetActionTime(SetActionTimeRequest) returns (SetActionTimeResponse);
+  // Replaces an Action's note, whatever its state. The text is trimmed, and
+  // "" clears it. Moving, completing, dropping, and reopening the Action keep
+  // it. An unknown id fails with NOT_FOUND.
+  rpc SetActionNote(SetActionNoteRequest) returns (SetActionNoteResponse);
   // Changes an Action's title, whatever its state. An unknown id fails with
   // NOT_FOUND.
   rpc RenameAction(RenameActionRequest) returns (RenameActionResponse);
@@ -123,6 +127,9 @@ message Action {
   repeated string passed_days = 11;
   // The NeuroBit that the Action puts to use, beside its Project or Routine.
   optional string neurobit_id = 12;
+  // What the Action says beside its title, over any number of lines. "" when
+  // it has no note.
+  string note = 13;
 }
 
 message CreateActionRequest {
@@ -193,6 +200,15 @@ message SetActionTimeRequest {
 }
 
 message SetActionTimeResponse {
+  Action action = 1;
+}
+
+message SetActionNoteRequest {
+  string id = 1;
+  string note = 2;
+}
+
+message SetActionNoteResponse {
   Action action = 1;
 }
 

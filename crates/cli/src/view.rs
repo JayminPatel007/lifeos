@@ -113,6 +113,7 @@ pub enum Change {
     Renamed,
     Prioritized,
     Timed,
+    Noted,
     Linked,
     NeuroBitSet,
     TopicsSet,
@@ -139,6 +140,8 @@ pub struct ActionView {
     pub do_date: String,
     pub time: Option<String>,
     pub priority: &'static str,
+    /// Over any number of lines, or `""`.
+    pub note: String,
     pub completed_on: Option<String>,
     pub dropped_on: Option<String>,
 }
@@ -275,6 +278,7 @@ impl ActionView {
             title: action.title,
             do_date: action.do_date,
             time: action.time,
+            note: action.note,
             completed_on: action.completed_on,
             dropped_on: action.dropped_on,
         })

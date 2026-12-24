@@ -9,6 +9,7 @@ function action(id: string, starred = false): OpenAction {
     title: id,
     do_date: "2027-01-11",
     time: null,
+    note: "",
     priority: "p2",
     timing: "today",
     starred,

@@ -69,6 +69,8 @@ extension Scenario {
         app.key(tab)
         try reaches("Title of Finish the pricing page draft", "on Tab from the last field, and not one behind the menu")
         app.key(tab)
+        try reaches("Note of Finish the pricing page draft", "on Tab from the title", role: "AXTextArea")
+        app.key(tab)
         try reaches("Move to date", "on Tab again")
         try check(try await action("Finish the pricing page draft")?.doDate == today, "only Return to move the Action")
         app.key(escape)

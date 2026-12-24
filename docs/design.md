@@ -188,6 +188,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 | Media, Note, Document | play-circle, pencil-simple, file-text | `e3d2`, `e3b4`, `e23a` |
 | NeuroBits as a count | books | `e758` |
 | Person | user | `e4c2` |
+| Note of an Action | text-align-left | `e484` |
 | Link | link | `e2e2` |
 | Error, offline | warning | `e4e0` |
 | Changed elsewhere | info | `e2ce` |
@@ -377,7 +378,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 ### Action row
 
-29 high, radius 6. From the left: checkbox, star, title, the icon of the NeuroBit it puts to use, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
+29 high, radius 6. From the left: checkbox, star, title, the mark of its note, the icon of the NeuroBit it puts to use, time, overdue date, row menu, priority (66 wide, right-aligned), and a 10 point dot in the Goal's hue.
 
 | State | Look |
 |---|---|
@@ -511,6 +512,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | The star | Adds or removes the success star |
 | A Goal card | Opens its Life Aspiration with the Goal selected |
 | The row menu | Opens the Action menu |
+| The note mark | Opens the Action menu, which has the note. The tooltip has it too |
 | The NeuroBit icon | Opens the NeuroBit |
 
 **Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
@@ -536,7 +538,8 @@ After a step the button shows the next one. **Add an Action** opens Day with New
 
 The picture is from before **Title**, **Priority**, and **Drop**.
 
-- **Title:** Return saves it, and so does any other change in the menu, closing it, and quitting. Until then, "Press Return to save." is under the field. A title that is too long stays in the field with its error, also after the menu closes. A field left empty goes back to the title.
+- **Title:** Return saves it, and so does any other change in the menu, closing it, and quitting. Until then, "Press Return to save." is under the field. A title that is too long stays in the field with its error, also after the menu closes. A field left empty goes back to the title. The field grows, so that a long title can be read in full.
+- **Note:** what the Action says beside its title, over any number of lines. It is right under the title, with "Note" as its hint and no heading, so that the menu keeps its height. It grows to eight lines and then scrolls. It saves on leaving the field, and in the same ways as the title. Return starts a new line.
 - **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads a day such as "tomorrow", "Friday", or "next Friday". On Return, the line under the field says what is wrong: "February has no 31st.", or "Not a date. Try 1 May." for any other text. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
 - **Time:** a time of day, such as "15:30" or "3:30 pm". It saves in the same ways as the title. Return says "Saved" at the right in the field, and an empty field clears the time. Text that is not a time is still there when the menu opens again, with "Such as 15:30 or 3:30 pm." under it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
 - **Priority:** a select of all eight.
@@ -891,7 +894,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | Every Tracker over the four weeks up to a day | Day (cards), Life Aspiration |
 | The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 
-Three links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+An Action has one new stored text, its note. Three links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 

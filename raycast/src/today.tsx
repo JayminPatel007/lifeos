@@ -45,6 +45,7 @@ export default function Today() {
       subtitle={(action.project ?? action.routine)?.title}
       accessories={[
         ...(action.timing === "backlog" ? [{ text: action.do_date, tooltip: "Do Date" }] : []),
+        ...(action.note ? [{ icon: Icon.Text, tooltip: action.note }] : []),
         ...(action.time ? [{ text: action.time, icon: Icon.Clock }] : []),
         { tag: action.priority, tooltip: "Priority" },
       ]}

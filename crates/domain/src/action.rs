@@ -45,6 +45,13 @@ pub enum ActionError {
     Dropped,
 }
 
+/// What an Action can hold beside its plan. A new Action has none of it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ActionDetails {
+    /// Free text over any number of lines. `''` is no note.
+    pub note: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct Action {
     id: ActionId,
@@ -58,11 +65,12 @@ pub struct Action {
     time: Option<TimeOfDay>,
     /// Never holds the Do Date.
     passed_days: BTreeSet<NaiveDate>,
+    details: ActionDetails,
 }
 
 impl Action {
-    /// A new Action is open and has no NeuroBit, no Topics, no time, and no
-    /// passed days.
+    /// A new Action is open and has no NeuroBit, no Topics, no time, no
+    /// passed days, and no details.
     pub fn create(
         id: ActionId,
         title: Title,
@@ -81,6 +89,7 @@ impl Action {
             TopicSet::empty(),
             None,
             BTreeSet::new(),
+            ActionDetails::default(),
         )
     }
 
@@ -98,6 +107,7 @@ impl Action {
         topics: TopicSet,
         time: Option<TimeOfDay>,
         mut passed_days: BTreeSet<NaiveDate>,
+        details: ActionDetails,
     ) -> Self {
         passed_days.remove(&do_date);
         Self {
@@ -111,6 +121,7 @@ impl Action {
             topics,
             time,
             passed_days,
+            details,
         }
     }
 
@@ -157,6 +168,11 @@ impl Action {
         &self.passed_days
     }
 
+    /// What the Action says beside its title, trimmed, or `""`.
+    pub fn note(&self) -> &str {
+        &self.details.note
+    }
+
     /// True when the Action belongs to `day`: its Do Date is `day`, and it was
     /// not dropped before `day` had passed. A day that has passed keeps the
     /// Actions it had, so dropping or moving one later changes nothing there.
@@ -174,8 +190,8 @@ impl Action {
 
     /// True when `other` carries the id, title, Do Date, priority, link and
     /// NeuroBit that created `self`, so a create of `other` is a retry of it.
-    /// The state, the Topics and the time are not compared: a retry after
-    /// one of them changed still matches.
+    /// The state, the Topics, the time and the note are not compared: a retry
+    /// after one of them changed still matches.
     pub fn matches_creation(&self, other: &Action) -> bool {
         self.id == other.id
             && self.title == other.title
@@ -256,6 +272,11 @@ impl Action {
     /// state. It sits beside the link and the Topics.
     pub fn use_neurobit(&mut self, neurobit: Option<NeuroBitId>) {
         self.neurobit = neurobit;
+    }
+
+    /// Replaces the note, whatever the state. A blank one clears it.
+    pub fn set_note(&mut self, note: &str) {
+        self.details.note = note.trim().to_owned();
     }
 
     /// Replaces the Topics, open or done. The Topics sit beside the link:

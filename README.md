@@ -132,6 +132,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action rename <id> "Buy oat milk"` | Changes an Action's title |
 | `lifeos action priority <id> p1` | Changes its priority |
 | `lifeos action time <id> 3pm` | Sets its time of day, or clears it with `--no-time` |
+| `lifeos action note <id> "Ask about pricing"` | Writes its note. `--append` adds a paragraph, and `''` clears it |
 | `lifeos action link <id> --project <id>` | Links it to a Project, or to none with `--no-project` |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use, or clears it with `--no-neurobit` |
 | `lifeos routine add-today <id>` | Puts a Routine on today's list |

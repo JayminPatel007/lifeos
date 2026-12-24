@@ -334,6 +334,7 @@ private struct ActionRow: View {
                     Text(failure.message).type(12.5).foregroundStyle(theme.error)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(failure.message)
                 }
+                if !action.note.isEmpty { noteMark }
                 if let bit = snapshot.life.neuroBit(of: action) {
                     PlainButton("Open \(bit.title)") { store.open(bit.id) } label: {
                         Icon(glyph: bit.kind.glyph, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
@@ -380,6 +381,7 @@ private struct ActionRow: View {
         .help(action.title.text)
         .accessibilityLabel(
             [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" },
+             action.note.isEmpty ? nil : "has a note",
              action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -423,12 +425,27 @@ private struct ActionRow: View {
         }
     }
 
+    private func openMenu(under frame: CGRect) {
+        store.selection = action.id
+        store.show(.action(action.id), under: frame)
+    }
+
+    /// Its tooltip is the note. A click opens the menu, which has all of it.
+    @ViewBuilder private var noteMark: some View {
+        let mark = Icon(glyph: .text, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
+        if store.hasMenu(action) {
+            Placed { frame in
+                PlainButton("Note of \(action.title.text)", action: { openMenu(under: frame()) }) { mark }
+            }
+            .help(action.note)
+        } else {
+            mark.help(action.note).accessibilityElement().accessibilityLabel("Note: \(action.note)")
+        }
+    }
+
     private var menu: some View {
         Placed { frame in
-            let open = {
-                store.selection = action.id
-                store.show(.action(action.id), under: frame())
-            }
+            let open = { openMenu(under: frame()) }
             PlainButton("More for \(action.title.text)", action: open) {
                 Icon(glyph: .dots, size: 16).foregroundStyle(theme.text)
                     .frame(width: 24, height: 22).background(theme.panel, in: .rect(cornerRadius: 5))

@@ -182,6 +182,22 @@ impl FocusService for Focus {
         }))
     }
 
+    async fn set_action_note(
+        &self,
+        request: Request<pb::SetActionNoteRequest>,
+    ) -> Result<Response<pb::SetActionNoteResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let action = self
+            .zone
+            .set_action_note(id, &req.note)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionNoteResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
     async fn complete_action(
         &self,
         request: Request<pb::CompleteActionRequest>,
@@ -374,6 +390,7 @@ pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
         },
         neurobit_id: action.neurobit().map(|bit| Uuid::from(bit).to_string()),
         topic_ids: topic_ids(action.topics()),
+        note: action.note().to_owned(),
         time: action.time().map(|t| t.to_string()),
         passed_days: action
             .passed_days()

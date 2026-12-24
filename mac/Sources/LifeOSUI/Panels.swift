@@ -243,6 +243,7 @@ private struct ActionMenu: View {
         VStack(alignment: .leading, spacing: 9) {
             PanelHeading(title: "Title")
             title
+            note
             if !action.isDone {
                 PanelHeading(title: "Move to").padding(.top, 5)
                 MoveTo(store: store, except: action.doDate) { day in Task { await store.move(action, to: day) } }
@@ -278,29 +279,39 @@ private struct ActionMenu: View {
 
     /// Return saves it, and the menu stays open. So does any other change, and closing the menu.
     @ViewBuilder private var title: some View {
-        let text = store.titleText(of: action)
+        let text = store.typedText(in: .title, of: action)
         let problem = Title.problem(with: text), written = try? Title(text)
+        // It grows, so that a long title can be read in full.
         Field(
-            name: "Title of \(action.title.text)", text: Binding(get: { text }, set: { store.typeTitle($0, of: action) }),
-            prompt: action.title.text, isInvalid: problem != nil, height: 30, startsFocused: action.isDone
+            name: "Title of \(action.title.text)", text: binding(.title), prompt: action.title.text, isInvalid: problem != nil,
+            height: 30, startsFocused: action.isDone, grows: true
         ) { Task { await store.saveTyped(in: action.id) } }
         if let problem { ErrorLine(problem) } else if let written, written != action.title {
             Text("Press Return to save.").type(12.5).foregroundStyle(theme.text2)
         }
     }
 
+    /// Under the title without a heading, so that the menu still fits the window. It saves when the keyboard leaves it, too.
+    private var note: some View {
+        TextArea(
+            name: "Note of \(action.title.text)", text: binding(.note), prompt: "Note", lines: 1, mostLines: 8,
+            leave: { Task { await store.saveTyped(in: action.id) } })
+    }
+
+    private func binding(_ field: ActionDraft.Field) -> Binding<String> {
+        Binding(get: { store.typedText(in: field, of: action) }, set: { store.type($0, in: field, of: action) })
+    }
+
     /// Saves as the title does. An empty field clears it.
     private var time: some View {
         // Text that is still here from the last time the menu was open could not be saved.
-        Local(TimeState(isSubmitted: !ActionDraft.isTime(store.timeText(of: action)))) { $state in
-            let text = store.timeText(of: action), written = TimeOfDay(written: text)
+        Local(TimeState(isSubmitted: !ActionDraft.isTime(store.typedText(in: .time, of: action)))) { $state in
+            let text = store.typedText(in: .time, of: action), written = TimeOfDay(written: text)
             let isWrong = state.isSubmitted && !ActionDraft.isTime(text)
             VStack(alignment: .leading, spacing: 9) {
                 PanelHeading(title: "Time")
                 Field(
-                    name: "Time of \(action.title.text)",
-                    text: Binding(get: { text }, set: { store.typeTime($0, of: action) }),
-                    prompt: "None. Such as 15:30 or 3:30 pm", isInvalid: isWrong, height: 30,
+                    name: "Time of \(action.title.text)", text: binding(.time), prompt: "None. Such as 15:30 or 3:30 pm", isInvalid: isWrong, height: 30,
                     status: state.saved == text ? "Saved" : nil
                 ) {
                     guard ActionDraft.isTime(text) else { return state.isSubmitted = true }

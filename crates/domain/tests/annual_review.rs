@@ -2,12 +2,12 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, AnnualReflection, AnnualReview, AnnualReviewError,
-    Decimal, Decimals, DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId, GoalStatus,
-    LifeAspirationId, NotableKind, Priority, ReflectionText, ReflectionTextError, ScaleValue,
-    Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup,
-    TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit, WeekStart, WeeklyReview, Year,
-    YearData, YearRollup,
+    Action, ActionDetails, ActionId, ActionLink, ActionState, AnnualReflection, AnnualReview,
+    AnnualReviewError, Decimal, Decimals, DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId,
+    GoalStatus, LifeAspirationId, NotableKind, Priority, ReflectionText, ReflectionTextError,
+    ScaleValue, Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind,
+    TrackerLineup, TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit, WeekStart,
+    WeeklyReview, Year, YearData, YearRollup,
 };
 
 fn year(y: i32) -> Year {
@@ -200,6 +200,7 @@ fn action(completed_on: Option<NaiveDate>) -> Action {
         TopicSet::empty(),
         None,
         BTreeSet::new(),
+        ActionDetails::default(),
     )
 }
 
