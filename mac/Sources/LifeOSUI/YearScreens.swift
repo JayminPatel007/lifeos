@@ -25,6 +25,8 @@ struct YearScreen: View {
                         }
                     }
                     .padding(.leading, 40).help(focus)
+                } else if store.canSetFocus(for: year) {
+                    SetFocusButton(store: store, year: year)
                 } else {
                     Text("Where each Life Aspiration lands").foregroundStyle(theme.text2)
                 }
@@ -240,6 +242,13 @@ struct YearScreen: View {
 
 // MARK: Annual review
 
+/// Leads to where the focus of `year` is written, which is the review of the year before.
+private struct SetFocusButton: View {
+    let store: AppStore
+    let year: Int
+    var body: some View { TextButton(title: "Set a focus for \(year)") { store.setFocus(for: year) }.disabled(store.isUnreachable) }
+}
+
 /// A page with a wide column and a side panel of 366.
 struct TwoColumns<Main: View, Side: View>: View {
     @Environment(\.theme) private var theme
@@ -262,6 +271,7 @@ struct AnnualReviewScreen: View {
     @Environment(\.theme) private var theme
     @Bindable var store: AppStore
     let year: Int
+    private static let focus = "focus"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -288,20 +298,30 @@ struct AnnualReviewScreen: View {
             .modifier(HeaderBar())
             if let snapshot = store.year {
                 TwoColumns {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            if !snapshot.focus.isEmpty {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Focus for \(String(year))").type(14, 650)
-                                    Text(snapshot.focus).lineSpacing(3).textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
+                    // Someone who came to write the focus starts there.
+                    let isFocusAsked = store.keyRequest == .nextFocus
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 20) {
+                                if !snapshot.focus.isEmpty || store.canSetFocus(for: year) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("Focus for \(String(year))").type(14, 650)
+                                        if snapshot.focus.isEmpty { SetFocusButton(store: store, year: year) } else {
+                                            Text(snapshot.focus).lineSpacing(3).textSelection(.enabled)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
                                 }
-                            }
-                            text("Highlights", "What went well this year?", $store.annual.highlights, snapshot)
-                            text("Lessons", "What did this year teach you?", $store.annual.lessons, snapshot)
-                            text("Next year’s focus", "What matters most next year?", $store.annual.nextFocus, snapshot)
-                        }.padding(.horizontal, 24).padding(.vertical, 18)
-                    }.scrollIndicators(.never)
+                                text("Highlights", "What went well this year?", $store.annual.highlights, snapshot)
+                                text("Lessons", "What did this year teach you?", $store.annual.lessons, snapshot)
+                                text(
+                                    "Next year’s focus", "What matters most next year?", $store.annual.nextFocus, snapshot,
+                                    startsFocused: isFocusAsked
+                                ).id(Self.focus)
+                            }.padding(.horizontal, 24).padding(.vertical, 18)
+                        }
+                        .scrollIndicators(.never).task { if isFocusAsked { reader.scrollTo(Self.focus) } }
+                    }
                 } side: {
                     side(snapshot)
                 }
@@ -311,12 +331,17 @@ struct AnnualReviewScreen: View {
         }
     }
 
-    private func text(_ title: String, _ prompt: String, _ text: Binding<String>, _ year: YearSnapshot) -> some View {
+    private func text(
+        _ title: String, _ prompt: String, _ text: Binding<String>, _ year: YearSnapshot, startsFocused: Bool = false
+    ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).type(14, 650)
+            if startsFocused, year.review.isComplete {
+                Text("The review of \(String(self.year)) is complete. Reopen it to write this.").foregroundStyle(theme.attention)
+            }
             TextArea(
                 name: title, text: text, prompt: prompt, lines: 6, isReadOnly: year.review.isComplete || store.isCompleting,
-                leave: store.saveOpenText)
+                startsFocused: startsFocused, leave: store.saveOpenText)
             if text.wrappedValue.count > AnnualReview.maxCharacters {
                 ErrorLine("\(text.wrappedValue.count) of \(AnnualReview.maxCharacters) characters")
             }

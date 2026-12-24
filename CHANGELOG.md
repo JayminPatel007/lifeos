@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- In **Year** and in the annual review, **Set a focus for 2027** opens the place where the focus of that year is written, with the cursor in it. ([#208])
 - A Routine can come every month, such as on day 1. In a month without that day it comes on the last one. If you did not open LifeOS on that day, it is in the Backlog when you next do. `lifeos routine create` and `edit` take `--month-day`, and Raycast has it too. ([#236])
 - A Routine says how often it was done, such as “Done 9 times in the last 4 weeks”, beside the day it was last done. ([#234])
 - A Goal’s card in **Day** names its Project that is due within a week, such as “File the tax return, 2 days left”, also when the Goal itself has months to go. ([#227])
@@ -330,6 +331,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#200]: https://github.com/JayminPatel007/lifeos/issues/200
 [#202]: https://github.com/JayminPatel007/lifeos/issues/202
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
+[#208]: https://github.com/JayminPatel007/lifeos/issues/208
 [#210]: https://github.com/JayminPatel007/lifeos/issues/210
 [#217]: https://github.com/JayminPatel007/lifeos/issues/217
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218

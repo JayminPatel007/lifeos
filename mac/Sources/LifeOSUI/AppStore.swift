@@ -49,7 +49,7 @@ public final class AppStore {
         var text: TypedText?
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
-    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected }
+    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected, nextFocus }
     /// What ⌘Z takes back at once.
     private enum Step {
         struct Part {
@@ -353,6 +353,14 @@ public final class AppStore {
             closePanels()
             dialog = .project(goal, editing: nil)
         }
+    }
+
+    /// Whether `year` still needs a focus that can be of use. The first year has no review before it.
+    func canSetFocus(for year: Int) -> Bool { self.year?.focus.isEmpty == true && year >= today.year && year > 1 }
+    /// Opens the review of the year before `year`, which is where its focus is written.
+    func setFocus(for year: Int) {
+        go(.annualReview(year - 1))
+        keyRequest = .nextFocus
     }
 
     /// Puts the keyboard in the search field, from any screen.

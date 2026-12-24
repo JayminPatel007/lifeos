@@ -54,6 +54,18 @@ extension Scenario {
         try app.see("2026, is over")
         try check(!app.names().contains { $0.contains("weekly reviews") }, "no weekly reviews to count before the first use")
 
+        print("a first focus")
+        try app.press("Show 2027")
+        try app.press("Set a focus for 2027")
+        try app.wait("the cursor in the focus") { try app.isFocused("Next year’s focus", role: "AXTextArea") }
+        try app.type("Sleep before work.", into: "Next year’s focus", role: "AXTextArea")
+        try shoot(app, "annual-set-focus")
+        try app.press("Year")
+        try app.see("Focus for 2027: Sleep before work.")
+        try await stored("the focus with the review of 2026") {
+            try await repository.year(2026, in: life()).review.nextFocus == "Sleep before work."
+        }
+
         print("a first life")
         try app.press("Alignment Zone")
         try app.see("What is your life for?")

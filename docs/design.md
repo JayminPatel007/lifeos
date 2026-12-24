@@ -659,7 +659,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 
 ![Year](design/year.png)
 
-**Header, 46 high.** Previous and next year around "2027". At the right, "Focus for 2027" and what the annual review of 2026 has under **Next year's focus**, on one line. Clicking it opens that review. With none, it says "Where each Life Aspiration lands".
+**Header, 46 high.** Previous and next year around "2027". At the right, "Focus for 2027" and what the annual review of 2026 has under **Next year's focus**, on one line. Clicking it opens that review. With none, **Set a focus for 2027** is there, which opens that review with the cursor in the field, because nothing else says that the focus of a year is in the review of the year before. A year that is over says "Where each Life Aspiration lands".
 
 **Calendar.** The gutter is 230, and the 365 days fill the rest. The current DuoCycle is a `panel` band down the full height, and today is a line.
 
@@ -677,7 +677,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 
 ![Annual review](design/annual.png)
 
-The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only, when there is something. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
+The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only. Without one, **Set a focus for 2027** is there too, unless the year is over. If the review that it opens is complete, a line over the field says to reopen it. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
 
 ### 9.5 Alignment Zone: Overview
 
