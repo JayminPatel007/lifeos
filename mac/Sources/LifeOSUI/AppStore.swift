@@ -304,7 +304,7 @@ public final class AppStore {
     }
 
     /// The day that a new Action is for: the open day, or the first day of the open week, unless that has passed.
-    private var dayToPlan: Day {
+    var dayToPlan: Day {
         switch place {
         case .day(let day), .week(let day): max(day, today)
         default: today
@@ -757,6 +757,12 @@ public final class AppStore {
             // It has no row on the open day.
             if doDate != day { say("Added to \(name(of: doDate))", canUndo: true) }
         }
+    }
+
+    /// Adds the next Action of `project` from the weekly review, which stays open.
+    func addAction(_ title: Title, on day: Day, at time: TimeOfDay?, to project: Project) async -> ServerRefusal? {
+        let action = Action(title: title, doDate: day, priority: .p2, link: .project(project.id), time: time)
+        return await change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.create(action) }
     }
 
     /// Changes an Action, so that ⌘Z can take it back. What is typed in its menu is saved first.

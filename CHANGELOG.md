@@ -40,6 +40,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- **Add an Action** in the weekly review takes the Action and its day right there, so the review stays open. ([#199])
 - A priority of a DuoCycle can name a Goal that is not started. The list marks it, and the DuoCycle says “Not started” for it. ([#203])
 - The weekly reviews of the year you began to use LifeOS count from the first week with anything in it: “28 of 40 weekly reviews, since 30 Mar”. Before, the weeks before that looked missed. This is so in **Year**, in the annual review, and in `lifeos annual-review show`. ([#225])
 - The button for the next step of a Goal names the Project or the Routine that it starts, such as **Activate Darken the bedroom**. On a Goal’s card, where that does not fit, a message says it. ([#200])
@@ -335,6 +336,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#195]: https://github.com/JayminPatel007/lifeos/issues/195
 [#196]: https://github.com/JayminPatel007/lifeos/issues/196
 [#198]: https://github.com/JayminPatel007/lifeos/issues/198
+[#199]: https://github.com/JayminPatel007/lifeos/issues/199
 [#200]: https://github.com/JayminPatel007/lifeos/issues/200
 [#201]: https://github.com/JayminPatel007/lifeos/issues/201
 [#202]: https://github.com/JayminPatel007/lifeos/issues/202
