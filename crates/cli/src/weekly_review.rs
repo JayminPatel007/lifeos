@@ -19,7 +19,7 @@ use crate::view::{Answer, Titled, View, iso_date, titled};
 pub enum WeeklyReviewCommand {
     /// Show a week's review, and what happened on its days
     Show {
-        /// Any day of the week: today, tomorrow, or YYYY-MM-DD
+        /// Any day of the week: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         week: Day,
     },
@@ -27,7 +27,7 @@ pub enum WeeklyReviewCommand {
     Check {
         #[arg(value_enum)]
         step: Step,
-        /// Any day of the week: today, tomorrow, or YYYY-MM-DD
+        /// Any day of the week: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         week: Day,
     },
@@ -35,7 +35,7 @@ pub enum WeeklyReviewCommand {
     Uncheck {
         #[arg(value_enum)]
         step: Step,
-        /// Any day of the week: today, tomorrow, or YYYY-MM-DD
+        /// Any day of the week: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         week: Day,
     },
@@ -52,7 +52,7 @@ pub enum WeeklyReviewCommand {
         /// Add the text as a paragraph after what is there
         #[arg(long)]
         append: bool,
-        /// Any day of the week: today, tomorrow, or YYYY-MM-DD
+        /// Any day of the week: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         week: Day,
         /// Save only if the review still has this version, from `lifeos weekly-review show --json`
@@ -61,7 +61,7 @@ pub enum WeeklyReviewCommand {
     },
     /// Complete the review. It is read-only until you reopen it
     Complete {
-        /// Any day of the week: today, tomorrow, or YYYY-MM-DD
+        /// Any day of the week: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         week: Day,
         /// Complete only if the review still has this version, from `lifeos weekly-review show --json`
@@ -70,7 +70,7 @@ pub enum WeeklyReviewCommand {
     },
     /// Open a complete review again, to change it
     Reopen {
-        /// Any day of the week: today, tomorrow, or YYYY-MM-DD
+        /// Any day of the week: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         week: Day,
         /// Reopen only if the review still has this version, from `lifeos weekly-review show --json`

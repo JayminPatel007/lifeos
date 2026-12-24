@@ -332,7 +332,7 @@ async fn a_refusal_keeps_the_servers_words() {
             "another Tracker is named",
         ),
         (
-            &["record", &sleep, "7", "--on", "tomorrow"],
+            &["record", &sleep, "7", "--on", "2027-01-12"],
             "invalid",
             "is after today",
         ),

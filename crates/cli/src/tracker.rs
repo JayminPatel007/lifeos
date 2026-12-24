@@ -10,7 +10,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::args::parse_id;
-use crate::date::{Day, parse_day};
+use crate::date::{Day, parse_day, parse_past_day};
 use crate::error::{Error, Refusal};
 use crate::rollup::value_text;
 use crate::server::Server;
@@ -59,8 +59,8 @@ pub enum TrackerCommand {
         /// A number such as 7.5, a scale point from 1 to 5, or yes or no
         #[arg(allow_negative_numbers = true)]
         value: String,
-        /// The day: today or an earlier YYYY-MM-DD
-        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        /// The day: today, yesterday, or an earlier YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
         on: Day,
     },
     /// Remove a Tracker's value on a day
@@ -68,8 +68,8 @@ pub enum TrackerCommand {
         /// An id from `lifeos tracker list`
         #[arg(value_parser = parse_id::<TrackerId>)]
         id: TrackerId,
-        /// The day: today or an earlier YYYY-MM-DD
-        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        /// The day: today, yesterday, or an earlier YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
         on: Day,
     },
     /// List every value of up to 366 days, those of archived Trackers too
@@ -111,10 +111,10 @@ pub struct Which {
 
 #[derive(Debug, PartialEq, Eq, Args)]
 pub struct Period {
-    /// The first day: today, tomorrow, or YYYY-MM-DD
+    /// The first day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_day)]
     from: Day,
-    /// The last day: today, tomorrow, or YYYY-MM-DD
+    /// The last day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_day)]
     to: Day,
 }

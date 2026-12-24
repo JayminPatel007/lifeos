@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::alignment;
 use crate::args::parse_id;
-use crate::date::{Day, parse_date, parse_day};
+use crate::date::{Day, parse_coming_day, parse_date, parse_day};
 use crate::error::{Error, Refusal};
 use crate::goal;
 use crate::server::Server;
@@ -22,15 +22,15 @@ use crate::view::{Answer, Titled, View, iso_date, linked};
 pub enum DuoCycleCommand {
     /// Show the DuoCycle that holds a day, with its priorities
     Show {
-        /// The day: today, tomorrow, or YYYY-MM-DD
+        /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
     },
     /// Start a DuoCycle of eight weeks, with 1 to 3 priorities
     #[command(alias = "add")]
     Create {
-        /// The Monday it starts on
-        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        /// The Monday it starts on, such as 'next monday' or 2027-01-11
+        #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
         start: Day,
         /// What would make it a success. Repeat it for more, up to 3
         #[arg(long = "priority", value_name = "TITLE", required = true, value_parser = Title::parse)]
@@ -54,7 +54,7 @@ pub enum PriorityCommand {
         /// The Goal it moves forward
         #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
         goal: Option<GoalId>,
-        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        /// A day of the DuoCycle: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
     },
@@ -65,7 +65,7 @@ pub enum PriorityCommand {
         number: u8,
         #[command(flatten)]
         change: PriorityChange,
-        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        /// A day of the DuoCycle: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
         /// Save only if the DuoCycle still has this version, from `lifeos duo-cycle show --json`
@@ -77,7 +77,7 @@ pub enum PriorityCommand {
         /// Its number, from 1, as `lifeos duo-cycle show` lists it
         #[arg(value_name = "N", value_parser = value_parser!(u8).range(1..))]
         number: u8,
-        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        /// A day of the DuoCycle: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
         /// Save only if the DuoCycle still has this version, from `lifeos duo-cycle show --json`
@@ -89,7 +89,7 @@ pub enum PriorityCommand {
         /// Its number, from 1, as `lifeos duo-cycle show` lists it
         #[arg(value_name = "N", value_parser = value_parser!(u8).range(1..))]
         number: u8,
-        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        /// A day of the DuoCycle: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
     },
@@ -98,7 +98,7 @@ pub enum PriorityCommand {
         /// Its number, from 1, as `lifeos duo-cycle show` lists it
         #[arg(value_name = "N", value_parser = value_parser!(u8).range(1..))]
         number: u8,
-        /// A day of the DuoCycle: today, tomorrow, or YYYY-MM-DD
+        /// A day of the DuoCycle: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
     },

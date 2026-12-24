@@ -7,6 +7,11 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Added
 
 - **Move to** and every other field for a coming date read weekdays, such as “Thursday” and “next Thursday”. The line under the field shows which date that is. [docs/dates.md](docs/dates.md) says how each is read. ([#186])
+- `lifeos` reads weekdays, such as `--do monday` and `--to 'next monday'`, days from now, such as `+2d`, and `--on yesterday`. A time can be `3pm` or `'3:30 pm'`, and `action add` says the time it set. ([#218])
+
+### Changed
+
+- In `lifeos`, a day something was done, such as `action complete --on`, no longer takes `tomorrow`. A date that does not exist says so, such as “February has no 31st”. ([#218])
 
 ### Fixed
 
@@ -272,4 +277,5 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#179]: https://github.com/JayminPatel007/lifeos/issues/179
 [#186]: https://github.com/JayminPatel007/lifeos/issues/186
 [#187]: https://github.com/JayminPatel007/lifeos/issues/187
+[#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224

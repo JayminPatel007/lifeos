@@ -168,8 +168,32 @@ fn a_wrong_argument_says_what_to_type() {
         ),
         (&["action", "add", " "], "Title is required"),
         (
-            &["action", "add", "Buy milk", "--do", "friday"],
-            "2027-01-31",
+            &["action", "add", "Buy milk", "--do", "soon"],
+            "'next monday', +2d, or a date such as 2027-01-31",
+        ),
+        (
+            &["action", "add", "Buy milk", "--do", "yesterday"],
+            "use today, tomorrow",
+        ),
+        (
+            &["action", "move", ID, "--to", "2027-02-31"],
+            "February has no 31st",
+        ),
+        (
+            &["action", "complete", ID, "--on", "monday"],
+            "use today, yesterday, or a date",
+        ),
+        (
+            &["tracker", "record", ID, "7", "--on", "tomorrow"],
+            "use today, yesterday, or a date",
+        ),
+        (
+            &["interaction", "add", ID, "--on", "+1d"],
+            "use today, yesterday, or a date",
+        ),
+        (
+            &["day", "reflect", "--reflection", "Fine.", "--on", "monday"],
+            "use today, yesterday, tomorrow, +2d, or a date",
         ),
         (
             &["action", "add", "Buy milk", "--priority", "p5"],
@@ -180,8 +204,8 @@ fn a_wrong_argument_says_what_to_type() {
             "The list commands print them",
         ),
         (&["action", "move", ID], "--to"),
-        (&["action", "time", ID], "HH:MM"),
-        (&["action", "time", ID, "9:30"], "15:30"),
+        (&["action", "time", ID], "TIME"),
+        (&["action", "time", ID, "9"], "15:30, 3pm"),
         (&["action", "time", ID, "09:30", "--no-time"], "--no-time"),
         (&["action", "link", ID], "--project"),
         (&["action", "neurobit", ID], "NEUROBIT"),

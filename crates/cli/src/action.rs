@@ -10,12 +10,13 @@ use uuid::Uuid;
 
 use crate::alignment;
 use crate::args::parse_id;
-use crate::date::{Day, parse_date, parse_day};
+use crate::date::{Day, parse_coming_day, parse_date, parse_day, parse_past_day};
 use crate::error::Error;
 use crate::priority;
 use crate::project;
 use crate::server::Server;
 use crate::text::OneLine;
+use crate::time::parse_time;
 use crate::topic_flags::{self, RequiredTopicFlags};
 use crate::view::{
     ActionView, Answer, Change, ChangedView, State, Titled, View, iso_date, linked, titled,
@@ -55,8 +56,8 @@ pub enum ActionCommand {
         /// An id from `lifeos today`
         #[arg(value_parser = parse_id::<ActionId>)]
         id: ActionId,
-        /// The day it was done: today or an earlier YYYY-MM-DD
-        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        /// The day it was done: today, yesterday, or an earlier YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
         on: Day,
     },
     /// Open a done or dropped Action again
@@ -70,8 +71,11 @@ pub enum ActionCommand {
         /// An id from `lifeos today` or `lifeos action list`
         #[arg(value_parser = parse_id::<ActionId>)]
         id: ActionId,
-        /// The new Do Date: today, tomorrow, or YYYY-MM-DD
-        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        /// The new Do Date: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+        ///
+        /// A weekday is the first one from today on, so on a Monday `monday` is
+        /// today. `'next monday'` is the one in next week.
+        #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
         to: Day,
     },
     /// Let an open Action go. Nothing is deleted, and reopen brings it back
@@ -103,8 +107,8 @@ pub enum ActionCommand {
         /// The id of an open or done Action
         #[arg(value_parser = parse_id::<ActionId>)]
         id: ActionId,
-        /// Such as 15:30
-        #[arg(value_name = "HH:MM", value_parser = TimeOfDay::parse)]
+        /// Such as 15:30, 3pm, or '3:30 pm'
+        #[arg(value_name = "TIME", value_parser = parse_time)]
         #[arg(required_unless_present = "no_time", conflicts_with = "no_time")]
         time: Option<TimeOfDay>,
         /// Clear the time
@@ -157,14 +161,17 @@ pub struct NewAction {
     /// What to do, in quotes, such as "Buy milk"
     #[arg(value_parser = Title::parse)]
     title: Title,
-    /// The Do Date: today, tomorrow, or YYYY-MM-DD
-    #[arg(long = "do", value_name = "DATE", default_value = "today", value_parser = parse_day)]
+    /// The Do Date: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    ///
+    /// A weekday is the first one from today on, so on a Monday `monday` is
+    /// today. `'next monday'` is the one in next week.
+    #[arg(long = "do", value_name = "DATE", default_value = "today", value_parser = parse_coming_day)]
     do_date: Day,
     /// urgent, scheduled, p1, p2, p3, p4, quick, or reminder
     #[arg(long, default_value = "p2", value_parser = priority::parse)]
     priority: Priority,
-    /// The time of day it is for, such as 15:30
-    #[arg(long, value_name = "HH:MM", value_parser = TimeOfDay::parse)]
+    /// The time of day it is for, such as 15:30, 3pm, or '3:30 pm'
+    #[arg(long, value_name = "TIME", value_parser = parse_time)]
     time: Option<TimeOfDay>,
     /// The Project it belongs to, with an id from `lifeos projects`
     #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]

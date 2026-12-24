@@ -1,6 +1,8 @@
-# How LifeOS reads a date
+# How LifeOS reads a date or a time
 
-This page says what each way to write a date means. The tests of the app check the table below, so change the two together.
+This page says what each way to write a date or a time means, in the app and in the `lifeos` command. The tests of both read the tables below, so the two always agree.
+
+## Dates
 
 A weekday, such as `Thursday`, is the first one from today on. On a Thursday it is today. `next Thursday` is the Thursday of next week, and a week starts on a Monday. So on a Monday, `Thursday` is three days away and `next Thursday` is ten. On a Sunday, `next Monday` is tomorrow, as `Monday` is.
 
@@ -39,6 +41,28 @@ A weekday never means a day that has passed.
 
 A weekday can be cut to three letters or more, and capitals make no difference.
 
+A day that its month does not have is never moved to a real one. Both say "February has no 31st", or "February 2027 has no 29th" when another year has that day.
+
 The app also reads a date with the name of its month, such as "1 May 2027", "May 1", or "Sat, 1 May". Without a year it is the next such date, today included.
 
-A day that its month does not have is never moved to a real one. The app says "February has no 31st.", or "February 2027 has no 29th." when another year has that day.
+`lifeos` also reads `yesterday`, and `+2d` as two days after today. Which words it takes depends on what the day is for, so that a word for the wrong side of today is an error and not a wrong date. A full date works everywhere.
+
+- **A day to plan for**, such as `action add --do`, `action move --to`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
+- **A day something was done**, which is `--on` of `action complete`, `tracker record`, `tracker clear`, and `interaction`, takes only `today` and `yesterday`.
+- **Any other day**, such as `day show` or `--week`, may be past or coming. It takes every word but a weekday, because `monday` on a Tuesday could be meant either way.
+
+## Times
+
+| Written | Read as |
+| --- | --- |
+| `15:30` | 15:30 |
+| `9:05` | 09:05 |
+| `3pm` | 15:00 |
+| `3 PM` | 15:00 |
+| `3:30 pm` | 15:30 |
+| `3.30pm` | 15:30 |
+| `9 a.m.` | 09:00 |
+| `12 am` | 00:00 |
+| `12:15 p.m.` | 12:15 |
+
+A bare `3` is not a time, because it could be morning or afternoon.
