@@ -238,6 +238,15 @@ fn usage_error(mut e: clap::Error) -> Error {
             let dash = "put -- before a value that starts with -";
             tip(&mut e, &[NAMES_FLAGS, dash]);
         }
+        ErrorKind::InvalidSubcommand => {
+            if let Some(ContextValue::String(word)) = e.get(ContextKind::InvalidSubcommand)
+                && let Some(place) = place_of(word)
+            {
+                // This one is sure, and what clap names is a guess.
+                e.insert(ContextKind::SuggestedSubcommand, ContextValue::None);
+                tip(&mut e, &[&place]);
+            }
+        }
         _ => {}
     }
     let text = e.render().to_string();
@@ -276,8 +285,36 @@ fn help_of(e: &clap::Error) -> String {
 
 const NAMES_FLAGS: &str = "a value may need a flag. --help after the command lists its flags";
 
-fn tip(e: &mut clap::Error, tips: &[&'static str]) {
-    let tips = tips.iter().map(|tip| (*tip).into()).collect();
+/// Where a word that is no command here is one, such as "use lifeos action
+/// add" for `lifeos add`. An Action is what most commands are about, so its
+/// own comes alone. A word that most groups have, such as `edit`, says too
+/// little to name one.
+fn place_of(word: &str) -> Option<String> {
+    let mut root = Cli::command();
+    root.build();
+    let mut found = Vec::new();
+    let mut groups = vec![(root.get_name().to_owned(), &root)];
+    while let Some((path, group)) = groups.pop() {
+        for command in group.get_subcommands() {
+            let path = format!("{path} {}", command.get_name());
+            if command.get_name() == word || command.get_all_aliases().any(|name| name == word) {
+                found.push(path.clone());
+            }
+            groups.push((path, command));
+        }
+    }
+    found.retain(|path| !path.contains(" help"));
+    found.sort_unstable();
+    if let Some(of_actions) = found.iter().find(|path| path.starts_with("lifeos action ")) {
+        found = vec![of_actions.clone()];
+    }
+    (1..=3)
+        .contains(&found.len())
+        .then(|| format!("use {}", found.join(" or ")))
+}
+
+fn tip(e: &mut clap::Error, tips: &[&str]) {
+    let tips = tips.iter().map(|tip| tip.to_string().into()).collect();
     e.insert(ContextKind::Suggested, ContextValue::StyledStrs(tips));
 }
 

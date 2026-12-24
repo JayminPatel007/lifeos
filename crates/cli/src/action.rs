@@ -54,6 +54,7 @@ pub enum ActionCommand {
     #[command(alias = "create")]
     Add(NewAction),
     /// Mark an Action done
+    #[command(visible_alias = "done")]
     Complete {
         /// An id from `lifeos today`
         #[arg(value_parser = parse_id::<ActionId>)]

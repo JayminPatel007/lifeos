@@ -164,7 +164,13 @@ const LONG_TITLE: &str = "A Topic title of more than sixty characters, which is 
 #[test]
 fn a_wrong_argument_says_what_to_type() {
     for (args, says) in [
-        (&["action", "add", "Buy", "milk"] as &[&str], "quotes"),
+        (&["add", "Buy milk"] as &[&str], "use lifeos action add\n"),
+        (&["done", ID], "use lifeos action complete\n"),
+        (&["star", ID], "tip: use lifeos day star\n"),
+        (&["action", "star", ID], "use lifeos day star\n"),
+        (&["pause", ID], "use lifeos routine pause\n"),
+        (&["tody"], "'today'"),
+        (&["action", "add", "Buy", "milk"], "quotes"),
         (&["action", "move", ID, "2027-02-01"], "may need a flag"),
         (
             &["action", "add", "Buy milk", "--date", "today"],
@@ -532,7 +538,7 @@ fn every_command_is_unreachable(addr: &str) {
 }
 
 #[test]
-fn add_and_create_name_the_same_command() {
+fn the_words_people_try_first_name_the_same_command() {
     for thing in [
         "action",
         "routine",
@@ -552,4 +558,8 @@ fn add_and_create_name_the_same_command() {
             "{thing}"
         );
     }
+    assert_eq!(
+        lifeos(&["action", "done", "--help"]).stdout,
+        lifeos(&["action", "complete", "--help"]).stdout
+    );
 }
