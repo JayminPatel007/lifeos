@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::args::parse_id;
 use crate::error::Error;
+use crate::id::{self, IdArg};
 use crate::interaction::{InteractionEntry, NoteText};
 use crate::long_text::LongText;
 use crate::server::Server;
@@ -26,8 +27,7 @@ pub enum PersonCommand {
     /// Show a Person with their note and every interaction
     Show {
         /// An id from `lifeos person list`
-        #[arg(value_parser = parse_id::<PersonId>)]
-        id: PersonId,
+        id: IdArg<PersonId>,
     },
     /// Create a Person
     #[command(alias = "add")]
@@ -38,8 +38,8 @@ pub enum PersonCommand {
         #[command(flatten)]
         note: NoteText,
         /// A Topic they link to. Repeat it for more, up to 5
-        #[arg(long = "topic", value_name = "ID", value_parser = parse_id::<TopicId>)]
-        topics: Vec<TopicId>,
+        #[arg(long = "topic", value_name = "ID")]
+        topics: Vec<IdArg<TopicId>>,
         /// A UUID for the new Person. A repeat with the same id and fields adds nothing
         #[arg(long, value_name = "UUID", value_parser = parse_id::<PersonId>)]
         id: Option<PersonId>,
@@ -47,8 +47,7 @@ pub enum PersonCommand {
     /// Change a Person's name, note, or Topics
     Edit {
         /// An id from `lifeos person list`
-        #[arg(value_parser = parse_id::<PersonId>)]
-        id: PersonId,
+        id: IdArg<PersonId>,
         #[command(flatten)]
         edit: PersonEdit,
         /// Save only if they still have this version, from `lifeos person show --json`
@@ -91,6 +90,7 @@ impl PersonCommand {
                 .into())
             }
             PersonCommand::Show { id } => {
+                let id = id.whole(server).await?;
                 let page = page(server, id).await?;
                 let person = page.person.ok_or_else(no_person)?;
                 let titles = topic::titles(server).await?;
@@ -111,6 +111,7 @@ impl PersonCommand {
                 topics,
                 id,
             } => {
+                let topics = id::all_whole(server, topics).await?;
                 let id = id.unwrap_or_else(PersonId::new);
                 let request = pb::CreatePersonRequest {
                     id: Uuid::from(id).to_string(),
@@ -129,7 +130,10 @@ impl PersonCommand {
                 id,
                 edit,
                 if_version,
-            } => edit.save(server, id, if_version).await,
+            } => {
+                let id = id.whole(server).await?;
+                edit.save(server, id, if_version).await
+            }
         }
     }
 }
@@ -142,7 +146,8 @@ impl PersonEdit {
         if_version: Option<i64>,
     ) -> Result<Answer, Error> {
         let note = self.note.read()?;
-        let only_members = self.topics.changes_members() && self.name.is_none() && note.is_none();
+        let topics = self.topics.whole(server).await?;
+        let only_members = topics.changes_members() && self.name.is_none() && note.is_none();
         let edit = async || {
             let mut person = page(server, id).await?.person.ok_or_else(no_person)?;
             version::check(person.version, if_version)?;
@@ -152,7 +157,7 @@ impl PersonEdit {
             if let Some(new) = &note {
                 person.note = LongText::over(new.clone(), &person.note, self.append);
             }
-            self.topics.apply(&mut person.topic_ids);
+            topics.apply(&mut person.topic_ids);
             let titles = topic::titles(server).await?;
             let request = pb::SavePersonRequest {
                 id: person.id,

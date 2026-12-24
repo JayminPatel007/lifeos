@@ -11,11 +11,14 @@ use crate::rig::lifeos;
 enum Use {
     /// The commands that make the call.
     By(&'static [&'static str]),
+    /// Any command can make it, when it is used so.
+    #[expect(dead_code, reason = "the use is for the reader")]
+    Any(&'static str),
     /// No command makes it, for this reason.
     #[expect(dead_code, reason = "the reason is for the reader")]
     Never(&'static str),
 }
-use Use::{By, Never};
+use Use::{Any, By, Never};
 
 const CALLS: &[(&str, Use)] = &[
     // System
@@ -314,6 +317,7 @@ const CALLS: &[(&str, Use)] = &[
     ("ListNotables", By(&["notable list", "notable unmark"])),
     // Across the zones
     ("Search", By(&["search"])),
+    ("FindByIdStart", Any("with the start of an id")),
 ];
 
 #[test]
@@ -339,7 +343,7 @@ fn every_command_has_a_row_and_an_example() {
     let in_rows: BTreeSet<_> = (CALLS.iter())
         .flat_map(|(_, by)| match by {
             By(commands) => *commands,
-            Never(_) => &[],
+            Any(_) | Never(_) => &[],
         })
         .map(|command| (*command).to_owned())
         .collect();

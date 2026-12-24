@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::args::parse_id;
 use crate::date::{Day, parse_day, parse_past_day};
 use crate::error::{Error, Refusal};
+use crate::id::IdArg;
 use crate::rollup::value_text;
 use crate::server::Server;
 use crate::text::OneLine;
@@ -54,8 +55,7 @@ pub enum TrackerCommand {
     /// Record a Tracker's value on a day, over any value it has that day
     Record {
         /// An id from `lifeos tracker list`
-        #[arg(value_parser = parse_id::<TrackerId>)]
-        id: TrackerId,
+        id: IdArg<TrackerId>,
         /// A number such as 7.5, a scale point from 1 to 5, or yes or no
         #[arg(allow_negative_numbers = true)]
         value: String,
@@ -66,8 +66,7 @@ pub enum TrackerCommand {
     /// Remove a Tracker's value on a day
     Clear {
         /// An id from `lifeos tracker list`
-        #[arg(value_parser = parse_id::<TrackerId>)]
-        id: TrackerId,
+        id: IdArg<TrackerId>,
         /// The day: today, yesterday, or an earlier YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
         on: Day,
@@ -102,8 +101,7 @@ pub struct NewTracker {
 #[derive(Debug, PartialEq, Eq, Args)]
 pub struct Which {
     /// An id from `lifeos tracker list`
-    #[arg(value_parser = parse_id::<TrackerId>)]
-    id: TrackerId,
+    id: IdArg<TrackerId>,
     /// Save only if the Tracker still has this version, from `lifeos tracker list --json`
     #[arg(long, value_name = "N")]
     if_version: Option<i64>,
@@ -163,6 +161,7 @@ impl TrackerCommand {
                 which.edit(server, Change::Restored, restore).await
             }
             TrackerCommand::Record { id, value, on } => {
+                let id = id.whole(server).await?;
                 let tracker = find(all(server).await?, id)?;
                 let request = pb::RecordValueRequest {
                     tracker_id: tracker.id.clone(),
@@ -187,6 +186,7 @@ impl TrackerCommand {
                 .into())
             }
             TrackerCommand::Clear { id, on } => {
+                let id = id.whole(server).await?;
                 let tracker = TrackerRef::new(&find(all(server).await?, id)?)?;
                 let date = on.date(today).to_string();
                 let request = pb::ClearValueRequest {
@@ -271,9 +271,10 @@ impl Which {
         what: Change,
         change: impl FnOnce(&mut pb::Tracker, u32) -> Result<(), Error>,
     ) -> Result<Answer, Error> {
+        let id = self.id.whole(server).await?;
         let trackers = all(server).await?;
         let active = trackers.iter().filter(|tracker| !tracker.archived).count();
-        let mut tracker = find(trackers, self.id)?;
+        let mut tracker = find(trackers, id)?;
         version::check(tracker.version, self.if_version)?;
         change(&mut tracker, active as u32)?;
         let request = pb::SaveTrackerRequest {

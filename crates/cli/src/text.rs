@@ -20,6 +20,12 @@ pub fn error(e: &Error) -> String {
                 .collect();
             format!("error: {e}\n{stars}")
         }
+        Error::Ambiguous { matches, .. } => {
+            let matches: String = (matches.iter())
+                .map(|found| format!("\n  {}  {}", found.id, OneLine(&found.title)))
+                .collect();
+            format!("error: {e}\n{matches}")
+        }
         _ => format!("error: {e}"),
     }
 }

@@ -640,6 +640,113 @@ async fn show_has_all_of_one_action_however_long_ago() {
 }
 
 #[tokio::test]
+async fn the_start_of_an_id_does_when_only_one_fits() {
+    let life = LifeOs::start().await;
+    let goal = life.create_goal().await;
+    let project = life.create_project(&goal, "Open the beta").await;
+    let topic = create_topic(&life, "Running").await;
+    let add = |title: &str, id: &str| life.json(&["action", "add", title, "--id", id]);
+    let (milk, bread) = (
+        "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71",
+        "0198b1c2-7d3f-7a10-9c44-5a1f0e6b2d71",
+    );
+    add("Buy milk", milk);
+    add("Buy bread", bread);
+
+    let done = life.json(&["action", "complete", "0198B1C2-7d3e"]);
+    assert_eq!(done["action"]["id"], milk);
+
+    let several = life.run(&["action", "drop", "0198b1c2", "--json"]);
+    assert_eq!(several.exit, 4);
+    assert_eq!(
+        several.error(),
+        json!({
+            "code": "ambiguous",
+            "message": "more than one Action has an id that starts with 0198b1c2: “Buy bread”, \
+                        “Buy milk”. Type more of the id",
+            "matches": [
+                { "id": bread, "title": "Buy bread" },
+                { "id": milk, "title": "Buy milk" },
+            ],
+        })
+    );
+    let text = life.run(&["action", "drop", "0198"]).stderr;
+    assert!(
+        text.ends_with(&format!("\n\n  {bread}  Buy bread\n  {milk}  Buy milk\n")),
+        "{text}"
+    );
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Buy bread"]);
+
+    // Only a thing of the right kind fits.
+    let none = life.run(&["action", "link", bread, "--project", "0198b1c2", "--json"]);
+    assert_eq!((none.exit, &none.error()["code"]), (4, &json!("not_found")));
+    let shoes = life.json(&[
+        "action",
+        "add",
+        "Buy shoes",
+        "--project",
+        &project[..8],
+        "--topic",
+        &topic[..8],
+    ]);
+    assert_eq!(shoes["action"]["project_id"], json!(project));
+    assert_eq!(shoes["action"]["topic_ids"], json!([topic]));
+    let more = [
+        "action",
+        "topics",
+        "0198b1c2-7d3f",
+        "--add-topic",
+        &topic[..8],
+    ];
+    assert_eq!(life.json(&more)["action"]["topic_ids"], json!([topic]));
+}
+
+/// Each kind has a table of its own on the server.
+#[tokio::test]
+async fn every_kind_of_thing_has_a_short_id() {
+    let life = LifeOs::start().await;
+    let id = |answer: Value, thing: &str| answer[thing]["id"].as_str().unwrap().to_owned();
+    let create = |args: &[&str], thing: &str| id(life.json(args), thing)[..13].to_owned();
+    let aspiration = create(&["aspiration", "create", "Health"], "aspiration");
+    let target = ["--target", "2027-06-30"];
+    let goal = ["goal", "create", "Run a 10K", "--aspiration", &aspiration];
+    let goal = create(&[&goal as &[&str], &target].concat(), "goal");
+    let project = ["project", "create", "Build a base", "--goal", &goal];
+    let project = create(&[&project as &[&str], &target].concat(), "project");
+    let routine = ["routine", "create", "Morning run", "--goal", &goal];
+    let routine = create(&[&routine as &[&str], &["--no-days"]].concat(), "routine");
+    let tracker = create(&["tracker", "create", "Ran", "--kind", "yes-no"], "tracker");
+    let topic = create(&["topic", "create", "Running"], "topic");
+    let note = create(&["neurobit", "create", "Tea", "--kind", "note"], "neurobit");
+    let person = create(&["person", "create", "Ana Silva"], "person");
+    let talk = create(&["interaction", "add", &person], "interaction");
+    let mark = create(&["notable", "mark", "person", &person], "notable");
+
+    for (args, says) in [
+        (["aspiration", "show", &aspiration].as_slice(), "Health"),
+        (&["goal", "show", &goal], "Run a 10K"),
+        (&["project", "show", &project], "Build a base"),
+        (&["routine", "show", &routine], "Morning run"),
+        (&["tracker", "record", &tracker, "yes"], "Ran"),
+        (&["topic", "show", &topic], "Running"),
+        (&["neurobit", "show", &note], "Tea"),
+        (&["person", "show", &person], "Ana Silva"),
+        (
+            &["interaction", "edit", &talk, "--note", "Called"],
+            "Called",
+        ),
+        (
+            &["notable", "edit", &mark, "--note", "It helped"],
+            "It helped",
+        ),
+    ] {
+        let run = life.run(args);
+        assert_eq!(run.exit, 0, "{run:?}");
+        assert!(run.stdout.contains(says), "{run:?}");
+    }
+}
+
+#[tokio::test]
 async fn list_can_leave_out_other_days_and_other_projects() {
     let life = LifeOs::start().await;
     let goal = life.create_goal().await;

@@ -12,6 +12,7 @@ mod dropped;
 mod duo_cycle;
 mod error;
 mod goal;
+mod id;
 mod interaction;
 mod long_text;
 mod neurobit;

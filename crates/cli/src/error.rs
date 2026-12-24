@@ -40,6 +40,19 @@ pub enum Error {
         stars: Vec<Titled>,
         unstar: String,
     },
+    /// More than one id has the start that was typed. `matches` are the
+    /// first of them, and `more` says whether there are others.
+    #[error(
+        "more than one {thing} has an id that starts with {start}: {}{}. Type more of the id",
+        quoted(matches),
+        if *more { ", and others" } else { "" }
+    )]
+    Ambiguous {
+        thing: &'static str,
+        start: String,
+        matches: Vec<Titled>,
+        more: bool,
+    },
     #[error("{0}")]
     Internal(String),
     /// A create that may have landed all the same. `thing` is what it makes,
@@ -112,6 +125,15 @@ impl Error {
         Error::Refused {
             refusal: Refusal::NotFound,
             message: format!("no {thing} has id {id}. `lifeos {command} list` lists them"),
+        }
+    }
+
+    pub fn no_id_starts_with(thing: &str, start: &str, command: &str) -> Self {
+        Error::Refused {
+            refusal: Refusal::NotFound,
+            message: format!(
+                "no {thing} has an id that starts with {start}. `lifeos {command} list` lists them"
+            ),
         }
     }
 
@@ -190,6 +212,7 @@ impl Error {
                 Refusal::Stale => "stale",
             },
             Error::StarsTaken { .. } => "invalid",
+            Error::Ambiguous { .. } => "ambiguous",
             Error::Internal(_) => "internal",
             Error::CreateUnknown { cause, .. } | Error::HalfAdded { cause, .. } => cause.code(),
         }
@@ -200,7 +223,7 @@ impl Error {
             Error::Internal(_) => 1,
             Error::Usage { .. } => 2,
             Error::Unreachable(_) => 3,
-            Error::Refused { .. } | Error::StarsTaken { .. } => 4,
+            Error::Refused { .. } | Error::StarsTaken { .. } | Error::Ambiguous { .. } => 4,
             Error::CreateUnknown { cause, .. } | Error::HalfAdded { cause, .. } => {
                 cause.exit_code()
             }
@@ -225,6 +248,7 @@ impl Error {
             | Error::HalfAdded { id, .. } => error["action_id"] = json!(id.to_string()),
             Error::CreateUnknown { id, .. } => error["id"] = json!(id.to_string()),
             Error::StarsTaken { stars, .. } => error["success"] = json!(stars),
+            Error::Ambiguous { matches, .. } => error["matches"] = json!(matches),
             _ => {}
         }
         json!({ "error": error }).to_string()

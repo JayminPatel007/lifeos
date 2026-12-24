@@ -21,6 +21,45 @@ service SearchService {
   // Date, and not each one. An interaction or such an Action is also found by
   // a word of its own note.
   rpc Search(SearchRequest) returns (SearchResponse);
+  // What of one kind has an id that starts with `start`, the newest first, so
+  // that nobody has to type all of it. `start` has at least 4 digits, 0 to 9
+  // and a to f, with the dashes of an id or without them. Anything else, or no
+  // kind, fails with INVALID_ARGUMENT.
+  rpc FindByIdStart(FindByIdStartRequest) returns (FindByIdStartResponse);
+}
+
+enum IdKind {
+  ID_KIND_UNSPECIFIED = 0;
+  ID_KIND_ACTION = 1;
+  ID_KIND_LIFE_ASPIRATION = 2;
+  ID_KIND_GOAL = 3;
+  ID_KIND_PROJECT = 4;
+  ID_KIND_ROUTINE = 5;
+  ID_KIND_TOPIC = 6;
+  ID_KIND_NEURO_BIT = 7;
+  ID_KIND_PERSON = 8;
+  ID_KIND_INTERACTION = 9;
+  ID_KIND_NOTABLE = 10;
+  ID_KIND_TRACKER = 11;
+}
+
+message FindByIdStartRequest {
+  string start = 1;
+  IdKind kind = 2;
+}
+
+message FindByIdStartResponse {
+  // The first 10.
+  repeated IdMatch matches = 1;
+  // Whether there are others.
+  bool more = 2;
+}
+
+message IdMatch {
+  string id = 1;
+  // An interaction has the name of its Person and its day, and a Notable the
+  // title of what is marked.
+  string title = 2;
 }
 
 message SearchRequest {

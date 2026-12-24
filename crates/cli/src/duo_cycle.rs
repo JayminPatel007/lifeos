@@ -13,6 +13,7 @@ use crate::args::parse_id;
 use crate::date::{Day, parse_coming_day, parse_date, parse_day};
 use crate::error::{Error, Refusal};
 use crate::goal;
+use crate::id::{self, IdArg};
 use crate::server::Server;
 use crate::text::OneLine;
 use crate::version;
@@ -75,8 +76,8 @@ pub enum PriorityCommand {
         #[arg(value_parser = Title::parse)]
         title: Title,
         /// The Goal it moves forward
-        #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
-        goal: Option<GoalId>,
+        #[arg(long, value_name = "ID")]
+        goal: Option<IdArg<GoalId>>,
         /// A day of the DuoCycle: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
@@ -134,21 +135,26 @@ pub struct PriorityChange {
     #[arg(long, value_parser = Title::parse)]
     title: Option<Title>,
     /// The Goal it moves forward
-    #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
-    goal: Option<GoalId>,
+    #[arg(long, value_name = "ID")]
+    goal: Option<IdArg<GoalId>>,
     /// Take away its Goal
     #[arg(long, conflicts_with = "goal")]
     no_goal: bool,
 }
 
 impl PriorityChange {
-    fn apply(self, priority: &mut pb::DuoPriority) {
+    async fn apply(self, server: &Server, priority: &mut pb::DuoPriority) -> Result<(), Error> {
         if let Some(title) = self.title {
             priority.title = title.as_str().to_owned();
         }
-        if let Some(goal) = self.no_goal.then_some(None).or(self.goal.map(Some)) {
-            priority.goal_id = goal.map(|id| Uuid::from(id).to_string());
+        if self.no_goal {
+            priority.goal_id = None;
         }
+        if let Some(goal) = self.goal {
+            let goal = goal.whole(server).await?;
+            priority.goal_id = Some(Uuid::from(goal).to_string());
+        }
+        Ok(())
     }
 }
 
@@ -237,6 +243,7 @@ impl PriorityCommand {
     async fn run(self, server: &Server, today: NaiveDate) -> Result<Found, Error> {
         match self {
             PriorityCommand::Add { title, goal, on } => {
+                let goal = id::whole(server, goal).await?;
                 let priority = pb::DuoPriority {
                     title: title.as_str().to_owned(),
                     goal_id: goal.map(|id| Uuid::from(id).to_string()),
@@ -258,7 +265,7 @@ impl PriorityCommand {
                 let mut found = Found::read(server, on.date(today)).await?;
                 version::check(found.cycle.version, if_version)?;
                 let index = found.index_of(number)?;
-                change.apply(&mut found.cycle.priorities[index]);
+                (change.apply(server, &mut found.cycle.priorities[index])).await?;
                 found.save(server, today).await
             }
             PriorityCommand::Remove {

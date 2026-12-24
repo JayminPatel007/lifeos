@@ -200,6 +200,8 @@ Every command needs exactly one of these, so that nothing changes your own data 
 
 A date is `today`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. A day to plan for, such as in `--do`, `action move --to`, `action deadline`, `--target`, or `--start`, can also be a weekday: `monday` is the first one from today on, and `'next monday'` is the one in next week. A day in the past can also be `yesterday`. A day something was done, such as in `lifeos action complete --on`, takes only `today`, `yesterday`, or a full date. A time is `15:30`, `3pm`, or `'3:30 pm'`. The answer has the full date. [docs/dates.md](docs/dates.md) says how each is read.
 
+An `<id>` can be the start of one, of at least 4 characters, when only one thing of that kind has it: `lifeos action complete 0198b1c2`. When several do, the error lists them, and nothing changes. What was added within the same minute starts with the same 8 characters, so type a few more for it.
+
 `lifeos action add --help` lists the priorities.
 
 A long text has two flags, such as `--reflection "<text>"` and `--reflection-file <path>`, where `-` is stdin. `--append` adds the text as a paragraph after what is there.

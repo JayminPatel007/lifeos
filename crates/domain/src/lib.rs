@@ -44,8 +44,8 @@ pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalMeasure, GoalMeasureError, GoalStatus};
 pub use group::{ActionBefore, ActionGroup, GroupError, SharedChange, Was};
 pub use ids::{
-    ActionId, DuoCycleId, GoalId, InteractionId, LifeAspirationId, NeuroBitId, NotableId, PersonId,
-    ProjectId, RoutineId, TopicId, TrackerId,
+    ActionId, DuoCycleId, GoalId, IdKind, IdStart, InteractionId, LifeAspirationId, NeuroBitId,
+    NoIdStart, NotableId, PersonId, ProjectId, RoutineId, TopicId, TrackerId,
 };
 pub use interaction::Interaction;
 pub use neurobit::{
@@ -68,7 +68,9 @@ pub use repository::{
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use routine_days::{MonthDay, MonthDayError, RoutineDays, RoutineDaysError};
-pub use search::{Found, NoWords, SearchEntry, SearchHit, SearchItem, SearchKind, SearchQuery};
+pub use search::{
+    Found, IdMatch, NoWords, SearchEntry, SearchHit, SearchItem, SearchKind, SearchQuery,
+};
 pub use time_of_day::{TimeOfDay, TimeOfDayError};
 pub use title::{Title, TitleError};
 pub use topic::{

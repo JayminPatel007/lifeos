@@ -7,9 +7,9 @@ use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::args::parse_id;
 use crate::date::{Day, parse_day};
 use crate::error::Error;
+use crate::id::IdArg;
 use crate::long_text::LongText;
 use crate::server::Server;
 use crate::text::{OneLine, Paragraphs};
@@ -27,8 +27,7 @@ pub enum DayCommand {
     /// Make an Action one of the day's success Actions, of which it has up to 3
     Star {
         /// The id of an Action that is on that day
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
+        id: IdArg<ActionId>,
         /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
@@ -36,8 +35,7 @@ pub enum DayCommand {
     /// Take the star from an Action
     Unstar {
         /// The id of the Action
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
+        id: IdArg<ActionId>,
         /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
@@ -78,6 +76,7 @@ impl DayCommand {
                 DayView::new(false, date, read(server, date).await?, &titles)?
             }
             DayCommand::Star { id, on } => {
+                let id = id.whole(server).await?;
                 let id = Uuid::from(id).to_string();
                 let star = |stars: &mut Vec<String>| {
                     if !stars.contains(&id) {
@@ -87,6 +86,7 @@ impl DayCommand {
                 change_stars(server, on.date(today), today, star).await?
             }
             DayCommand::Unstar { id, on } => {
+                let id = id.whole(server).await?;
                 let id = Uuid::from(id).to_string();
                 let unstar = |stars: &mut Vec<String>| stars.retain(|star| *star != id);
                 change_stars(server, on.date(today), today, unstar).await?

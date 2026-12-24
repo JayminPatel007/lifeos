@@ -1,12 +1,13 @@
 use chrono::NaiveDate;
 use clap::Subcommand;
-use domain::{NotableId, NotableNote};
+use domain::{ActionId, GoalId, NeuroBitId, NotableId, NotableNote, PersonId, ProjectId};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::args::parse_id;
 use crate::error::Error;
+use crate::id::{self, IdArg, IdOf};
 use crate::server::Server;
 use crate::text::OneLine;
 use crate::view::{Answer, View};
@@ -34,8 +35,8 @@ pub enum NotableCommand {
         #[arg(value_parser = |raw: &str| KINDS.parse(raw))]
         kind: pb::NotableKind,
         /// The id of that Action, Goal, Project, NeuroBit, or Person
-        #[arg(value_name = "ID", value_parser = parse_id::<Uuid>)]
-        item: Uuid,
+        #[arg(value_name = "ID")]
+        item: IdArg<Uuid>,
         /// Why it mattered, in one line of up to 200 characters
         #[arg(long, value_name = "TEXT", value_parser = NotableNote::parse)]
         note: Option<NotableNote>,
@@ -46,8 +47,7 @@ pub enum NotableCommand {
     /// Change the note of a Notable
     Edit {
         /// The id of the mark, from `lifeos notable list`
-        #[arg(value_parser = parse_id::<NotableId>)]
-        id: NotableId,
+        id: IdArg<NotableId>,
         /// Why it mattered, in one line of up to 200 characters. '' clears it
         #[arg(long, value_name = "TEXT", value_parser = NotableNote::parse)]
         note: NotableNote,
@@ -55,9 +55,19 @@ pub enum NotableCommand {
     /// Remove a mark and its note. The item itself stays
     Unmark {
         /// The id of the mark, from `lifeos notable list`
-        #[arg(value_parser = parse_id::<NotableId>)]
-        id: NotableId,
+        id: IdArg<NotableId>,
     },
+}
+
+fn id_kind(kind: pb::NotableKind) -> Result<id::Kind, Error> {
+    Ok(match kind {
+        pb::NotableKind::Action => ActionId::KIND,
+        pb::NotableKind::Goal => GoalId::KIND,
+        pb::NotableKind::Project => ProjectId::KIND,
+        pb::NotableKind::NeuroBit => NeuroBitId::KIND,
+        pb::NotableKind::Person => PersonId::KIND,
+        pb::NotableKind::Unspecified => return Err(Error::usage("say what kind of thing it is")),
+    })
 }
 
 impl NotableCommand {
@@ -76,6 +86,7 @@ impl NotableCommand {
                 note,
                 id,
             } => {
+                let item = item.whole_of(server, id_kind(kind)?).await?;
                 let id = id.unwrap_or_else(NotableId::new);
                 let request = pb::MarkNotableRequest {
                     id: Uuid::from(id).to_string(),
@@ -93,6 +104,7 @@ impl NotableCommand {
                 changed("Marked as Notable", reply.notable)
             }
             NotableCommand::Edit { id, note } => {
+                let id = id.whole(server).await?;
                 let request = pb::EditNotableRequest {
                     id: Uuid::from(id).to_string(),
                     note: note.as_str().to_owned(),
@@ -103,6 +115,7 @@ impl NotableCommand {
                 changed("Saved the Notable", reply.notable)
             }
             NotableCommand::Unmark { id } => {
+                let id = id.whole(server).await?;
                 let id = Uuid::from(id).to_string();
                 let unmarked = (list(server, None).await?.into_iter())
                     .find(|notable| notable.id == id)

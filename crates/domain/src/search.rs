@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use chrono::{Datelike, NaiveDate};
 use unicode_normalization::char::{decompose_canonical, is_combining_mark};
+use uuid::Uuid;
 
 use crate::{
     ActionId, ActionState, InteractionId, NeuroBitId, PersonId, RoutineId, TopicId, WeekStart, Year,
@@ -114,6 +115,15 @@ pub struct Found {
 impl Found {
     /// One letter finds nearly everything, and nobody reads that far.
     pub const SHOWN: usize = 200;
+}
+
+/// Something whose id has the start that was asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdMatch {
+    pub id: Uuid,
+    /// An interaction has the name of its Person and its day, and a Notable
+    /// the title of what is marked.
+    pub title: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

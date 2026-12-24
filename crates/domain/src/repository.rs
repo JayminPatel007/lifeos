@@ -5,11 +5,11 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionGroup, ActionId, AnnualReview, Branch, DailyEntry, Dropped, DuoCycle, DuoCycleId,
-    Goal, GoalId, GoalStatus, Interaction, InteractionId, LifeAspiration, LifeAspirationId,
-    LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry, NotableId,
-    NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId,
-    ProjectStatus, Routine, RoutineId, SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry,
-    TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
+    Goal, GoalId, GoalStatus, IdKind, IdMatch, IdStart, Interaction, InteractionId, LifeAspiration,
+    LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry,
+    NotableId, NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project,
+    ProjectId, ProjectStatus, Routine, RoutineId, SearchEntry, Topic, TopicId, TopicLinkCounts,
+    TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -925,4 +925,13 @@ pub trait SearchRepository {
 
     /// In any order.
     fn entries(&self) -> impl Future<Output = Result<Vec<SearchEntry>, Self::Error>> + Send;
+
+    /// What of `kind` has an id that starts with `start`, at most `limit`, by
+    /// id from the highest, which is the newest first.
+    fn starting_with(
+        &self,
+        kind: IdKind,
+        start: IdStart,
+        limit: usize,
+    ) -> impl Future<Output = Result<Vec<IdMatch>, Self::Error>> + Send;
 }

@@ -46,7 +46,8 @@ pub struct Invocation {
 #[derive(Debug, Parser)]
 #[command(name = "lifeos", version = VERSION)]
 #[command(
-    after_help = "Every command needs --prod, --dev, or --server, as in: lifeos today --prod"
+    after_help = "Every command needs --prod, --dev, or --server, as in: lifeos today --prod\n\
+                  An <ID> can be the start of one, such as 0198b1c2, when only one thing has it"
 )]
 struct Cli {
     #[expect(dead_code, reason = "`ask_for_json` reads it, also when parsing fails")]
@@ -324,7 +325,7 @@ fn names_a_flag(e: &clap::Error) -> bool {
 
 pub fn parse_id<T: From<Uuid>>(raw: &str) -> Result<T, String> {
     Uuid::parse_str(raw).map(T::from).map_err(|_| {
-        "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71. The list commands print them"
+        "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71, or leave it out to get a new one"
             .to_owned()
     })
 }

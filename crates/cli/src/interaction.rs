@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::args::parse_id;
 use crate::date::{Day, parse_day, parse_past_day};
 use crate::error::Error;
+use crate::id::{self, IdArg};
 use crate::long_text::{LongText, long_text_args};
 use crate::person;
 use crate::server::Server;
@@ -36,16 +37,16 @@ pub enum InteractionCommand {
     #[command(alias = "create")]
     Add {
         /// The Person's id, from `lifeos person list`
-        #[arg(value_name = "PERSON_ID", value_parser = parse_id::<PersonId>)]
-        person: PersonId,
+        #[arg(value_name = "PERSON_ID")]
+        person: IdArg<PersonId>,
         /// The day of it: today, yesterday, or an earlier YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
         on: Day,
         #[command(flatten)]
         note: NoteText,
         /// A Topic you talked about. Repeat it for more, up to 5
-        #[arg(long = "topic", value_name = "ID", value_parser = parse_id::<TopicId>)]
-        topics: Vec<TopicId>,
+        #[arg(long = "topic", value_name = "ID")]
+        topics: Vec<IdArg<TopicId>>,
         /// A UUID for the new interaction. A repeat with the same id and fields adds nothing
         #[arg(long, value_name = "UUID", value_parser = parse_id::<InteractionId>)]
         id: Option<InteractionId>,
@@ -53,8 +54,7 @@ pub enum InteractionCommand {
     /// Change an interaction's day, note, or Topics. Its Person never changes
     Edit {
         /// An id from `lifeos interaction list` or `lifeos person show`
-        #[arg(value_parser = parse_id::<InteractionId>)]
-        id: InteractionId,
+        id: IdArg<InteractionId>,
         #[command(flatten)]
         edit: InteractionEdit,
     },
@@ -102,6 +102,8 @@ impl InteractionCommand {
                 topics,
                 id,
             } => {
+                let person = person.whole(server).await?;
+                let topics = id::all_whole(server, topics).await?;
                 let id = id.unwrap_or_else(InteractionId::new);
                 let request = pb::AddInteractionRequest {
                     id: Uuid::from(id).to_string(),
@@ -118,7 +120,10 @@ impl InteractionCommand {
                     .map_err(|e| e.of_create("interaction", id))?;
                 changed("Added", reply.interaction, &names, &titles)
             }
-            InteractionCommand::Edit { id, edit } => edit.save(server, id, today).await,
+            InteractionCommand::Edit { id, edit } => {
+                let id = id.whole(server).await?;
+                edit.save(server, id, today).await
+            }
         }
     }
 }
@@ -131,6 +136,7 @@ impl InteractionEdit {
         today: NaiveDate,
     ) -> Result<Answer, Error> {
         let note = self.note.read()?;
+        let topics = self.topics.whole(server).await?;
         let wanted = Uuid::from(id).to_string();
         let mut interaction = (since(server, None).await?.into_iter())
             .find(|interaction| interaction.id == wanted)
@@ -141,7 +147,7 @@ impl InteractionEdit {
         if let Some(new) = note {
             interaction.note = LongText::over(new, &interaction.note, self.append);
         }
-        self.topics.apply(&mut interaction.topic_ids);
+        topics.apply(&mut interaction.topic_ids);
         let (names, titles) = tokio::try_join!(person::names(server), topic::titles(server))?;
         let request = pb::EditInteractionRequest {
             id: interaction.id,

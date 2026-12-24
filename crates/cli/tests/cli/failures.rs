@@ -215,8 +215,16 @@ fn a_wrong_argument_says_what_to_type() {
             "reminder",
         ),
         (
-            &["action", "drop", "0198b1c2"],
-            "The list commands print them",
+            &["action", "drop", "Order running socks"],
+            "at least its first 4 characters",
+        ),
+        (
+            &["action", "add", "Buy milk", "--project", "019"],
+            "at least its first 4 characters",
+        ),
+        (
+            &["action", "add", "Buy milk", "--id", "0198b1c2"],
+            "leave it out to get a new one",
         ),
         (&["action", "move", ID], "--to"),
         (&["action", "time", ID], "TIME"),
