@@ -50,7 +50,7 @@ app="$stage/app.app" menu="$stage/app.app/$helper"
 mkdir -p "$app/Contents/"{MacOS,Helpers,Resources/skills} "$menu/Contents/"{MacOS,Resources}
 cp "$bin/LifeOS" "$app/Contents/MacOS/"
 cp -R "$bin/LifeOSMac_LifeOSUI.bundle" "$app/Contents/Resources/"
-info "$app/Contents/Info.plist" "$name" LifeOS "$bundle_id"
+info "$app/Contents/Info.plist" "$name" LifeOS "$bundle_id" "<key>LifeOSReminds</key><$reminds/>"
 # Not in MacOS: where file names ignore case, lifeos would overwrite LifeOS.
 cp "${CARGO_TARGET_DIR:-target}/release/lifeos" "$app/Contents/Helpers/"
 cp -R skills/lifeos "$app/Contents/Resources/skills/"

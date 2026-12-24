@@ -9,12 +9,15 @@ import SwiftUI
 enum Installed {
     static let name = Bundle.main.object(forInfoDictionaryKey: "LifeOSName") as? String ?? "LifeOS Dev"
     static let serverPort = Bundle.main.object(forInfoDictionaryKey: "LifeOSServerPort") as? Int ?? 50051
+    /// Only prod reminds, so that a Mac with a rehearsal or a build from source is not told twice, or of test data.
+    static let reminds = Bundle.main.object(forInfoDictionaryKey: "LifeOSReminds") as? Bool ?? false
 }
 
-/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--background] [--snapshot file.png]
+/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--background] [--snapshot file.png] [--reminders file.txt]
 ///
 /// `--today` fixes the date, `--background` never takes focus, and
 /// `--snapshot` writes the window's content on SIGUSR1, and scrolls on SIGUSR2.
+/// `--reminders` writes the reminders to a file in place of giving them.
 /// Scenarios and the user-test skill use these.
 struct Options {
     var host = "127.0.0.1", port = Installed.serverPort
@@ -22,7 +25,9 @@ struct Options {
     var theme: Theme?
     var zoom: Zoom?
     var background = false
-    var snapshot: URL?
+    var snapshot: URL?, reminders: URL?
+    /// Another server, or another date, has other Actions than the ones to be reminded of.
+    var isOrdinary = true
 
     init?(_ arguments: [String]) {
         var rest = arguments[...]
@@ -33,10 +38,10 @@ struct Options {
             case "--server":
                 let parts = value.split(separator: ":")
                 guard parts.count == 2, let port = Int(parts[1]) else { return nil }
-                (host, self.port) = (String(parts[0]), port)
+                (host, self.port, isOrdinary) = (String(parts[0]), port, false)
             case "--today":
                 guard let day = Day(iso: value) else { return nil }
-                today = day
+                (today, isOrdinary) = (day, false)
             case "--theme":
                 guard ["dark", "light"].contains(value) else { return nil }
                 theme = value == "light" ? .light : .dark
@@ -44,6 +49,7 @@ struct Options {
                 guard let percent = Int(value) else { return nil }
                 zoom = Zoom(percent: percent)
             case "--snapshot": snapshot = URL(fileURLWithPath: value)
+            case "--reminders": reminders = URL(fileURLWithPath: value)
             default: return nil
             }
         }
@@ -56,6 +62,11 @@ func localToday() -> Day {
         let today = Day(year: year, month: month, day: day)
     else { fatalError("the system clock has no date") }
     return today
+}
+
+func localTime() -> TimeOfDay {
+    let parts = Calendar(identifier: .gregorian).dateComponents([.hour, .minute], from: Date())
+    return TimeOfDay(hour: parts.hour ?? 0, minute: parts.minute ?? 0)!
 }
 
 guard let options = Options(Array(CommandLine.arguments.dropFirst())) else {
@@ -127,12 +138,23 @@ let fixedToday = options.today
 /// The theme that was chosen last. Scenarios name theirs, and it is not kept.
 let savedTheme: Theme = UserDefaults.standard.string(forKey: "theme") == "light" ? .light : .dark
 weak var themedWindow: NSWindow?
+@MainActor func reminding() -> Reminding? {
+    // A scenario starts without them, at midnight, and its choice is not kept.
+    if let file = options.reminders {
+        return Reminding(center: ReminderFile(file: file), isOn: false, save: { _ in }) { TimeOfDay(hour: 0, minute: 0)! }
+    }
+    guard Installed.reminds, options.isOrdinary else { return nil }
+    return Reminding(
+        center: NotificationReminders(), isOn: UserDefaults.standard.bool(forKey: "reminders"),
+        save: { UserDefaults.standard.set($0, forKey: "reminders") }, now: localTime)
+}
 let store = AppStore(
     repository: repository, theme: options.theme ?? savedTheme,
     saveTheme: { theme in
         themedWindow?.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
         if options.theme == nil { UserDefaults.standard.set(theme == .light ? "light" : "dark", forKey: "theme") }
-    }
+    },
+    reminding: reminding()
 ) { fixedToday ?? localToday() }
 
 @MainActor final class CommandTarget: NSObject, NSMenuItemValidation {
@@ -140,12 +162,16 @@ let store = AppStore(
     @objc func zoomIn(_ item: NSMenuItem) { window.zoomIn() }
     @objc func zoomOut(_ item: NSMenuItem) { window.zoomOut() }
     @objc func showActualSize(_ item: NSMenuItem) { window.showActualSize() }
+    @objc func toggleReminders(_ item: NSMenuItem) { Task { await store.setReminding(!store.isReminding) } }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
-        case #selector(undo(_:)): store.canUndo(in: window)
-        case #selector(zoomIn(_:)): window.canZoomIn
-        case #selector(zoomOut(_:)), #selector(showActualSize(_:)): window.canZoomOut
-        default: true
+        case #selector(undo(_:)): return store.canUndo(in: window)
+        case #selector(toggleReminders(_:)):
+            item.state = store.isReminding ? .on : .off
+            return true
+        case #selector(zoomIn(_:)): return window.canZoomIn
+        case #selector(zoomOut(_:)), #selector(showActualSize(_:)): return window.canZoomOut
+        default: return true
         }
     }
     @objc func run(_ item: NSMenuItem) {
@@ -154,6 +180,13 @@ let store = AppStore(
 }
 let commands = CommandTarget()
 undoItem.target = commands
+if store.canRemind {
+    let item = NSMenuItem(
+        title: "Remind Me at the Time of Each Action", action: #selector(CommandTarget.toggleReminders(_:)), keyEquivalent: "")
+    item.target = commands
+    appMenu.insertItem(item, at: 0)
+    appMenu.insertItem(.separator(), at: 1)
+}
 let goMenu = NSMenu(title: "Go")
 for (title, command, key) in [
     ("Focus Zone", AppStore.Command.focus, "1"), ("Alignment Zone", .alignment, "2"), ("Cycles", .cycles, "3"),

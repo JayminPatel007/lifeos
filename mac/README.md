@@ -20,7 +20,7 @@ It needs macOS 15 and the Command Line Tools. Xcode is optional: `@State` ships 
 swift run --package-path mac LifeOS
 ```
 
-The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last. `--zoom 150` opens it at 150%, from 100 to 200, and leaves the size you chose yourself as it is.
+The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last. `--zoom 150` opens it at 150%, from 100 to 200, and leaves the size you chose yourself as it is. This build gives no reminders. `--reminders file.txt` offers them and writes them to that file.
 
 ```sh
 swift test --package-path mac    # the rules, and the contrast of the colors
@@ -34,7 +34,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `dark`, `light` | Every screen, with the sample life of the design |
 | `changes` | Saving on every screen, a change made in another window, and losing the server |
 | `editing` | Correcting and dropping an Action, changing a Tracker value, dropping a Project and a Goal, and taking back each change with ⌘Z |
-| `details` | What an Action holds beside its plan, such as its note, its Person, its deadline, and that it waits: in its menu, on its row, and after a move and ⌘Z |
+| `details` | What an Action holds beside its plan, such as its note, its Person, its deadline, its reminder, and that it waits: in its menu, on its row, and after a move and ⌘Z |
 | `past-days` | Coming back after a day and after three weeks: moving the Backlog, starring what was left open, and correcting a past day |
 | `goals` | How a Goal is going: its Tracker, what was last done, its Routines’ days, and one order of Goals on every screen |
 | `planning` | Planning ahead and reviewing: from a Goal to its first Action, the stars of a coming day, the review beside next week, and from each count to what it counts |

@@ -9,8 +9,15 @@ LifeOS runs twice on one Mac. They share no port, database, or setting, so nothi
 | Server | `127.0.0.1:50151`, started at login | `127.0.0.1:50051`, while `dev.sh` runs |
 | Postgres | `127.0.0.1:55433`, volume `lifeos-prod_pgdata` | `127.0.0.1:55432`, volume `lifeos-ppv_pgdata` |
 | Code | A tagged release | Your checkout |
+| Reminders | Given, once you turn them on | Never, and a rehearsal gives none either |
 
 A build that `scripts/bundle.sh` did not make is always development. [`scripts/instance.sh`](../scripts/instance.sh) holds every name and port.
+
+## Reminders
+
+Only the prod app gives reminders, so one Mac never gives the same one twice, or one for test data. `scripts/instance.sh` decides it, and `LifeOSReminds` in the app's `Info.plist` says it. With `--server` or `--today` prod gives none either.
+
+macOS keeps the reminders and shows them while the app is closed. The app brings them up to date when something changes in it, when it becomes active, and once a minute while it is open. So what you change with `lifeos` or Raycast while the app is closed changes the reminders when you open it next.
 
 ## The menu bar icon
 

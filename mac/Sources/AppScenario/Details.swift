@@ -107,6 +107,29 @@ extension Scenario {
         app.key(53)
         try shoot(app, "details-deadline")
 
+        print("reminders")
+        try app.press("More for \(passport)")
+        let offer = "Remind me at the time of each Action"
+        try check(!app.isShowing(offer), "no reminders from a build from source")
+        app.key(53)
+        let file = FileManager.default.temporaryDirectory.appending(path: "lifeos-reminders-\(UUID().uuidString).txt")
+        defer { try? FileManager.default.removeItem(at: file) }
+        func given() -> String { (try? String(contentsOf: file, encoding: .utf8)) ?? "" }
+        let reminding = try open(reminders: file)
+        try reminding.press("\(passport), at 09:30, Reminder, Due 4 Feb")
+        try reminding.press("More for \(passport)")
+        try reminding.see(offer)
+        try shoot(reminding, "details-reminders-offer")
+        try check(given().isEmpty, "nothing to be scheduled before that is chosen")
+        try reminding.press(offer)
+        try reminding.see("Reminders are on")
+        try check(given().contains("2027-01-28 09:30 \(passport)\n"), "a reminder at the time of the Action")
+        try reminding.enter("10:15", into: "Time of \(passport)")
+        try await stored("another time") { try await action(passport)?.time?.text == "10:15" }
+        try reminding.see("Saved")
+        try check(given().contains("10:15 \(passport)") && !given().contains("09:30"), "the reminder to follow its Action")
+        reminding.quit()
+
         print("a title of 140 characters")
         let long = "Call Mum about the March visit, ask which week suits her, whether the spare key is still with the neighbour, and how her knee is after the fall"
         try app.press(noted)

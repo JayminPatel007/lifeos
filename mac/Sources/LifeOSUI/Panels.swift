@@ -327,9 +327,21 @@ private struct ActionMenu: View {
                     typed(.deadline, prompt: "Such as 1 May", $state)
                 }
                 ForEach(fields, id: \.self) { reading(of: $0, isSubmitted: state.submitted.contains($0)) }
+                reminder
                 if let deadline = action.deadline, action.isOpen, action.doDate > deadline {
                     Text("It is planned for after its deadline.").type(12.5).foregroundStyle(theme.attention)
                 }
+            }
+        }
+    }
+    /// Offers reminders where the first one would be, and says when macOS holds them back.
+    @ViewBuilder private var reminder: some View {
+        if store.canRemind, action.isOpen, !action.isWaiting, action.time != nil, action.doDate >= store.today {
+            if !store.isReminding {
+                TextButton(title: "Remind me at the time of each Action", glyph: .bell) { Task { await store.setReminding(true) } }
+            } else if store.isReminderBlocked {
+                Text("macOS holds the reminders back. Allow them in System Settings, under Notifications.")
+                    .type(12.5).foregroundStyle(theme.attention).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

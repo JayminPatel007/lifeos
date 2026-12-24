@@ -22,12 +22,12 @@ guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server>
         repository = try GRPCRepository(host: "127.0.0.1", port: server.port)
     }
 
-    func open(_ theme: String = "dark", on day: Day? = nil, zoom: Int = 100) throws -> AppDriver {
+    func open(_ theme: String = "dark", on day: Day? = nil, zoom: Int = 100, reminders: URL? = nil) throws -> AppDriver {
         let app = try AppDriver(
             binary: arguments[3],
             arguments: [
                 "--server", "127.0.0.1:\(server.port)", "--today", (day ?? today).iso, "--theme", theme, "--zoom", "\(zoom)",
-            ])
+            ] + (reminders.map { ["--reminders", $0.path] } ?? []))
         apps.append(app)
         return app
     }

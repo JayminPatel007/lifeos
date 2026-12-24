@@ -76,6 +76,14 @@ public final class AppStore {
     private let repository: any LifeOSRepository
     private let clock: () -> Day
     private let saveTheme: (Theme) -> Void
+    private let reminding: Reminding?
+    /// Whether you get a reminder at the time of each Action.
+    public private(set) var isReminding: Bool
+    /// Reminders are on, and macOS does not show them.
+    private(set) var isReminderBlocked = false
+    @ObservationIgnored private var wantedReminders: [Reminder]?
+    @ObservationIgnored private var lastReplacing: Task<Void, Never>?
+    @ObservationIgnored private var ticks = 0
     private var generation = 0
     @ObservationIgnored private var newestLoad: Task<Void, Never>?
     private var failedPings = 0
@@ -182,9 +190,10 @@ public final class AppStore {
 
     public init(
         repository: any LifeOSRepository, theme: Theme = .dark, saveTheme: @escaping (Theme) -> Void = { _ in },
-        clock: @escaping () -> Day
+        reminding: Reminding? = nil, clock: @escaping () -> Day
     ) {
         (self.repository, self.clock, self.theme, self.saveTheme) = (repository, clock, theme, saveTheme)
+        (self.reminding, isReminding) = (reminding, reminding?.isOn ?? false)
         let now = clock()
         today = now
         place = .day(now)
@@ -422,6 +431,7 @@ public final class AppStore {
             // A newer load, or another screen, has taken over.
             guard mine == generation else { return }
             self.life = life
+            remind(of: life)
             if let day { show(day, takingTheirs) }
             if let weekly { show(weekly.open, reviewed: weekly.reviewed, takingTheirs) }
             if let yearly { show(yearly, takingTheirs) }
@@ -478,11 +488,54 @@ public final class AppStore {
                 await saveActionDrafts()
             }
             if wasGone { await load() }
+            await followReminders()
         } catch {
             // One lost ping is a blip, not an outage.
             failedPings += 1
             if failedPings >= 3 { isUnreachable = true }
         }
+    }
+
+    // MARK: Reminders
+
+    /// Whether this app can give reminders at all.
+    public var canRemind: Bool { reminding != nil }
+
+    /// Turns reminders on or off. macOS asks for permission the first time they are turned on.
+    public func setReminding(_ isOn: Bool) async {
+        guard let reminding else { return }
+        (isReminding, isReminderBlocked, wantedReminders) = (isOn, false, nil)
+        reminding.save(isOn)
+        if let life { remind(of: life) }
+        await reminders()
+        guard isReminding == isOn else { return }
+        let blocked = "macOS holds the reminders back. Allow them in System Settings, under Notifications."
+        say(isReminderBlocked ? blocked : isOn ? "Reminders are on" : "Reminders are off", canUndo: false)
+    }
+    /// Ends once the center has the latest ones.
+    func reminders() async { await lastReplacing?.value }
+    /// One at a time, so that what was asked for last stays.
+    private func remind(of life: LifeData) {
+        guard let reminding else { return }
+        let wanted = isReminding ? Reminder.all(for: life.actions, today: life.today, now: reminding.now()) : []
+        // Off since the start, so there is nothing to take back.
+        guard wanted != wantedReminders, isReminding || wantedReminders != nil || lastReplacing != nil else { return }
+        wantedReminders = wanted
+        let before = lastReplacing, isOn = isReminding
+        lastReplacing = Task {
+            await before?.value
+            if isOn {
+                let isAllowed = await reminding.center.isAllowed()
+                if isReminding { isReminderBlocked = !isAllowed }
+            }
+            await reminding.center.replace(with: wanted)
+        }
+    }
+    /// Once a minute, for what `lifeos` or Raycast changed while the app is not in front.
+    private func followReminders() async {
+        ticks += 1
+        guard isReminding, ticks.isMultiple(of: 60) else { return }
+        if let life = try? await repository.life(today: today, week: today.monday) { remind(of: life) }
     }
 
     /// Shows what another client stored while the app was in the background.
