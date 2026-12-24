@@ -99,7 +99,20 @@ public struct YearPlan: Equatable, Sendable {
         public let start: Day
         public let kind: Kind
     }
+    /// A day that the calendar sets: when an Action with the priority Scheduled happens, or a deadline.
+    public struct FixedDate: Identifiable, Equatable, Sendable {
+        public struct ID: Hashable, Sendable { let action: RecordID<Action>, isDeadline: Bool }
+        public var id: ID { ID(action: action.id, isDeadline: isDeadline) }
+        public let action: Action
+        public let hue: Hue?
+        public let day: Day
+        public let isDeadline: Bool
+        /// "12 Mar", or "due 12 Mar" for a deadline.
+        public var when: String { "\(isDeadline ? "due " : "")\(day.short)" }
+    }
     public let rows: [Row]
+    /// The ones after today, by day. What a Routine brings has none, because it comes again.
+    public let fixedDates: [FixedDate]
     public let slots: [Slot]
     public var freeSlots: Int { slots.count { $0.kind == .free } }
 
@@ -139,6 +152,19 @@ public struct YearPlan: Equatable, Sendable {
                     ? life.alignment.missingGoal(of: aspiration.id, today: today) : "\(active) active\(completed > 0 ? ", \(completed) completed" : "")",
                 needsAttention: active == 0)
         }
+        fixedDates = life.actions.filter { action in
+            if case .routine = action.link { false } else { action.isOpen }
+        }.flatMap { action -> [FixedDate] in
+            let hue = life.alignment.hue(of: life.alignment.goal(servedBy: action)), isScheduled = action.priority == .scheduled
+            let happens = isScheduled ? FixedDate(action: action, hue: hue, day: action.doDate, isDeadline: false) : nil
+            // One that happens on its deadline has one mark.
+            let due = action.deadline.flatMap { day in
+                isScheduled && day == action.doDate ? nil : FixedDate(action: action, hue: hue, day: day, isDeadline: true)
+            }
+            return [happens, due].compactMap { $0 }
+        }
+        .filter { $0.day > today && $0.day.year == year }
+        .sorted { ($0.day, $0.action.title.text) < ($1.day, $1.action.title.text) }
         var slots = life.duoCycles.filter { $0.start.year == year }.map { cycle in
             Slot(
                 start: cycle.start,

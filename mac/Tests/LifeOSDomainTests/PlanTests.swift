@@ -830,6 +830,28 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(past.slots.map(\.kind) == [.past(achieved: 1, of: 1)] && past.rows[0].marks.isEmpty)
 }
 
+@Test func aYearHasTheDaysThatTheCalendarSets() {
+    let w = World(), march = Day(iso: "2027-03-12")!
+    func one(_ title: String, _ priority: Priority, on day: Day, due: Day? = nil, _ link: Action.Link = .none, done: Day? = nil) -> Action {
+        var details = Action.Details()
+        details.deadline = due
+        return Action(id: RecordID(), title: try! Title(title), doDate: day, priority: priority, completedOn: done, link: link, details: details)
+    }
+    let routine = Routine(id: RecordID(), goal: w.run.id, title: "Class", status: .active, createdOn: thursday)
+    let life = w.life(
+        [
+            one("Taxes", .p1, on: thursday, due: Day(iso: "2027-04-15")!), one("Mum arrives", .scheduled, on: march),
+            one("Race", .scheduled, on: march.adding(9), due: march.adding(9), .project(w.project.id)),
+            one("Dentist", .scheduled, on: thursday), one("Plain", .p1, on: march), one("Was", .scheduled, on: march, done: thursday),
+            one("Class", .scheduled, on: march, .routine(routine.id)), one("Later", .scheduled, on: Day(iso: "2028-01-05")!),
+        ], routines: [routine])
+    let dates = YearPlan(life, year: 2027).fixedDates
+    #expect(dates.map { "\($0.action.title.text), \($0.when)" } == ["Mum arrives, 12 Mar", "Race, 21 Mar", "Taxes, due 15 Apr"])
+    #expect(dates.map(\.hue) == [nil, life.alignment.hue(of: w.run), nil])
+    #expect(YearPlan(life, year: 2028).fixedDates.map(\.action.title.text) == ["Later"])
+    #expect(YearPlan(life, year: 2026).fixedDates.isEmpty)
+}
+
 @Test func aNewDuoCycleFitsWhereNoOtherHasADay() {
     let w = World()
     func cycles(_ starts: String...) -> [DuoCycle] { starts.map { DuoCycle(start: Day(iso: $0)!, priorities: [.init(title: "x")]) } }

@@ -166,6 +166,30 @@ extension Scenario {
         try app.press("Alignment Zone")
         try app.press(lasts)
 
+        print("the fixed dates of a year")
+        func date(_ title: String, _ day: String, due: String? = nil) async throws {
+            let action = Action(title: try Title(title), doDate: Day(iso: day)!, priority: due == nil ? .scheduled : .p2)
+            try await repository.create(action)
+            if let due { try await repository.setDeadline(Day(iso: due)!, of: action.id) }
+        }
+        try await date("Mum arrives", "2027-03-12")
+        try await date("Mum flies home", "2027-03-16")
+        try await date("Parents’ evening at the new school", "2027-04-06")
+        try await date("File the taxes", "2027-06-01", due: "2027-06-30")
+        try await date("Christmas with Ana’s parents", "2027-12-24")
+        try app.press("Focus Zone")
+        try app.press("Year")
+        try app.see("Fixed dates, 5 to come")
+        try app.see("File the taxes, due 30 Jun")
+        try shoot(app, "planning-year-dates")
+        try app.press("Mum arrives, 12 Mar; Mum flies home, 16 Mar")
+        try shoot(app, "planning-year-dates-open")
+        try app.press("Mum flies home, 16 Mar")
+        try app.see("Tuesday, 16 March")
+        try app.press("Year")
+        try app.press("File the taxes, due 30 Jun")
+        try app.see("Tuesday, 1 June")
+
         print("the focus of a year")
         let focus = "Fewer things, finished. Health before work."
         try app.press("Focus Zone")

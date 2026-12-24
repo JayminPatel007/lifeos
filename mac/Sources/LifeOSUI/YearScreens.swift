@@ -8,6 +8,7 @@ struct YearScreen: View {
     let year: Int
     private static let goalRow: CGFloat = 44
     private static let check: CGFloat = 18
+    private static let dates: CGFloat = 44
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,7 +50,8 @@ struct YearScreen: View {
         let days = CGFloat(first.days(until: last) + 1), calendar = width - Chart.gutter
         let x = { (day: Day) in Chart.gutter + min(max(CGFloat(first.days(until: day)) / days, 0), 1) * calendar }
         let today = store.today.year == year ? x(store.today) : nil
-        var tops: [CGFloat] = [], y: CGFloat = 60
+        let datesTop: CGFloat = 60
+        var tops: [CGFloat] = [], y = datesTop + (plan.fixedDates.isEmpty ? 0 : Self.dates)
         let heights = plan.rows.map { max(CGFloat($0.marks.count) * Self.goalRow + 12, 62) }
         for height in heights { tops.append(y); y += height }
         let height = y
@@ -66,6 +68,7 @@ struct YearScreen: View {
                         draw(mark, row.hue, top + 6 + CGFloat(index) * Self.goalRow, x, in: context)
                     }
                 }
+                if !plan.fixedDates.isEmpty { context.rule(y: datesTop, width: width, theme.line) }
                 if let today { context.today(x: today, height: height, theme.text) }
                 for ((row, top), height) in zip(zip(plan.rows, tops), heights) where row.marks.isEmpty && year >= store.today.year {
                     context.line(today ?? Chart.gutter, width, y: top + height / 2, theme.hue(row.hue), dotted: true)
@@ -82,6 +85,7 @@ struct YearScreen: View {
             ForEach(plan.slots, id: \.start) { slot in
                 slotButton(slot, snapshot.life).at(x(slot.start) + 1, 12, min(56 / days * calendar, width - x(slot.start)) - 3, 36, .center)
             }
+            if !plan.fixedDates.isEmpty { fixedDates(plan.fixedDates, x, width).offset(y: datesTop) }
             ForEach(plan.rows.indices, id: \.self) { index in
                 let row = plan.rows[index], top = tops[index]
                 PlainButton("\(row.aspiration.title), \(row.status)") { store.go(.aspiration(row.id)) } label: {
@@ -100,6 +104,54 @@ struct YearScreen: View {
             }
         }
         .frame(width: width, height: height + 6, alignment: .topLeading)
+    }
+
+    /// One line, however many there are, so that the Life Aspirations keep their place.
+    private func fixedDates(_ dates: [YearPlan.FixedDate], _ x: (Day) -> CGFloat, _ width: CGFloat) -> some View {
+        let start = store.today.year == year ? x(store.today) + 12 : Chart.gutter
+        func title(_ range: Range<Int>) -> String { dates[range.lowerBound].action.title.text }
+        func rest(_ range: Range<Int>) -> String {
+            (range.count > 1 ? "+\(range.count - 1), " : "") + dates[range.lowerBound].when
+        }
+        /// With little room, the title says more than the day, which the place of the mark tells roughly.
+        func rest(_ range: Range<Int>, within room: CGFloat) -> String {
+            let all = rest(range)
+            return room >= min(length(range), Fonts.width(all, 12.5) + 76) ? all : range.count > 1 ? "+\(range.count - 1)" : ""
+        }
+        func length(_ range: Range<Int>) -> CGFloat { Fonts.width(title(range), 12.5) + 6 + Fonts.width(rest(range), 12.5) }
+        let places = YearDatePlaces(marks: dates.map { x($0.day) }, in: start...width, length: length).places
+        return ZStack(alignment: .topLeading) {
+            GutterLabel(hue: nil, title: "Fixed dates", status: "\(dates.count) to come", height: Self.dates - 8).offset(y: 4)
+            ForEach(places, id: \.dates) { place in
+                let first = dates[place.dates.lowerBound], label = place.label ?? (place.x + 8, 0)
+                let left = min(place.x - 8, label.x), right = max(place.x + 8, label.x + label.room)
+                let all = dates[place.dates].map { "\($0.action.title.text), \($0.when)" }
+                MenuButton(name: all.joined(separator: "; ")) { button in
+                    if all.count == 1 { return open(first) }
+                    store.show(.choices(dates[place.dates].map { date in
+                        Choice(title: date.action.title.text, note: date.when) { open(date) }
+                    }), under: button)
+                } label: {
+                    ZStack(alignment: .topLeading) {
+                        Canvas { context, _ in context.planned(x: 8, y: 8, theme.hue(first.hue), on: theme.bg) }
+                            .frame(width: 16, height: 16).offset(x: place.x - 8 - left, y: 14)
+                        if label.room > 0 {
+                            HStack(spacing: 6) {
+                                Text(title(place.dates)).foregroundStyle(theme.text)
+                                Text(rest(place.dates, within: label.room)).foregroundStyle(theme.text2).fixedSize()
+                            }
+                            .type(12.5).lineLimit(1).truncationMode(.tail)
+                            .frame(width: label.room, height: Self.dates, alignment: .leading).offset(x: label.x - left)
+                        }
+                    }
+                    .frame(width: right - left, height: Self.dates, alignment: .topLeading).contentShape(.rect)
+                }
+                .help(all.joined(separator: "\n")).offset(x: left)
+            }
+        }
+    }
+    private func open(_ date: YearPlan.FixedDate) {
+        store.open(.init(id: date.action.id, doDate: date.action.doDate, waitingSince: date.action.waitingSince))
     }
 
     private func draw(_ mark: YearPlan.Mark, _ hue: Hue, _ y: CGFloat, _ x: (Day) -> CGFloat, in context: GraphicsContext) {
