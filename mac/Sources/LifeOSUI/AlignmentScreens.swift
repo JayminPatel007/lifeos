@@ -762,7 +762,8 @@ struct AspirationScreen: View {
         HStack(spacing: 6) {
             if store.saving.contains(id) { Text("Saving…").foregroundStyle(theme.text2) } else {
                 ForEach(verbs, id: \.title) { verb in
-                    TextButton(title: verb.title, size: .footer, name: "\(verb.title), \(title)", action: verb.run)
+                    TextButton(title: verb.title, size: .footer, name: "\(verb.title), \(title)", mostWidth: 180, action: verb.run)
+                        .help(Fonts.width(verb.title, 12.5, 600) > 180 ? verb.title : "")
                 }
             }
             more()

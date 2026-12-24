@@ -50,18 +50,19 @@ public enum NextStep: Equatable, Sendable {
     public var title: String {
         switch self {
         case .addAction: "Add an Action"
-        case .activate: "Activate Project"
-        case .resume: "Resume Routine"
+        // The Goal is what the button is beside, so it has to say that this is about another thing.
+        case .activate(let project): "Activate \(project.title)"
+        case .resume(let routine): "Resume \(routine.title)"
         case .setDays: "Set days"
         case .addProject: "Add a Project"
         }
     }
-    /// What it is about, for a tooltip.
+    /// What it is about, where the title does not say it.
     public var subject: String? {
         switch self {
-        case .addAction(let project), .activate(let project): project.title
-        case .resume(let routine), .setDays(let routine): routine.title
-        case .addProject: nil
+        case .addAction(let project): project.title
+        case .setDays(let routine): routine.title
+        case .activate, .resume, .addProject: nil
         }
     }
 }

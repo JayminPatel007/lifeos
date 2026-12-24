@@ -106,6 +106,8 @@ struct TextButton: View {
     var name: String?
     /// Takes all the width there is.
     var fills = false
+    /// Cuts a longer title.
+    var mostWidth: CGFloat = .infinity
     let action: () -> Void
 
     private var height: CGFloat {
@@ -124,7 +126,11 @@ struct TextButton: View {
             Button(action: action) {
                 HStack(spacing: 6) {
                     if let glyph { Icon(glyph: glyph, size: 12.5) }
-                    Text(title).type(12.5, 600)
+                    if Fonts.width(title, 12.5, 600) > mostWidth {
+                        Text(title).type(12.5, 600).lineLimit(1).truncationMode(.tail).frame(width: mostWidth, alignment: .leading)
+                    } else {
+                        Text(title).type(12.5, 600)
+                    }
                 }
                 .fixedSize()
                 // One that is off looks the same whether or not it is primary, and can still be read.

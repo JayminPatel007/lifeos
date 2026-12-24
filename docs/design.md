@@ -463,7 +463,7 @@ A menu opens under its button, and above it when it would leave the window. With
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
-| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z** |
+| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -544,13 +544,13 @@ A Routine that is still to come is in none of them. On a past day the bar has on
 | The Goal has | Button |
 |---|---|
 | An Active Project, first one with no next Action | **Add an Action** |
-| A Planned Project | **Activate Project** |
+| A Planned Project | **Activate Darken the bedroom**, with its title |
 | An Active Routine with no days | **Set days**, which opens its form |
-| A Project on hold | **Activate Project** |
-| A paused Routine | **Resume Routine** |
+| A Project on hold | **Activate Darken the bedroom** |
+| A paused Routine | **Resume Spanish lesson**, with its title |
 | None of these | **Add a Project** |
 
-After a step the button shows the next one. **Add an Action** opens Day with New Action focused and the Project chosen. The day is the one you are looking at: the open day, today in this week, the Monday of a coming week, and today from every other screen.
+A long title is cut, with all of it on hover. The button on a Goal card has room for **Activate** and **Resume** only, so the name is on hover, and after a press "“Darken the bedroom” is active" says what it was. After a step the button shows the next one. **Add an Action** opens Day with New Action focused and the Project chosen. The day is the one you are looking at: the open day, today in this week, the Monday of a coming week, and today from every other screen.
 
 **Action menu.** Opens from the row's ⋯ button, or with Enter on the selected Action. The cursor starts in the date field of **Move to**. What you change shows in the row, and the menu stays open for the next change. Only moving, dropping, waiting, and the Notable dialog close it.
 

@@ -525,6 +525,7 @@ private struct World {
     #expect(step([held, planned], [bare, paused]) == .activate(planned))
     #expect(step([held], [bare, paused]) == .setDays(bare))
     #expect(step([held], [paused]) == .activate(held))
+    #expect(step([held]).title == "Activate held" && NextStep.resume(paused).title == "Resume \(paused.title)")
     #expect(step([project("done", "2027-01-30", .completed)], [paused]) == .resume(paused))
     #expect(step([project("gone", "2027-01-30", .dropped)]) == .addProject)
     #expect(step() == .addProject)

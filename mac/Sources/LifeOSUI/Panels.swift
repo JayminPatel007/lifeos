@@ -612,9 +612,13 @@ struct GoalPlanner: View {
     let goal: Goal
     /// Where there is no room for all of the title.
     var isShort = false
+    var mostWidth: CGFloat = 240
     var body: some View {
         let step = life.nextStep(for: goal)
-        TextButton(title: isShort ? short(step) : step.title, size: isShort ? .line : .small, name: "\(step.title) for \(goal.title)") {
+        TextButton(
+            title: isShort ? short(step) : step.title, size: isShort ? .line : .small, name: "\(step.title) for \(goal.title)",
+            mostWidth: mostWidth
+        ) {
             store.plan(goal, by: step)
         }
         .help([step.title, step.subject].compactMap { $0 }.joined(separator: ": "))

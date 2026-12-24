@@ -204,8 +204,8 @@ struct WeekScreen: View {
                 }
                 if row.needsAttention {
                     // On the day that it plans for, and under what was done today.
-                    let day = todayIndex ?? 0
-                    GoalPlanner(store: store, life: week.life, goal: goal)
+                    let day = todayIndex ?? 0, room = layout.starts[6] + layout.widths[6] - layout.starts[day] - 28
+                    GoalPlanner(store: store, life: week.life, goal: goal, mostWidth: min(240, room))
                         .patch(todayIndex == nil ? theme.bg : theme.panel)
                         .at(layout.starts[day] + 4, row.cells[day].done.isEmpty ? 3 : 28)
                 }

@@ -334,15 +334,17 @@ public final class AppStore {
         case .addAction(let project): planAction(for: project)
         case .activate(let project):
             Task {
-                await change(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                let refusal = await change(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
                     try await repository.set(.active, of: project.id)
                 }
+                if refusal == nil { say("“\(project.title)” is active", canUndo: false) }
             }
         case .resume(let routine):
             Task {
-                await change(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                let refusal = await change(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
                     try await repository.set(.active, of: routine.id)
                 }
+                if refusal == nil { say("“\(routine.title)” is active", canUndo: false) }
             }
         case .setDays(let routine):
             closePanels()
