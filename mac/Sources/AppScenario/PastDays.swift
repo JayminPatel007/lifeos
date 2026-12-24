@@ -75,7 +75,7 @@ extension Scenario {
         try app.see("Move 2 to")
         try app.wait("the date to have the keyboard") { try app.isFocused("Move to date") }
         app.typeKeys("fri")
-        try app.see("Friday, 29 January")
+        try app.wait("the day it was read as") { app.names().contains { $0.hasPrefix("Friday, 29 January, ") } }
         app.key(36)
         try app.see("Moved 2 to tomorrow")
         try await stored("both as due tomorrow") { try await overdue() == 3 }
@@ -116,6 +116,11 @@ extension Scenario {
         print("the whole Backlog moves at once")
         try app.press("Move all in the Backlog")
         try app.see("Move 5 to")
+        let tomorrow = try await life().plannedCount(on: today.adding(1))
+        try check(try app.value(of: "Tomorrow") == "\(tomorrow) planned", "how full tomorrow is")
+        try check(try app.value(of: "Mon 1 Feb")?.hasSuffix(" planned") == true, "how full Monday is")
+        app.typeKeys("tomorrow")
+        try app.see("Friday, 29 January, \(tomorrow) planned")
         try shoot(app, "past-days-move-all")
         try app.press("Tomorrow")
         try app.see("Moved 5 to tomorrow")

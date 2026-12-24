@@ -220,7 +220,9 @@ private struct MoveTo: View {
                 height: 30, startsFocused: true
             ) { if let day { move(day) } else { draft.isSubmitted = true } }
             switch reading {
-            case .success(let day): Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
+            case .success(let day):
+                let planned = planned(day).map { ", \($0)" } ?? ""
+                Text(day.long(today: store.today) + planned).type(12.5).foregroundStyle(theme.text2)
             case .failure(let why): if isWrong { ErrorLine(why.reason) }
             }
         }
@@ -228,9 +230,18 @@ private struct MoveTo: View {
 
     private func button(_ title: String, _ day: Day) -> some View {
         PlainButton(title) { move(day) } label: {
-            Text(title).type(12.5, 600).fixedSize().padding(.horizontal, 10).frame(height: 30)
-                .background(theme.raised, in: .rect(cornerRadius: 6))
+            VStack(spacing: 1) {
+                Text(title).type(12.5, 600)
+                if let planned = planned(day) { Text(planned).type(11.5).foregroundStyle(theme.text2) }
+            }
+            .fixedSize().padding(.horizontal, 8).frame(minWidth: 76).frame(height: 42)
+            .background(theme.raised, in: .rect(cornerRadius: 6))
         }
+        .accessibilityValue(planned(day) ?? "")
+    }
+    /// How full a day is that is still to be planned.
+    private func planned(_ day: Day) -> String? {
+        day < store.today ? nil : store.life.map { "\($0.plannedCount(on: day)) planned" }
     }
 }
 

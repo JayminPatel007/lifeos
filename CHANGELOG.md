@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **Move to** and **Move all…** say how full each day already is, such as “14 planned” under **Tomorrow**, and beside a date that you type. The Actions that your Routines will bring on that day are in it. ([#235])
 - **End of day** says how many Actions are still open, with **Move all…** to move them to another day from there. **Undo ⌘Z** brings all of them back. ([#189])
 - Several Actions can be selected in Day, with ⌘ or ⇧ and a click, or with ⇧↑ and ⇧↓. A bar then moves, completes, or drops all of them, as Return, Space, and Delete do. One ⌘Z brings all of them back. ([#183])
 - **New Topic** is at the end of the Topics to choose from, in every form and menu of the app. It makes the Topic and chooses it, and the form keeps what you typed. ([#210])
@@ -314,4 +315,5 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
 [#231]: https://github.com/JayminPatel007/lifeos/issues/231
+[#235]: https://github.com/JayminPatel007/lifeos/issues/235
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237

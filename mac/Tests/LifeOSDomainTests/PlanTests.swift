@@ -98,6 +98,27 @@ private struct World {
     #expect(plan.actions.map(\.title.text) == ["star too", "star", "urgent"])
 }
 
+@Test func aDayCountsWhatItHasToDo() {
+    let w = World(), friday = thursday.adding(1)
+    let running = Goal(
+        id: RecordID(), aspiration: w.health.id, title: "Run", target: Day(iso: "2027-06-30")!, status: .active, createdOn: thursday)
+    let jog = Routine(id: RecordID(), goal: running.id, title: "Jog", status: .active, days: Weekdays(iso: [4, 5]))
+    var details = Action.Details()
+    details.waitingSince = thursday
+    let waits = Action(title: try! Title("waits"), doDate: friday, priority: .p2, details: details)
+    let waitingStar = Action(title: try! Title("waiting star"), doDate: friday, priority: .p2, details: details)
+    let dropped = Action(title: try! Title("dropped"), doDate: friday, priority: .p2, droppedOn: thursday)
+    let actions = [
+        action("a"), action("done", done: thursday), action("late", on: thursday.adding(-1)), action("b", on: friday),
+        action("done ahead", on: friday, done: thursday), waits, waitingStar, dropped,
+    ]
+    func life(_ actions: [Action]) -> LifeData { w.life(actions, openSuccess: [waitingStar], goals: [running], routines: [jog]) }
+    #expect(life(actions).plannedCount(on: thursday) == 1, "without the Backlog")
+    #expect(life(actions).plannedCount(on: friday) == 3, "b, the starred one, and what the Routine will bring")
+    #expect(life(actions + [action("Jog", on: friday, .routine(jog.id))]).plannedCount(on: friday) == 3, "the Routine counts once")
+    #expect(life(actions).plannedCount(on: friday.adding(1)) == 0)
+}
+
 @Test func theEndOfADayLeavesWhatIsOpenAndWaitsForNoOne() {
     let w = World(), wednesday = thursday.adding(-1)
     var details = Action.Details()

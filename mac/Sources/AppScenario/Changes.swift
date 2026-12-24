@@ -45,7 +45,7 @@ extension Scenario {
         try app.see("February has no 31st.")
         try shoot(app, "menu-date")
         try app.type("next Thursday", into: "Move to date")
-        try app.see("Thursday, 4 February")
+        try app.see("Thursday, 4 February, 0 planned")
         try shoot(app, "menu-weekday")
         try app.press("Tomorrow")
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }

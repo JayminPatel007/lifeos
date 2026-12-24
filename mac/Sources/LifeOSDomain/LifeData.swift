@@ -136,6 +136,12 @@ public struct LifeData: Equatable, Sendable {
     /// again since is left out, so that missed days do not pile up, also when the newer one was dropped.
     public var overdue: [Action] { actions.filter { $0.isOverdue(on: today) && !hasComeAgain($0, by: today) } }
 
+    /// How many Actions `day` has to do, today or later: the open ones, with the ones that a Routine will bring.
+    /// Today's own do not include the Backlog. One that waits counts only as a success Action, as Day lists it.
+    public func plannedCount(on day: Day) -> Int {
+        actions.count { $0.isOpen && $0.doDate == day && (!$0.isWaiting || openSuccess.contains($0.id)) }
+    }
+
     /// What the end of `day` leaves to decide on: open Actions that wait for no one. For today, the Backlog too.
     public func stillOpen(after day: Day) -> [Action] {
         guard day == today else { return overdue.filter { $0.doDate == day } }
