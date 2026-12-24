@@ -76,7 +76,7 @@ A DuoCycle is eight weeks from a Monday, with 1 to 3 priorities: what would make
 
 - `<n>` is the `number` of the priority. Read the DuoCycle first, and send its `version` with `edit` and `remove`, so that the number still means the same priority.
 - After the first week, the titles and Goals are locked. Then only `achieve` and `unachieve` work.
-- Ask before you remove a DuoCycle or a priority, or replace a title. To take back the removal of a DuoCycle, run `create` with its `start` and priorities, then `priority edit <n> --goal <id>` for each Goal.
+- Ask before you remove a DuoCycle or a priority, or replace a title. `lifeos undo` takes back the removal of a DuoCycle, with its Goals, while that is the last change ([SKILL.md](../SKILL.md#undo)). After other changes, run `create` with its `start` and priorities, then `priority edit <n> --goal <id>` for each Goal.
 - When a `priority add` exits 3, it may have landed. Show the DuoCycle before you run it again, or the priority is there twice.
 - `week` is the week of the day you asked about, and `null` after `create` and in `list`.
 - `not_found` can mean that no DuoCycle holds the day. Offer to start one.

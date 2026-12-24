@@ -31,6 +31,7 @@ mod time;
 mod topic;
 mod topic_flags;
 mod tracker;
+mod undo;
 mod version;
 mod view;
 mod weekly_review;
@@ -44,6 +45,7 @@ use args::{Command, Invocation, Request};
 use date::{Clock, SystemClock};
 use error::Error;
 use server::Server;
+use undo::UnderWay;
 use view::{Answer, ProjectsView, StatusView, TodayView};
 
 #[tokio::main(flavor = "current_thread")]
@@ -64,14 +66,38 @@ async fn answer(args: &[OsString], json: bool) -> Result<String, Error> {
     match args::parse(args)? {
         Request::Help(help) => Ok(help),
         Request::Run(invocation) => {
-            let answer = run(*invocation, &SystemClock).await?;
+            let under_way = (invocation.changes())
+                .then(|| UnderWay::begin(invocation.target, invocation.name.clone()));
+            let answer = run(*invocation, &SystemClock).await;
+            // The change itself goes on without the file.
+            let kept = under_way.map(|begun| begun.and_then(|under_way| under_way.end(&answer)));
+            let answer = answer?;
+            if let Some(Err(e)) = kept {
+                warn_of_no_undo(&e, json);
+            }
             Ok(if json { answer.json } else { answer.text })
         }
     }
 }
 
+/// Only after a success, because an error is the one document on stderr.
+fn warn_of_no_undo(e: &io::Error, json: bool) {
+    let why = format!(
+        "`lifeos undo` cannot take this change back, and may take back an older one, because the \
+         change could not be kept: {e}"
+    );
+    let warning = if json {
+        serde_json::json!({ "warning": { "code": "no_undo", "message": why } }).to_string()
+    } else {
+        format!("warning: {why}")
+    };
+    let _ = writeln!(io::stderr(), "{warning}");
+}
+
 async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error> {
-    let Invocation { target, command } = invocation;
+    let Invocation {
+        target, command, ..
+    } = invocation;
     let today = target.today(clock);
     let server = Server::at(target);
     Ok(match command {
@@ -85,6 +111,7 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
             )?;
             TodayView::new(today, focus, &actions.success_ids, people)?.into()
         }
+        Command::Undo => undo::run(target, &server, today).await?,
         Command::Projects => ProjectsView::new(server.list_active_projects().await?).into(),
         Command::Action(command) => command.run(&server, today).await?,
         Command::Aspiration(command) => command.run(&server).await?,

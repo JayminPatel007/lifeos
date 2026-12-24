@@ -20,6 +20,7 @@ use crate::routine::RoutineView;
 use crate::server::Server;
 use crate::text::OneLine;
 use crate::topic_flags::{RequiredTopicFlags, TopicChange};
+use crate::undo::Left;
 use crate::view::{Answer, Titled, View, linked, titled};
 
 pub const NAMES: (&str, &str) = ("Goal", "goal");
@@ -147,7 +148,7 @@ impl GoalStatus {
         }
     }
 
-    fn from_proto(status: pb::GoalStatus) -> Result<Self, Error> {
+    pub fn from_proto(status: pb::GoalStatus) -> Result<Self, Error> {
         Ok(match status {
             pb::GoalStatus::Unspecified => {
                 return Err(Error::unreadable("a Goal with an unknown status"));
@@ -221,26 +222,28 @@ impl GoalCommand {
             GoalCommand::Status { id, status } => {
                 let id = id.whole(server).await?;
                 let goal_id = Uuid::from(id).to_string();
-                let (goal, dropped) = if status == GoalStatus::Dropped {
+                let (goal, dropped, left) = if status == GoalStatus::Dropped {
                     let request = pb::DropGoalRequest {
                         goal_id,
                         today: today.to_string(),
                     };
                     let reply = server.call(alignment.drop_goal(request)).await?;
+                    let left = Left::by_drop(reply.dropped.as_ref());
                     let dropped = reply.dropped.map(DroppedView::of_goal).transpose()?;
-                    (reply.goal, dropped)
+                    (reply.goal, dropped, left)
                 } else {
                     let request = pb::SetGoalStatusRequest {
                         goal_id,
                         status: status.to_proto().into(),
                     };
                     let reply = server.call(alignment.set_goal_status(request)).await?;
-                    (reply.goal, None)
+                    (reply.goal, None, Left::NoWay)
                 };
                 let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
-                changed(goal, dropped, |goal, title| {
+                let answer = changed(goal, dropped, |goal, title| {
                     format!("The Goal \"{title}\" is {} now{with}.", word(goal.status))
-                })
+                })?;
+                Ok(answer.leaving(left))
             }
             GoalCommand::Tracker {
                 id, tracker, reach, ..

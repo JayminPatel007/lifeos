@@ -122,6 +122,7 @@ fn changed_text(
         neurobit_id,
         person_id,
         topic_ids,
+        moved_from,
         star_lost_on,
         ..
     } = action;
@@ -156,7 +157,10 @@ fn changed_text(
         }
         Change::Completed => format!("Completed \"{title}\"{}.", on(&action.completed_on)),
         Change::Reopened => format!("Reopened \"{title}\", for {do_date}."),
-        Change::Moved => format!("Moved \"{title}\" to {do_date}."),
+        Change::Moved => match moved_from {
+            Some(from) => format!("Moved \"{title}\" from {from} to {do_date}."),
+            None => format!("\"{title}\" is on {do_date} already."),
+        },
         Change::Dropped => format!("Dropped \"{title}\"{}.", on(&action.dropped_on)),
         Change::Renamed => format!("Renamed it to \"{title}\"."),
         Change::Prioritized => {
@@ -235,6 +239,7 @@ fn changed_together_text(view: &ChangedTogetherView) -> String {
     };
     for ChangedAction {
         action,
+        moved_from,
         star_lost_on,
         ..
     } in actions
@@ -245,6 +250,9 @@ fn changed_together_text(view: &ChangedTogetherView) -> String {
             (None, None) => String::new(),
         };
         text += &format!("  {}  {}{ended}", action.id, OneLine(&action.title));
+        if let Some(day) = moved_from {
+            text += &format!("  [from {day}]");
+        }
         if let Some(day) = star_lost_on {
             text += &format!("  [no longer a success Action of {day}]");
         }

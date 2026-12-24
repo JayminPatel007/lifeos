@@ -5,6 +5,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { after } from "node:test";
@@ -43,6 +45,9 @@ export async function startLifeOs() {
       stdio: ["pipe", "pipe", "inherit"],
     },
   );
+  // Away from what the user's own `lifeos` can take back.
+  const undo = mkdtempSync(join(tmpdir(), "lifeos-undo-"));
+  process.env.LIFEOS_UNDO_DIR = undo;
   const exited = new Promise((resolve) => server.once("exit", resolve));
 
   async function stopServer() {
@@ -52,6 +57,7 @@ export async function startLifeOs() {
   after(async () => {
     await stopServer();
     sql(`DROP DATABASE ${database} WITH (FORCE)`, "lifeos");
+    rmSync(undo, { recursive: true });
   });
 
   async function address(): Promise<string> {

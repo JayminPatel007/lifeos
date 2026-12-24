@@ -12,6 +12,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["status"],
     &["today"],
     &["projects"],
+    &["undo"],
     &["action", "add", "Buy milk"],
     &["action", "complete", ID],
     &["action", "reopen", ID],
@@ -540,7 +541,8 @@ fn every_command_is_unreachable_when_the_server_never_answers() {
 
 fn every_command_is_unreachable(addr: &str) {
     thread::scope(|scope| {
-        for command in COMMANDS {
+        // An undo first looks for what it can take back. `undo` tests it.
+        for command in COMMANDS.iter().filter(|command| **command != ["undo"]) {
             scope.spawn(move || {
                 let started = Instant::now();
                 let run = lifeos(&[command, &["--json", "--server", addr] as &[&str]].concat());

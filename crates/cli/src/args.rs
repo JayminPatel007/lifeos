@@ -3,7 +3,7 @@ use std::net::SocketAddr;
 
 use chrono::NaiveDate;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{ArgMatches, Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use uuid::Uuid;
 
 use crate::action::ActionCommand;
@@ -39,6 +39,8 @@ pub enum Request {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Invocation {
     pub target: Target,
+    /// The words of the command, such as "action move".
+    pub name: String,
     pub command: Command,
 }
 
@@ -85,6 +87,16 @@ pub enum Command {
     Today,
     /// List the Active Projects, with their ids
     Projects,
+    /// Take back the last change that lifeos made
+    ///
+    /// It takes back `action complete`, `move`, and `drop`, `goal status` and
+    /// `project status` with `dropped`, and `duo-cycle remove`, with all that
+    /// went along. It goes back one change. After any other change it says
+    /// that it cannot take that back, and does nothing.
+    ///
+    /// When an Action, or what was dropped, changed since, nothing goes back.
+    /// Changes of the app do not count. It has an undo of its own.
+    Undo,
     /// List, add, complete, or change Actions
     #[command(subcommand)]
     Action(ActionCommand),
@@ -186,8 +198,10 @@ impl ServerArgs {
 
 /// `args` starts with the program's name.
 pub fn parse(args: &[OsString]) -> Result<Request, Error> {
-    let cli = match Cli::try_parse_from(args) {
-        Ok(cli) => cli,
+    let parsed = (Cli::command().try_get_matches_from(args))
+        .and_then(|matches| Ok((Cli::from_arg_matches(&matches)?, name_of(&matches))));
+    let (cli, name) = match parsed {
+        Ok(parsed) => parsed,
         Err(e) if !e.use_stderr() => return Ok(Request::Help(e.render().to_string())),
         Err(e) => return Err(usage_error(e)),
     };
@@ -200,8 +214,35 @@ pub fn parse(args: &[OsString]) -> Result<Request, Error> {
     }
     Ok(Request::Run(Box::new(Invocation {
         target: cli.server.target()?,
+        name,
         command: cli.command,
     })))
+}
+
+fn name_of(mut matches: &ArgMatches) -> String {
+    let mut words = Vec::new();
+    while let Some((word, of_word)) = matches.subcommand() {
+        words.push(word);
+        matches = of_word;
+    }
+    words.join(" ")
+}
+
+impl Invocation {
+    /// Whether it may change something. What is not known to only read does,
+    /// so that an undo never takes back the change before it by mistake.
+    pub fn changes(&self) -> bool {
+        match &self.command {
+            Command::Status
+            | Command::Today
+            | Command::Projects
+            | Command::Undo
+            | Command::Search { .. } => false,
+            _ => !["list", "show", "values", "summary"]
+                .iter()
+                .any(|read| self.name.ends_with(&format!(" {read}"))),
+        }
+    }
 }
 
 /// Read apart from the rest, so that an error in the other arguments can be
@@ -360,6 +401,33 @@ mod tests {
     }
 
     #[test]
+    fn a_command_that_can_change_something_is_known_by_its_name() {
+        let id = "0198b1c2";
+        for (line, name, changes) in [
+            ("today", "today", false),
+            ("undo", "undo", false),
+            ("action list", "action list", false),
+            (
+                "tracker summary --from today --to today",
+                "tracker summary",
+                false,
+            ),
+            (&format!("action done {id}"), "action complete", true),
+            (&format!("goal status {id} dropped"), "goal status", true),
+            (
+                "duo-cycle priority remove 1",
+                "duo-cycle priority remove",
+                true,
+            ),
+        ] {
+            let Ok(Request::Run(run)) = parse(&words(&format!("{line} --dev"))) else {
+                panic!("{line} does not parse");
+            };
+            assert_eq!((run.name.as_str(), run.changes()), (name, changes));
+        }
+    }
+
+    #[test]
     fn the_flags_work_on_both_sides_of_the_command() {
         let at = Target::At {
             addr: ([127, 0, 0, 1], 6000).into(),
@@ -382,6 +450,7 @@ mod tests {
             assert_eq!(
                 invocation(line),
                 Ok(Invocation {
+                    name: "today".to_owned(),
                     target,
                     command: Command::Today
                 }),

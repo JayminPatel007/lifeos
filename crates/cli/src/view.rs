@@ -11,6 +11,7 @@ use serde::{Serialize, Serializer};
 
 use crate::error::Error;
 use crate::priority;
+use crate::undo::Left;
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -29,6 +30,14 @@ pub trait View: Serialize {
 pub struct Answer {
     pub json: String,
     pub text: String,
+    /// What an undo can do about it.
+    pub left: Left,
+}
+
+impl Answer {
+    pub fn leaving(self, left: Left) -> Self {
+        Answer { left, ..self }
+    }
 }
 
 impl<V: View> From<V> for Answer {
@@ -46,6 +55,7 @@ impl<V: View> From<V> for Answer {
             })
             .expect("a view has only string keys"),
             text: view.text(),
+            left: Left::NoWay,
         }
     }
 }
@@ -170,6 +180,9 @@ pub struct ChangedAction {
     pub neurobit_id: Option<String>,
     pub person_id: Option<String>,
     pub topic_ids: Vec<String>,
+    /// The Do Date it had before this move.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved_from: Option<String>,
     /// The day of which it is no success Action any more, because this change
     /// took it off that day before the day had passed.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -306,6 +319,7 @@ impl ChangedAction {
         let left = before.filter(|before| before.star.is_some());
         let star_lost_on = left.map(|before| before.moved_from.as_ref().unwrap_or(&action.do_date));
         Ok(ChangedAction {
+            moved_from: before.and_then(|before| before.moved_from.clone()),
             star_lost_on: star_lost_on.cloned(),
             ..Self::new(action)?
         })
@@ -313,6 +327,7 @@ impl ChangedAction {
 
     pub fn new(action: pb::Action) -> Result<Self, Error> {
         Ok(ChangedAction {
+            moved_from: None,
             star_lost_on: None,
             project_id: action.project_id.clone(),
             routine_id: action.routine_id.clone(),

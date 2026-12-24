@@ -361,6 +361,10 @@ message TakeBackChangeRequest {
   repeated ActionBefore before = 1;
   // The client's local date.
   string today = 2;
+  // The call that is taken back, of which only `change` counts. With it, an
+  // Action that is not as that call left it fails with FAILED_PRECONDITION,
+  // so that nothing done since is lost. Without it, what was done since goes.
+  optional ChangeActionsRequest made = 3;
 }
 
 message TakeBackChangeResponse {

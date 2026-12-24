@@ -22,6 +22,7 @@ use crate::server::Server;
 use crate::text::{OneLine, Paragraphs};
 use crate::time::parse_time;
 use crate::topic_flags::{self, RequiredTopicFlags, TopicChange};
+use crate::undo::Left;
 use crate::view::{
     ActionView, Answer, Change, ChangedAction, ChangedTogetherView, ChangedView, LinkNames, State,
     Stayed, Titled, View, iso_date, linked, titled,
@@ -561,17 +562,18 @@ async fn change_all(
     what: Change,
     change: SharedChange,
 ) -> Result<Answer, Error> {
-    let mut actions = change_together(server, ids, change).await?;
-    if actions.len() == 1 {
-        let action = actions.remove(0);
-        return Ok(ChangedView::new(what, action).into());
-    }
-    Ok(ChangedTogetherView {
-        change: what,
-        actions,
-        stayed: None,
-    }
-    .into())
+    let (mut actions, left) = change_together(server, ids, change).await?;
+    let answer: Answer = if actions.len() == 1 {
+        ChangedView::new(what, actions.remove(0)).into()
+    } else {
+        ChangedTogetherView {
+            change: what,
+            actions,
+            stayed: None,
+        }
+        .into()
+    };
+    Ok(answer.leaving(left))
 }
 
 /// The Actions as they are now, with what the change took from each, in the
@@ -580,21 +582,23 @@ async fn change_together(
     server: &Server,
     ids: &[ActionId],
     change: SharedChange,
-) -> Result<Vec<ChangedAction>, Error> {
+) -> Result<(Vec<ChangedAction>, Left), Error> {
     let ids: Vec<_> = (ids.iter()).map(|id| Uuid::from(*id).to_string()).collect();
     let request = pb::ChangeActionsRequest {
         ids: ids.clone(),
         change: Some(change),
     };
-    let reply = server.call(server.focus().change_actions(request)).await?;
+    let mut focus = server.focus();
+    let reply = server.call(focus.change_actions(request.clone())).await?;
     let mut actions = reply.actions;
     actions.sort_by_key(|action| ids.iter().position(|id| *id == action.id));
-    (actions.into_iter())
+    let actions = (actions.into_iter())
         .map(|action| {
             let before = reply.before.iter().find(|before| before.id == action.id);
             ChangedAction::after(action, before)
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok((actions, Left::by_change(request, reply.before)))
 }
 
 /// Moves what `lifeos today` has in the Backlog. A Routine has one Action on
@@ -626,28 +630,29 @@ async fn move_backlog(
             _ => ids.push(action_id(&action.id)?),
         }
     }
-    let moved = match ids.is_empty() {
-        true => Vec::new(),
+    let (moved, left) = match ids.is_empty() {
+        true => (Vec::new(), Left::NoChange),
         false => change_together(server, &ids, change).await?,
     };
     let stayed = Stayed {
         on: to,
         actions: stayed,
     };
-    Ok(ChangedTogetherView {
+    let answer: Answer = ChangedTogetherView {
         change: Change::Moved,
         actions: moved,
         stayed: Some(stayed),
     }
-    .into())
+    .into();
+    Ok(answer.leaving(left))
 }
 
-fn action_id(raw: &str) -> Result<ActionId, Error> {
+pub fn action_id(raw: &str) -> Result<ActionId, Error> {
     let id = Uuid::parse_str(raw).map_err(|_| Error::unreadable("an id it cannot have"))?;
     Ok(id.into())
 }
 
-async fn get(server: &Server, id: ActionId) -> Result<(pb::Action, bool), Error> {
+pub async fn get(server: &Server, id: ActionId) -> Result<(pb::Action, bool), Error> {
     let request = pb::GetActionRequest {
         id: Uuid::from(id).to_string(),
     };

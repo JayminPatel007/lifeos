@@ -66,11 +66,13 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 - `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, `person`, and `topics` with their titles, `starred` as in `today`, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
 - `action show` prints one such `action`, and `passed_days`, the days it was planned for and that passed with it still open.
 - Every change prints the changed `action`, with `project_id`, `routine_id`, `neurobit_id`, `person_id`, and `topic_ids`.
+- `move` also prints `moved_from`, the Do Date it had. It is absent when the Action was on that day already.
 - `complete`, `move`, and `drop` print `actions` in place of `action` when they changed several, or with `--backlog`. All of them change or none does, and the error names the one that could not. `--backlog` also prints `stayed`: Actions of a Routine that has another one on that day already.
 - `projects` prints `projects`, each with `id` and `title`.
 
 ## Rules
 
+- `lifeos undo` takes back `complete`, `move`, and `drop`, with the star, while it is the last change. [SKILL.md](../SKILL.md#undo) says when it can.
 - Moving or dropping a Success Action before its day has passed takes its star away. The answer then has `star_lost_on` with that day. Tell the user, and when the Action is still to be one of the new day's three, offer `lifeos day star <id> --on <do_date>`. Done, or moved after its day, it keeps the star of that day.
 - `action add` with `--time`, `--deadline`, `--note`, or `--topic` can add the Action and then fail. The error then says that the Action was added. Correct the command and run it again with `--id <action_id>`.
 - Put details in the `note` and keep the title short. A plain `action note` replaces the note, so use `--append` to add to one.

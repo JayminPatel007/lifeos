@@ -16,6 +16,7 @@ use crate::goal;
 use crate::id::{self, IdArg};
 use crate::server::Server;
 use crate::text::OneLine;
+use crate::undo::{Left, Step};
 use crate::version;
 use crate::view::{Answer, Titled, View, iso_date, linked};
 
@@ -221,6 +222,11 @@ impl DuoCycleCommand {
             DuoCycleCommand::Remove { on, if_version } => {
                 let found = Found::read(server, on.date(today)).await?;
                 version::check(found.cycle.version, if_version)?;
+                let put_back = pb::CreateDuoCycleRequest {
+                    id: found.cycle.id.clone(),
+                    start: found.cycle.start.clone(),
+                    priorities: found.cycle.priorities.clone(),
+                };
                 let request = pb::RemoveDuoCycleRequest {
                     id: found.cycle.id.clone(),
                     today: today.to_string(),
@@ -230,7 +236,8 @@ impl DuoCycleCommand {
                     .call(server.cycles().remove_duo_cycle(request))
                     .await?;
                 let removed = CycleView::new(found.cycle, None, &found.goals)?;
-                Ok(RemovedView { removed }.into())
+                let answer = Answer::from(RemovedView { removed });
+                Ok(answer.leaving(Left::Step(Step::DuoCycle(put_back))))
             }
             DuoCycleCommand::Priority(command) => {
                 Ok(command.run(server, today).await?.view(true)?.into())
@@ -396,6 +403,17 @@ impl Found {
     }
 }
 
+/// Creates a DuoCycle again that was removed, with its id and its Goals. Fails
+/// when another one has a day of it now.
+pub async fn put_back(
+    server: &Server,
+    request: pb::CreateDuoCycleRequest,
+) -> Result<CycleView, Error> {
+    let created = (server.call(server.cycles().create_duo_cycle(request))).await?;
+    let cycle = created.duo_cycle.ok_or_else(no_cycle)?;
+    CycleView::new(cycle, None, &goal_titles(server).await?)
+}
+
 fn no_cycle() -> Error {
     Error::unreadable("an answer without its DuoCycle")
 }
@@ -425,7 +443,7 @@ struct DuoCycleView {
 }
 
 #[derive(Debug, Serialize)]
-struct CycleView {
+pub struct CycleView {
     id: String,
     #[serde(serialize_with = "iso_date")]
     start: NaiveDate,
@@ -457,7 +475,7 @@ impl CycleView {
     }
 
     /// Its days, then its priorities.
-    fn lines(&self) -> String {
+    pub fn lines(&self) -> String {
         let CycleView {
             start,
             end,

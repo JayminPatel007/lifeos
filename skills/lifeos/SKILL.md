@@ -15,6 +15,7 @@ Run `lifeos` in a shell. Put the command first and the flags after it, as below,
 | `lifeos action add '<title>' --prod --json` | Adds an Action. `--do <date>` sets its day (default `today`), and `--project <id>` its Project |
 | `lifeos action complete <id> --prod --json` | Marks it done. `--on <date>` if it was done on an earlier day. Takes several ids |
 | `lifeos action move <id> --to <date> --prod --json` | Moves an open Action to another Do Date. Takes several ids, or `--backlog` for the whole Backlog |
+| `lifeos undo --prod --json` | Takes back the last change that `lifeos` made. See [Undo](#undo) |
 
 For anything else, read the file for it first. Each has its commands, their answers, and its own rules.
 
@@ -73,6 +74,18 @@ Use these words with the user.
 **When an error has an `action_id`, or an `id`, what you added may be there.** Run the same command once more with `--id <id>`, which adds it only once. If that fails too, tell the user that it may or may not be there.
 
 **When `--prod` still exits 3, or there is no `lifeos` command, tell the user and stop.** The LifeOS icon in the menu bar says what is wrong. Do not start or restart LifeOS.
+
+## Undo
+
+`lifeos undo` takes back one change: the last one that any `lifeos` made on this data, also one from Raycast or another agent. It cannot take back a change made in the app.
+
+- It covers `action complete` (and `done`), `action move`, `action drop`, `goal status <id> dropped`, `project status <id> dropped`, and `duo-cycle remove`. All that went along comes back, with stars and statuses.
+- It covers nothing else. After any other change it exits 4 with `refused` and does nothing, also when an older change could be taken back. Take that other change back by hand, with the old value from an earlier answer, such as `action rename` with the old title.
+- It also exits 4 when an Action or what was dropped changed since. Nothing goes back then. Tell the user what changed.
+- Run it only when the user wants the last change back, and right after that change. When something else may have changed since, use the command for that one thing instead, such as `action move <id> --to <moved_from>` or `action reopen <id>`.
+- The answer has `undone`, with the `command` that was taken back and the `actions`, `goal`, `projects`, or `duo_cycle` as they are now. Tell the user from it what came back. `star_stays_lost` on an Action means that it had a star and has none now, such as when its day has three others. An Action still `dropped` stayed so because its Routine has another one that day.
+- There is no redo, and a second `undo` is refused.
+- When a change prints a `warning` with the code `no_undo` on stderr and exits 0, the change was made, and undo cannot take it back. Do not run `undo` then, because it could take back an older change.
 
 ## Rules
 

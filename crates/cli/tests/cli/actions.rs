@@ -218,7 +218,7 @@ async fn a_change_that_takes_the_star_away_says_so() {
         life.run(&["action", "move", &mum, "--to", "2027-01-18"])
             .stdout,
         format!(
-            "Moved \"Call Mum\" to 2027-01-18. It is no longer a success Action of {TODAY}.\n\
+            "Moved \"Call Mum\" from {TODAY} to 2027-01-18. It is no longer a success Action of {TODAY}.\n\
              Id: {mum}\n"
         )
     );
@@ -300,7 +300,7 @@ async fn each_change_says_what_it_did() {
         (&["reopen", &id], "Reopened \"Buy milk\", for 2027-01-11."),
         (
             &["move", &id, "--to", TOMORROW],
-            "Moved \"Buy milk\" to 2027-01-12.",
+            "Moved \"Buy milk\" from 2027-01-11 to 2027-01-12.",
         ),
         (&["drop", &id], "Dropped \"Buy milk\" on 2027-01-11."),
     ] {

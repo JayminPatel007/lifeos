@@ -27,7 +27,7 @@ const CALLS: &[(&str, Use)] = &[
     ("CreateAction", By(&["action add"])),
     (
         "GetAction",
-        By(&["action note", "action show", "action topics"]),
+        By(&["action note", "action show", "action topics", "undo"]),
     ),
     ("ListFocus", By(&["action move", "today"])),
     (
@@ -68,10 +68,7 @@ const CALLS: &[(&str, Use)] = &[
         "ChangeActions",
         By(&["action complete", "action drop", "action move"]),
     ),
-    (
-        "TakeBackChange",
-        Never("⌘Z in the app sends back what its change returned, and the CLI has no undo"),
-    ),
+    ("TakeBackChange", By(&["undo"])),
     ("ReopenAction", By(&["action reopen"])),
     ("AddRoutineToday", By(&["routine add-today"])),
     ("PlanRoutines", By(&["action move", "today"])),
@@ -85,10 +82,7 @@ const CALLS: &[(&str, Use)] = &[
     ("SetGoalStatus", By(&["goal status"])),
     ("DropGoal", By(&["goal status"])),
     ("DropProject", By(&["project status"])),
-    (
-        "TakeBackDrop",
-        Never("⌘Z in the app sends back what its drop returned, and the CLI has no undo"),
-    ),
+    ("TakeBackDrop", By(&["undo"])),
     ("ListAspirations", By(&["aspiration list"])),
     ("GetAspirationDashboard", By(&["aspiration show"])),
     (
@@ -121,6 +115,7 @@ const CALLS: &[(&str, Use)] = &[
             "routine edit",
             "routine list",
             "routine show",
+            "undo",
         ]),
     ),
     ("GetPillars", By(&["pillars edit", "pillars show"])),
@@ -139,7 +134,7 @@ const CALLS: &[(&str, Use)] = &[
         "SaveDailyEntry",
         By(&["day star", "day unstar", "day reflect"]),
     ),
-    ("CreateDuoCycle", By(&["duo-cycle create"])),
+    ("CreateDuoCycle", By(&["duo-cycle create", "undo"])),
     ("ListDuoCycles", By(&["duo-cycle list"])),
     ("RemoveDuoCycle", By(&["duo-cycle remove"])),
     (

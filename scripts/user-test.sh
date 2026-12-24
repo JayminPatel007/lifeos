@@ -145,7 +145,7 @@ run_cli() { # <arguments>
   done
   echo $((count + 1)) >"$dir/actions.count"
   { printf '%s' "$((count + 1)). lifeos"; [[ $# -eq 0 ]] || printf ' "%s"' "$@"; echo; } >>"$dir/log.txt"
-  output=$("$bin/cli/lifeos" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" ${words[@]+"${words[@]}"} </dev/null 2>&1) || code=$?
+  output=$(LIFEOS_UNDO_DIR="$dir/undo" "$bin/cli/lifeos" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" ${words[@]+"${words[@]}"} </dev/null 2>&1) || code=$?
   { [[ -z $output ]] || sed 's/^/    /' <<<"$output"; echo "    exit $code"; } >>"$dir/log.txt"
   today_line
   [[ -z $output ]] || printf '%s\n' "$output"

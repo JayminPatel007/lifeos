@@ -200,6 +200,20 @@ impl Error {
         }
     }
 
+    /// Whether it is sure that nothing changed.
+    pub fn changed_nothing(&self) -> bool {
+        match self {
+            Error::Usage { .. }
+            | Error::Refused { .. }
+            | Error::StarsTaken { .. }
+            | Error::Ambiguous { .. } => true,
+            Error::Unreachable(_)
+            | Error::Internal(_)
+            | Error::CreateUnknown { .. }
+            | Error::HalfAdded { .. } => false,
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Error::Usage { .. } => "usage",

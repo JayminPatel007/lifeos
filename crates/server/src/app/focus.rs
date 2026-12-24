@@ -283,10 +283,12 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok((group.actions, before))
     }
 
-    /// Takes back what `change_actions` did, all of it or nothing.
+    /// Takes back what `change_actions` did, all of it or nothing. With
+    /// `change`, nothing goes back when one of the Actions changed since.
     pub async fn take_back_change(
         &self,
         before: &[ActionBefore],
+        change: Option<SharedChange>,
         today: NaiveDate,
     ) -> Result<Vec<Action>, FocusError> {
         let ids: Vec<_> = before.iter().map(|before| before.id).collect();
@@ -298,7 +300,7 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             .collect();
         let (group, ()) = self
             .change_group(&ids, &days, |group| {
-                Ok((group.taken_back(before, today)?, ()))
+                Ok((group.taken_back(before, change, today)?, ()))
             })
             .await?;
         Ok(group.actions)

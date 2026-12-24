@@ -14,6 +14,7 @@ use crate::goal;
 use crate::id::{self, IdArg};
 use crate::server::Server;
 use crate::text::OneLine;
+use crate::undo::Left;
 use crate::view::{ActionView, Answer, Titled, View, titled};
 
 pub const NAMES: (&str, &str) = ("Project", "project");
@@ -187,26 +188,32 @@ impl ProjectCommand {
             ProjectCommand::Status { id, status } => {
                 let id = id.whole(server).await?;
                 let project_id = Uuid::from(id).to_string();
-                let (project, dropped) = if status == ProjectStatus::Dropped {
+                let (project, dropped, left) = if status == ProjectStatus::Dropped {
                     let request = pb::DropProjectRequest {
                         project_id,
                         today: today.to_string(),
                     };
                     let reply = server.call(alignment.drop_project(request)).await?;
-                    (reply.project, reply.dropped.map(DroppedView::of_project))
+                    let left = Left::by_drop(reply.dropped.as_ref());
+                    (
+                        reply.project,
+                        reply.dropped.map(DroppedView::of_project),
+                        left,
+                    )
                 } else {
                     let request = pb::SetProjectStatusRequest {
                         project_id,
                         status: status.to_proto().into(),
                     };
                     let reply = server.call(alignment.set_project_status(request)).await?;
-                    (reply.project, None)
+                    (reply.project, None, Left::NoWay)
                 };
                 let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
-                changed(project, dropped, |project, title| {
+                let answer = changed(project, dropped, |project, title| {
                     let status = word(project.status);
                     format!("The Project \"{title}\" is {status} now{with}.")
-                })
+                })?;
+                Ok(answer.leaving(left))
             }
         }
     }

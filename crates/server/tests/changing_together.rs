@@ -149,6 +149,7 @@ impl Rig {
         let request = TakeBackChangeRequest {
             before: before.to_vec(),
             today: TODAY.into(),
+            made: None,
         };
         self.focus.take_back_change(request).await.map(drop)
     }

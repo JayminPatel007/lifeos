@@ -65,7 +65,7 @@ fn each_star_that_a_move_takes_comes_back_in_its_place() {
     let stars: Vec<_> = before.iter().map(|before| before.star).collect();
     assert_eq!(stars, [Some(2), None, Some(0)]);
 
-    let back = moved.taken_back(&before, day(TODAY)).unwrap();
+    let back = moved.taken_back(&before, None, day(TODAY)).unwrap();
     assert_eq!(shown(&back), shown(&group));
 }
 
@@ -126,7 +126,7 @@ fn a_completion_and_a_drop_go_back_to_what_was_there() {
         assert_eq!(changed.entries[0].success().len(), stars);
         assert_eq!(changed.actions[0].waiting_since(), None);
 
-        let back = changed.taken_back(&before, day(TODAY)).unwrap();
+        let back = changed.taken_back(&before, None, day(TODAY)).unwrap();
         assert_eq!(shown(&back), shown(&group));
         assert_eq!(back.actions[0].waiting_since(), Some(day(20)));
     }
@@ -146,7 +146,7 @@ fn a_late_completion_that_was_corrected_gets_its_day_back() {
         corrected.actions[0].state(),
         ActionState::Done { completed_on: on }
     );
-    let back = corrected.taken_back(&before, day(TODAY)).unwrap();
+    let back = corrected.taken_back(&before, None, day(TODAY)).unwrap();
     assert_eq!(shown(&back), shown(&group));
 }
 
@@ -159,7 +159,45 @@ fn what_was_done_elsewhere_meanwhile_does_not_move_back() {
     let (mut moved, before) = group.changed(to(30)).unwrap();
     moved.actions[0].complete(day(TODAY));
 
-    let refused = moved.taken_back(&before, day(TODAY)).unwrap_err();
+    let refused = moved.taken_back(&before, None, day(TODAY)).unwrap_err();
 
     assert_eq!(refused.reason, ActionError::AlreadyDone);
+}
+
+#[test]
+fn an_action_that_changed_since_does_not_go_back() {
+    let (call, run) = (action("Call Mum", TODAY), action("Run", TODAY));
+    let group = ActionGroup {
+        actions: vec![call.clone(), run.clone()],
+        entries: vec![entry(TODAY, &[&call]), entry(30, &[])],
+    };
+    let refuses = |now: &ActionGroup, before: &[_], change| {
+        let refused = now
+            .taken_back(before, Some(change), day(TODAY))
+            .unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "“Run”: it changed after that, so it cannot go back"
+        );
+    };
+    for change in [
+        to(30),
+        SharedChange::Complete { on: day(TODAY) },
+        SharedChange::Drop { on: day(TODAY) },
+    ] {
+        let (changed, before) = group.changed(change).unwrap();
+        let back = changed.taken_back(&before, Some(change), day(TODAY));
+        assert_eq!(shown(&back.unwrap()), shown(&group));
+
+        // Someone brought it back, or did something else with it.
+        let mut now = changed.clone();
+        now.actions[1] = run.clone();
+        refuses(&now, &before, change);
+        now.actions[1].complete(day(27));
+        refuses(&now, &before, change);
+    }
+
+    let (mut moved, before) = group.changed(to(30)).unwrap();
+    moved.entries[1] = entry(30, &[&moved.actions[1]]);
+    refuses(&moved, &before, to(30));
 }

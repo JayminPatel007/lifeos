@@ -362,7 +362,10 @@ impl FocusService for Focus {
             .map(parse_before)
             .collect::<Result<Vec<_>, _>>()?;
         let today = parse_date("today", &req.today)?;
-        let taken_back = self.zone.take_back_change(&before, today).await;
+        let change = (req.made)
+            .map(|made| parse_change(made.change))
+            .transpose()?;
+        let taken_back = self.zone.take_back_change(&before, change, today).await;
         Ok(Response::new(pb::TakeBackChangeResponse {
             actions: taken_back.map_err(status)?.iter().map(to_proto).collect(),
         }))
