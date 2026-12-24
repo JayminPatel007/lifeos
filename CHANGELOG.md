@@ -29,6 +29,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- A Goal’s measure says how many days it is from, such as “Sleep 7.0 h, average of 4 days in the last 4 weeks”. ([#195])
 - **Week** comes back to the week that you left, until the next day. **Back to this week** is under the title, and a week of another year says the year. ([#232])
 - Every Action in the Backlog has a star that brings it to today, not only the ones that were success Actions of their day. Those are still first, in yellow. An Action of another day that you did today cannot be starred, and its star says why. ([#188])
 - **Move all…** of the Backlog moves all or nothing, so a lost connection no longer leaves half of it behind. An Action whose Routine has one on that day already stays, as before. ([#183])
@@ -315,6 +316,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#192]: https://github.com/JayminPatel007/lifeos/issues/192
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
+[#195]: https://github.com/JayminPatel007/lifeos/issues/195
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
 [#210]: https://github.com/JayminPatel007/lifeos/issues/210
 [#217]: https://github.com/JayminPatel007/lifeos/issues/217

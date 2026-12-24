@@ -157,19 +157,20 @@ public struct RecentTrackers: Equatable, Sendable {
 
     public static func days(until day: Day) -> ClosedRange<Day> { day.adding(1 - weeks * 7)...day }
 
-    /// "Sleep 7.0 h on average in the last 4 weeks", "Energy 3.3 of 5 on average in …",
-    /// or "Ran 12 of 20 days in …"
+    /// "Sleep 7.0 h, average of 25 days in the last 4 weeks", "Energy 3.3 of 5, average of …",
+    /// or "Ran 12 of 20 days in …". The days say how much the figure tells.
     func text(for tracker: Tracker, today: Day) -> String {
         let period = until == today ? "in the last \(Self.weeks) weeks" : "in the \(Self.weeks) weeks to \(until.short(today: today))"
         let name = tracker.isArchived ? "\(tracker.name), archived," : tracker.name
         guard let summary = summaries.first(where: { $0.tracker == tracker.id }), summary.daysRecorded > 0 else {
             return "\(tracker.name), \(tracker.isArchived ? "archived, " : "")nothing recorded \(period)"
         }
-        let figure = summary.text(for: tracker)
+        let figure = summary.text(for: tracker), count = summary.daysRecorded, days = count == 1 ? "day" : "days"
+        let from = count == 1 ? "from 1 day" : "average of \(count) days"
         return switch tracker.kind {
-        case .number: "\(name) \(figure) on average \(period)"
-        case .scale: "\(name) \(figure) of 5 on average \(period)"
-        case .yesNo: "\(name) \(figure) day\(summary.daysRecorded == 1 ? "" : "s") \(period)"
+        case .number: "\(name) \(figure), \(from) \(period)"
+        case .scale: "\(name) \(figure) of 5, \(from) \(period)"
+        case .yesNo: "\(name) \(figure) \(days) \(period)"
         }
     }
 }

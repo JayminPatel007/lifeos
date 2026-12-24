@@ -23,7 +23,7 @@ extension Scenario {
         let app = try open()
         func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
         let sleep = "Sleep 7.5 hours on average", lasts = "Health that lasts"
-        let average = "Sleep 7.0 h on average in the last 4 weeks"
+        let average = "Sleep 7.0 h, average of 19 days in the last 4 weeks"
 
         print("the cards of a day")
         try app.see("\(sleep), \(lasts), Nothing today, last done Wed, 62 days to target, \(average)")
@@ -36,7 +36,7 @@ extension Scenario {
         try app.see("\(sleep), \(lasts), Nothing this day, 61 days to target, \(average)")
         try app.press("Back to today")
         try app.press("Day before")
-        try app.see("\(sleep), \(lasts), 1 done, 63 days to target, Sleep 6.9 h on average in the 4 weeks to 27 Jan")
+        try app.see("\(sleep), \(lasts), 1 done, 63 days to target, Sleep 6.9 h, average of 18 days in the 4 weeks to 27 Jan")
         try shoot(app, "goals-past-day")
         try app.press("Back to today")
 
@@ -93,7 +93,7 @@ extension Scenario {
         try shoot(app, "goals-form")
         try app.press("Create")
         try app.see("Goal, Not started, target 31 Aug")
-        try app.see("Energy 3.3 of 5 on average in the last 4 weeks")
+        try app.see("Energy 3.3 of 5, average of 19 days in the last 4 weeks")
         try app.press("Add a Project or Routine to Speak Spanish with Lucia")
         try app.press("New Routine")
         try app.type("Spanish lesson", into: "Title")

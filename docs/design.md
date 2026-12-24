@@ -403,7 +403,7 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 
 The days to target count from the open day, not from today. Once the target has passed they read "3 days late", in `attention`.
 
-A Goal that names a Tracker has a fourth line across the card, in `text`, and is 98 high: "Sleep 7.0 h on average in the last 4 weeks". On a past day it reads "in the 4 weeks to 26 Jan". The other cards stay 78.
+A Goal that names a Tracker has a fourth line across the card, in `text`, and is 98 high: "Sleep 7.0 h, average of 23 days in the last 4 weeks". The days say how much the average tells. On a past day it reads "in the 4 weeks to 26 Jan". The other cards stay 78.
 
 | State | Look |
 |---|---|
