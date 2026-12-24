@@ -135,15 +135,44 @@ extension Scenario {
         undo()
         try await stored("its star in the same place") { try await stars(today) == before }
 
-        print("⌘Z has an end")
-        try app.press("Energy 3")
-        try await stored("the value") {
+        print("Tracker values")
+        func value(_ name: String) async throws -> TrackedValue? {
             let day = try await repository.day(today, in: life())
-            return day.life.trackers.first { $0.name == "Energy" }.flatMap { day.values[$0.id] } == .scale(3)
+            return day.life.trackers.first { $0.name == name }.flatMap { day.values[$0.id] }
         }
+        try check(try await value("Sleep") == .number("7.4"), "a night of 7.4 h")
+        try app.enter("74", into: "Sleep")
+        try await stored("the slip") { try await value("Sleep") == .number("74") }
+        try app.see("Usually about 6.8 h")
+        try app.press("Energy 3")
+        try await stored("the point") { try await value("Energy") == .scale(3) }
+        undo()
+        try await stored("the point as it was") { try await value("Energy") == .scale(4) }
+        try app.see("Energy is 4 of 5 again")
+        undo()
+        try await stored("the night as it was") { try await value("Sleep") == .number("7.4") }
+        try app.see("Sleep is 7.4 h again")
+        try app.wait("the field to follow") { try app.text(in: "Sleep") == "7.4" }
+        try app.gone("Usually about 6.8 h")
+        try shoot(app, "editing-value-undone")
+        try app.press("End of day")
+        try app.see("Values save as you go")
+        try app.press("Clear Sleep")
+        try await stored("no value") { try await value("Sleep") == nil }
+        undo()
+        try await stored("the cleared value again") { try await value("Sleep") == .number("7.4") }
         undo()
         try await Task.sleep(for: .milliseconds(500))
-        try check(try await action("Buy cofee")?.isDropped == true, "nothing before a Tracker value to be taken back")
+        try check(try await stars(today) == before, "no Action behind the panel to change")
+        try app.press("Close")
+
+        print("⌘Z has an end")
+        try app.press("Week")
+        try app.press("Day")
+        try app.see("Dropped, 2")
+        undo()
+        try await Task.sleep(for: .milliseconds(500))
+        try check(try await action("Buy cofee")?.isDropped == true, "nothing from before Week to be taken back")
 
         print("a Project")
         func project(_ title: String) async throws -> Project? {

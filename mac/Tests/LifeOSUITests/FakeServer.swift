@@ -5,7 +5,7 @@ import LifeOSDomain
 /// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
 /// What no test asks for yet refuses.
 actor FakeServer {
-    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, reschedule, rename, life }
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, life }
 
     let today: Day
     let alignment: Alignment
@@ -14,6 +14,7 @@ actor FakeServer {
     private(set) var trackers: [Tracker]
     private(set) var bits: [NeuroBit]
     private(set) var entries: [Day: DailyEntry]
+    private(set) var values: [Day: [RecordID<Tracker>: TrackedValue]] = [:]
 
     private var toHold: Set<Request> = []
     private var held: [Request: [CheckedContinuation<Void, Never>]] = [:]
@@ -28,7 +29,7 @@ actor FakeServer {
         self.entries = Dictionary(uniqueKeysWithValues: entries.map { ($0.date, $0) })
     }
 
-    /// While it is away, it renames nothing.
+    /// While it is away, it renames and records nothing.
     var isAway = false
     func set(isAway: Bool) { self.isAway = isAway }
 
@@ -63,7 +64,7 @@ extension FakeServer: ScreenReader {
             today: today, alignment: alignment, actions: actions, duoCycle: cycle, trackers: trackers)
     }
     func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
-        DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day))
+        DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day), values: values[day] ?? [:])
     }
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot { throw refusal }
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
@@ -114,7 +115,9 @@ extension FakeServer: TrackerRepository {
     }
     func define(_ tracker: Tracker) async throws(ServerRefusal) { throw refusal }
     func record(_ value: TrackedValue?, for tracker: RecordID<Tracker>, on day: Day, today: Day) async throws(ServerRefusal) {
-        throw refusal
+        await arrive(.record)
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        values[day, default: [:]][tracker] = value
     }
 }
 

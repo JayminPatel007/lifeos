@@ -549,7 +549,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Done on 28 Jan** completes an overdue Action on its Do Date, for one that was done and not checked off. An Action completed after its Do Date has it too.
 - **Drop** lets the Action go. A done Action does not have it.
 
-**Undo.** ⌘Z takes back the last change to an Action: adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A move of the whole Backlog is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. Undo ends with a change to anything else and on leaving Day. There is no redo.
+**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value. For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A move of the whole Backlog is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and no Action behind it. Undo ends with a change to anything else and on leaving Day. There is no redo.
 
 **End of day panel.** 660 wide, above the footer at the right, for today and past days. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
@@ -853,7 +853,7 @@ For what you half remember. The build plan had left search out. There is no pict
 | Space | Complete, reopen, or restore the selected Action, or press the focused button |
 | Enter | Submit a form, or open the menu of the selected Action |
 | Delete | Drop the selected Action |
-| ⌘Z | Take back typing, then the last change to an Action or to the whole Backlog |
+| ⌘Z | Take back typing, then the last change to an Action, to the whole Backlog, or to a Tracker value |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
