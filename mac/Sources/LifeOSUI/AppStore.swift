@@ -357,6 +357,13 @@ public final class AppStore {
             guard let life else { return }
             open(life.day(listing: action))
             select(action.id)
+        case .reflection(let day):
+            open(day)
+            isEndOfDayOpen = true
+        case .weeklyReview(let monday):
+            go(.week(monday))
+            openReview()
+        case .annualReview(let year): go(.annualReview(year))
         }
     }
 

@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- Search finds what you wrote: reflections, the notes of weekly reviews, and annual reviews, each with its day, week, or year. This is so in the app, `lifeos search`, and Raycast. `lifeos search --kind action` keeps to one kind, so that an AI agent need not see private texts. ([#237])
 - The search field, which ⌘F opens, finds Actions too, by a word of the title or the note. Each says its day, and whether it is done, dropped, or waiting, and a click opens it on its day. ([#181])
 - `lifeos search` finds Actions too, of any day, by a word of the title or the note. It says of each whether it is open, waiting, done, or dropped, and on which day. **Search Knowledge** in Raycast lists them, and opens one to complete or reopen it. Install the Raycast extension again to use it with this version. ([#217])
 - LifeOS can remind you at the time of an Action with a notification of macOS. It is off until you choose **Remind me at the time of each Action**, in the ⋯ menu of an Action with a time or in the **LifeOS** menu, and macOS asks for permission then. A reminder follows its Action when you move it, and goes when you complete or drop it or mark it as waiting. Only the installed app gives them. ([#185])
@@ -304,3 +305,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
 [#231]: https://github.com/JayminPatel007/lifeos/issues/231
+[#237]: https://github.com/JayminPatel007/lifeos/issues/237

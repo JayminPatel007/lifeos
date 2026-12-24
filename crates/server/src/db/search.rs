@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use domain::{ActionState, SearchEntry, SearchItem, SearchRepository};
+use domain::{ActionState, SearchEntry, SearchItem, SearchRepository, WeekStart, Year};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -60,6 +60,19 @@ impl SearchRepository for PgSearch {
         )
         .fetch_all(&mut *db)
         .await?;
+        let reflections: Vec<(NaiveDate, String)> =
+            sqlx::query_as("SELECT date, reflection FROM daily_entries")
+                .fetch_all(&mut *db)
+                .await?;
+        let weeks: Vec<(NaiveDate, String)> =
+            sqlx::query_as("SELECT week, notes FROM weekly_reviews")
+                .fetch_all(&mut *db)
+                .await?;
+        let years: Vec<(NaiveDate, String, String, String)> = sqlx::query_as(
+            "SELECT make_date(year, 1, 1), highlights, lessons, next_focus FROM annual_reviews",
+        )
+        .fetch_all(&mut *db)
+        .await?;
 
         let mut entries = Vec::new();
         entries.extend(topics.into_iter().map(|(id, title, text)| SearchEntry {
@@ -91,6 +104,24 @@ impl SearchRepository for PgSearch {
                     texts: vec![text],
                 }),
         );
+        let untitled = |item, texts| SearchEntry {
+            item,
+            title: String::new(),
+            texts,
+        };
+        entries.extend(
+            (reflections.into_iter())
+                .map(|(day, text)| untitled(SearchItem::Reflection(day), vec![text])),
+        );
+        entries.extend(weeks.into_iter().map(|(monday, notes)| {
+            untitled(SearchItem::WeeklyReview(WeekStart::of(monday)), vec![notes])
+        }));
+        entries.extend(years.into_iter().map(|(day, highlights, lessons, focus)| {
+            untitled(
+                SearchItem::AnnualReview(Year::of(day)),
+                vec![highlights, lessons, focus],
+            )
+        }));
         Ok(entries)
     }
 }

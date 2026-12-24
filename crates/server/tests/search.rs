@@ -18,6 +18,7 @@ use uuid::Uuid;
 async fn search(client: &mut SearchServiceClient<Channel>, query: &str) -> Vec<SearchHit> {
     let request = SearchRequest {
         query: query.into(),
+        ..Default::default()
     };
     client.search(request).await.unwrap().into_inner().hits
 }
@@ -32,9 +33,28 @@ async fn a_query_needs_a_word() {
     for blank in ["", " \n", "\u{301}"] {
         let request = SearchRequest {
             query: blank.into(),
+            ..Default::default()
         };
         let refused = client.search(request).await.unwrap_err();
         assert_eq!(refused.code(), Code::InvalidArgument, "{blank:?}");
+    }
+}
+
+/// Finding every kind instead could show a private text that nobody asked for.
+#[tokio::test]
+async fn a_kind_that_it_does_not_know_is_refused() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let url = format!("http://{}", server.addr);
+    let mut client = SearchServiceClient::connect(url).await.unwrap();
+
+    for kind in [0, 99] {
+        let request = SearchRequest {
+            query: "friends".into(),
+            kinds: vec![kind],
+        };
+        let refused = client.search(request).await.unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument, "{kind}");
     }
 }
 

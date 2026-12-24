@@ -1,6 +1,7 @@
 import { dateInWords } from "./dates.ts";
 import type {
   ActionPlace,
+  AnnualReview,
   ListedAction,
   ListedNeuroBit,
   ListedPerson,
@@ -97,6 +98,8 @@ export type FoundAction = { id: string; title: string } & ActionPlace;
 export interface Found extends Collections {
   actions: (FoundAction & { excerpt: string })[];
   interactions: SearchHit[];
+  /** Reflections and reviews. */
+  entries: SearchHit[];
   /** The line of text that a search found, by id. */
   excerpts: Map<string, string>;
 }
@@ -126,6 +129,7 @@ export function found(
       action ? [{ id, title, excerpt, ...action }] : [],
     ),
     interactions: hits.filter(({ kind }) => kind === "interaction"),
+    entries: hits.filter(({ kind }) => kind === "reflection" || kind.endsWith("-review")),
     excerpts: new Map(hits.map(({ id, excerpt }) => [id, excerpt])),
   };
 }
@@ -135,6 +139,24 @@ export function actionPlace({ state, ...action }: ActionPlace): string {
   const ended = action.completed_on ?? action.dropped_on;
   if (ended) return `${state === "done" ? "Done" : "Dropped"} ${dateInWords(ended)}`;
   return `${action.waiting_since ? "Waiting, " : ""}${dateInWords(action.do_date)}`;
+}
+
+/** The day, the week, or the year of a reflection or a review. */
+export function entryPlace({ kind, id }: SearchHit): string {
+  if (kind === "annual-review") return id;
+  return `${kind === "weekly-review" ? "Week of " : ""}${dateInWords(id)}`;
+}
+
+export function entryMarkdown(hit: SearchHit, written: { text: string } | AnnualReview): string {
+  const parts =
+    "text" in written
+      ? [plain(written.text)]
+      : [
+          ...["## Highlights", plain(written.highlights) || "Nothing yet."],
+          ...["## Lessons", plain(written.lessons) || "Nothing yet."],
+          ...["## Focus for next year", plain(written.next_focus) || "Nothing yet."],
+        ];
+  return [`# ${plain(hit.title)}, ${entryPlace(hit)}`, ...parts].join("\n\n");
 }
 
 /** How much links to a Topic, without what nothing of links to it. */

@@ -62,6 +62,11 @@ const rollup = z.object({
   ),
 });
 
+const annualReview = only(
+  "annual_review",
+  z.object({ highlights: z.string(), lessons: z.string(), next_focus: z.string() }),
+);
+
 const changedReview = only("weekly_review", review);
 const notes = changedReview.transform(({ notes, version }) => ({ text: notes, version }));
 const reviewedWeek = z
@@ -72,6 +77,7 @@ export type DuoPriority = z.infer<typeof priority>;
 export type DuoCycle = z.infer<typeof duoCycle>;
 export type ReviewStep = (typeof REVIEW_STEPS)[number];
 export type WeeklyReview = z.infer<typeof review>;
+export type AnnualReview = z.infer<typeof annualReview>;
 export type ReviewedDay = z.infer<typeof reviewedDay>;
 export type ReviewedWeek = z.infer<typeof reviewedWeek>;
 export type WeekRollup = z.infer<typeof rollup>;
@@ -118,6 +124,7 @@ export function cycleCalls(run: Run) {
         stdin,
       );
     },
+    annualReview: (year: string) => run(annualReview, ["annual-review", "show", year]),
     completeReview: ({ week, version }: WeeklyReview) =>
       run(changedReview, [
         ...["weekly-review", "complete", "--week", week, "--if-version", String(version)],

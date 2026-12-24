@@ -1,4 +1,4 @@
-use domain::{ActionState, SearchHit, SearchItem, SearchQuery};
+use domain::{ActionState, SearchHit, SearchItem, SearchKind, SearchQuery};
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::search_hit::Item;
 use proto::lifeos::v1::search_service_server::SearchService;
@@ -25,8 +25,11 @@ impl SearchService for SearchRpcs {
         &self,
         request: Request<pb::SearchRequest>,
     ) -> Result<Response<pb::SearchResponse>, Status> {
-        let query =
-            SearchQuery::parse(&request.into_inner().query).map_err(|e| invalid("query", e))?;
+        let request = request.into_inner();
+        let kinds = (request.kinds.iter().map(|raw| parse_kind(*raw))).collect::<Result<_, _>>()?;
+        let query = SearchQuery::parse(&request.query)
+            .map_err(|e| invalid("query", e))?
+            .only(kinds);
         let found = self.search.find(&query).await.map_err(|e| {
             eprintln!("error: storage failed: {e}");
             Status::internal("internal error")
@@ -36,6 +39,25 @@ impl SearchService for SearchRpcs {
             hits: found.hits.into_iter().map(to_proto).collect(),
         }))
     }
+}
+
+/// Never skips a kind that it does not know: with none left, a search would
+/// show every kind.
+fn parse_kind(raw: i32) -> Result<SearchKind, Status> {
+    let unknown = || invalid("kinds", "not a known kind");
+    Ok(
+        match pb::SearchKind::try_from(raw).map_err(|_| unknown())? {
+            pb::SearchKind::Unspecified => return Err(unknown()),
+            pb::SearchKind::Topic => SearchKind::Topic,
+            pb::SearchKind::Neurobit => SearchKind::NeuroBit,
+            pb::SearchKind::Person => SearchKind::Person,
+            pb::SearchKind::Action => SearchKind::Action,
+            pb::SearchKind::Interaction => SearchKind::Interaction,
+            pb::SearchKind::Reflection => SearchKind::Reflection,
+            pb::SearchKind::WeeklyReview => SearchKind::WeeklyReview,
+            pb::SearchKind::AnnualReview => SearchKind::AnnualReview,
+        },
+    )
 }
 
 fn to_proto(hit: SearchHit) -> pb::SearchHit {
@@ -68,6 +90,9 @@ fn to_proto(hit: SearchHit) -> pb::SearchHit {
             person_id: Uuid::from(person).to_string(),
             on: format_date(on),
         }),
+        SearchItem::Reflection(day) => Item::ReflectionDay(format_date(day)),
+        SearchItem::WeeklyReview(week) => Item::ReviewWeek(format_date(week.monday())),
+        SearchItem::AnnualReview(year) => Item::ReviewYear(year.get()),
     };
     pb::SearchHit {
         title: hit.title,

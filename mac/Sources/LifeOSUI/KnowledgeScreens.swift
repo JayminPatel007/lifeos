@@ -150,21 +150,24 @@ private struct SearchResults: View {
     private func note(_ text: String) -> some View { Text(text).foregroundStyle(theme.text3).padding(.leading, 10) }
 
     private func row(_ hit: SearchResult.Hit) -> some View {
-        let (glyph, what): (Icon.Glyph, String) =
+        let (glyph, title, what): (Icon.Glyph, String, String) =
             switch hit.item {
-            case .topic: (.books, "Topic")
+            case .topic: (.books, hit.title, "Topic")
             case .neuroBit(let id):
-                life.neuroBits.first { $0.id == id }.map { ($0.kind.glyph, $0.kind.name) } ?? (.books, "NeuroBit")
-            case .person: (.person, "Person")
-            case .action(let action): (action.glyph, action.name(today: store.today))
-            case .interaction(_, _, let day): (.interaction, "Interaction, \(day.short(today: store.today))")
+                life.neuroBits.first { $0.id == id }.map { ($0.kind.glyph, hit.title, $0.kind.name) } ?? (.books, hit.title, "NeuroBit")
+            case .person: (.person, hit.title, "Person")
+            case .action(let action): (action.glyph, hit.title, action.name(today: store.today))
+            case .interaction(_, _, let day): (.interaction, hit.title, "Interaction, \(day.short(today: store.today))")
+            case .reflection(let day): (.text, "Reflection", day.short(today: store.today))
+            case .weeklyReview(let monday): (.text, "Weekly review", "Week of \(monday.short(today: store.today))")
+            case .annualReview(let year): (.text, "Annual review", String(year))
             }
         return Hovering { hovering in
-            PlainButton("\(hit.title), \(what)") { store.open(hit) } label: {
+            PlainButton("\(title), \(what)") { store.open(hit) } label: {
                 HStack(alignment: .top, spacing: 11) {
                     Icon(glyph: glyph, size: 16).foregroundStyle(theme.text3).frame(height: 18)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(hit.title).type(13.5, 600).frame(height: 18)
+                        Text(title).type(13.5, 600).frame(height: 18)
                         if !hit.excerpt.isEmpty { Text(hit.excerpt).foregroundStyle(theme.text2) }
                     }.lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                     Text(what).type(12.5).foregroundStyle(theme.text2).fixedSize().frame(height: 18)

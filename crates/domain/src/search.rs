@@ -5,11 +5,26 @@ use std::collections::HashMap;
 use chrono::{Datelike, NaiveDate};
 use unicode_normalization::char::{decompose_canonical, is_combining_mark};
 
-use crate::{ActionId, ActionState, InteractionId, NeuroBitId, PersonId, RoutineId, TopicId};
+use crate::{
+    ActionId, ActionState, InteractionId, NeuroBitId, PersonId, RoutineId, TopicId, WeekStart, Year,
+};
 
 /// How much of a text an excerpt has before what was found, and in all.
 const LEAD_CHARS: usize = 40;
 const EXCERPT_CHARS: usize = 160;
+
+/// The kinds of item that a search can be kept to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchKind {
+    Topic,
+    NeuroBit,
+    Person,
+    Action,
+    Interaction,
+    Reflection,
+    WeeklyReview,
+    AnnualReview,
+}
 
 /// Something that can be found, with what tells where it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,9 +45,25 @@ pub enum SearchItem {
         person: PersonId,
         on: NaiveDate,
     },
+    Reflection(NaiveDate),
+    WeeklyReview(WeekStart),
+    AnnualReview(Year),
 }
 
 impl SearchItem {
+    fn kind(&self) -> SearchKind {
+        match self {
+            Self::Topic(_) => SearchKind::Topic,
+            Self::NeuroBit(_) => SearchKind::NeuroBit,
+            Self::Person(_) => SearchKind::Person,
+            Self::Action { .. } => SearchKind::Action,
+            Self::Interaction { .. } => SearchKind::Interaction,
+            Self::Reflection(_) => SearchKind::Reflection,
+            Self::WeeklyReview(_) => SearchKind::WeeklyReview,
+            Self::AnnualReview(_) => SearchKind::AnnualReview,
+        }
+    }
+
     /// The place of its kind among those found, and its own within the kind.
     /// What shares a place goes by title.
     fn place(&self) -> (u8, i32) {
@@ -47,6 +78,9 @@ impl SearchItem {
                 | ActionState::Dropped { dropped_on: day } => (4, latest_first(day)),
             },
             Self::Interaction { on, .. } => (5, latest_first(on)),
+            Self::Reflection(day) => (6, latest_first(day)),
+            Self::WeeklyReview(week) => (7, latest_first(&week.monday())),
+            Self::AnnualReview(year) => (8, -year.get()),
         }
     }
 }
@@ -55,7 +89,8 @@ impl SearchItem {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SearchEntry {
     pub item: SearchItem,
-    /// An interaction has the name of its Person.
+    /// An interaction has the name of its Person. A reflection and a review
+    /// have none, so that "review" does not find each of them.
     pub title: String,
     pub texts: Vec<String>,
 }
@@ -90,6 +125,8 @@ pub struct NoWords;
 pub struct SearchQuery {
     /// Folded, and at least one.
     words: Vec<String>,
+    /// Every kind, when there is none.
+    kinds: Vec<SearchKind>,
 }
 
 impl SearchQuery {
@@ -101,7 +138,15 @@ impl SearchQuery {
         if words.is_empty() {
             return Err(NoWords);
         }
-        Ok(Self { words })
+        Ok(Self {
+            words,
+            kinds: Vec::new(),
+        })
+    }
+
+    /// Finds only items of `kinds`, or of every kind when there is none.
+    pub fn only(self, kinds: Vec<SearchKind>) -> Self {
+        Self { kinds, ..self }
     }
 
     /// Those with every word in the title first, and then by kind.
@@ -130,6 +175,7 @@ impl SearchQuery {
         };
         let mut matching: Vec<_> = entries
             .into_iter()
+            .filter(|entry| self.kinds.is_empty() || self.kinds.contains(&entry.item.kind()))
             .filter_map(|entry| {
                 let title = fold(&entry.title);
                 // No word has a line break in it, so none is found across two texts.

@@ -171,7 +171,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names. `clear` removes it |
 | `lifeos tracker values --from <date> --to <date>` | Lists every value of those days |
 | `lifeos tracker summary --from <date> --to <date>` | Shows each Tracker's average, or its yes days |
-| `lifeos search "heart rate"` | Finds what has those words: Topics, NeuroBits, People, Actions of any day, and interactions |
+| `lifeos search "heart rate"` | Finds what has those words: Topics, NeuroBits, People, Actions of any day, interactions, reflections, and reviews. `--kind action` keeps it to one kind |
 | `lifeos topic list` | Lists every Topic, and how much links to it |
 | `lifeos topic show <id>` | Shows a Topic and everything that links to it |
 | `lifeos topic create "Running"` | Creates a Topic. `edit <id>` changes its title or description |
@@ -219,7 +219,7 @@ With `--json`, a command prints one JSON document, and an error is JSON on stder
 
 Installing LifeOS also gives Claude Code, Codex, Cursor, and Gemini CLI [a skill](skills/lifeos/SKILL.md) for `lifeos`. Ask one of them "What should I do today?" or "Add a call with the bank tomorrow". [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the links are.
 
-To let Claude Code read LifeOS without asking you each time, add this to `~/.claude/settings.json`. It still asks before it changes anything, and before it reads a private text, such as a reflection or a review:
+To let Claude Code read LifeOS without asking you each time, add this to `~/.claude/settings.json`. It still asks before it changes anything, and before it reads a private text, such as a reflection or a review. `lifeos search` is left out on purpose, because it shows lines of those texts:
 
 ```json
 {

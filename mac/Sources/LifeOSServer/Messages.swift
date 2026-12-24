@@ -374,6 +374,9 @@ extension SearchResult.Hit {
             case .interaction(let found):
                 .interaction(
                     try RecordID(wire: found.id), with: try RecordID(wire: found.personID), on: try Day(wire: found.on))
+            case .reflectionDay(let day): .reflection(try Day(wire: day))
+            case .reviewWeek(let monday): .weeklyReview(try Day(wire: monday))
+            case .reviewYear(let year): .annualReview(Int(year))
             case nil: throw unreadable("something it found")
             }
         self.init(item: item, title: m.title, excerpt: m.excerpt)

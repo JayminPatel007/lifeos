@@ -63,7 +63,7 @@ pub use repository::{
     TopicUpdate, TopicsSave, TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
-pub use search::{Found, NoWords, SearchEntry, SearchHit, SearchItem, SearchQuery};
+pub use search::{Found, NoWords, SearchEntry, SearchHit, SearchItem, SearchKind, SearchQuery};
 pub use time_of_day::{TimeOfDay, TimeOfDayError};
 pub use title::{Title, TitleError};
 pub use topic::{

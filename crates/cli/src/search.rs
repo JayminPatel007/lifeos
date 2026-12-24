@@ -1,10 +1,12 @@
 //! `lifeos search`, for what you half remember. The server searches, so that
 //! it finds what the search field of the app finds, in the same order.
 
+use clap::ValueEnum;
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::search_hit::Item;
 use serde::Serialize;
 
+use crate::args::word;
 use crate::error::Error;
 use crate::server::Server;
 use crate::text::OneLine;
@@ -19,9 +21,10 @@ pub fn parse_query(raw: &str) -> Result<String, String> {
     Ok(query.to_owned())
 }
 
-pub async fn run(server: &Server, query: String) -> Result<Answer, Error> {
+pub async fn run(server: &Server, query: String, kinds: Vec<Kind>) -> Result<Answer, Error> {
     let request = pb::SearchRequest {
         query: query.clone(),
+        kinds: kinds.into_iter().map(|kind| kind.wire().into()).collect(),
     };
     let found = server.call(server.search().search(request)).await?;
     Ok(HitsView {
@@ -34,26 +37,58 @@ pub async fn run(server: &Server, query: String) -> Result<Answer, Error> {
     .into())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Kind {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
     Topic,
     Neurobit,
     Person,
     Action,
     Interaction,
+    Reflection,
+    WeeklyReview,
+    AnnualReview,
+}
+
+impl Kind {
+    fn wire(self) -> pb::SearchKind {
+        match self {
+            Kind::Topic => pb::SearchKind::Topic,
+            Kind::Neurobit => pb::SearchKind::Neurobit,
+            Kind::Person => pb::SearchKind::Person,
+            Kind::Action => pb::SearchKind::Action,
+            Kind::Interaction => pb::SearchKind::Interaction,
+            Kind::Reflection => pb::SearchKind::Reflection,
+            Kind::WeeklyReview => pb::SearchKind::WeeklyReview,
+            Kind::AnnualReview => pb::SearchKind::AnnualReview,
+        }
+    }
+
+    /// What stands for the title of something that has none.
+    fn title(self) -> Option<&'static str> {
+        match self {
+            Kind::Reflection => Some("Reflection"),
+            Kind::WeeklyReview => Some("Weekly review"),
+            Kind::AnnualReview => Some("Annual review"),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
 struct Hit {
     kind: Kind,
+    /// The day of a reflection, the Monday of a weekly review, or the year of
+    /// an annual one, as their own commands take it.
     id: String,
     /// A Person's name, also for an interaction with them.
     title: String,
     /// One line of its text. Empty when it has none.
     excerpt: String,
-    /// `None` for all but an interaction, as is `on`.
+    /// `None` for all but an interaction.
     person_id: Option<String>,
+    /// The day of an interaction or a reflection, or the Monday of a weekly
+    /// review.
     on: Option<String>,
     /// `None` for all but an Action.
     action: Option<ActionPlace>,
@@ -81,10 +116,10 @@ impl Hit {
     fn new(hit: pb::SearchHit) -> Result<Self, Error> {
         let item =
             (hit.item).ok_or_else(|| Error::unreadable("a search hit of an unknown kind"))?;
-        let found = |kind, id| Hit {
+        let found = |kind: Kind, id| Hit {
             kind,
             id,
-            title: hit.title,
+            title: kind.title().map_or(hit.title, str::to_owned),
             excerpt: hit.excerpt,
             person_id: None,
             on: None,
@@ -109,19 +144,32 @@ impl Hit {
                 on: Some(talk.on),
                 ..found(Kind::Interaction, talk.id)
             },
+            Item::ReflectionDay(day) => Hit {
+                on: Some(day.clone()),
+                ..found(Kind::Reflection, day)
+            },
+            Item::ReviewWeek(monday) => Hit {
+                on: Some(monday.clone()),
+                ..found(Kind::WeeklyReview, monday)
+            },
+            Item::ReviewYear(year) => found(Kind::AnnualReview, year.to_string()),
         })
     }
 
-    /// The kind, and what it is called.
-    fn name(&self) -> String {
-        let kind = match self.kind {
-            Kind::Topic => "topic",
-            Kind::Neurobit => "neurobit",
-            Kind::Person => "person",
-            Kind::Action => "action",
-            Kind::Interaction => "interaction",
-        };
-        format!("{kind:<11}  {}", OneLine(&self.title))
+    /// The kind, what it is called, and where it is. A reflection or a review
+    /// has all of that in its kind and its id.
+    fn line(&self) -> String {
+        let kind = word(self.kind);
+        if self.kind.title().is_some() {
+            return format!("{}  {kind}", self.id);
+        }
+        let place = self.place().map(|place| format!("  [{place}]"));
+        let title = OneLine(&self.title);
+        format!(
+            "{}  {kind:<11}  {title}{}",
+            self.id,
+            place.unwrap_or_default()
+        )
     }
 
     /// Such as "done 2027-01-10".
@@ -151,11 +199,7 @@ impl View for HitsView {
         }
         let mut text = String::new();
         for hit in &self.hits {
-            let place = hit
-                .place()
-                .map(|place| format!("  [{place}]"))
-                .unwrap_or_default();
-            text += &format!("{}  {}{place}\n", hit.id, hit.name());
+            text += &format!("{}\n", hit.line());
             if !hit.excerpt.is_empty() {
                 text += &format!("    {}\n", OneLine(&hit.excerpt));
             }

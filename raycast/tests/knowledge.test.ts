@@ -3,6 +3,8 @@ import { test } from "node:test";
 import {
   actionPlace,
   canRate,
+  entryMarkdown,
+  entryPlace,
   filtered,
   found,
   linkCounts,
@@ -87,6 +89,25 @@ test("a found Action says its day, and whether it is over or waits", () => {
   assert.equal(actionPlace(done), "Done 10 Jan 2027");
   const dropped = { ...open, state: "dropped" as const, dropped_on: "2027-01-11" };
   assert.equal(actionPlace(dropped), "Dropped 11 Jan 2027");
+});
+
+test("a found reflection or review says its day, week, or year, and shows its whole text", () => {
+  const entry = (kind: SearchHit["kind"], id: string, title: string): SearchHit => ({
+    ...{ kind, id, title, excerpt: "", person_id: null, on: null, action: null },
+  });
+  const day = entry("reflection", "2027-01-17", "Reflection");
+  const week = entry("weekly-review", "2027-01-11", "Weekly review");
+  const year = entry("annual-review", "2026", "Annual review");
+
+  const shown = found({ neurobits: [], people: [], topics: [] }, [day, week, year], "friends");
+
+  assert.deepEqual(shown.entries.map(entryPlace), ["17 Jan 2027", "Week of 11 Jan 2027", "2026"]);
+  assert.equal(entryMarkdown(day, { text: "One\ntwo" }), "# Reflection, 17 Jan 2027\n\nOne  \ntwo");
+  assert.equal(
+    entryMarkdown(year, { highlights: "", lessons: "See friends", next_focus: "" }),
+    "# Annual review, 2026\n\n## Highlights\n\nNothing yet.\n\n## Lessons\n\nSee friends\n\n" +
+      "## Focus for next year\n\nNothing yet.",
+  );
 });
 
 test("a mark belongs to an item of its own kind", () => {

@@ -21,7 +21,7 @@ use crate::person::PersonCommand;
 use crate::pillars::PillarsCommand;
 use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
-use crate::search::parse_query;
+use crate::search::{Kind, parse_query};
 use crate::target::Target;
 use crate::topic::TopicCommand;
 use crate::tracker::TrackerCommand;
@@ -120,12 +120,19 @@ pub enum Command {
     /// Find what you half remember
     ///
     /// It looks through the titles and texts of Topics, NeuroBits, People,
-    /// and Actions, and through interactions. Every word has to be there, in
-    /// any order. Case and accents do not matter.
+    /// and Actions, and through interactions, reflections, weekly reviews, and
+    /// annual reviews. Every word has to be there, in any order. Case and
+    /// accents do not matter.
+    ///
+    /// It shows lines of private texts, such as reflections. --kind keeps it
+    /// to what you need.
     Search {
         /// The words, in quotes, such as "heart rate"
         #[arg(value_name = "WORDS", value_parser = parse_query)]
         query: String,
+        /// Find only this kind. Repeat it for more than one
+        #[arg(long = "kind", value_name = "KIND")]
+        kinds: Vec<Kind>,
     },
     /// List, show, create, or edit Topics
     #[command(subcommand)]

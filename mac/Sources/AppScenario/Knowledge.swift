@@ -195,5 +195,33 @@ extension Scenario {
         try find("crash", "Fix the crash on old iPhones, Action, done 6 Jan", "Fix the crash on old iPhones, P3, \(beta)")
         try app.see("Wednesday, 6 January")
         try shoot(app, "knowledge-search-action")
+        try await privateTexts(app, search)
+    }
+
+    /// Finds a reflection, the notes of a week, and an annual review, and opens each where it was written.
+    private func privateTexts(_ app: AppDriver, _ search: String) async throws {
+        print("a reflection and the reviews by a word of them")
+        let lonely = "I have not had friends over once.", lesson = "Every plan to see friends was the first thing to go."
+        try await repository.save(DailyEntry(date: today.adding(-11), reflection: lonely))
+        try await repository.save(WeeklyReview(week: today.monday.adding(-28), notes: "Called two friends."))
+        try await repository.save(AnnualReview(year: 2026, lessons: lesson))
+        func look() throws {
+            app.key(3, .maskCommand)
+            try app.wait("the cursor in the search field") { try app.isFocused(search) }
+            try app.type("friends", into: search)
+        }
+        try look()
+        try app.see("Reflection, 17 Jan")
+        try shoot(app, "knowledge-search-private")
+        try app.press("Reflection, 17 Jan")
+        try app.wait("the whole reflection") { try app.text(in: "Long reflection", role: "AXTextArea") == lonely }
+        try app.see("Sunday, 17 January")
+        try look()
+        try app.press("Weekly review, Week of 28 Dec")
+        try app.wait("the notes of the week") { try app.text(in: "Weekly notes", role: "AXTextArea") == "Called two friends." }
+        try shoot(app, "knowledge-search-week")
+        try look()
+        try app.press("Annual review, 2026")
+        try app.see(lesson)
     }
 }

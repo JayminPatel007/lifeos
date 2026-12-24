@@ -47,8 +47,18 @@ async fn seed(db: &TestDatabase, days: usize) {
                     CASE WHEN n % 20 > 0 THEN date '2027-01-01' + n / {ACTIONS_PER_DAY} END,
                     CASE WHEN n % 5 = 0 THEN repeat('{line}', 3) ELSE '' END
              FROM generate_series(1, {actions}) n;
+         INSERT INTO daily_entries (date, reflection, version)
+             SELECT date '2027-01-01' + n, repeat('{line}', 4), 1 FROM generate_series(1, {days}) n;
+         INSERT INTO weekly_reviews (week, done_steps, notes, completed, version)
+             SELECT date '2027-01-04' + 7 * n, '{{}}', repeat('{line}', 15), true, 1
+             FROM generate_series(1, {weeks}) n;
+         INSERT INTO annual_reviews (year, highlights, lessons, next_focus, completed, version)
+             SELECT 2026 + n, repeat('{line}', 30), repeat('{line}', 30), repeat('{line}', 30), true, 1
+             FROM generate_series(1, {years}) n;
          UPDATE topics SET description = 'Zürich' WHERE title = 'Topic 7';",
         bits = days / 4,
+        weeks = days / 7,
+        years = days / 300,
     );
     let mut writer = PgConnection::connect(&db.url()).await.unwrap();
     writer.execute(AssertSqlSafe(sql)).await.expect("seed");
@@ -71,6 +81,7 @@ async fn a_search_of_ten_years_is_within_budget() {
                 let started = Instant::now();
                 let request = SearchRequest {
                     query: query.into(),
+                    ..Default::default()
                 };
                 let found = client.search(request).await.expect("Search").into_inner();
                 if round >= WARMUP {

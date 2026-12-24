@@ -52,6 +52,20 @@ private let thursday = Day(iso: "2027-01-28")!
     #expect(store.selection == dentist.id)
 }
 
+@MainActor @Test func aFoundReflectionOrReviewOpensWhereItWasWritten() async throws {
+    let (store, _, _) = try await openSearch()
+    store.open(.init(item: .reflection(thursday.adding(-11)), title: ""))
+    #expect(store.place == .day(thursday.adding(-11)) && store.isEndOfDayOpen)
+    store.startSearch()
+    #expect(!store.isEndOfDayOpen)
+    let monday = Day(iso: "2027-01-11")!
+    store.open(.init(item: .weeklyReview(monday), title: ""))
+    #expect(store.place == .week(monday) && store.isReviewOpen)
+    store.startSearch()
+    store.open(.init(item: .annualReview(2026), title: ""))
+    #expect(store.place == .annualReview(2026) && !store.isReviewOpen)
+}
+
 @MainActor @Test func aSearchThatFailsSaysSoAndOpensNothing() async throws {
     let (store, server, _) = try await openSearch()
     store.search = "Den"

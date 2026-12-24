@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use domain::{
     ActionId, ActionState, Found, InteractionId, NeuroBitId, PersonId, RoutineId, SearchEntry,
-    SearchItem, SearchQuery, TopicId,
+    SearchItem, SearchKind, SearchQuery, TopicId, WeekStart, Year,
 };
 
 fn day(d: u32) -> NaiveDate {
@@ -183,6 +183,48 @@ fn the_title_of_a_routine_finds_its_latest_action_and_a_note_finds_its_own() {
 
     assert_eq!(days("run"), [day(11), day(6), day(5)]);
     assert_eq!(days("morning knee"), [day(6)]);
+}
+
+#[test]
+fn reflections_and_reviews_come_last_the_latest_first() {
+    let mut entries = life();
+    let texts: [(SearchItem, &[&str]); 6] = [
+        (
+            SearchItem::AnnualReview(Year::new(2026).unwrap()),
+            &["", "Set the pricing sooner"],
+        ),
+        (
+            SearchItem::AnnualReview(Year::new(2025).unwrap()),
+            &["No pricing yet"],
+        ),
+        (
+            SearchItem::WeeklyReview(WeekStart::of(day(20))),
+            &["Pricing took all week"],
+        ),
+        (
+            SearchItem::Reflection(day(12)),
+            &["Slept badly over the pricing"],
+        ),
+        (SearchItem::Reflection(day(13)), &["Pricing is done"]),
+        (SearchItem::Reflection(day(14)), &[""]),
+    ];
+    let of = |at: usize| texts[at].0.clone();
+    let expected = [of(4), of(3), of(2), of(0), of(1)];
+    entries.extend((texts.iter()).map(|(item, texts)| entry(item.clone(), "", texts)));
+
+    let found = find("pricing", entries.clone());
+
+    let items: Vec<_> = found.hits.iter().map(|hit| hit.item.clone()).collect();
+    assert_eq!((found.total, &items[10..]), (15, &expected[..]));
+    assert_eq!(found.hits[13].excerpt, "Set the pricing sooner");
+
+    let kinds = vec![SearchKind::Reflection, SearchKind::Topic];
+    let kept = (SearchQuery::parse("pricing").unwrap())
+        .only(kinds)
+        .find(entries);
+    let items: Vec<_> = kept.hits.into_iter().map(|hit| hit.item).collect();
+    assert!(matches!(items[0], SearchItem::Topic(_)));
+    assert_eq!((kept.total, &items[1..]), (3, &expected[..2]));
 }
 
 #[test]

@@ -13,8 +13,8 @@ service SearchService {
   //
   // What has every word in its title comes first. Then it goes by kind:
   // Topics, NeuroBits, and People by title, then open Actions, the earliest
-  // Do Date first, then done and dropped Actions and interactions, the latest
-  // first.
+  // Do Date first, then done and dropped Actions, interactions, reflections,
+  // weekly reviews, and annual reviews, the latest first.
   //
   // The name of a Person finds that Person, and not each of their
   // interactions. The title of a Routine finds the Action with its latest Do
@@ -25,6 +25,20 @@ service SearchService {
 
 message SearchRequest {
   string query = 1;
+  // What it is kept to. None means every kind.
+  repeated SearchKind kinds = 2;
+}
+
+enum SearchKind {
+  SEARCH_KIND_UNSPECIFIED = 0;
+  SEARCH_KIND_TOPIC = 1;
+  SEARCH_KIND_NEUROBIT = 2;
+  SEARCH_KIND_PERSON = 3;
+  SEARCH_KIND_ACTION = 4;
+  SEARCH_KIND_INTERACTION = 5;
+  SEARCH_KIND_REFLECTION = 6;
+  SEARCH_KIND_WEEKLY_REVIEW = 7;
+  SEARCH_KIND_ANNUAL_REVIEW = 8;
 }
 
 message SearchResponse {
@@ -35,7 +49,8 @@ message SearchResponse {
 }
 
 message SearchHit {
-  // An interaction has the name of its Person.
+  // An interaction has the name of its Person. Empty for a reflection and a
+  // review, which have no title that could be found.
   string title = 1;
   // One line of its text, from just before the first word that was found, of
   // at most 160 characters. Empty when it has no text.
@@ -46,6 +61,12 @@ message SearchHit {
     string person_id = 5;
     FoundAction action = 6;
     FoundInteraction interaction = 7;
+    // The day of the reflection.
+    string reflection_day = 8;
+    // The Monday of the week whose notes were found.
+    string review_week = 9;
+    // The year whose highlights, lessons, or focus were found.
+    int32 review_year = 10;
   }
 }
 

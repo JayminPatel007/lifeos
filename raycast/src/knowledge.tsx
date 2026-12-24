@@ -6,6 +6,7 @@ import { dateInWords } from "./dates.ts";
 import { NeuroBitActions, PersonActions } from "./knowledge-actions.tsx";
 import {
   actionPlace,
+  entryPlace,
   FILTERS,
   filtered,
   found,
@@ -16,7 +17,7 @@ import {
   type Filter,
   type Found,
 } from "./knowledge-model.ts";
-import { NeuroBitPage, PersonPage, TopicPage } from "./knowledge-pages.tsx";
+import { EntryPage, NeuroBitPage, PersonPage, TopicPage } from "./knowledge-pages.tsx";
 import {
   all,
   type ListedNeuroBit,
@@ -195,6 +196,26 @@ export default function SearchKnowledge() {
     />
   );
 
+  const entryItem = (hit: SearchHit) => (
+    <List.Item
+      key={`${hit.kind} ${hit.id}`}
+      icon={Icon.Paragraph}
+      title={hit.title}
+      subtitle={hit.excerpt}
+      accessories={[{ text: entryPlace(hit) }]}
+      actions={
+        <ActionPanel>
+          <Action.Push
+            title={`Open ${hit.title}`}
+            icon={Icon.Eye}
+            target={<EntryPage found={hit} />}
+          />
+          {reload}
+        </ActionPanel>
+      }
+    />
+  );
+
   const sections = () => {
     if (!answer) return null;
     if (!answer.ok) {
@@ -230,6 +251,9 @@ export default function SearchKnowledge() {
         <List.Section title="Topics">
           {shown.topics.map((topic) => topicItem(topic, excerptOf(topic)))}
         </List.Section>
+        <List.Section title="Reflections and Reviews">
+          {filter === "all" && matches?.entries.map(entryItem)}
+        </List.Section>
       </>
     );
   };
@@ -241,7 +265,7 @@ export default function SearchKnowledge() {
       throttle
       onSearchTextChange={setQuery}
       navigationTitle={screenTitle("Search Knowledge")}
-      searchBarPlaceholder="Search Knowledge and Actions"
+      searchBarPlaceholder="Search Knowledge, Actions, and what you wrote"
       searchBarAccessory={
         <List.Dropdown
           tooltip="Kind"

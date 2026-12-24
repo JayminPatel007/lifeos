@@ -803,6 +803,73 @@ async fn a_search_finds_actions_and_says_what_became_of_each() {
 }
 
 #[tokio::test]
+async fn a_search_finds_reflections_and_reviews_and_says_which_each_is() {
+    let life = LifeOs::start().await;
+    let lonely = "I have not had friends over once.";
+    let lesson = "Every plan to see friends was the first thing to go.";
+    life.json(&[
+        "day",
+        "reflect",
+        "--on",
+        "1999-12-31",
+        "--reflection",
+        lonely,
+    ]);
+    life.json(&["day", "reflect", "--reflection", "Slept well."]);
+    life.json(&["weekly-review", "edit", "--notes", "Called two friends"]);
+    life.json(&["annual-review", "edit", "2026", "--highlights", "New job"]);
+    life.json(&["annual-review", "edit", "2026", "--lessons", lesson]);
+    let ask = id_in(&life.json(&["action", "add", "Ask friends over"]), "action");
+    let monday = life.json(&["weekly-review", "show"])["weekly_review"]["week"].clone();
+
+    let found = life.json(&["search", "friends"]);
+
+    let hit = |kind: &str, id: &Value, title: &str, excerpt: &str, on: &Value| {
+        json!({
+            "kind": kind, "id": id, "title": title, "excerpt": excerpt,
+            "person_id": null, "on": on, "action": null,
+        })
+    };
+    let day = json!("1999-12-31");
+    assert_eq!(found["hits"][0]["id"], json!(ask));
+    assert_eq!(
+        found["hits"].as_array().unwrap()[1..],
+        [
+            hit("reflection", &day, "Reflection", lonely, &day),
+            hit(
+                "weekly-review",
+                &monday,
+                "Weekly review",
+                "Called two friends",
+                &monday
+            ),
+            hit(
+                "annual-review",
+                &json!("2026"),
+                "Annual review",
+                lesson,
+                &Value::Null
+            ),
+        ]
+    );
+    let monday = monday.as_str().unwrap();
+    let reviews = ["--kind", "weekly-review", "--kind", "annual-review"];
+    assert_eq!(
+        life.run(&[&["search", "friends"], &reviews[..]].concat())
+            .stdout,
+        format!(
+            "{monday}  weekly-review\n    Called two friends\n2026  annual-review\n    {lesson}\n"
+        )
+    );
+    let actions = life.json(&["search", "friends", "--kind", "action"]);
+    assert_eq!(
+        (&actions["total"], &actions["hits"][0]["id"]),
+        (&json!(1), &json!(ask))
+    );
+    assert_eq!(life.json(&["search", "reflection"])["total"], 0);
+}
+
+#[tokio::test]
 async fn a_notable_is_marked_edited_and_removed() {
     let life = LifeOs::start().await;
     let goal = life.create_goal().await;

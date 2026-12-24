@@ -72,5 +72,5 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 - The `do_date` is when the user plans to do it, and the `deadline` is when it is too late. For "due Friday" or "by Friday", set the deadline, and ask or choose the Do Date by itself. Tell the user when an open Action has a `deadline` that is near, or a `do_date` after it.
 - When the user has done their part and someone else has to answer, use `action wait`, not a move to another day. Set the Person too, because that says on whom it waits.
 - When an Action is about a Person, link them with `--person`. Completing it logs no interaction. If the user did talk to them, offer to add one with `lifeos interaction add`.
-- For an Action that is not on `today`, find its id with `lifeos search '<words>'`, also when it is done or dropped. [knowledge.md](knowledge.md) has its answer. `action list` lists the ones of some days.
+- For an Action that is not on `today`, find its id with `lifeos search '<words>' --kind action`, also when it is done or dropped. [knowledge.md](knowledge.md) has its answer. `action list` lists the ones of some days.
 - An open Action of a day that has passed is in the Backlog. Move it to today when the user wants to do it now.

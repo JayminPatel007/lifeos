@@ -302,6 +302,27 @@ test("a found Action opens with its note, also when it is done", async () => {
   assert.equal(valueOf(await lifeos.action(actions[1]!)).completed_on, "2027-01-05");
 });
 
+test("a found reflection and review open with their whole text", async () => {
+  const day = "2026-12-20";
+  valueOf(await lifeos.reflect(day, "No friends over.\nAgain.", 0));
+  valueOf(await lifeos.writeReviewNotes("2026-12-14", "Called two friends", 0));
+  elsewhere("annual-review", "edit", "2026", "--lessons", "See friends first");
+
+  const hits = valueOf(await lifeos.search("friends"));
+
+  assert.deepEqual(
+    hits.map(({ kind, id, title }) => [kind, id, title]),
+    [
+      ["reflection", day, "Reflection"],
+      ["weekly-review", "2026-12-14", "Weekly review"],
+      ["annual-review", "2026", "Annual review"],
+    ],
+  );
+  assert.equal(valueOf(await lifeos.reflection(hits[0]!.id)).text, "No friends over.\nAgain.");
+  assert.equal(valueOf(await lifeos.reviewNotes(hits[1]!.id)).text, "Called two friends");
+  assert.equal(valueOf(await lifeos.annualReview(hits[2]!.id)).lessons, "See friends first");
+});
+
 test("an interaction is logged once, and shows on the Person's page", async () => {
   const personId = elsewhere("person", "create", "Ana Silva", "--note", "Met in Porto").person.id;
   const sent = { id: randomUUID(), personId, on: "2027-01-10", note: LONG_TEXT, topicIds: [] };

@@ -838,15 +838,18 @@ For what you half remember. The build plan had left search out. There is no pict
 
 **Field.** 120 to 240 wide and 36 high, with "Search", between the tabs and the way to add. ⌘F puts the cursor in it from any screen. While something is typed, what was found takes the place of the screen below. Return opens the first one, and waits for it when the answer is not there yet. Escape, or going anywhere, ends the search.
 
-**One search.** The server searches, so the app, `lifeos search`, and Raycast find the same in the same order. It reads every text for each search. That takes about 5 ms over ten months of a crowded life and 45 ms over ten years, so there is no index to keep.
+**One search.** The server searches, so the app, `lifeos search`, and Raycast find the same in the same order. It reads every text for each search. That takes about 8 ms over ten months of a crowded life and 50 ms over ten years, so there is no index to keep.
 
-**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles and notes of Actions of any day, and interactions. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them.
+**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles and notes of Actions of any day, interactions, reflections, the notes of weekly reviews, and the highlights, lessons, and focus of annual reviews. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them. The words "reflection" and "review" find only texts that have them.
 
 **What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. Those with every word in the title come first, then by kind:
 
 1. Topics, NeuroBits, and People, by title.
 2. Open Actions, the earliest Do Date first, then done and dropped ones, the latest first. The row says "Action, 29 Jan", "Action, waiting since 20 Jan", "Action, done 6 Jan", or "Action, dropped 6 Jan". It opens the day that lists the Action, with the Action selected. For one in the Backlog, or one that waits, that is today.
 3. Interactions, the latest first. The row has the Person's name and "Interaction, 28 Jan", and opens the Person.
+4. Reflections, weekly reviews, and annual reviews, the latest first. The row says "Reflection" and "17 Jan", "Weekly review" and "Week of 11 Jan", or "Annual review" and "2026". It opens the day with End of day open, the week with its review open, or the annual review.
+
+These are private texts, and `lifeos search` shows lines of them too. So the README leaves it out of what an AI agent may run without asking, and `--kind` keeps it to the kinds that are needed.
 
 One letter finds nearly everything, so only the first 200 show, and the count is of all. Below them it says "These are the first 200. Another word finds fewer."
 
