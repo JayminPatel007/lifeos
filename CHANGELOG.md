@@ -4,6 +4,10 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+### Added
+
+- **Move to** and every other field for a coming date read weekdays, such as “Thursday” and “next Thursday”. The line under the field shows which date that is. [docs/dates.md](docs/dates.md) says how each is read. ([#186])
+
 ### Fixed
 
 - A title or time typed in the Action menu is saved when you then move the Action, change something else, or close the menu. Before, only Return saved it, and a typed time was lost. ([#179])
@@ -265,4 +269,5 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#171]: https://github.com/JayminPatel007/lifeos/issues/171
 [#172]: https://github.com/JayminPatel007/lifeos/issues/172
 [#179]: https://github.com/JayminPatel007/lifeos/issues/179
+[#186]: https://github.com/JayminPatel007/lifeos/issues/186
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224

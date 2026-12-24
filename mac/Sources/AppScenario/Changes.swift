@@ -42,6 +42,9 @@ extension Scenario {
         try app.enter("soon", into: "Move to date")
         try app.see("Such as 1 May 2027 or 2027-05-01.")
         try shoot(app, "menu-date")
+        try app.type("next Thursday", into: "Move to date")
+        try app.see("Thursday, 4 February")
+        try shoot(app, "menu-weekday")
         try app.press("Tomorrow")
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }
         try app.gone("Buy coffee, P2, serves Six months of savings")

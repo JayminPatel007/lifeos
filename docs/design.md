@@ -146,7 +146,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 - Use sentence case everywhere. No all caps, no italics.
 - A count follows its heading after an 8 point gap, in weight 400 and `text_3`: "Backlog 2".
 - Cut a long title with "…" and show the full title on hover. Never shrink text to fit.
-- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", or `2027-05-01`, and show the date in words under the field as it is typed. Without a year it is the next such date. The dates of interactions take `YYYY-MM-DD`.
+- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", "next Thursday", or `2027-05-01`, and show the date in words under the field as it is typed. [dates.md](dates.md) says how each is read. The dates of interactions take `YYYY-MM-DD`.
 
 ## 4. Spacing, shape, and motion
 
@@ -537,7 +537,7 @@ After a step the button shows the next one. **Add an Action** opens Day with New
 The picture is from before **Title**, **Priority**, and **Drop**.
 
 - **Title:** Return saves it, and so does any other change in the menu, closing it, and quitting. Until then, "Press Return to save." is under the field. A title that is too long stays in the field with its error, also after the menu closes. A field left empty goes back to the title.
-- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads "today" and "tomorrow". On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
+- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads a day such as "tomorrow", "Friday", or "next Friday". On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
 - **Time:** a time of day, such as "15:30" or "3:30 pm". It saves in the same ways as the title. Return says "Saved" at the right in the field, and an empty field clears the time. Text that is not a time is still there when the menu opens again, with "Such as 15:30 or 3:30 pm." under it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
 - **Priority:** a select of all eight.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.

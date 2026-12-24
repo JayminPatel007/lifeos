@@ -212,7 +212,7 @@ private struct MoveTo: View {
             // Half a date is not a mistake until Return.
             let isWrong = draft.isSubmitted && day == nil
             Field(
-                name: "Move to date", text: $draft.text, prompt: "A date, such as today or 1 May", isInvalid: isWrong,
+                name: "Move to date", text: $draft.text, prompt: "A date, such as Friday or 1 May", isInvalid: isWrong,
                 height: 30, startsFocused: true
             ) { if let day { move(day) } else { draft.isSubmitted = true } }
             if isWrong { ErrorLine(dateExample) } else if let day {

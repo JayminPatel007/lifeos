@@ -27,8 +27,8 @@ public struct Day: Hashable, Comparable, Sendable {
         self.init(year: y, month: m, day: d)
     }
 
-    /// Reads a date as people write one: `2027-05-01`, "1 May 2027", "May 1", "today", or "tomorrow".
-    /// Without a year it is the next such date, `today` included.
+    /// Reads a date as people write one: `2027-05-01`, "1 May 2027", "May 1", "tomorrow", or "next Thursday".
+    /// `docs/dates.md` says what each means.
     public init?(written text: String, today: Day) {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         switch words {
@@ -37,16 +37,23 @@ public struct Day: Hashable, Comparable, Sendable {
         default:
             let trimmed = text.split(separator: " ").joined(separator: " ")
             if let day = Day(iso: trimmed) { self = day; return }
-            guard let day = Day(words: words, today: today) else { return nil }
+            guard let day = Day(weekday: words, today: today) ?? Day(words: words, today: today) else { return nil }
             self = day
         }
     }
 
+    /// "thursday" or "next thursday"
+    private init?(weekday words: [String], today: Day) {
+        guard let last = words.last, let weekday = Self.weekday(last) else { return nil }
+        switch words.dropLast() {
+        case []: self = today.adding((weekday - today.weekday + 7) % 7)
+        case ["next"]: self = today.monday.adding(7 + weekday)
+        default: return nil
+        }
+    }
     private init?(words: [String], today: Day) {
         var words = words
-        if let first = words.first, first.count >= 3, Self.weekdays.contains(where: { $0.lowercased().hasPrefix(first) }) {
-            words.removeFirst()
-        }
+        if let first = words.first, Self.weekday(first) != nil { words.removeFirst() }
         guard (2...3).contains(words.count),
             let named = words.prefix(2).firstIndex(where: { $0.first!.isLetter }), words[named].count >= 3,
             let month = Self.months.firstIndex(where: { $0.lowercased().hasPrefix(words[named]) || words[named] == "sept" && $0 == "September" }),
@@ -61,6 +68,10 @@ public struct Day: Hashable, Comparable, Sendable {
             guard let coming else { return nil }
             self = coming
         }
+    }
+    /// "thu" to "thursday", as 0 for Monday to 6 for Sunday.
+    private static func weekday(_ word: String) -> Int? {
+        word.count >= 3 ? weekdays.firstIndex { $0.lowercased().hasPrefix(word) } : nil
     }
     /// "1" or "1st"
     private static func dayNumber(_ word: String) -> Int? {

@@ -555,7 +555,10 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
 ]) func aDateIsReadAsPeopleWriteIt(text: String, iso: String) {
     #expect(Day(written: text, today: thursday)?.iso == iso)
 }
-@Test(arguments: ["", "soon", "May", "May 2027", "31 April", "1 May 27", "1 Ma", "01/05/2027", "2027-5-1", "1 May 2027 noon", "7 5"])
+@Test(arguments: [
+    "", "soon", "May", "May 2027", "31 April", "1 May 27", "1 Ma", "01/05/2027", "2027-5-1", "1 May 2027 noon", "7 5", "th", "next",
+    "next May", "last Thursday", "next next Thursday", "Thursday next", "Thursday noon",
+])
 func whatIsNoClearDateIsRefused(text: String) {
     #expect(Day(written: text, today: thursday) == nil)
 }
