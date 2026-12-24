@@ -78,6 +78,7 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgPillars::new(pool.clone()),
                 PgRoutines::new(pool.clone()),
                 PgBranches::new(pool.clone()),
+                PgTrackers::new(pool.clone()),
             ),
         )))
         .add_service(CycleServiceServer::new(cycles::Cycles::new(

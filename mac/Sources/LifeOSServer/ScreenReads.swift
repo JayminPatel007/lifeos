@@ -33,7 +33,13 @@ extension GRPCRepository {
         let days = RecentTrackers.days(until: day)
         let reply = try await cycles.summarizeTrackers(
             .with { ($0.from, $0.to) = (days.lowerBound.iso, days.upperBound.iso) }, options: Self.options)
-        return RecentTrackers(until: day, summaries: try reply.trackers.map(TrackerSummary.init))
+        return RecentTrackers(
+            until: day, summaries: try reply.trackers.map(TrackerSummary.init),
+            latest: try reply.latest.compactMap { entry in
+                try TrackedValue(entry.value).map {
+                    RecentTrackers.Latest(tracker: try RecordID(wire: entry.trackerID), day: try Day(wire: entry.on), value: $0)
+                }
+            })
     }
 
     private typealias Actions = (all: [Action], openSuccess: Set<RecordID<Action>>, lastDone: [Action])

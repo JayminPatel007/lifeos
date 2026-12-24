@@ -223,27 +223,30 @@ private struct GoalForm: View {
     let aspiration: LifeAspiration
     let editing: Goal?
     private struct Draft: Equatable {
-        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, tracker: RecordID<Tracker>?
+        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, tracker: RecordID<Tracker>?, number: String
         var id: RecordID<Goal>
     }
     private var draft: Draft {
         Draft(
             title: editing?.title ?? "", target: editing?.target.iso ?? "", topics: editing?.topics ?? [],
-            aspiration: aspiration, tracker: editing?.tracker, id: editing?.id ?? RecordID())
+            aspiration: aspiration, tracker: editing?.tracker, number: editing?.numberToReach ?? "", id: editing?.id ?? RecordID())
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
             let title = try? Title(draft.title), target = try? Day(written: draft.target, today: store.today)
+            let tracker = store.life?.trackers.first { $0.id == draft.tracker }, number = tracker?.isNumber == true ? trimmed(draft.number) : ""
+            let wrongNumber = number.isEmpty ? nil : tracker?.problem(withNumber: number)
             DialogBox(
                 store: store, title: editing == nil ? "New Goal" : "Edit Goal", verb: editing == nil ? "Create" : "Save",
-                canSave: title != nil && target != nil,
+                canSave: title != nil && target != nil && wrongNumber == nil,
                 missing: stillNeeds(title: title, target: target)
             ) {
                 guard let title, let target else { return nil }
                 let goal = Goal(
                     id: draft.id, aspiration: draft.aspiration.id, title: title.text, target: target,
                     status: editing?.status ?? .notStarted, topics: draft.topics,
-                    createdOn: editing?.createdOn ?? store.today, tracker: draft.tracker)
+                    createdOn: editing?.createdOn ?? store.today, tracker: draft.tracker,
+                    numberToReach: number.isEmpty ? nil : number)
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(goal) } else { try await repository.save(goal) }
                 }
@@ -271,6 +274,13 @@ private struct GoalForm: View {
                     text: $draft.target, submit: submit)
                 TopicsRow(store: store, topics: $draft.topics)
                 TrackerRow(store: store, tracker: $draft.tracker)
+                if let tracker, tracker.isNumber {
+                    FormRow(label: "To reach", hint: "Optional. The latest value counts toward it, as “8 of 20”.", error: wrongNumber) {
+                        Field(
+                            name: "Number to reach", text: $draft.number, isInvalid: wrongNumber != nil, submit: submit
+                        ).frame(width: 140)
+                    }
+                }
             }
         }
     }

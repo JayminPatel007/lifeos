@@ -238,6 +238,7 @@ fn a_wrong_argument_says_what_to_type() {
         (&["goal", "list", "--status", "planned"], "dropped"),
         (&["goal", "tracker", ID], "TRACKER"),
         (&["goal", "tracker", ID, ID, "--no-tracker"], "--no-tracker"),
+        (&["goal", "tracker", ID, ID, "--reach", "many"], "--reach"),
         (
             &[
                 "neurobit", "create", "Tea", "--kind", "media", "--rating", "4",

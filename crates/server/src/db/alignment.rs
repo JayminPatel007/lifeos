@@ -1,9 +1,9 @@
 use chrono::NaiveDate;
 use domain::{
-    Activity, ChildInsert, Goal, GoalId, GoalRepository, GoalStatus, LifeAspiration,
-    LifeAspirationId, LifeAspirationRepository, OpenActionCounts, PillarText, PillarsAndPurpose,
-    PillarsRepository, Project, ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId,
-    RoutineRepository, RoutineStatus, Title, TopicId, TopicsSave, TrackerId, Weekdays,
+    Activity, ChildInsert, Decimal, Goal, GoalId, GoalMeasure, GoalRepository, GoalStatus,
+    LifeAspiration, LifeAspirationId, LifeAspirationRepository, OpenActionCounts, PillarText,
+    PillarsAndPurpose, PillarsRepository, Project, ProjectId, ProjectRepository, ProjectStatus,
+    Routine, RoutineId, RoutineRepository, RoutineStatus, Title, TopicId, TopicsSave, Weekdays,
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgExecutor, PgPool};
@@ -16,7 +16,7 @@ macro_rules! goal_columns {
     () => {
         "g.id, g.aspiration_id, g.title, g.target, g.status, \
          ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id \
-         ORDER BY l.topic_id), g.created_on, g.tracker_id"
+         ORDER BY l.topic_id), g.created_on, g.tracker_id, g.reach_hundredths"
     };
 }
 
@@ -61,7 +61,7 @@ type AspirationRow = (Uuid, String, String, String);
 /// A Project's row: id, Goal id, title, target, status.
 type ChildRow = (Uuid, Uuid, String, NaiveDate, String);
 /// A Goal's row: id, aspiration id, title, target, status, topic ids, creation
-/// day, Tracker id.
+/// day, Tracker id, the number to reach.
 type GoalRow = (
     Uuid,
     Uuid,
@@ -71,6 +71,7 @@ type GoalRow = (
     Vec<Uuid>,
     NaiveDate,
     Option<Uuid>,
+    Option<i64>,
 );
 
 impl PgAspirations {
@@ -165,7 +166,7 @@ impl GoalRepository for PgGoals {
 
     async fn insert(&self, goal: &Goal) -> Result<ChildInsert, DbError> {
         debug_assert!(goal.topics().is_empty(), "a new Goal has no Topics");
-        debug_assert!(goal.tracker().is_none(), "a new Goal has no Tracker");
+        debug_assert!(goal.measure().is_none(), "a new Goal has no Tracker");
         let result = sqlx::query(
             "INSERT INTO goals (id, aspiration_id, title, target, status, created_on) \
              VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
@@ -198,12 +199,15 @@ impl GoalRepository for PgGoals {
         parent_stored(result)
     }
 
-    async fn save_tracker(&self, goal: &Goal) -> Result<bool, DbError> {
-        let result = sqlx::query("UPDATE goals SET tracker_id = $2 WHERE id = $1")
-            .bind(Uuid::from(goal.id()))
-            .bind(goal.tracker().map(Uuid::from))
-            .execute(&self.pool)
-            .await;
+    async fn save_measure(&self, goal: &Goal) -> Result<bool, DbError> {
+        let measure = goal.measure();
+        let result =
+            sqlx::query("UPDATE goals SET tracker_id = $2, reach_hundredths = $3 WHERE id = $1")
+                .bind(Uuid::from(goal.id()))
+                .bind(measure.map(|measure| Uuid::from(measure.tracker())))
+                .bind(measure.and_then(|measure| Some(measure.reach()?.hundredths())))
+                .execute(&self.pool)
+                .await;
         parent_stored(result)
     }
 
@@ -615,7 +619,7 @@ fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
 }
 
 fn parse_goal(
-    (id, aspiration, title, target, status, topics, created_on, tracker): GoalRow,
+    (id, aspiration, title, target, status, topics, created_on, tracker, reach): GoalRow,
 ) -> Result<Goal, DbError> {
     const KIND: &str = "Goal";
     let title = parse_title(KIND, id, &title)?;
@@ -626,6 +630,15 @@ fn parse_goal(
         field: "topics",
         reason,
     })?;
+    let reach = reach
+        .map(Decimal::from_hundredths)
+        .transpose()
+        .map_err(|e| DbError::BadRow {
+            kind: KIND,
+            id,
+            field: "reach_hundredths",
+            reason: e.to_string(),
+        })?;
     Ok(Goal::restore(
         id.into(),
         aspiration.into(),
@@ -634,7 +647,7 @@ fn parse_goal(
         status,
         topics,
         created_on,
-        tracker.map(TrackerId::from),
+        tracker.map(|tracker| GoalMeasure::restore(tracker.into(), reach)),
     ))
 }
 

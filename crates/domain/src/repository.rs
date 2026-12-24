@@ -241,10 +241,10 @@ pub trait GoalRepository {
     /// Returns `false` and changes nothing when the aspiration is not stored.
     fn save_details(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
-    /// Stores which Tracker measures `goal`. No other save writes it, and the
+    /// Stores what measures `goal`. No other save writes it, and the
     /// last save wins. Returns `false` and changes nothing when the Tracker is
     /// not stored.
-    fn save_tracker(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    fn save_measure(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
     fn list_for_aspiration(
         &self,
@@ -888,6 +888,12 @@ pub trait TrackerEntryRepository {
         tracker: TrackerId,
         on: NaiveDate,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// The latest value of each Tracker on `until` or before, by Tracker id.
+    fn latest(
+        &self,
+        until: NaiveDate,
+    ) -> impl Future<Output = Result<Vec<TrackerEntry>, Self::Error>> + Send;
 
     /// Every value on a day in `days`, archived Trackers' included, by day,
     /// then Tracker id.

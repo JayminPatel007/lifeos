@@ -91,6 +91,11 @@ impl<R: TrackerRepository, E: TrackerEntryRepository> Trackers<R, E> {
         self.entries.in_days(days).await.map_err(storage)
     }
 
+    /// The latest value of each Tracker on `until` or before.
+    pub async fn latest(&self, until: NaiveDate) -> Result<Vec<TrackerEntry>, TrackersError> {
+        self.entries.latest(until).await.map_err(storage)
+    }
+
     /// Each Tracker over `days`. See `TrackerSummary::over`.
     pub async fn summaries(
         &self,

@@ -62,6 +62,7 @@ public struct Tracker: Identifiable, Equatable, Sendable {
             .map { "Another Tracker is named \($0.name)." }
     }
 
+    public var isNumber: Bool { if case .number = kind { true } else { false } }
     public var kindName: String {
         switch kind {
         case .number: "Number"
@@ -151,11 +152,33 @@ public struct TrackerSummary: Equatable, Sendable {
 /// Whole weeks, so that each weekday counts the same.
 public struct RecentTrackers: Equatable, Sendable {
     public static let weeks = 4
+    /// The last value of a Tracker, however long ago.
+    public struct Latest: Equatable, Sendable {
+        public let tracker: RecordID<Tracker>
+        public let day: Day
+        public let value: TrackedValue
+        public init(tracker: RecordID<Tracker>, day: Day, value: TrackedValue) {
+            (self.tracker, self.day, self.value) = (tracker, day, value)
+        }
+    }
     public let until: Day
     private let summaries: [TrackerSummary]
-    public init(until: Day, summaries: [TrackerSummary]) { (self.until, self.summaries) = (until, summaries) }
+    /// By `until`.
+    private let latest: [Latest]
+    public init(until: Day, summaries: [TrackerSummary], latest: [Latest] = []) {
+        (self.until, self.summaries, self.latest) = (until, summaries, latest)
+    }
 
     public static func days(until day: Day) -> ClosedRange<Day> { day.adding(1 - weeks * 7)...day }
+
+    /// "8 of 20", with the day unless it is `until`, such as "8 of 20 on 12 Jan". Before the first value, "20 to reach".
+    func progress(of tracker: Tracker, to reach: String, today: Day) -> String {
+        guard let last = latest.first(where: { $0.tracker == tracker.id }), case .number(let number) = last.value else {
+            return "\(tracker.text(ofNumber: reach)) to reach"
+        }
+        let when = last.day == until ? "" : " on \(last.day.short(today: today))"
+        return "\(tracker.padded(number)) of \(tracker.text(ofNumber: reach))\(when)"
+    }
 
     /// "Sleep 7.0 h, average of 25 days in the last 4 weeks", "Energy 3.3 of 5, average of …",
     /// or "Ran 12 of 20 days in …". The days say how much the figure tells.

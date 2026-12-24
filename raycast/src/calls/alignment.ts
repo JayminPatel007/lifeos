@@ -19,6 +19,8 @@ const routine = titled.extend({
 const shownGoal = goal.extend({
   topics: z.array(titled),
   tracker: titled.nullable(),
+  number_to_reach: z.string().nullable(),
+  latest_value: z.object({ date: z.string(), value: z.string() }).nullable(),
   projects: z.array(project),
   routines: z.array(routine),
 });
@@ -27,6 +29,13 @@ export type Goal = z.infer<typeof goal>;
 export type Project = z.infer<typeof project>;
 export type Routine = z.infer<typeof routine>;
 export type ShownGoal = z.infer<typeof shownGoal>;
+
+/** "Beta users, 8 of 20" with a number to reach, or the name of its Tracker. */
+export function measure(goal: Pick<ShownGoal, "tracker" | "number_to_reach" | "latest_value">) {
+  const { tracker, number_to_reach: reach, latest_value: latest } = goal;
+  if (!tracker || reach === null) return tracker?.title;
+  return `${tracker.title}, ${latest ? `${latest.value} of ${reach}` : `${reach} to reach`}`;
+}
 
 interface Change<Status> {
   title: string;

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import {
   GOAL_CHANGES,
+  measure,
   PROJECT_CHANGES,
   timeProblem,
   type Goal,
@@ -80,6 +81,8 @@ test("a Goal, its Project, and its Routine come back as they were sent", async (
     ...goal,
     topics: [],
     tracker: null,
+    number_to_reach: null,
+    latest_value: null,
     projects: [{ id: PROJECT, status: "planned", ...project }],
     routines: [shownRoutine],
   });
@@ -90,6 +93,16 @@ test("a Goal, its Project, and its Routine come back as they were sent", async (
     valueOf(await lifeos.aspirations()).map(({ title }) => title),
     ["Health", "Work"],
   );
+});
+
+test("a Goal says how close it is to its number", async () => {
+  cli("goal", "tracker", GOAL, SLEEP, "--reach", "8");
+  const latest = async () => valueOf(await lifeos.goal(GOAL));
+  assert.equal(measure(await latest()), "Sleep, 8 to reach");
+  cli("tracker", "record", SLEEP, "7.5");
+  assert.equal(measure(await latest()), "Sleep, 7.5 of 8");
+  cli("tracker", "clear", SLEEP);
+  cli("goal", "tracker", GOAL, "--no-tracker");
 });
 
 test("an edit of one field leaves the others", async () => {

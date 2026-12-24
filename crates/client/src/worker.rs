@@ -9,16 +9,16 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionDetails, ActionId, ActionLink, ActionState, Activity, AnnualReflection,
     AnnualReview, AspirationDashboard, DailyEntry, DayRollup, Decimal, Decimals, DuoCycle,
-    DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus, Interaction,
-    InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit,
-    NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable, NotableEntry, NotableId,
-    NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
-    PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Rating,
-    ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
-    TimeOfDay, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
-    TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName,
-    TrackerSummary, TrackerTally, TrackerYear, Unit, Url, WeekRollup, WeekStart, Weekdays,
-    WeeklyReview, Year,
+    DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalMeasure, GoalSection, GoalStatus,
+    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage,
+    MediaState, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable,
+    NotableEntry, NotableId, NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName,
+    PersonPage, PillarText, PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId,
+    ProjectStatus, Rating, ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus,
+    ScaleValue, StarredAction, TimeOfDay, Timing, Title, Topic, TopicId, TopicLinkCounts,
+    TopicPage, TopicSet, TopicTitle, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind,
+    TrackerLineup, TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit, Url, WeekRollup,
+    WeekStart, Weekdays, WeeklyReview, Year,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -1813,7 +1813,7 @@ fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
             .as_deref()
             .map(parse_uuid)
             .transpose()?
-            .map(TrackerId::from),
+            .map(|tracker| GoalMeasure::restore(tracker.into(), None)),
     ))
 }
 

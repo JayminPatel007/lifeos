@@ -403,7 +403,7 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 
 The days to target count from the open day, not from today. Once the target has passed they read "3 days late", in `attention`.
 
-A Goal that names a Tracker has a fourth line across the card, in `text`, and is 98 high: "Sleep 7.0 h, average of 23 days in the last 4 weeks". The days say how much the average tells. On a past day it reads "in the 4 weeks to 26 Jan". The other cards stay 78.
+A Goal that names a Tracker has a fourth line across the card, in `text`, and is 98 high: "Sleep 7.0 h, average of 23 days in the last 4 weeks". The days say how much the average tells. On a past day it reads "in the 4 weeks to 26 Jan". With a number to reach it is the latest value and that number in place of the average, "Beta users, 8 of 20", and the day of the value unless it is the open one: "Beta users, 8 of 20 on 12 Jan". Before the first value it says "20 to reach". The other cards stay 78.
 
 | State | Look |
 |---|---|
@@ -621,9 +621,9 @@ When the review is complete, the steps and notes are read-only. "Complete" in `d
 
 **Calendar.** The gutter is 230, and 8 equal weeks fill the rest, lined up under the time strip.
 
-**Priorities.** One lane of 78 per priority. The gutter has a checkbox for achieved, the priority, and its Goal. A priority without a Goal has a 52 high row and no line. During week 1, **Edit** follows the heading and opens the DuoCycle form with the start date fixed. From week 2, the heading ends with "Locked since 11 January" in `text_3`.
+**Priorities.** One lane of 78 per priority. The gutter has a checkbox for achieved, the priority, and its Goal. Under them, a Goal with a number to reach says how close it is, "8 of 20". The number is on the Goal and not on the priority, because the Goal goes on after the DuoCycle and has the Tracker. A priority without a Goal has a 52 high row and no line. During week 1, **Edit** follows the heading and opens the DuoCycle form with the start date fixed. From week 2, the heading ends with "Locked since 11 January" in `text_3`.
 
-**Other active Goals.** One lane of 76 per active Goal that no priority names.
+**Other active Goals.** One lane of 76 per active Goal that no priority names, with "Due 31 Mar, 8 of 20" under its title.
 
 In each lane:
 
@@ -744,7 +744,7 @@ The first tab. It has no time strip.
 
 | Form | Fields |
 |---|---|
-| New Goal | Title, Target, Topics (optional), Tracker (optional, a select of the active ones, not there while there are none). "3 to 12 months away works best." A target that has passed is allowed, and the line under it says so: "Saturday, 1 March 2025. That is in the past." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
+| New Goal | Title, Target, Topics (optional), Tracker (optional, a select of the active ones, not there while there are none). "3 to 12 months away works best." A Number Tracker brings a field **To reach** (optional) under it, for the number that its latest value counts toward. It takes a number that the Tracker takes. A target that has passed is allowed, and the line under it says so: "Saturday, 1 March 2025. That is in the past." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
 | New Project | Title, Target, with the same words about a past one. The Goal is named under the title. **Edit** opens the same form filled in. The Project stays under its Goal |
 | New Routine | Title, and the days of the week it comes on, as seven toggles of 46 × 28. No day is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is named under the title. **Edit** opens the same form filled in |
 
@@ -935,11 +935,11 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The active Goals of every Topic, in one read | Topics, NeuroBit panel |
 | Interactions of every Person in the last 84 days | People |
 | The last done Action of each Project and Routine, however long ago | Day (cards), Life Aspiration |
-| Every Tracker over the four weeks up to a day | Day (cards), Life Aspiration |
+| Every Tracker over the four weeks up to a day, and its latest value however long ago | Day (cards), DuoCycle, Life Aspiration |
 | The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 | The name of every Person | Day (rows, Action menu, New Action) |
 
-An Action has one new stored text, its note, and two new stored days, since when it waits and its deadline. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+An Action has one new stored text, its note, and two new stored days, since when it waits and its deadline. A Goal has one new stored number, the one to reach. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 

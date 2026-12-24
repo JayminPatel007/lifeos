@@ -78,12 +78,15 @@ public struct Goal: Identifiable, Equatable, Sendable {
     public let createdOn: Day
     /// What measures it.
     public let tracker: RecordID<Tracker>?
+    /// What the latest value of its Number Tracker counts toward, as exact decimal text.
+    public let numberToReach: String?
     public init(
         id: RecordID<Goal>, aspiration: RecordID<LifeAspiration>, title: String, target: Day, status: Status,
-        topics: [RecordID<Topic>] = [], createdOn: Day, tracker: RecordID<Tracker>? = nil
+        topics: [RecordID<Topic>] = [], createdOn: Day, tracker: RecordID<Tracker>? = nil, numberToReach: String? = nil
     ) {
-        (self.id, self.aspiration, self.title, self.target, self.status, self.topics, self.createdOn, self.tracker) =
-            (id, aspiration, title, target, status, topics, createdOn, tracker)
+        (self.id, self.aspiration, self.title, self.target, self.status, self.topics, self.createdOn) =
+            (id, aspiration, title, target, status, topics, createdOn)
+        (self.tracker, self.numberToReach) = (tracker, tracker == nil ? nil : numberToReach)
     }
     public var isActive: Bool { status == .active }
     /// Active, or not started yet.

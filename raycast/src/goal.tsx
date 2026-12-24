@@ -12,6 +12,7 @@ import { usePromise } from "@raycast/utils";
 import { GoalForm, ProjectForm, RoutineForm } from "./goal-forms.tsx";
 import {
   GOAL_CHANGES,
+  measure,
   PROJECT_CHANGES,
   type Goal,
   type Project,
@@ -218,12 +219,12 @@ function ProjectStatusActions({ project, reload }: { project: Project; reload: (
   ));
 }
 
-function goalAccessories({ topics, tracker, target, status }: ShownGoal) {
+function goalAccessories(goal: ShownGoal) {
+  const { topics, target, status } = goal;
+  const text = measure(goal);
   return [
     ...topics.map((topic) => ({ tag: topic.title, tooltip: "Topic" })),
-    ...(tracker
-      ? [{ text: tracker.title, icon: Icon.LineChart, tooltip: "The Tracker that measures it" }]
-      : []),
+    ...(text ? [{ text, icon: Icon.LineChart, tooltip: "The Tracker that measures it" }] : []),
     targetAccessory(target),
     statusAccessory(status),
   ];

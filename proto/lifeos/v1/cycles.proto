@@ -528,4 +528,7 @@ message SummarizeTrackersRequest {
 
 message SummarizeTrackersResponse {
   repeated TrackerSummary trackers = 1;
+  // The latest value of each Tracker that has one on `to` or before,
+  // archived Trackers' included, however long ago, by Tracker id.
+  repeated TrackerEntry latest = 2;
 }

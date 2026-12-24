@@ -21,6 +21,8 @@ public struct CyclePlan: Equatable, Sendable {
         public let targets: [Project]
         /// "Nothing planned after 5 Feb", "Nothing from 5 Feb to 9 Mar", or `nil` when a Routine keeps coming.
         public let warning: String?
+        /// How close the Goal is to its number, such as "8 of 20".
+        public let progress: String?
     }
     public struct PriorityRow: Equatable, Sendable {
         public let index: Int
@@ -58,7 +60,8 @@ public struct CyclePlan: Equatable, Sendable {
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && !$0.isOver && days.contains($0.target)
                 },
-                warning: work.ahead.contains(where: \.isExpected) ? nil : warning)
+                warning: work.ahead.contains(where: \.isExpected) ? nil : warning,
+                progress: life.progress(of: goal, in: life.recentTrackers))
         }
         priorities = cycle.priorities.enumerated().map { index, priority in
             PriorityRow(index: index, priority: priority, lane: life.alignment.goal(priority.goal).map(lane))

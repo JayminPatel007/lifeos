@@ -133,6 +133,17 @@ impl TrackerEntryRepository for PgTrackerEntries {
         Ok(true)
     }
 
+    async fn latest(&self, until: NaiveDate) -> Result<Vec<TrackerEntry>, DbError> {
+        let rows: Vec<EntryRow> = sqlx::query_as(
+            "SELECT DISTINCT ON (tracker_id) tracker_id, on_date, hundredths, scale, yes_no \
+             FROM tracker_entries WHERE on_date <= $1 ORDER BY tracker_id, on_date DESC",
+        )
+        .bind(until)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_entry).collect()
+    }
+
     async fn in_days(&self, days: RangeInclusive<NaiveDate>) -> Result<Vec<TrackerEntry>, DbError> {
         let rows: Vec<EntryRow> = sqlx::query_as(
             "SELECT tracker_id, on_date, hundredths, scale, yes_no FROM tracker_entries \

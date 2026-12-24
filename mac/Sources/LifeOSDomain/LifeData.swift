@@ -277,10 +277,17 @@ public struct LifeData: Equatable, Sendable {
     public func lastDone(in project: Project) -> Action? { lastDone.first { $0.link == .project(project.id) } }
     public func lastDone(of routine: Routine) -> Action? { lastDone.first { $0.link == .routine(routine.id) } }
 
-    /// What the Tracker of `goal` says in `recent`, such as "Sleep 7.0 h on average in the
-    /// last 4 weeks". `nil` without a Tracker, and once the Goal is over.
+    /// How close `goal` is to its number by `recent`, such as "8 of 20". `nil` without a number to reach.
+    public func progress(of goal: Goal, in recent: RecentTrackers?) -> String? {
+        guard goal.isAhead, let recent, let reach = goal.numberToReach, let tracker = trackers.first(where: { $0.id == goal.tracker })
+        else { return nil }
+        return recent.progress(of: tracker, to: reach, today: today)
+    }
+    /// What the Tracker of `goal` says in `recent`, such as "Beta users, 8 of 20" with a number to reach, and
+    /// "Sleep 7.0 h, average of 25 days in the last 4 weeks" without. `nil` without a Tracker, and once the Goal is over.
     public func measure(of goal: Goal, in recent: RecentTrackers?) -> String? {
         guard goal.isAhead, let recent, let tracker = trackers.first(where: { $0.id == goal.tracker }) else { return nil }
+        if let progress = progress(of: goal, in: recent) { return "\(tracker.name), \(progress)" }
         return recent.text(for: tracker, today: today)
     }
 

@@ -40,7 +40,7 @@ pub use decimal::{Decimal, DecimalError};
 pub use dropped::{Branch, DropError, Dropped, DroppedAction};
 pub use duo_cycle::{DuoCycle, DuoCycleError, DuoPriority};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
-pub use goal::{Goal, GoalError, GoalStatus};
+pub use goal::{Goal, GoalError, GoalMeasure, GoalMeasureError, GoalStatus};
 pub use group::{ActionBefore, ActionGroup, GroupError, SharedChange, Was};
 pub use ids::{
     ActionId, DuoCycleId, GoalId, InteractionId, LifeAspirationId, NeuroBitId, NotableId, PersonId,

@@ -256,6 +256,26 @@ private struct World {
     #expect(RecentTrackers.days(until: thursday) == Day(iso: "2027-01-01")!...thursday)
 }
 
+@Test func aGoalSaysHowCloseItIsToItsNumber() {
+    let w = World(), users = Tracker(name: "Beta users", kind: .number(unit: "", decimals: 0))
+    let savings = Tracker(name: "Savings", kind: .number(unit: "k", decimals: 1))
+    func measure(_ tracker: Tracker, _ latest: (String, Day)?, reach: String, _ status: Goal.Status = .active) -> (String?, String?) {
+        let goal = Goal(
+            id: RecordID(), aspiration: w.health.id, title: "G", target: w.run.target, status: status, createdOn: thursday,
+            tracker: tracker.id, numberToReach: reach)
+        let recent = RecentTrackers(
+            until: thursday, summaries: [], latest: latest.map { [.init(tracker: tracker.id, day: $0.1, value: .number($0.0))] } ?? [])
+        let life = w.life(goals: [goal], trackers: [tracker], recent: recent)
+        let lane = CyclePlan(life, DuoCycle(start: Day(iso: "2027-01-04")!)).others.first
+        return (life.measure(of: goal, in: recent), lane?.progress)
+    }
+    #expect(measure(users, ("8", thursday), reach: "20") == ("Beta users, 8 of 20", "8 of 20"))
+    #expect(measure(users, ("8", Day(iso: "2026-11-02")!), reach: "20").0 == "Beta users, 8 of 20 on 2 Nov")
+    #expect(measure(savings, ("6", thursday), reach: "12").0 == "Savings, 6.0 of 12.0 k")
+    #expect(measure(users, nil, reach: "20").0 == "Beta users, 20 to reach")
+    #expect(measure(users, ("8", thursday), reach: "20", .completed).0 == nil)
+}
+
 @Test func aPastDayDoesNotShowWhatTrackersSayToday() {
     let w = World(), recent = RecentTrackers(until: thursday, summaries: [])
     let life = w.life(recent: recent)

@@ -1,6 +1,9 @@
 use GoalStatus::{Active, Completed, Dropped, NotStarted};
 use chrono::NaiveDate;
-use domain::{Goal, GoalError, GoalId, GoalStatus, LifeAspirationId, Title, TopicSet, TrackerId};
+use domain::{
+    Decimal, Decimals, Goal, GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalStatus,
+    LifeAspirationId, Title, TopicSet, Tracker, TrackerId, TrackerKind, TrackerName, Unit,
+};
 
 const ALL: [GoalStatus; 4] = [NotStarted, Active, Completed, Dropped];
 
@@ -200,15 +203,48 @@ fn an_edit_moves_a_goal_and_keeps_its_status_and_first_day() {
 }
 
 #[test]
+fn only_a_number_can_be_reached_and_only_with_the_places_of_its_tracker() {
+    let tracker = |kind| {
+        let name = TrackerName::parse("Beta users").unwrap();
+        Tracker::restore(TrackerId::new(), name, kind, Some(0), 1)
+    };
+    let hours = tracker(TrackerKind::Number {
+        unit: Unit::parse("h").unwrap(),
+        decimals: Decimals::new(1).unwrap(),
+    });
+    let reach = |text: &str| Some(Decimal::parse(text).unwrap());
+    let measure = GoalMeasure::new(&hours, reach("7.5")).unwrap();
+    assert_eq!(
+        (measure.tracker(), measure.reach()),
+        (hours.id(), reach("7.5"))
+    );
+    assert_eq!(
+        GoalMeasure::new(&hours, reach("7.55")),
+        Err(GoalMeasureError::TooManyDecimals { allowed: 1 })
+    );
+    for kind in [TrackerKind::Scale, TrackerKind::YesNo] {
+        let other = tracker(kind);
+        assert_eq!(
+            GoalMeasure::new(&other, reach("4")),
+            Err(GoalMeasureError::NotANumber)
+        );
+        assert!(GoalMeasure::new(&other, None).is_ok());
+    }
+}
+
+#[test]
 fn a_goal_names_at_most_one_tracker_whatever_its_status() {
-    let (sleep, energy) = (TrackerId::new(), TrackerId::new());
+    let by = |reach: Option<&str>| {
+        let reach = reach.map(|reach| Decimal::parse(reach).unwrap());
+        Some(GoalMeasure::restore(TrackerId::new(), reach))
+    };
     for status in ALL {
         let mut goal = goal_in(status);
         let created = goal.clone();
-        assert_eq!(goal.tracker(), None);
-        for tracker in [Some(sleep), Some(energy), None] {
-            goal.measure_by(tracker);
-            assert_eq!(goal.tracker(), tracker);
+        assert_eq!(goal.measure(), None);
+        for measure in [by(None), by(Some("20")), None] {
+            goal.measure_by(measure);
+            assert_eq!(goal.measure(), measure);
             assert_eq!(goal.status(), status);
             assert!(
                 goal.matches_creation(&created),

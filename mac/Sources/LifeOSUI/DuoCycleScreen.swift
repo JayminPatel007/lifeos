@@ -129,6 +129,7 @@ struct DuoCycleScreen: View {
                     Text(row.priority.title).type(13.5, 650).lineLimit(2).lineSpacing(-1).help(row.priority.title)
                     Text(row.lane?.goal.title ?? (row.priority.isAchieved ? "Achieved" : "No Goal")).type(12.5)
                         .foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                    if let progress = row.lane?.progress { Text(progress).type(12.5, 600).lineLimit(1) }
                 }
             }
             .padding(.leading, 14).frame(width: Chart.gutterLabel, height: item.height - 8, alignment: .leading)
@@ -138,7 +139,7 @@ struct DuoCycleScreen: View {
             PlainButton([lane.goal.title, lane.warning].compactMap { $0 }.joined(separator: ", ")) { store.open(lane.goal) } label: {
                 GutterLabel(
                     hue: lane.hue, small: life.alignment.aspiration(of: lane.goal)?.title ?? "", title: lane.goal.title,
-                    status: "Due \(lane.goal.target.short(today: life.today))", height: item.height - 8)
+                    status: ["Due \(lane.goal.target.short(today: life.today))", lane.progress].compactMap { $0 }.joined(separator: ", "), height: item.height - 8)
             }.offset(y: 4)
         }
     }

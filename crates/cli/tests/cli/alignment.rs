@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::create_topic;
-use crate::rig::{LifeOs, TODAY, lifeos};
+use crate::rig::{LifeOs, TODAY, YESTERDAY, lifeos};
 
 const LONG: &str = "To \"keep up\" with $(them), and it's `fine`.\n\n- 👩‍👩‍👧 – ñ\n\nAlways.";
 
@@ -93,6 +93,8 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                 "aspiration_id": health_id,
                 "topic_ids": [],
                 "tracker_id": null,
+            "number_to_reach": null,
+                "number_to_reach": null,
             },
         })
     );
@@ -231,6 +233,7 @@ async fn a_list_leaves_out_long_texts_and_names_each_parent() {
             "aspiration": { "id": health, "title": "Health" },
             "topic_ids": [],
             "tracker_id": null,
+            "number_to_reach": null,
         }])
     );
     let projects =
@@ -347,6 +350,8 @@ async fn show_names_what_a_goal_links_to() {
             "aspiration": { "id": health, "title": "Health" },
             "topics": [{ "id": topic, "title": "Running" }],
             "tracker": { "id": tracker, "title": "Energy" },
+            "number_to_reach": null,
+            "latest_value": null,
             "projects": [{
                 "id": project,
                 "title": "Build a base",
@@ -365,6 +370,32 @@ async fn show_names_what_a_goal_links_to() {
              {project}  2027-03-31  planned    Build a base\n\nRoutines (0)\n"
         )
     );
+}
+
+#[tokio::test]
+async fn show_says_how_close_a_goal_is_to_its_number() {
+    let life = LifeOs::start().await;
+    let work = create_aspiration(&life, "Work");
+    let goal = create_goal(&life, "Open to customers", &work, "2027-06-30");
+    let create = ["tracker", "create", "Beta users", "--kind", "number"];
+    let users = id_of(&life.json(&create), "tracker");
+    life.json(&["tracker", "record", &users, "8", "--on", YESTERDAY]);
+
+    let set = ["goal", "tracker", &goal, &users, "--reach", "20"];
+    assert_eq!(life.json(&set)["goal"]["number_to_reach"], "20");
+    let listed = life.json(&["goal", "list"]);
+    assert_eq!(listed["goals"][0]["number_to_reach"], "20");
+    let shown = life.json(&["goal", "show", &goal])["goal"].take();
+    assert_eq!(shown["number_to_reach"], "20");
+    assert_eq!(
+        shown["latest_value"],
+        json!({ "date": YESTERDAY, "value": "8" })
+    );
+    let text = life.run(&["goal", "show", &goal]).stdout;
+    let close = format!("Number to reach: 20\nLatest value: 8, on {YESTERDAY}\n");
+    assert!(text.contains(&close), "{text}");
+    let text = life.run(&set).stdout;
+    assert!(text.contains("now, up to 20."), "{text}");
 }
 
 /// A command without its thing and id, the field it changes, and the value after.

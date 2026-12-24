@@ -21,6 +21,9 @@ service AlignmentService {
   rpc EditGoal(EditGoalRequest) returns (EditGoalResponse);
   // Names the Tracker that measures a Goal, whatever its status, or names
   // none when `tracker_id` is unset. An archived Tracker can be named too.
+  // Each call replaces the number to reach, and an unset one clears it.
+  // INVALID_ARGUMENT for a number without a Tracker, of a Tracker that is not
+  // a Number, or with more decimal places than the Tracker's values have.
   // Repeating it succeeds and changes nothing. NOT_FOUND when the Goal or
   // the Tracker is not stored.
   rpc SetGoalTracker(SetGoalTrackerRequest) returns (SetGoalTrackerResponse);
@@ -131,6 +134,9 @@ message Goal {
   string created_on = 7;
   // The Tracker that measures the Goal. Unset for none.
   optional string tracker_id = 8;
+  // What the Tracker's latest value counts toward, as exact decimal text such
+  // as "20". Unset for none.
+  optional string number_to_reach = 9;
 }
 
 message Project {
@@ -180,6 +186,7 @@ message EditGoalResponse {
 message SetGoalTrackerRequest {
   string goal_id = 1;
   optional string tracker_id = 2;
+  optional string number_to_reach = 3;
 }
 
 message SetGoalTrackerResponse {
