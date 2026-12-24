@@ -1,17 +1,18 @@
 use std::collections::BTreeSet;
+use std::iter::zip;
 use std::ops::RangeInclusive;
 
 use chrono::{NaiveDate, NaiveTime};
 use domain::{
-    Action, ActionDetails, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState,
-    ActionUpdate, DailyEntry, DailyEntrySave, GoalId, LinkTitles, NeuroBitId, PersonId, Priority,
-    ProjectId, RoutineId, TimeOfDay, Title, TopicId, WeekStart,
+    Action, ActionDetails, ActionGroup, ActionId, ActionInsert, ActionLink, ActionRepository,
+    ActionState, ActionUpdate, DailyEntry, DailyEntrySave, GoalId, GroupSave, LinkTitles,
+    NeuroBitId, PersonId, Priority, ProjectId, RoutineId, TimeOfDay, Title, TopicId, WeekStart,
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgConnection, PgExecutor, PgPool};
 use uuid::Uuid;
 
-use crate::db::cycles::store_entry;
+use crate::db::cycles::{self, entries_on, store_entry};
 use crate::db::knowledge::{TopicLinks, replace_topics, topic_set};
 
 /// The columns of an `ActionRow` for the Action `a`.
@@ -48,6 +49,8 @@ pub struct PgActions {
 pub enum DbError {
     #[error(transparent)]
     Sqlx(#[from] sqlx::Error),
+    #[error(transparent)]
+    Entry(#[from] cycles::DbError),
     #[error("stored Action {id} has a bad {field}: {reason}")]
     BadRow {
         id: Uuid,
@@ -191,6 +194,72 @@ impl ActionRepository for PgActions {
             tx.commit().await?;
         }
         Ok(updated)
+    }
+
+    /// By id, so that two saves of the same Actions take their locks in one order.
+    async fn group(&self, ids: &[ActionId], days: &[NaiveDate]) -> Result<ActionGroup, DbError> {
+        let mut actions = self.get_many(ids).await?;
+        actions.sort_unstable_by_key(|action| Uuid::from(action.id()));
+        let days: BTreeSet<_> = (actions.iter().map(Action::do_date))
+            .chain(days.iter().copied())
+            .collect();
+        let entries = entries_on(&self.pool, &Vec::from_iter(days)).await?;
+        Ok(ActionGroup { actions, entries })
+    }
+
+    /// A star names an Action on its day. So a star that goes is removed
+    /// before the Actions leave the day, and one that comes back is written
+    /// after they are there again.
+    async fn save_group(
+        &self,
+        group: &ActionGroup,
+        loaded: &ActionGroup,
+    ) -> Result<GroupSave, DbError> {
+        let days: Vec<NaiveDate> = group.entries.iter().map(DailyEntry::date).collect();
+        let mut tx = self.pool.begin().await?;
+        // The same first lock as `store_entry`.
+        sqlx::query("SELECT FROM daily_entries WHERE date = ANY($1) ORDER BY date FOR UPDATE")
+            .bind(&days)
+            .execute(&mut *tx)
+            .await?;
+        let mut stored = Vec::new();
+        for (entry, was) in zip(&group.entries, &loaded.entries) {
+            let mut left = was.clone();
+            for id in was.success() {
+                if !entry.success().contains(id) {
+                    left.unstar(*id);
+                }
+            }
+            if left.version() != was.version()
+                && store_entry(&mut tx, &left, was.version()).await? != DailyEntrySave::Stored
+            {
+                return Ok(GroupSave::Stale);
+            }
+            stored.push(left.version());
+        }
+        for (action, was) in zip(&group.actions, &loaded.actions) {
+            if (action.do_date(), action.state()) == (was.do_date(), was.state()) {
+                continue;
+            }
+            match update_whole(&mut tx, action, was).await? {
+                ActionUpdate::Stored => {}
+                ActionUpdate::RoutineDayTaken => {
+                    return Ok(GroupSave::RoutineDayTaken(action.id()));
+                }
+                // The links are as they were loaded, so any other answer
+                // means that another write got there first.
+                _ => return Ok(GroupSave::Stale),
+            }
+        }
+        for (entry, version) in zip(&group.entries, stored) {
+            if entry.version() != version
+                && store_entry(&mut tx, entry, version).await? != DailyEntrySave::Stored
+            {
+                return Ok(GroupSave::Stale);
+            }
+        }
+        tx.commit().await?;
+        Ok(GroupSave::Stored)
     }
 
     async fn focus_candidates(
@@ -395,17 +464,16 @@ pub async fn store_drops(
     actions: &[Action],
     loaded: &[Action],
 ) -> Result<bool, DbError> {
-    let changed: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> =
-        std::iter::zip(actions, loaded)
-            .map(|(now, was)| {
-                (
-                    now.id().into(),
-                    dropped_on(now.state()),
-                    dropped_on(was.state()),
-                )
-            })
-            .filter(|(_, now, was)| now != was)
-            .collect();
+    let changed: Vec<(Uuid, Option<NaiveDate>, Option<NaiveDate>)> = zip(actions, loaded)
+        .map(|(now, was)| {
+            (
+                now.id().into(),
+                dropped_on(now.state()),
+                dropped_on(was.state()),
+            )
+        })
+        .filter(|(_, now, was)| now != was)
+        .collect();
     let (ids, now, was) = changed.into_iter().fold(
         (Vec::new(), Vec::new(), Vec::new()),
         |mut columns, (id, now, was)| {

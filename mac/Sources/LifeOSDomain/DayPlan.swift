@@ -109,6 +109,12 @@ public struct DayPlan: Equatable, Sendable {
         sections.filter(\.isCounted).flatMap(\.actions)
     }
 
+    /// What is selected after a change. Of several, the ones that are still in the list.
+    public func remaining(_ selected: ActionSelection?, before: DayPlan) -> ActionSelection? {
+        guard let selected else { return nil }
+        if selected.isSeveral, let left = selected.among(actions.map(\.id)) { return left }
+        return selection(selected.lead, before: before).map(ActionSelection.init)
+    }
     /// What is selected after a change. When the selected Action has left the list,
     /// or was dropped, it is the one that took its place, so that going down the list goes on.
     public func selection(_ id: RecordID<Action>?, before: DayPlan) -> RecordID<Action>? {

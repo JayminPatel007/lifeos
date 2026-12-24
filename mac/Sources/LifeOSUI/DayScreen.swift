@@ -17,7 +17,13 @@ struct DayScreen: View {
                         content(snapshot, plan)
                     }
                 }
-                .overlay(alignment: .bottomTrailing) { if let notice = store.notice { NoticeBar(store: store, notice: notice) } }
+                .overlay(alignment: .bottomTrailing) {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        if let notice = store.notice { NoticeBar(store: store, notice: notice) }
+                        let several = store.severalSelected
+                        if !several.isEmpty { SelectionBar(store: store, actions: several) }
+                    }
+                }
                 DayFooter(store: store, snapshot: snapshot)
             } else {
                 Unloaded(store: store, what: store.day == store.today ? "today’s Actions" : "this day’s Actions") { skeleton }
@@ -131,7 +137,7 @@ struct DayScreen: View {
             .accessibilityElement(children: .combine)
             if section.kind == .backlog, section.actions.count > 1 {
                 Placed { frame in
-                    TextButton(title: "Move all…", name: "Move all in the Backlog") { store.show(.backlog, under: frame()) }
+                    TextButton(title: "Move all…", name: "Move all in the Backlog") { store.show(.move(section.actions.map(\.id)), under: frame()) }
                 }
                 .disabled(store.isUnreachable)
             }
@@ -224,12 +230,58 @@ struct NoticeBar: View {
                 TextButton(title: "Undo ⌘Z", name: "Undo") { Task { await store.undo() } }.disabled(store.isUnreachable)
             }
         }
-        .padding(.leading, 14).padding(.trailing, notice.canUndo ? 8 : 14).frame(height: 38)
-        .background(theme.panel, in: .rect(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.text3, lineWidth: 1) }
-        // In Day it is over the cards, so that it covers no Action.
-        .padding(.trailing, 24).padding(.bottom, 14)
+        .modifier(FloatingBar(endsInButton: notice.canUndo))
     }
+}
+
+/// Above the footer at the right. In Day it is over the cards, so that it covers no Action.
+private struct FloatingBar: ViewModifier {
+    @Environment(\.theme) private var theme
+    let endsInButton: Bool
+    func body(content: Content) -> some View {
+        content.padding(.leading, 14).padding(.trailing, endsInButton ? 8 : 14).frame(height: 38)
+            .background(theme.panel, in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.text3, lineWidth: 1) }
+            .padding(.trailing, 24).padding(.bottom, 14)
+    }
+}
+
+/// What can be done with several selected Actions at once.
+private struct SelectionBar: View {
+    let store: AppStore
+    let actions: [Action]
+
+    var body: some View {
+        let ids = actions.map(\.id), day = min(store.day, store.today)
+        let done = count(ids, .complete(on: day)), open = count(ids, .drop(on: store.today))
+        HStack(spacing: 8) {
+            Text("\(actions.count) selected").padding(.trailing, 4)
+                .onChange(of: actions.count, initial: true) { _, count in
+                    AccessibilityNotification.Announcement("\(count) selected").post()
+                }
+            if store.canPlanSelected {
+                Placed { frame in
+                    let move = { if open > 0 { store.show(.move(ids), under: frame()) } }
+                    TextButton(title: "Move\(part(open)) to…", name: name("Move", open), action: move)
+                        .answers(.moveSelected, of: store, move)
+                }
+                .help("Return").disabled(open == 0)
+            }
+            TextButton(title: "Complete\(part(done))", name: name("Complete", done)) { Task { await store.completeSelected() } }
+                .help("Space").disabled(done == 0)
+            if store.canPlanSelected {
+                TextButton(title: "Drop\(part(open))", name: name("Drop", open)) { Task { await store.dropSelected() } }
+                    .help("Delete").disabled(open == 0)
+            }
+        }
+        .modifier(FloatingBar(endsInButton: true))
+        .disabled(store.isUnreachable)
+    }
+
+    private func count(_ ids: [RecordID<Action>], _ change: SharedChange) -> Int { store.life?.split(ids, by: change).go.count ?? 0 }
+    /// Says how many of them it is for, when it is not for all.
+    private func part(_ count: Int) -> String { count == actions.count ? "" : " \(count)" }
+    private func name(_ verb: String, _ count: Int) -> String { "\(verb) \(count) selected Action\(count == 1 ? "" : "s")" }
 }
 
 // MARK: Header
@@ -342,7 +394,7 @@ private struct ActionRow: View {
     let snapshot: DaySnapshot
     let action: Action
 
-    private var isSelected: Bool { store.selection == action.id }
+    private var isSelected: Bool { store.isSelected(action) }
     /// By the end of the open day.
     private var isDone: Bool { action.isDone(by: snapshot.day) }
     private var goal: Goal? { snapshot.alignment.goal(servedBy: action) }
@@ -386,7 +438,7 @@ private struct ActionRow: View {
                     }
                     .disabled(store.isUnreachable || store.saving.contains(action.id.uuid))
                 }
-                if store.hasMenu(action), isSelected || hovering { menu }
+                if store.hasMenu(action), hovering || isSelected && store.selected?.isSeveral == false { menu }
                 trailing
                 Circle().fill(theme.hue(goal.flatMap { snapshot.alignment.hue(of: $0.aspiration) }))
                     .frame(width: 10, height: 10)
@@ -430,7 +482,7 @@ private struct ActionRow: View {
     }
 
     private var title: some View {
-        Button { store.select(action.id) } label: {
+        Button { store.click(action.id, NSApp.currentEvent?.modifierFlags ?? []) } label: {
             let isOver = isDone || action.isDropped
             Text(action.title.text).type(13.5, isOver ? 400 : 500)
                 .strikethrough(isDone)
@@ -450,6 +502,7 @@ private struct ActionRow: View {
              action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction(named: isSelected ? "Take out of the selection" : "Select too") { store.toggleSelection(of: action.id) }
     }
 
     /// What became of it after this day, such as "Moved to 29 Jan".

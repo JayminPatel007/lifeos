@@ -4,12 +4,12 @@ use std::ops::RangeInclusive;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, AnnualReview, Branch, DailyEntry, Dropped, DuoCycle, DuoCycleId, Goal,
-    GoalId, GoalStatus, Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles,
-    NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind,
-    OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus,
-    Routine, RoutineId, SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry, TrackerId,
-    TrackerLineup, WeekStart, WeeklyReview, Year,
+    Action, ActionGroup, ActionId, AnnualReview, Branch, DailyEntry, Dropped, DuoCycle, DuoCycleId,
+    Goal, GoalId, GoalStatus, Interaction, InteractionId, LifeAspiration, LifeAspirationId,
+    LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry, NotableId,
+    NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId,
+    ProjectStatus, Routine, RoutineId, SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry,
+    TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -46,6 +46,17 @@ pub enum ActionUpdate {
     RoutineDayTaken,
     /// The Action links to this Topic, which is not stored. Nothing changed.
     TopicMissing(TopicId),
+}
+
+/// What happened when a changed group of Actions was offered for storage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GroupSave {
+    Stored,
+    /// One of the Actions or days changed since it was loaded. Nothing changed.
+    Stale,
+    /// The Routine of this Action already has another one on its Do Date that
+    /// is not dropped. Nothing changed.
+    RoutineDayTaken(ActionId),
 }
 
 /// Loads and stores whole `Action` aggregates. The server implements it over
@@ -95,6 +106,21 @@ pub trait ActionRepository {
         left_day: &DailyEntry,
         left_day_loaded: i64,
     ) -> impl Future<Output = Result<ActionUpdate, Self::Error>> + Send;
+
+    /// The stored Actions among `ids`, with the entry of every day that one of
+    /// them is due on, and of each of `days`.
+    fn group(
+        &self,
+        ids: &[ActionId],
+        days: &[NaiveDate],
+    ) -> impl Future<Output = Result<ActionGroup, Self::Error>> + Send;
+
+    /// Stores what changed in `group` since it was `loaded`, all of it or nothing.
+    fn save_group(
+        &self,
+        group: &ActionGroup,
+        loaded: &ActionGroup,
+    ) -> impl Future<Output = Result<GroupSave, Self::Error>> + Send;
 
     /// Every Action that `FocusView::build` could show for `today`: open ones
     /// with a Do Date on or before `today` or that wait, and ones completed on

@@ -2,9 +2,10 @@ use std::ops::RangeInclusive;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionError, ActionId, ActionInsert, ActionLink, ActionRepository, ActionUpdate,
-    DailyEntryRepository, FocusView, LinkTitles, NeuroBitId, PersonId, Priority, ProjectId,
-    RoutineError, RoutineId, RoutineRepository, TimeOfDay, Title,
+    Action, ActionBefore, ActionError, ActionGroup, ActionId, ActionInsert, ActionLink,
+    ActionRepository, ActionUpdate, DailyEntryRepository, FocusView, GroupError, GroupSave,
+    LinkTitles, NeuroBitId, PersonId, Priority, ProjectId, RoutineError, RoutineId,
+    RoutineRepository, SharedChange, TimeOfDay, Title, Was,
 };
 
 /// How many times a change reloads an Action that another request changed
@@ -38,6 +39,10 @@ pub enum FocusError {
     Routine(#[from] RoutineError),
     #[error("the Routine already has an Action that day")]
     RoutineDayTaken(NaiveDate),
+    #[error("{0}. None of them changed")]
+    Group(#[from] GroupError),
+    #[error("“{}”: the Routine already has an Action that day. None of them changed", .0.as_str())]
+    RoutineDayTakenInGroup(Title),
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
@@ -287,6 +292,67 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Changes all of `ids`, or none of them. Returns the Actions, and what
+    /// each one was that changed.
+    pub async fn change_actions(
+        &self,
+        ids: &[ActionId],
+        change: SharedChange,
+    ) -> Result<(Vec<Action>, Vec<ActionBefore>), FocusError> {
+        let (group, before) = self
+            .change_group(ids, &[], |group| group.changed(change))
+            .await?;
+        Ok((group.actions, before))
+    }
+
+    /// Takes back what `change_actions` did, all of it or nothing.
+    pub async fn take_back_change(
+        &self,
+        before: &[ActionBefore],
+        today: NaiveDate,
+    ) -> Result<Vec<Action>, FocusError> {
+        let ids: Vec<_> = before.iter().map(|before| before.id).collect();
+        let days: Vec<_> = (before.iter())
+            .filter_map(|before| match before.was {
+                Was::On(day) => Some(day),
+                Was::In(_) => None,
+            })
+            .collect();
+        let (group, ()) = self
+            .change_group(&ids, &days, |group| {
+                Ok((group.taken_back(before, today)?, ()))
+            })
+            .await?;
+        Ok(group.actions)
+    }
+
+    /// Like `change`, for several Actions in one write.
+    async fn change_group<T>(
+        &self,
+        ids: &[ActionId],
+        days: &[NaiveDate],
+        change: impl Fn(&ActionGroup) -> Result<(ActionGroup, T), GroupError>,
+    ) -> Result<(ActionGroup, T), FocusError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let loaded = self.actions.group(ids, days).await.map_err(storage)?;
+            let is_stored = |id: &ActionId| loaded.actions.iter().any(|a| a.id() == *id);
+            if let Some(missing) = ids.iter().find(|id| !is_stored(id)) {
+                return Err(FocusError::NotFound(*missing));
+            }
+            let (group, result) = change(&loaded)?;
+            match (self.actions.save_group(&group, &loaded).await).map_err(storage)? {
+                GroupSave::Stored => return Ok((group, result)),
+                GroupSave::RoutineDayTaken(id) => {
+                    let action = group.actions.into_iter().find(|action| action.id() == id);
+                    let action = action.ok_or(FocusError::NotFound(id))?;
+                    return Err(FocusError::RoutineDayTakenInGroup(action.title().clone()));
+                }
+                GroupSave::Stale => {}
+            }
+        }
+        Err(storage("the Actions kept changing while they were saved"))
+    }
+
     /// Loads the Action, applies `change`, and stores it if nothing changed
     /// it in between. When something did, it starts over from the new
     /// Action, so a change never undoes a write that landed after its load.
@@ -489,6 +555,18 @@ mod tests {
             _: i64,
         ) -> Result<ActionUpdate, Infallible> {
             self.update(action, loaded).await
+        }
+
+        async fn group(&self, _: &[ActionId], _: &[NaiveDate]) -> Result<ActionGroup, Infallible> {
+            unreachable!("a change of one Action loads no group")
+        }
+
+        async fn save_group(
+            &self,
+            _: &ActionGroup,
+            _: &ActionGroup,
+        ) -> Result<GroupSave, Infallible> {
+            unreachable!("a change of one Action saves no group")
         }
 
         async fn focus_candidates(

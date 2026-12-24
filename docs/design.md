@@ -461,7 +461,7 @@ A menu opens under its button, and above it when it would leave the window. With
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
-| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z** |
+| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z** |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -510,6 +510,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | Click | Result |
 |---|---|
 | A row | Selects it, and lights its Goal card |
+| A row with ⌘, or with ⇧ | Selects it too or takes it out, or selects every row up to it |
 | The checkbox | Completes or reopens the Action |
 | The star | Adds or removes the success star |
 | A Goal card | Opens its Life Aspiration with the Goal selected |
@@ -517,6 +518,18 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | The note mark | Opens the Action menu, which has the note. The tooltip has it too |
 | The NeuroBit icon | Opens the NeuroBit |
 | The Person icon | Opens the Person. The tooltip has the name |
+
+**Several Actions.** While more than one is selected, a bar like the one with **Undo** is over the cards at the bottom right: "3 selected", **Move to…**, **Complete**, and **Drop**. **Move to…** opens the choices of **Move to** for all of them, the same as **Move all…** of the Backlog. No row has its ⋯ button then, but for the one under the pointer. For VoiceOver, each row says whether it is selected, and has the actions "Select too" and "Take out of the selection". The number that is selected is announced.
+
+Each button changes the ones it is for, and says how many that is when it is not all of them, such as **Drop 2**:
+
+| Button | Changes | Leaves as it is |
+|---|---|---|
+| **Move to…** | Open ones. One that waits goes on waiting | Done and dropped ones, one that is there already, and one whose Routine has an Action on that day. The last stays selected, and a line says why it stays |
+| **Complete** | Open ones, also those that wait. On a past day, they were done on that day | Done and dropped ones |
+| **Drop** | Open ones, also those that wait | Done and dropped ones |
+
+A Routine that is still to come is in none of them. On a past day the bar has only **Complete**, because the day is a record. All of them change or none does, so a failure leaves no half. One ⌘Z brings all of them back, each star in its place, and selects them again.
 
 **Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, **Waiting** for what waited by then and still does, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**, and **Waiting** for the ones of that day. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
@@ -561,7 +574,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 **Log interaction.** When an Action about a Person is completed, "Done" shows for five seconds with **Log interaction** and **Undo ⌘Z**. The first opens the Person with the title as what you talked about, ready to change, and the day it was done. It adds nothing until you press Return there, because not every Action about someone is a talk with them. What was already typed there stays.
 
-**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, and the drop of a Goal or a Project (section 9.6). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A move of the whole Backlog is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
+**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, and the drop of a Goal or a Project (section 9.6). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
 
 **End of day panel.** 660 wide, above the footer at the right, for today and past days. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
@@ -877,10 +890,11 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 |---|---|
 | Tab, Shift+Tab | Move in reading order: navigation, header, content, footer. In Day, the Action list is one stop. Under a menu, dialog, or panel, Tab stays inside it. It also leaves a text area, where Option+Tab types a tab |
 | Up, Down | Move the selection in a list. In Day, the list takes the keyboard |
-| Space | Complete, reopen, or restore the selected Action, or press the focused button |
-| Enter | Submit a form, or open the menu of the selected Action |
-| Delete | Drop the selected Action |
-| ⌘Z | Take back typing, then the last change to an Action, to the whole Backlog, or to a Tracker value, or the last drop of a Goal or Project |
+| ⇧Up, ⇧Down | Select one more Action in Day, or one fewer |
+| Space | Complete, reopen, or restore the selected Action, or press the focused button. With several selected, complete them |
+| Enter | Submit a form, or open the menu of the selected Action. With several selected, open **Move to…** |
+| Delete | Drop the selected Actions |
+| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal or Project |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |

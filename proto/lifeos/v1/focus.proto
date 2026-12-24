@@ -77,6 +77,19 @@ service FocusService {
   // an earlier day it was done on. Completing a done Action succeeds and keeps
   // the earlier of the two dates. An unknown id fails with NOT_FOUND.
   rpc CompleteAction(CompleteActionRequest) returns (CompleteActionResponse);
+  // Moves, completes, or drops several Actions at once, all of them or none.
+  // Each changes as `RescheduleAction`, `CompleteAction`, or `DropAction`
+  // would change it, and loses its star as it would there. The order of `ids`
+  // means nothing, and a repeated one counts once. No ids, or no change, fail
+  // with INVALID_ARGUMENT, and an unknown id with NOT_FOUND. When one of them
+  // cannot change, such as a done Action that would move, the call fails with
+  // FAILED_PRECONDITION and names it, and none of them changes.
+  rpc ChangeActions(ChangeActionsRequest) returns (ChangeActionsResponse);
+  // Takes back what one `ChangeActions` did, all of it or nothing. A star
+  // comes back in its place, if the day still has room for it. An Action that
+  // has changed so that it cannot go back fails with FAILED_PRECONDITION, and
+  // an unknown id with NOT_FOUND.
+  rpc TakeBackChange(TakeBackChangeRequest) returns (TakeBackChangeResponse);
   // Makes a done or dropped Action open again with the Do Date it had. It
   // gets no star back. Reopening an open Action succeeds and changes nothing.
   // An unknown id fails with NOT_FOUND. A Routine's dropped Action fails with
@@ -276,6 +289,54 @@ message CompleteActionRequest {
 
 message CompleteActionResponse {
   Action action = 1;
+}
+
+message ChangeActionsRequest {
+  message Move {
+    string to = 1;
+    // The client's local date.
+    string today = 2;
+  }
+  repeated string ids = 1;
+  oneof change {
+    Move move = 2;
+    // The day they were done.
+    string complete_on = 3;
+    // The client's local date.
+    string drop_on = 4;
+  }
+}
+
+message ChangeActionsResponse {
+  // As they are now, in no set order.
+  repeated Action actions = 1;
+  // What each was that changed, for `TakeBackChange`. One that already was as
+  // the change would make it is not here.
+  repeated ActionBefore before = 2;
+}
+
+message ActionBefore {
+  string id = 1;
+  // The Do Date it was moved from. Unset when it was completed or dropped.
+  optional string moved_from = 2;
+  // What it was before it was completed or dropped. Without either, it was open.
+  optional string completed_on = 3;
+  optional string dropped_on = 4;
+  // The place of the star that it lost, among the success Actions of the day
+  // it left. 0 is the first.
+  optional uint32 star = 5;
+}
+
+message TakeBackChangeRequest {
+  // At least one.
+  repeated ActionBefore before = 1;
+  // The client's local date.
+  string today = 2;
+}
+
+message TakeBackChangeResponse {
+  // As they are now, in no set order.
+  repeated Action actions = 1;
 }
 
 message ReopenActionRequest {

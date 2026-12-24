@@ -29,7 +29,7 @@ struct Choice: Identifiable {
 /// A menu that opens under a control.
 struct Panel: Identifiable {
     enum Content {
-        case choices([Choice]), action(RecordID<Action>), backlog, goalTopics(RecordID<Goal>), gaps(Gap.Scope)
+        case choices([Choice]), action(RecordID<Action>), move([RecordID<Action>]), goalTopics(RecordID<Goal>), gaps(Gap.Scope)
     }
     let id = UUID()
     let content: Content
@@ -93,11 +93,14 @@ private struct PanelContent: View {
             if let life = store.life, let action = life.actions.first(where: { $0.id == id }) {
                 ActionMenu(store: store, life: life, action: action)
             }
-        case .backlog:
-            if let count = store.life?.overdue.count {
+        case .move(let ids):
+            if let life = store.life {
+                let open = life.actions.filter { ids.contains($0.id) && $0.isOpen && !$0.isExpected }, days = Set(open.map(\.doDate))
                 VStack(alignment: .leading, spacing: 9) {
-                    PanelHeading(title: "Move all \(count) to")
-                    MoveTo(store: store) { day in Task { await store.moveBacklog(to: day) } }
+                    PanelHeading(title: "Move \(open.count) to")
+                    MoveTo(store: store, except: days.count == 1 ? days.first : nil) { day in
+                        Task { await store.changeTogether(ids, .move(to: day)) }
+                    }
                 }
                 .padding(14).frame(width: 300, alignment: .leading)
             }
@@ -195,7 +198,7 @@ private struct ChoiceList: View {
 private struct MoveTo: View {
     @Environment(\.theme) private var theme
     let store: AppStore
-    /// The day to leave out, because the Action is on it.
+    /// The day to leave out, because all that would move is on it.
     var except: Day?
     let move: (Day) -> Void
     private struct DateDraft { var text = "", isSubmitted = false }

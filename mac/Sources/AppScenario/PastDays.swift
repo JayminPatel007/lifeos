@@ -1,4 +1,5 @@
 import AppDriving
+import CoreGraphics
 import LifeOSDomain
 
 /// Comes back after a day, and after three weeks: sorts out what was left, and
@@ -46,9 +47,57 @@ extension Scenario {
             return try await action(anika)?.doDate == wednesday && stars == 2
         }
 
+        print("several of them, from the keyboard")
+        let shift = CGEventFlags.maskShift, library = "Return the library books"
+        func isOpen(_ titles: [String]) async throws -> Bool {
+            try await life().actions.filter { titles.contains($0.title.text) && $0.isOpen }.count == titles.count
+        }
+        try app.press("\(insurance), Urgent")
+        for _ in 1...2 { app.key(125, shift) }
+        try app.see("3 selected")
+        app.key(126, shift)
+        try app.see("2 selected")
+        let pair = try await life().actions.filter { action in
+            try app.names().contains { $0.hasPrefix(action.title.text) && (try? app.isSelected($0)) == true }
+        }.map(\.title.text)
+        try check(pair.count == 2 && pair.contains(insurance), "each row to say that it is selected, not \(pair)")
+        app.key(49)
+        try app.see("2 done")
+        try await stored("both as done") { try await !life().actions.contains { pair.contains($0.title.text) && $0.isOpen } }
+        undo()
+        try await stored("both as open on one ⌘Z") { try await isOpen(pair) }
+        try app.see("2 selected")
+        app.key(51)
+        try app.see("Dropped 2")
+        undo()
+        try await stored("both again") { try await isOpen(pair) }
+        app.key(36)
+        try app.see("Move 2 to")
+        try app.wait("the date to have the keyboard") { try app.isFocused("Move to date") }
+        app.typeKeys("fri")
+        try app.see("Friday, 29 January")
+        app.key(36)
+        try app.see("Moved 2 to tomorrow")
+        try await stored("both as due tomorrow") { try await overdue() == 3 }
+        undo()
+        try await stored("both back") { try await overdue() == 5 }
+
+        print("several of them, one by one")
+        try app.press("\(insurance), Urgent")
+        try app.gone("2 selected")
+        try app.perform("Select too", on: "Call Mum about the March visit, P2")
+        try app.see("2 selected")
+        try app.perform("Select too", on: "\(library), P3")
+        try app.see("3 selected")
+        try shoot(app, "past-days-selected")
+        try app.perform("Take out of the selection", on: "Call Mum about the March visit, P2")
+        try app.see("2 selected")
+        app.key(53)
+        try app.gone("2 selected")
+
         print("the whole Backlog moves at once")
         try app.press("Move all in the Backlog")
-        try app.see("Move all 5 to")
+        try app.see("Move 5 to")
         try shoot(app, "past-days-move-all")
         try app.press("Tomorrow")
         try app.see("Moved 5 to tomorrow")
@@ -119,7 +168,7 @@ extension Scenario {
         try app.press("Today")
         try app.see("Moved 4 to today")
         try await stored("the one left") { try await life().overdue.map(\.title.text) == ["Strength session"] }
-        try check(app.names().contains { $0.hasPrefix("1 could not move. ") }, "the reason to show")
+        try app.see("1 stays, because its Routine has an Action that day.")
         try shoot(app, "past-days-one-stayed")
         app.quit()
 

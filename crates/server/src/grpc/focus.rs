@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, NeuroBitId, PersonId, Priority, ProjectId,
-    RoutineId, TimeOfDay, Timing, Title,
+    Action, ActionBefore, ActionId, ActionLink, ActionState, NeuroBitId, PersonId, Priority,
+    ProjectId, RoutineId, SharedChange, TimeOfDay, Timing, Title, Was,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::focus_service_server::FocusService;
@@ -304,6 +304,44 @@ impl FocusService for Focus {
         }))
     }
 
+    async fn change_actions(
+        &self,
+        request: Request<pb::ChangeActionsRequest>,
+    ) -> Result<Response<pb::ChangeActionsResponse>, Status> {
+        let req = request.into_inner();
+        if req.ids.is_empty() {
+            return Err(invalid("ids", "at least one id is required"));
+        }
+        let ids = (req.ids.iter())
+            .map(|id| parse_uuid("ids", id).map(ActionId::from))
+            .collect::<Result<Vec<_>, _>>()?;
+        let change = parse_change(req.change)?;
+        let changed = self.zone.change_actions(&ids, change).await;
+        let (actions, before) = changed.map_err(status)?;
+        Ok(Response::new(pb::ChangeActionsResponse {
+            actions: actions.iter().map(to_proto).collect(),
+            before: before.into_iter().map(before_to_proto).collect(),
+        }))
+    }
+
+    async fn take_back_change(
+        &self,
+        request: Request<pb::TakeBackChangeRequest>,
+    ) -> Result<Response<pb::TakeBackChangeResponse>, Status> {
+        let req = request.into_inner();
+        if req.before.is_empty() {
+            return Err(invalid("before", "at least one Action is required"));
+        }
+        let before = (req.before.iter())
+            .map(parse_before)
+            .collect::<Result<Vec<_>, _>>()?;
+        let today = parse_date("today", &req.today)?;
+        let taken_back = self.zone.take_back_change(&before, today).await;
+        Ok(Response::new(pb::TakeBackChangeResponse {
+            actions: taken_back.map_err(status)?.iter().map(to_proto).collect(),
+        }))
+    }
+
     async fn reopen_action(
         &self,
         request: Request<pb::ReopenActionRequest>,
@@ -354,9 +392,11 @@ fn status(e: FocusError) -> Status {
         FocusError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         FocusError::NeuroBitNotFound(_) => Status::not_found(format!("neurobit_id: {e}")),
         FocusError::PersonNotFound(_) => Status::not_found(format!("person_id: {e}")),
-        FocusError::Action(_) | FocusError::Routine(_) | FocusError::RoutineDayTaken(_) => {
-            Status::failed_precondition(e.to_string())
-        }
+        FocusError::Action(_)
+        | FocusError::Routine(_)
+        | FocusError::RoutineDayTaken(_)
+        | FocusError::Group(_)
+        | FocusError::RoutineDayTakenInGroup(_) => Status::failed_precondition(e.to_string()),
         FocusError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")
@@ -366,6 +406,62 @@ fn status(e: FocusError) -> Status {
 
 fn parse_id(raw: &str) -> Result<ActionId, Status> {
     parse_uuid("id", raw).map(ActionId::from)
+}
+
+fn parse_change(
+    change: Option<pb::change_actions_request::Change>,
+) -> Result<SharedChange, Status> {
+    use pb::change_actions_request::Change;
+    Ok(match change {
+        None => return Err(invalid("change", "a change is required")),
+        Some(Change::Move(to)) => SharedChange::Move {
+            to: parse_date("to", &to.to)?,
+            today: parse_date("today", &to.today)?,
+        },
+        Some(Change::CompleteOn(on)) => SharedChange::Complete {
+            on: parse_date("complete_on", &on)?,
+        },
+        Some(Change::DropOn(on)) => SharedChange::Drop {
+            on: parse_date("drop_on", &on)?,
+        },
+    })
+}
+
+fn before_to_proto(before: ActionBefore) -> pb::ActionBefore {
+    let mut message = pb::ActionBefore {
+        id: Uuid::from(before.id).to_string(),
+        star: before.star.map(|place| place as u32),
+        ..Default::default()
+    };
+    match before.was {
+        Was::On(day) => message.moved_from = Some(format_date(day)),
+        Was::In(ActionState::Open) => {}
+        Was::In(ActionState::Done { completed_on }) => {
+            message.completed_on = Some(format_date(completed_on));
+        }
+        Was::In(ActionState::Dropped { dropped_on }) => {
+            message.dropped_on = Some(format_date(dropped_on));
+        }
+    }
+    message
+}
+
+fn parse_before(before: &pb::ActionBefore) -> Result<ActionBefore, Status> {
+    let moved_from = parse_optional_date("moved_from", before.moved_from.as_deref())?;
+    let completed_on = parse_optional_date("completed_on", before.completed_on.as_deref())?;
+    let dropped_on = parse_optional_date("dropped_on", before.dropped_on.as_deref())?;
+    let was = match (moved_from, completed_on, dropped_on) {
+        (Some(day), None, None) => Was::On(day),
+        (None, None, None) => Was::In(ActionState::Open),
+        (None, Some(completed_on), None) => Was::In(ActionState::Done { completed_on }),
+        (None, None, Some(dropped_on)) => Was::In(ActionState::Dropped { dropped_on }),
+        _ => return Err(invalid("before", "an Action was one of these, not several")),
+    };
+    Ok(ActionBefore {
+        id: ActionId::from(parse_uuid("before", &before.id)?),
+        was,
+        star: before.star.map(|place| place as usize),
+    })
 }
 
 fn parse_link(project_id: Option<&str>) -> Result<ActionLink, Status> {

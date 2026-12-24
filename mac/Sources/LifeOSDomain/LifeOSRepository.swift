@@ -27,6 +27,10 @@ public protocol ActionRepository: Sendable {
     func wait(_ action: RecordID<Action>, since day: Day?) async throws(ServerRefusal)
     /// A Do Date before `today` keeps the Action, and its star.
     func reschedule(_ id: RecordID<Action>, to day: Day, today: Day) async throws(ServerRefusal)
+    /// Changes all of them, or none. Returns what each was that changed.
+    func change(_ ids: [RecordID<Action>], _ change: SharedChange, today: Day) async throws(ServerRefusal) -> [ActionBefore]
+    /// Takes back what one `change` did, all of it or nothing.
+    func takeBack(_ before: [ActionBefore], today: Day) async throws(ServerRefusal)
     /// `nil` unlinks the Action.
     func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal)
     /// `nil` when the Action needs none.
