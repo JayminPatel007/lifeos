@@ -244,7 +244,9 @@ test("the star of a Backlog Action brings it to today, unless today is full", as
 
 test("the form and the server agree on what a time is", async () => {
   const id = await add("Call Ann");
-  for (const time of ["00:00", "23:59", "24:00", "9:30", "15:60", "-1:30"]) {
+  const times = ["00:00", "23:59", "24:00", "9:30", "9.30", "15:60", "-1:30", "3", "3pm", "03 PM"];
+  times.push("3:30 pm", "12 a.m.", "0am", "13pm", "3:5 pm", "3 p.m");
+  for (const time of times) {
     assert.equal((await lifeos.setTime(id, time)).ok, timeProblem(time) === undefined, time);
   }
 });

@@ -80,7 +80,7 @@ export function actionCalls(run: Run) {
     rename: (id: string, title: string) => run(action, ["action", "rename", id, "--", title]),
     setPriority: (id: string, priority: Priority) =>
       run(action, ["action", "priority", id, priority]),
-    /** `time` is HH:MM, or empty for none. */
+    /** `time` is one that `timeProblem` takes, or empty for none. */
     setTime: (id: string, time: string) =>
       run(action, ["action", "time", id, ...(time ? ["--", time] : ["--no-time"])]),
     setProject: (id: string, projectId?: string) =>
@@ -129,7 +129,12 @@ export function titleProblem(title = ""): string | undefined {
   if (length > TITLE_MAX_CHARS) return `Title is longer than ${TITLE_MAX_CHARS} characters`;
 }
 
+const HOURS_24 = /^([01]?\d|2[0-3])[:.][0-5]\d$/;
+const HOURS_12 = /^(0?[1-9]|1[0-2])([:.][0-5]\d)?(am|a\.m\.|pm|p\.m\.)$/;
+
+/** Takes what `lifeos` takes, which `docs/dates.md` lists. */
 export function timeProblem(time = ""): string | undefined {
-  if (time.trim() && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time.trim()))
-    return "Use HH:MM, as in 15:30";
+  const written = time.toLowerCase().replaceAll(" ", "");
+  if (written && !HOURS_24.test(written) && !HOURS_12.test(written))
+    return "Such as 15:30 or 3:30 pm";
 }

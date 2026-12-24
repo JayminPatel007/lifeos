@@ -12,6 +12,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Changed
 
 - In `lifeos`, a day something was done, such as `action complete --on`, no longer takes `tomorrow`. A date that does not exist says so, such as “February has no 31st”. ([#218])
+- In Raycast, the time of an Action can be typed as `9:30`, `3pm`, or `3:30 pm` too. ([#218])
 
 ### Fixed
 
