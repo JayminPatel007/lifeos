@@ -144,8 +144,19 @@ extension Scenario {
         let week = goals.compactMap { goal in app.names().firstIndex { $0.contains(goal) } }
         try check(week.count == 4 && week == week.sorted(), "Week to have that order")
 
-        print("a week with a Goal that is over")
+        print("one count of what is left to do")
         let beta = "Open Fieldnote to customers"
+        try app.press("DuoCycle")
+        try app.see("Nothing planned after 29 Jan")
+        try app.see("and 2 more, 1 overdue")
+        try shoot(app, "goals-duocycle-count")
+        try app.press("Alignment Zone")
+        try app.press("Work I would show my kids")
+        try app.see("+2, 1 overdue")
+        try shoot(app, "goals-project-count")
+        try app.press("Week")
+
+        print("a week with a Goal that is over")
         try app.see("\(beta), 7 done")
         try app.press("Alignment Zone")
         try app.press("Work I would show my kids")

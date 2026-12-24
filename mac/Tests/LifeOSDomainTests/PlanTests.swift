@@ -620,7 +620,7 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
         ]), cycle)
     let lane = plan.priorities[0].lane!
     #expect(lane.weeks.map(\.done) == [1, 0, 0, 0])
-    #expect(lane.planned.map(\.title.text) == ["b"] && lane.warning == "Nothing planned after 5 Feb")
+    #expect(lane.planned.map(\.title.text) == ["b"] && lane.warning == "Nothing from 5 Feb to 1 Apr")
     #expect(lane.targets == [w.project] && plan.achieved == 1)
     #expect(plan.others.map(\.goal) == [w.sleep] && plan.others[0].warning == "Nothing planned")
 }
@@ -749,6 +749,42 @@ private func again(_ life: LifeData) -> LifeData {
 
 @Test(arguments: [([1, 2, 3, 4, 5, 6, 7], "every day"), ([5, 4, 3, 2, 1], "Monday to Friday"), ([4, 1], "Mon, Thu"), ([], "")])
 func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(iso: days).summary == summary) }
+
+@Test func whatIsLeftToDoIsCountedTheSameOnEveryScreen() {
+    let w = World(), link = Action.Link.project(w.project.id), cycle = DuoCycle(start: Day(iso: "2027-01-04")!)
+    let late = [action("late", on: thursday.adding(-2), link), action("later", on: thursday.adding(-1), link)]
+    let ahead = [action("today", .p2, link), action("soon", on: thursday.adding(3), link), action("in March", on: thursday.adding(40), link)]
+    var details = Action.Details()
+    details.waitingSince = thursday.adding(-4)
+    let waits = Action(title: try! Title("waits"), doDate: thursday.adding(-4), priority: .p2, link: link, details: details)
+    let cases: [([Action], next: String?, short: String, long: String)] = [
+        ([], nil, "", ""), ([ahead[0]], "today", "", ""), (ahead, "today", "+2", "and 2 more"),
+        (ahead + [late[0]], "today", "+2, 1 overdue", "and 2 more, 1 overdue"),
+        ([ahead[0]] + late, "today", "+2 overdue", "and 2 overdue"), ([late[0]], "late", "", ""),
+        (late, "late", "+1 overdue", "and 1 more overdue"), ([ahead[0], waits], "waits", "+1", "and 1 more"),
+    ]
+    for (actions, next, short, long) in cases {
+        let life = w.life(actions, goals: [w.run]), inProject = life.work(in: w.project)
+        #expect(CyclePlan(life, cycle).others[0].work == inProject, "DuoCycle has what the Project has")
+        #expect(inProject.next?.title.text == next)
+        #expect(inProject.rest(isShort: true).more + inProject.rest(isShort: true).overdue == short)
+        #expect(inProject.rest().more + inProject.rest().overdue == long)
+    }
+}
+@Test func aRoutineIsNoLongCountOfWhatIsLeft() {
+    let w = World(), routine = spanish(w, [1, 2, 3, 4, 5, 6, 7])
+    let missed = (1...3).map { action("missed", on: thursday.adding(-$0), Action.Link.routine(routine.id)) }
+    let work = routineLife(w, routine, missed).work(for: w.run)
+    #expect(work.next?.isExpected == true && work.rest().more.isEmpty)
+    #expect(work.rest().overdue == "and 1 overdue", "it has come again since the others")
+}
+@Test func aLaneKnowsWhatIsPlannedAfterTheDuoCycle() {
+    let w = World(), link = Action.Link.project(w.project.id), cycle = DuoCycle(start: Day(iso: "2027-01-04")!)
+    func warning(_ actions: Action...) -> String? { CyclePlan(w.life(actions, goals: [w.run]), cycle).others[0].warning }
+    let march = action("march", on: Day(iso: "2027-03-09")!, link)
+    #expect(warning() == "Nothing planned" && warning(march) == "Nothing before 9 Mar")
+    #expect(warning(action("now", .p2, link), march) == "Nothing from today to 9 Mar")
+}
 
 @Test func aLaneStartsWhenItsGoalWasCreated() {
     let w = World(), cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "Speak")])
@@ -949,7 +985,8 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
         action("Done", done: thursday, link), action("Low", .p3, link), action("High", .p1, link), action("Elsewhere"),
     ])
     #expect(life.planned(for: world.run).map(\.title.text) == ["High", "Low", "Next week"])
-    #expect(life.open(in: world.project).map(\.title.text) == ["Overdue", "High", "Low", "Next week"])
+    #expect(life.work(in: world.project).ahead.map(\.title.text) == ["High", "Low", "Next week"])
+    #expect(life.work(in: world.project).overdue.map(\.title.text) == ["Overdue"])
     #expect(life.planned(for: world.sleep).isEmpty)
 }
 
@@ -1026,7 +1063,7 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
     #expect(life.overdue.isEmpty)
     #expect(life.open(on: thursday).isEmpty)
     #expect(life.open(on: thursday.adding(1)).isEmpty)
-    #expect(life.open(in: w.project).isEmpty)
+    #expect(life.work(in: w.project).isEmpty)
     #expect(life.planned(for: w.run).isEmpty)
     #expect(life.gaps.contains(.stalledProject(w.project)))
     #expect(life.done(on: thursday).isEmpty)

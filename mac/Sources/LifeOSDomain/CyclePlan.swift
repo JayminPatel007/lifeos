@@ -15,9 +15,11 @@ public struct CyclePlan: Equatable, Sendable {
         public let start: Day
         /// Open Actions from today to the end of the DuoCycle, by day.
         public let planned: [Action]
+        /// All that is left to do for the Goal, also after the DuoCycle.
+        public let work: OpenWork
         /// Projects that are due inside the DuoCycle and not completed.
         public let targets: [Project]
-        /// "Nothing planned after 5 Feb", or `nil` when a Routine keeps coming.
+        /// "Nothing planned after 5 Feb", "Nothing from 5 Feb to 9 Mar", or `nil` when a Routine keeps coming.
         public let warning: String?
     }
     public struct PriorityRow: Equatable, Sendable {
@@ -33,10 +35,16 @@ public struct CyclePlan: Equatable, Sendable {
     public init(_ life: LifeData, _ cycle: DuoCycle) {
         let today = life.today, days = cycle.start...cycle.lastDay
         func lane(_ goal: Goal) -> Lane {
-            let planned = life.planned(for: goal).filter { days.contains($0.doDate) }
-            let warning = planned.last.map {
-                "Nothing planned after \($0.doDate == today ? "today" : $0.doDate.short)"
-            } ?? "Nothing planned"
+            let work = life.work(for: goal), planned = work.ahead.filter { days.contains($0.doDate) }
+            let last = planned.last.map { $0.doDate == today ? "today" : $0.doDate.short }
+            let later = work.ahead.first { $0.doDate > cycle.lastDay }?.doDate.short(today: today)
+            let warning =
+                switch (last, later) {
+                case (let last?, let later?): "Nothing from \(last) to \(later)"
+                case (let last?, nil): "Nothing planned after \(last)"
+                case (nil, let later?): "Nothing before \(later)"
+                case (nil, nil): "Nothing planned"
+                }
             let mondays = cycle.weekStarts.filter { $0 <= today }
             let weeks = mondays.enumerated().map { index, monday in
                 Lane.Week(index: index, done: life.done(for: goal, in: monday...monday.adding(6)))
@@ -46,11 +54,11 @@ public struct CyclePlan: Equatable, Sendable {
             return Lane(
                 goal: goal, hue: life.alignment.hue(of: goal), weeks: shown,
                 start: max(cycle.start, min(goal.createdOn, firstDone ?? goal.createdOn)),
-                planned: planned,
+                planned: planned, work: work,
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && !$0.isOver && days.contains($0.target)
                 },
-                warning: life.planned(for: goal).contains(where: \.isExpected) ? nil : warning)
+                warning: work.ahead.contains(where: \.isExpected) ? nil : warning)
         }
         priorities = cycle.priorities.enumerated().map { index, priority in
             PriorityRow(index: index, priority: priority, lane: life.alignment.goal(priority.goal).map(lane))

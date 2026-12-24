@@ -90,3 +90,15 @@ struct GutterLabel: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// How much there is to do beside the Action that is named, and how much of it is overdue.
+struct RestOfWork: View {
+    @Environment(\.theme) private var theme
+    let work: OpenWork
+    var isShort = false
+    var body: some View {
+        let rest = work.rest(isShort: isShort)
+        let (more, overdue) = (Text(rest.more).foregroundStyle(theme.text3), Text(rest.overdue).foregroundStyle(theme.attention))
+        if !(rest.more + rest.overdue).isEmpty { Text("\(more)\(overdue)").fixedSize() }
+    }
+}

@@ -66,6 +66,32 @@ public enum NextStep: Equatable, Sendable {
     }
 }
 
+/// The open Actions of a Project or a Goal, told apart in the one way that every screen counts them.
+public struct OpenWork: Equatable, Sendable {
+    /// By day: from today on, and what waits for someone else since before.
+    public let ahead: [Action]
+    /// By day. Their Do Date has passed, and they wait for no one.
+    public let overdue: [Action]
+
+    init(_ open: [Action], overdue: [Action]) {
+        let late = Set(overdue.map(\.id))
+        (self.overdue, ahead) = (open.filter { late.contains($0.id) }, open.filter { !late.contains($0.id) })
+    }
+    public var isEmpty: Bool { ahead.isEmpty && overdue.isEmpty }
+    /// The one to name.
+    public var next: Action? { ahead.first ?? overdue.first }
+    /// How many there are beside `next`. What a Routine will bring is not counted, because it keeps coming.
+    private var more: Int { ahead.count { !$0.isExpected && $0.id != next?.id } }
+    private var late: Int { overdue.count { $0.id != next?.id } }
+
+    /// What follows the name of `next`, such as "and 2 more" and ", 1 overdue". `isShort` has "+2" for the first.
+    public func rest(isShort: Bool = false) -> (more: String, overdue: String) {
+        let and = isShort ? "+" : "and "
+        let first = more == 0 ? "" : isShort ? "+\(more)" : "and \(more) more"
+        return (first, late == 0 ? "" : "\(more == 0 ? and : ", ")\(late)\(ahead.isEmpty && !isShort ? " more" : "") overdue")
+    }
+}
+
 /// What every screen shares: what serves what, and what there is to do.
 public struct LifeData: Equatable, Sendable {
     public let today: Day
@@ -196,11 +222,17 @@ public struct LifeData: Equatable, Sendable {
 
     /// Open Actions for `goal` from today on, by day. One that waits is a plan too, also after its Do Date.
     public func planned(for goal: Goal) -> [Action] {
-        (openByGoal[goal.id] ?? []).filter { $0.doDate >= today || $0.isWaiting }
+        (openByGoal[goal.id] ?? []).filter { !$0.isOverdue(on: today) }
     }
-    /// Open Actions of `project`, by day, overdue ones included.
-    public func open(in project: Project) -> [Action] {
-        openByProject[project.id] ?? []
+    /// What is left to do for `goal`.
+    public func work(for goal: Goal) -> OpenWork { listed(openByGoal[goal.id] ?? []) }
+    /// What is left to do in `project`.
+    public func work(in project: Project) -> OpenWork { listed(openByProject[project.id] ?? []) }
+    /// Without missed ones that no list shows, because their Routine has brought another since.
+    private func listed(_ open: [Action]) -> OpenWork {
+        let late = open.filter { $0.isOverdue(on: today) }, shown = late.filter { !hasComeAgain($0, by: today) }
+        let hidden = Set(late.map(\.id)).subtracting(shown.map(\.id))
+        return OpenWork(open.filter { !hidden.contains($0.id) }, overdue: shown)
     }
     /// The Action that `routine` has today, open or done.
     public func todaysAction(of routine: Routine) -> Action? {
@@ -278,7 +310,7 @@ public struct LifeData: Equatable, Sendable {
         let active = alignment.aspirations.filter(\.isActive)
         let goals = alignment.activeGoals
         let projects = alignment.projects.filter { project in
-            project.isActive && open(in: project).isEmpty
+            project.isActive && work(in: project).isEmpty
                 && alignment.goal(project.goal).flatMap(alignment.aspiration(of:))?.isActive == true
         }
         let dated =
@@ -315,7 +347,7 @@ public struct LifeData: Equatable, Sendable {
         let projects = alignment.projects.filter { $0.goal == goal.id }.sorted { $0.target < $1.target }
         let routines = alignment.routines.filter { $0.goal == goal.id }
         let active = projects.filter(\.isActive)
-        if let project = active.first(where: { open(in: $0).isEmpty }) ?? active.first { return .addAction(project) }
+        if let project = active.first(where: { work(in: $0).isEmpty }) ?? active.first { return .addAction(project) }
         if let project = projects.first(where: { $0.status == .planned }) { return .activate(project) }
         if let routine = routines.first(where: { $0.isActive && $0.days.isEmpty }) { return .setDays(routine) }
         if let project = projects.first(where: { $0.status == .onHold }) { return .activate(project) }

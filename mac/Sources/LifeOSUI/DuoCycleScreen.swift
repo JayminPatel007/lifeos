@@ -164,12 +164,11 @@ struct DuoCycleScreen: View {
         // The next Action gives way to the warning at its right.
         let start = min(today + 6, width - 330)
         HStack(spacing: 12) {
-            if let next = lane.planned.first {
+            if let next = lane.work.next {
                 HStack(spacing: 4) {
                     Text(next.title.text).lineLimit(1).truncationMode(.tail).help(next.title.text)
-                    if lane.planned.count > 1 {
-                        Text("and \(lane.planned.count - 1) more").foregroundStyle(theme.text3).fixedSize()
-                    }
+                        .foregroundStyle(next.isOverdue(on: store.today) ? theme.attention : theme.text)
+                    RestOfWork(work: lane.work)
                 }
             }
             Spacer(minLength: 0)

@@ -290,6 +290,8 @@ Other cases of the time strip:
 
 **When labels collide.** Each line has one row above it (next Action at the left, warning at the right) and one below it (targets). Cut the next Action's label with "…" where the warning begins. A Project that is late, or due too soon to leave room before its tick, has its date after the next Action, on the same row. When two targets on one row are too close, keep the earlier label and show the other on hover.
 
+**What is left to do.** DuoCycle and a Life Aspiration's screen count it in one way, so that a Project and its Goal never disagree. What is ahead is every open Action from today on, and every one that waits for someone else. What is overdue is counted apart, in `attention`, as on a Goal card. The first one ahead is named, or the first overdue one when nothing is ahead, and the counts are of the others. What a Routine will bring is not counted, because it keeps coming.
+
 **Dates that do not fit the calendar.**
 
 | Case | Drawing |
@@ -627,8 +629,8 @@ In each lane:
 
 - A circle per past week and this week, with the number of done Actions. Weeks that began before the Goal was created are left out, unless something was done for it.
 - A solid line from the day the Goal was created, or from the start of the DuoCycle, to the last planned Action, then dotted.
-- A hollow dot per planned Action. The first is named, then "and 3 more".
-- At the right, "Nothing planned after 5 Feb", or "Nothing planned". A Goal with an Active Routine that has days gets neither, because the Routine keeps coming.
+- A hollow dot per planned Action. The first is named, then what else is left to do: "and 2 more, 1 overdue".
+- At the right, "Nothing planned after 5 Feb", or "Nothing planned". With something planned after the DuoCycle, "Nothing from 5 Feb to 9 Mar" or "Nothing before 9 Mar". A Goal with an Active Routine that has days gets neither, because the Routine keeps coming.
 - Below the line, each Project target inside the DuoCycle, with its status if it is not active.
 
 **Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, and Life Aspirations with no active Goal. Each has one button that fixes it: **Add an Action** for a Project, the next step for a Goal (section 9.1), and **Add a Goal** or **Activate** for a Life Aspiration. The counts in Week, the tabs, and the Overview open this same list, with only what they count. Show three, earliest target first, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form with the start date fixed.
@@ -702,7 +704,7 @@ The first tab. It has no time strip.
 
 | Row | Drawing |
 |---|---|
-| Active Project with Actions | Solid to its last planned Action, then dotted to its target. Hollow dots for Actions, and the first one named with "+2" |
+| Active Project with Actions | Solid to its last planned Action, then dotted to its target. Hollow dots for Actions, and the first one named with what else is left to do, in short: "+2, 1 overdue" |
 | Active Project without | Dotted `attention` line, "No next Action", and **Add one** |
 | Active Routine | A dot for each day it is on until the end of the DuoCycle, and **Add today**. Once added, "Added for today" in `done`. When it has coming days, the dots run 13 above the middle of the row and the words are under them, so that no day is covered |
 | Active Routine of a Goal that is not active | Quiet, like a paused one, and with no **Add today**. "Starts with the Goal" before the Goal is active, and "Stopped with the Goal" after |

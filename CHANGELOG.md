@@ -36,6 +36,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- A Life Aspiration’s screen and **DuoCycle** count what is left to do in the same way, and name what is overdue: “and 2 more, 1 overdue”. Before, **DuoCycle** left out the overdue one, and what is planned after its eight weeks. ([#192])
 - **Week** keeps the Actions of a Goal that you completed or dropped, in a row that says “Completed, 7 done”. Before, the row went, and took what you did that week with it. A Goal that is not started has a row too in a week with Actions for it. ([#228])
 - When you complete an Action of a coming day, the app says “Done today. It is in today’s list.” Before, it said “Done on today” and did not say where the Action went. ([#180])
 - When you drop a Goal, its Projects that are not completed and its open Actions are dropped with it, and leave your day. Before, they stayed, and nothing said so. The app says how many went, and one **Undo ⌘Z** brings all of it back. `lifeos goal status <id> dropped` does the same, and names what went. ([#223])
@@ -310,6 +311,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#188]: https://github.com/JayminPatel007/lifeos/issues/188
 [#189]: https://github.com/JayminPatel007/lifeos/issues/189
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
+[#192]: https://github.com/JayminPatel007/lifeos/issues/192
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
 [#210]: https://github.com/JayminPatel007/lifeos/issues/210

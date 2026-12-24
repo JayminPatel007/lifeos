@@ -389,8 +389,8 @@ struct AspirationScreen: View {
                 guard !project.isOver else { continue }
                 let isLate = project.isActive && project.target < life.today
                 let end = calendar.x(max(project.target, life.today))
-                let planned = life.open(in: project).filter { $0.doDate >= life.today }
-                if project.isActive, life.open(in: project).isEmpty {
+                let work = life.work(in: project), planned = work.ahead.filter { $0.doDate >= life.today }
+                if project.isActive, work.isEmpty {
                     context.line(438, today, y: y, color)
                     var path = Path()
                     path.move(to: CGPoint(x: today + 8, y: y))
@@ -559,27 +559,28 @@ struct AspirationScreen: View {
                 let width = Fonts.width(date, 12.5)
                 // Left of its tick where the Goal's tick, or the edge, is too close.
                 let isLeft = (goalX > end && goalX - end < width + 10) || end + 5 + width > calendar.width
-                let open = life.open(in: project), planned = open.filter { $0.doDate >= life.today }
+                let work = life.work(in: project), rest = work.rest(isShort: true)
+                let planned = work.ahead.filter { $0.doDate >= life.today }
                 let start = planned.last.map { calendar.x($0.doDate) + 10 } ?? today + 14
                 let before = (isLeft ? end - width - 12 : end) - start - 8
                 // With no room before the tick, as when it is late, the date follows the next Action.
-                let follows = isLate || before < 70, text = isLate ? late(project.target, life.today) : date
+                let follows = isLate || before < 54 + Fonts.width(rest.more + rest.overdue, 12.5), text = isLate ? late(project.target, life.today) : date
                 let x = follows ? min(max(start, end + 8), calendar.width - Fonts.width(text, 12.5) - 144) : start
                 HStack(spacing: 0) {
                     if !project.isActive {
                         Text(project.status.name).foregroundStyle(theme.text3).patch(theme.panel)
-                    } else if open.isEmpty {
+                    } else if work.isEmpty {
                         HStack(spacing: 8) {
                             Text("No next Action").type(13.5).foregroundStyle(theme.attention)
                             TextButton(title: "Add one", name: "Add an Action to \(project.title)") {
                                 store.planAction(for: project)
                             }
                         }.fixedSize().patch(theme.panel)
-                    } else if let first = planned.first ?? open.first {
+                    } else if let first = work.next {
                         HStack(spacing: 4) {
                             Text(first.title.text).lineLimit(1).truncationMode(.tail)
                                 .foregroundStyle(first.isOverdue(on: life.today) ? theme.attention : theme.text)
-                            if open.count > 1 { Text("+\(open.count - 1)").foregroundStyle(theme.text3).fixedSize() }
+                            RestOfWork(work: work, isShort: true)
                         }
                         .help(first.title.text).patch(theme.panel)
                     }
