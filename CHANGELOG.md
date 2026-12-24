@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- A Goal and a Routine can start on a later day. The Goal becomes active by itself on it, also when LifeOS was closed that day, and nothing comes before it. `lifeos goal` and `lifeos routine` have `--starts` too. ([#204])
 - **Needs attention** and the weekly review name an active Routine that comes on no day by itself and was not done for four weeks, with **Set days**. `lifeos routine` shows the day a Routine was created. ([#197])
 - **Plan next week** in the weekly review leads there, and says how many Goals have nothing planned in it. ([#198])
 - The weekly review has **What you did**, the Actions you finished in the week, by Goal and with their days. ([#201])
@@ -343,6 +344,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#201]: https://github.com/JayminPatel007/lifeos/issues/201
 [#202]: https://github.com/JayminPatel007/lifeos/issues/202
 [#203]: https://github.com/JayminPatel007/lifeos/issues/203
+[#204]: https://github.com/JayminPatel007/lifeos/issues/204
 [#205]: https://github.com/JayminPatel007/lifeos/issues/205
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
 [#208]: https://github.com/JayminPatel007/lifeos/issues/208

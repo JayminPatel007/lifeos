@@ -17,7 +17,9 @@ service AlignmentService {
   rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
   // Changes a Goal's title, target, and aspiration, whatever its status. Its
   // Projects, Routines, and Topics stay with it. The last write wins.
-  // NOT_FOUND when the Goal or the aspiration is not stored.
+  // NOT_FOUND when the Goal or the aspiration is not stored. INVALID_ARGUMENT
+  // for a start after the target, and FAILED_PRECONDITION for another start
+  // on a Goal that is not NotStarted.
   rpc EditGoal(EditGoalRequest) returns (EditGoalResponse);
   // Names the Tracker that measures a Goal, whatever its status, or names
   // none when `tracker_id` is unset. An archived Tracker can be named too.
@@ -35,7 +37,8 @@ service AlignmentService {
   rpc EditProject(EditProjectRequest) returns (EditProjectResponse);
   // Changes a Goal's status. A change the Goal does not allow fails with
   // FAILED_PRECONDITION. Setting the current status succeeds and changes nothing.
-  // INVALID_ARGUMENT for DROPPED, which is what DropGoal does.
+  // INVALID_ARGUMENT for DROPPED, which is what DropGoal does. A Goal that
+  // becomes ACTIVE this way begins now, so its start is cleared.
   rpc SetGoalStatus(SetGoalStatusRequest) returns (SetGoalStatusResponse);
   // Drops a Goal that is NotStarted or Active, and returns what TakeBackDrop
   // needs. Each of its Projects that is Planned, Active, or On hold is dropped
@@ -75,7 +78,7 @@ service AlignmentService {
   rpc SetPillars(SetPillarsRequest) returns (SetPillarsResponse);
   // Stores an Active Routine. NOT_FOUND when the Goal is not stored.
   rpc CreateRoutine(CreateRoutineRequest) returns (CreateRoutineResponse);
-  // Changes a Routine's title and days. The last write wins, and Actions
+  // Changes a Routine's title, days, and start. The last write wins, and Actions
   // that are already stored stay as they are. NOT_FOUND when the Routine is
   // not stored.
   rpc EditRoutine(EditRoutineRequest) returns (EditRoutineResponse);
@@ -137,6 +140,9 @@ message Goal {
   // What the Tracker's latest value counts toward, as exact decimal text such
   // as "20". Unset for none.
   optional string number_to_reach = 9;
+  // The day PlanRoutines makes a NotStarted Goal Active. It stays after that.
+  // Unset for a Goal that waits to be activated, or was activated by hand.
+  optional string starts_on = 10;
 }
 
 message Project {
@@ -166,6 +172,8 @@ message CreateGoalRequest {
   // Today, in the client's calendar. A retry may send another day: the
   // stored one stays.
   string created_on = 5;
+  // As in Goal. INVALID_ARGUMENT after `target`.
+  optional string starts_on = 6;
 }
 
 message CreateGoalResponse {
@@ -177,6 +185,8 @@ message EditGoalRequest {
   string aspiration_id = 2;
   string title = 3;
   string target = 4;
+  // As in Goal. Unset for none.
+  optional string starts_on = 5;
 }
 
 message EditGoalResponse {
@@ -377,6 +387,8 @@ message Routine {
   optional uint32 month_day = 6;
   // The day it was created, as the client's calendar had it.
   string created_on = 7;
+  // It brings nothing by itself before this day, or before its Goal is Active.
+  optional string starts_on = 8;
 }
 
 message CreateRoutineRequest {
@@ -390,6 +402,8 @@ message CreateRoutineRequest {
   // Today, in the client's calendar. A retry may send another day: the
   // stored one stays.
   string created_on = 6;
+  // As in Routine.
+  optional string starts_on = 7;
 }
 
 message CreateRoutineResponse {
@@ -404,6 +418,8 @@ message EditRoutineRequest {
   // As in Routine. INVALID_ARGUMENT together with `weekdays`. When both are
   // unset, the Routine comes on no day by itself.
   optional uint32 month_day = 4;
+  // As in Routine. Unset for none.
+  optional string starts_on = 5;
 }
 
 message EditRoutineResponse {

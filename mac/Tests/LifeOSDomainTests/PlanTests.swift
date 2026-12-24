@@ -379,7 +379,7 @@ private struct World {
             today: thursday,
             alignment: Alignment(aspirations: [w.health], goals: [goal], projects: [], routines: [routine]),
             actions: actions(routine))
-        #expect(life.planned(of: routine).filter(\.isExpected).isEmpty == !life.alignment.isRunning(routine))
+        #expect(life.planned(of: routine).filter(\.isExpected).isEmpty == !life.alignment.isRunning(routine, on: thursday.adding(1)))
         return (life.state(of: routine), AspirationPlan(life, w.health).goals[0].isActive(.routine(routine)))
     }
     #expect(state(.active) == (.notAdded, true))
@@ -952,6 +952,56 @@ private func routineLife(_ w: World, _ routine: Routine, _ actions: [Action] = [
     #expect(routineLife(w, spanish(w, [1, 4], .paused)).actions.isEmpty)
     #expect(routineLife(w, spanish(w, [])).actions.isEmpty)
 }
+@Test func nothingIsExpectedBeforeAStart() {
+    let w = World(), monday = Day(iso: "2027-02-01")!, march = Day(iso: "2027-03-01")!
+    func life(_ status: Goal.Status, goal: Day? = nil, routine own: Day? = nil) -> (LifeData, Routine) {
+        let goal = Goal(
+            id: w.run.id, aspiration: w.health.id, title: "Spanish", target: w.run.target, status: status, createdOn: thursday,
+            startsOn: goal)
+        let routine = Routine(
+            id: RecordID(), goal: goal.id, title: "Lesson", status: .active, days: .weekly(Weekdays(iso: [1])), startsOn: own,
+            createdOn: thursday)
+        return (w.life(goals: [goal], routines: [routine]), routine)
+    }
+    func first(_ life: LifeData) -> Day? { life.actions.map(\.doDate).min() }
+    let (running, _) = life(.active)
+    #expect(first(running) == monday)
+    let (later, itself) = life(.active, routine: march)
+    #expect(first(later) == march)
+    #expect(later.state(of: itself).text == "Starts 1 Mar")
+    let (waiting, lesson) = life(.notStarted, goal: march)
+    #expect(first(waiting) == march)
+    #expect(waiting.state(of: lesson) == .starts(march))
+    #expect(first(life(.notStarted, goal: monday, routine: march).0) == march, "the later of the two")
+    #expect(first(life(.notStarted).0) == nil)
+    #expect(first(life(.dropped, goal: march).0) == nil)
+    let (begun, _) = life(.active, goal: thursday.adding(-3), routine: thursday.adding(-1))
+    #expect(first(begun) == monday)
+}
+
+@Test func aGoalThatStartsLaterSaysWhen() {
+    let w = World(), march = Day(iso: "2027-03-01")!
+    let spanish = Goal(
+        id: RecordID(), aspiration: w.home.id, title: "Spanish", target: Day(iso: "2027-09-30")!, status: .notStarted, createdOn: thursday,
+        startsOn: march)
+    let sooner = Goal(
+        id: RecordID(), aspiration: w.home.id, title: "Paint", target: Day(iso: "2027-04-30")!, status: .notStarted, createdOn: thursday)
+    let lesson = Routine(
+        id: RecordID(), goal: spanish.id, title: "Lesson", status: .active, days: .weekly(Weekdays(iso: [1])), createdOn: thursday)
+    let life = w.life(goals: [w.run, sooner, spanish], routines: [lesson])
+    #expect(life.gaps(.aspiration(w.home.id)).map(\.reason) == ["Starts 1 Mar: Spanish"], "it begins before one with no day")
+    let cycle = DuoCycle(start: march, priorities: [.init(title: "Speak", goal: spanish.id)])
+    let lane = CyclePlan(life, cycle).priorities[0].lane
+    #expect(lane?.warning == "Starts 1 Mar" && lane?.start == march)
+    let mark = YearPlan(life, year: 2027).rows.flatMap(\.marks).first { $0.goal == spanish }
+    #expect(mark?.shape == .outline(from: march, to: spanish.target))
+    #expect(mark?.label.hasPrefix("30 Sep, Starts 1 Mar") == true)
+    let week = WeekPlan(
+        WeekSnapshot(life: life, monday: march, review: WeeklyReview(week: march), days: Array(repeating: .init(), count: 7), trackers: []))
+    let row = week.rows.first { if case .goal(let goal, _, _) = $0.kind { goal == spanish } else { false } }
+    #expect(row?.status == "Starts 1 Mar, 1 planned" && row?.needsAttention == false)
+}
+
 @Test func aGoalWithARoutineOnItsDaysIsPlannedToTheEndOfTheDuoCycle() {
     let w = World(), cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "Speak", goal: w.run.id)])
     func warning(_ routine: Routine, _ actions: [Action] = []) -> String? {

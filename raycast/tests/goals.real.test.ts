@@ -60,7 +60,8 @@ async function read(id: string): Promise<OpenAction> {
 }
 
 test("a Goal, its Project, and its Routine come back as they were sent", async () => {
-  const fields = { title: ODD_TITLE, aspirationId: ASPIRATION, target: "2027-06-30" };
+  const starts = "2027-03-01";
+  const fields = { title: ODD_TITLE, aspirationId: ASPIRATION, target: "2027-06-30", starts };
   valueOf(await lifeos.addGoal(GOAL, fields));
   valueOf(await lifeos.addGoal(GOAL, fields));
   const project = { title: `-- ${ODD_TITLE}`, target: "2027-03-31" };
@@ -68,17 +69,24 @@ test("a Goal, its Project, and its Routine come back as they were sent", async (
   valueOf(await lifeos.addProject(PROJECT, GOAL, project));
   const routine = randomUUID();
   const when: RoutineDays = { days: ["wed", "fri"], month_day: null };
-  valueOf(await lifeos.addRoutine(routine, GOAL, { title: ODD_TITLE, when }));
+  valueOf(await lifeos.addRoutine(routine, GOAL, { title: ODD_TITLE, when, starts }));
 
   const goal = {
     id: GOAL,
     title: ODD_TITLE,
     status: "not-started",
     target: "2027-06-30",
+    starts_on: starts,
     aspiration: { id: ASPIRATION, title: "Health" },
   };
   assert.deepEqual(valueOf(await lifeos.goals()), [goal]);
-  const shownRoutine = { id: routine, title: ODD_TITLE, status: "active", ...when };
+  const shownRoutine = {
+    id: routine,
+    title: ODD_TITLE,
+    status: "active",
+    starts_on: starts,
+    ...when,
+  };
   assert.deepEqual(valueOf(await lifeos.goal(GOAL)), {
     ...goal,
     topics: [],
@@ -115,10 +123,14 @@ test("an edit of one field leaves the others", async () => {
   assert.deepEqual(await goal(), { ...before, title: "--target" });
   valueOf(await lifeos.editGoal(GOAL, { target: "2027-07-31" }));
   valueOf(await lifeos.editGoal(GOAL, { aspirationId: OTHER_ASPIRATION }));
+  valueOf(await lifeos.editGoal(GOAL, { starts: "2027-04-01" }));
+  assert.equal((await goal()).starts_on, "2027-04-01");
+  valueOf(await lifeos.editGoal(GOAL, { starts: null }));
   assert.deepEqual(await goal(), {
     ...before,
     title: "--target",
     target: "2027-07-31",
+    starts_on: null,
     aspiration: { id: OTHER_ASPIRATION, title: "Work" },
   });
 
@@ -130,8 +142,11 @@ test("an edit of one field leaves the others", async () => {
     { ...project, title: "Build a base", target: "2027-04-30" },
   ]);
 
-  const [routine] = before.routines;
-  assert.ok(routine);
+  const [started] = before.routines;
+  assert.ok(started);
+  valueOf(await lifeos.editRoutine(started.id, { starts: null }));
+  const routine = { ...started, starts_on: null };
+  assert.deepEqual((await goal()).routines, [routine]);
   valueOf(await lifeos.editRoutine(routine.id, { title: "-Run" }));
   assert.deepEqual((await goal()).routines, [{ ...routine, title: "-Run" }]);
   for (const when of [

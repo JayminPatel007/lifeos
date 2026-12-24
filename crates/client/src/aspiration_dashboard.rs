@@ -638,6 +638,7 @@ impl Dashboard {
                             goal,
                             title,
                             RoutineDays::NONE,
+                            None,
                             today,
                         );
                         self.saving_routines.push(routine.clone());

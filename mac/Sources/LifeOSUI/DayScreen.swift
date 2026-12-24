@@ -175,7 +175,7 @@ struct DayScreen: View {
             }
             ForEach(plan.withoutGoal) { aspiration in
                 GoalCardBox(
-                    small: aspiration.title, title: "", status: alignment.missingGoal(of: aspiration.id), hue: nil, isDry: true
+                    small: aspiration.title, title: "", status: alignment.missingGoal(of: aspiration.id, today: store.today), hue: nil, isDry: true
                 ) { GoalStarter(store: store, alignment: alignment, aspiration: aspiration) }
                 .frame(height: DayLayout.shortCardHeight)
             }

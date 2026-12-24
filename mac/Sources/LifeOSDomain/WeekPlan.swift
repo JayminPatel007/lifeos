@@ -227,7 +227,7 @@ public struct WeekPlan: Equatable, Sendable {
             for goal in goals {
                 let isUnderWay = goal.isActive && aspiration.isActive
                 let row = row(
-                    .goal(goal, aspiration, hue), state: goal.isActive ? nil : goal.status.name, needsPlan: isUnderWay
+                    .goal(goal, aspiration, hue), state: goal.isActive ? nil : goal.state(today: today), needsPlan: isUnderWay
                 ) { life.serves($0, goal) }
                 // What was done for another one, or is still open, belongs to the week all the same.
                 if isUnderWay || !row.cells.allSatisfy(\.isEmpty) { rows.append(row) }

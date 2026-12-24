@@ -11,7 +11,7 @@ public struct CyclePlan: Equatable, Sendable {
         /// Up to this week. The ones that began before the Goal was created
         /// are left out, unless something was done for it.
         public let weeks: [Week]
-        /// Where the line begins: the day the Goal was created, or its first week above.
+        /// Where the line begins: the day the Goal was created or starts, or its first week above.
         public let start: Day
         /// Open Actions from today to the end of the DuoCycle, by day.
         public let planned: [Action]
@@ -20,7 +20,7 @@ public struct CyclePlan: Equatable, Sendable {
         /// Projects that are due inside the DuoCycle and not completed.
         public let targets: [Project]
         /// "Nothing planned after 5 Feb", "Nothing from 5 Feb to 9 Mar", or `nil` when a Routine keeps coming.
-        /// "Not started" for such a Goal, whatever is planned, because that comes first.
+        /// "Not started" or "Starts 1 Mar" for such a Goal, whatever is planned, because that comes first.
         public let warning: String?
         /// How close the Goal is to its number, such as "8 of 20".
         public let progress: String?
@@ -52,17 +52,17 @@ public struct CyclePlan: Equatable, Sendable {
             let weeks = mondays.enumerated().map { index, monday in
                 Lane.Week(index: index, done: life.done(for: goal, in: monday...monday.adding(6)))
             }
-            let shown = weeks.filter { $0.done > 0 || mondays[$0.index] >= goal.createdOn }
+            let shown = weeks.filter { $0.done > 0 || mondays[$0.index] >= goal.begins }
             let firstDone = weeks.first { $0.done > 0 }.map { mondays[$0.index] }
             return Lane(
                 goal: goal, hue: life.alignment.hue(of: goal), weeks: shown,
-                start: max(cycle.start, min(goal.createdOn, firstDone ?? goal.createdOn)),
+                start: max(cycle.start, min(goal.begins, firstDone ?? goal.begins)),
                 planned: planned, work: work,
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && !$0.isOver && days.contains($0.target)
                 },
                 warning: goal.status == .notStarted
-                    ? goal.status.name : work.ahead.contains(where: \.isExpected) ? nil : warning,
+                    ? goal.state(today: today) : work.ahead.contains(where: \.isExpected) ? nil : warning,
                 progress: life.progress(of: goal, in: life.recentTrackers))
         }
         priorities = cycle.priorities.enumerated().map { index, priority in
@@ -110,14 +110,14 @@ public struct YearPlan: Equatable, Sendable {
             guard let hue = life.alignment.hue(of: aspiration.id) else { return nil }
             let goals = life.alignment.goals.filter { $0.aspiration == aspiration.id }
             let marks = goals.sorted { ($0.status, $0.target) < ($1.status, $1.target) }.compactMap { goal -> Mark? in
-                let from = max(today, first), to = min(goal.target, last)
+                let from = max(today, first, goal.isActive ? first : goal.startsOn ?? first), to = min(goal.target, last)
                 switch goal.status {
                 case .dropped: return nil
                 case .completed:
                     guard goal.target.year == year else { return nil }
                     return Mark(goal: goal, shape: .check(goal.target), label: "Completed")
                 case .active, .notStarted:
-                    guard today <= last, goal.target >= first else { return nil }
+                    guard today <= last, goal.target >= first, goal.isActive || goal.startsOn ?? first <= last else { return nil }
                     if goal.target < today {
                         return Mark(goal: goal, shape: .late(today), label: late(goal.target, today))
                     }
@@ -126,7 +126,7 @@ public struct YearPlan: Equatable, Sendable {
                         life.duoCycle.map { goal.target <= $0.lastDay } == true
                         ? "during this DuoCycle"
                         : more > 0 ? "after \(more) more DuoCycle\(more == 1 ? "" : "s")" : "during the next DuoCycle"
-                    let status = goal.isActive ? "" : ", Not started"
+                    let status = goal.isActive ? "" : ", \(goal.state(today: today))"
                     return Mark(
                         goal: goal, shape: goal.isActive ? .ribbon(from: from, to: to) : .outline(from: from, to: to),
                         label: "\(goal.target.short(today: today))\(status), \(when)")
@@ -136,7 +136,7 @@ public struct YearPlan: Equatable, Sendable {
             return Row(
                 aspiration: aspiration, hue: hue, marks: marks,
                 status: active == 0
-                    ? life.alignment.missingGoal(of: aspiration.id) : "\(active) active\(completed > 0 ? ", \(completed) completed" : "")",
+                    ? life.alignment.missingGoal(of: aspiration.id, today: today) : "\(active) active\(completed > 0 ? ", \(completed) completed" : "")",
                 needsAttention: active == 0)
         }
         var slots = life.duoCycles.filter { $0.start.year == year }.map { cycle in

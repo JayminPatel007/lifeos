@@ -231,9 +231,9 @@ public struct LifeData: Equatable, Sendable {
                 if case .routine(let id) = action.link, !action.isDropped { Slot(routine: id, day: action.doDate) } else { nil }
             })
         let days = (1...182).map(today.adding)
-        return alignment.routines.filter { !$0.days.isEmpty && alignment.isRunning($0) }
+        return alignment.routines.filter { !$0.days.isEmpty }
             .flatMap { routine in
-                days.filter { routine.days.includes($0) && !taken.contains(Slot(routine: routine.id, day: $0)) }
+                days.filter { routine.days.includes($0) && alignment.isRunning(routine, on: $0) && !taken.contains(Slot(routine: routine.id, day: $0)) }
                     .compactMap { Action(expectedOf: routine, on: $0) }
             }
     }
@@ -278,6 +278,8 @@ public struct LifeData: Equatable, Sendable {
         case paused
         /// It stands still, because its Goal is not active.
         case waiting(Goal.Status)
+        /// It comes from that day on.
+        case starts(Day)
         case notAdded, added, done
 
         /// What the calendar says. `nil` when an Action can be added.
@@ -286,6 +288,7 @@ public struct LifeData: Equatable, Sendable {
             case .paused: "Paused"
             case .waiting(.notStarted): "Starts with the Goal"
             case .waiting: "Stopped with the Goal"
+            case .starts(let day): "Starts \(day.short)"
             case .notAdded: nil
             case .added: "Added for today"
             case .done: "Done today"
@@ -294,7 +297,12 @@ public struct LifeData: Equatable, Sendable {
     }
     public func state(of routine: Routine) -> RoutineState {
         if !routine.isActive { return .paused }
-        if let goal = alignment.goal(routine.goal), !goal.isActive { return .waiting(goal.status) }
+        let goal = alignment.goal(routine.goal), own = routine.startsOn ?? today
+        if let goal, !goal.isActive {
+            guard goal.status == .notStarted, let start = goal.startsOn else { return .waiting(goal.status) }
+            return .starts(max(start, own))
+        }
+        if own > today { return .starts(own) }
         return todaysAction(of: routine).map { $0.isDone ? .done : .added } ?? .notAdded
     }
 
@@ -374,13 +382,14 @@ public struct LifeData: Equatable, Sendable {
                 return .idleRoutine(routine, reason: last.map { "Not done since \($0.short(today: today))" } ?? "Never done")
             }
             + active.filter { a in !goals.contains { $0.aspiration == a.id } }.map {
-                Gap.aspirationWithoutGoal($0, reason: alignment.missingGoal(of: $0.id))
+                Gap.aspirationWithoutGoal($0, reason: alignment.missingGoal(of: $0.id, today: today))
             }
     }
 
     /// Whether `routine` waits to be added by hand, and was not for four weeks. A newer one had no time to be.
     private func isIdle(_ routine: Routine) -> Bool {
-        let since = max(routine.createdOn, lastDone(of: routine)?.completedOn ?? routine.createdOn)
+        let begins = [routine.createdOn, routine.startsOn, alignment.goal(routine.goal)?.startsOn, lastDone(of: routine)?.completedOn]
+        let since = begins.compactMap { $0 }.max()!
         return routine.isActive && routine.days.isEmpty && since <= today.adding(-7 * RecentTrackers.weeks)
             && !actions.contains { $0.isOpen && $0.link == .routine(routine.id) }
     }

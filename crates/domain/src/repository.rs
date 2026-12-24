@@ -228,7 +228,7 @@ pub trait GoalRepository {
     /// Stores a new Goal, which has no Topics yet.
     fn insert(&self, goal: &Goal) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
 
-    /// Stores `goal`'s status only if the stored status is still `loaded`,
+    /// Stores `goal`'s status and start only if the stored status is still `loaded`,
     /// the one it was loaded with. Returns `false` and changes nothing when
     /// another write got there first.
     fn save_status(
@@ -237,7 +237,7 @@ pub trait GoalRepository {
         loaded: GoalStatus,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
-    /// Stores `goal`'s aspiration, title and target. The last save wins.
+    /// Stores `goal`'s aspiration, title, target and start. The last save wins.
     /// Returns `false` and changes nothing when the aspiration is not stored.
     fn save_details(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
@@ -377,7 +377,7 @@ pub trait RoutineRepository {
         routine: &Routine,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
-    /// Stores `routine`'s title and days. The last save wins.
+    /// Stores `routine`'s title, days and start. The last save wins.
     fn save_details(
         &self,
         routine: &Routine,
@@ -388,11 +388,6 @@ pub trait RoutineRepository {
         &self,
         routine: &Routine,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
-
-    /// Every Routine with the status of its Goal, in creation order.
-    fn list_with_goal_status(
-        &self,
-    ) -> impl Future<Output = Result<Vec<(Routine, GoalStatus)>, Self::Error>> + Send;
 
     /// The Routines of every Goal under `aspiration`.
     fn list_for_aspiration(

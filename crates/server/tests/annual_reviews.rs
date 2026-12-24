@@ -628,6 +628,7 @@ async fn create_goal(c: &mut Clients, aspiration: &str, title: &str, target: &st
             title: title.into(),
             target: target.into(),
             created_on: "2027-01-04".into(),
+            starts_on: None,
         })
         .await
         .expect("CreateGoal");

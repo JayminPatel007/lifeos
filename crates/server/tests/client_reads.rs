@@ -106,6 +106,7 @@ async fn list_project_actions_has_every_action_of_one_project() {
         title: "Run".into(),
         target: "2027-06-30".into(),
         created_on: "2027-01-04".into(),
+        starts_on: None,
     };
     alignment.create_goal(goal).await.unwrap();
     for project in [&project, &other] {
@@ -182,6 +183,7 @@ async fn list_alignment_has_every_aspiration_and_what_is_under_it() {
                 title: format!("{aspiration} goal"),
                 target: target.into(),
                 created_on: "2027-01-04".into(),
+                starts_on: None,
             })
             .await
             .expect("CreateGoal succeeds");
@@ -202,6 +204,7 @@ async fn list_alignment_has_every_aspiration_and_what_is_under_it() {
                 weekdays: vec![],
                 month_day: None,
                 created_on: "2027-01-04".into(),
+                starts_on: None,
             })
             .await
             .expect("CreateRoutine succeeds");

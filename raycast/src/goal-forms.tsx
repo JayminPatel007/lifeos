@@ -21,29 +21,43 @@ export function GoalForm({
   const create = useCreate();
   const { data: aspirations, isLoading } = usePromise(lifeos.aspirations);
   const choices = aspirations?.ok ? aspirations.value : goal && [goal.aspiration];
+  const canStart = !goal || goal.status === "not-started";
 
   const { handleSubmit, itemProps } = useForm<{
     title: string;
     aspirationId: string;
     target: Date | null;
+    starts: Date | null;
   }>({
     initialValues: {
       title: goal?.title ?? "",
       aspirationId: goal?.aspiration.id ?? aspirationId,
       target: goal && dateOf(goal.target),
+      starts: goal?.starts_on ? dateOf(goal.starts_on) : null,
     },
     validation: {
       title: titleProblem,
       aspirationId: FormValidation.Required,
       target: FormValidation.Required,
     },
-    async onSubmit({ title, aspirationId, target }) {
+    async onSubmit({ title, aspirationId, target, starts }) {
       if (!target) return;
-      const fields = { title: title.trim(), aspirationId, target: isoDate(target) };
+      const fields = {
+        title: title.trim(),
+        aspirationId,
+        target: isoDate(target),
+        // Without the field, the start of a Goal that has begun stays.
+        starts: canStart ? starts && isoDate(starts) : goal.starts_on,
+      };
       const saved = goal
         ? await saveEdit(
             title,
-            { title: goal.title, aspirationId: goal.aspiration.id, target: goal.target },
+            {
+              title: goal.title,
+              aspirationId: goal.aspiration.id,
+              target: goal.target,
+              starts: goal.starts_on,
+            },
             fields,
             (changes) => lifeos.editGoal(goal.id, changes),
           )
@@ -75,6 +89,14 @@ export function GoalForm({
         <Form.Description text="A Goal needs a Life Aspiration. Add the first one in the LifeOS app." />
       )}
       <Form.DatePicker title="Target" type={Form.DatePicker.Type.Date} {...itemProps.target} />
+      {canStart && (
+        <Form.DatePicker
+          title="Starts"
+          info="It becomes active by itself on this day. Without one, you activate it."
+          type={Form.DatePicker.Type.Date}
+          {...itemProps.starts}
+        />
+      )}
     </EditForm>
   );
 }
@@ -145,23 +167,26 @@ export function RoutineForm({
     goalId: string;
     monthDay: string;
     days: string[];
+    starts: Date | null;
   }>({
     initialValues: {
       title: routine?.title ?? "",
       goalId,
       monthDay: routine?.month_day?.toString() ?? "",
       days: routine?.days ?? [],
+      starts: routine?.starts_on ? dateOf(routine.starts_on) : null,
     },
     validation: {
       title: titleProblem,
       goalId: (chosen) => (asksForGoal && !chosen ? "A Routine needs a Goal" : undefined),
     },
-    async onSubmit({ title, goalId: chosen, monthDay, days }) {
+    async onSubmit({ title, goalId: chosen, monthDay, days, starts }) {
       const fields = {
         title: title.trim(),
         when: monthDay
           ? { days: [], month_day: Number(monthDay) }
           : { days: WEEKDAYS.filter((day) => days.includes(day)), month_day: null },
+        starts: starts && isoDate(starts),
       };
       const saved = routine
         ? await saveEdit(
@@ -169,6 +194,7 @@ export function RoutineForm({
             {
               title: routine.title,
               when: { days: routine.days, month_day: routine.month_day },
+              starts: routine.starts_on,
             },
             fields,
             (changes) => lifeos.editRoutine(routine.id, changes),
@@ -225,6 +251,12 @@ export function RoutineForm({
           ))}
         </Form.TagPicker>
       )}
+      <Form.DatePicker
+        title="Starts"
+        info="It brings nothing by itself before this day."
+        type={Form.DatePicker.Type.Date}
+        {...itemProps.starts}
+      />
     </EditForm>
   );
 }

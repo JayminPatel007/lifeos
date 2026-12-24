@@ -312,6 +312,7 @@ async fn seed_year(url: &str) -> Seeded {
                     title: format!("Seeded Goal {a}.{g}"),
                     target: "2027-12-31".into(),
                     created_on: "2027-01-04".into(),
+                    starts_on: None,
                 })
                 .await
                 .expect("seed CreateGoal");

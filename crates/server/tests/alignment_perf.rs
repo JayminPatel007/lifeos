@@ -70,6 +70,7 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
                 title: format!("Seeded Goal {g}"),
                 target: format!("2027-{:02}-{:02}", g % 12 + 1, g % 28 + 1),
                 created_on: "2027-01-04".into(),
+                starts_on: None,
             })
             .await
             .expect("seed CreateGoal");
@@ -102,6 +103,7 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
                     weekdays: vec![],
                     month_day: None,
                     created_on: "2027-01-04".into(),
+                    starts_on: None,
                 })
                 .await
                 .expect("seed CreateRoutine");

@@ -137,6 +137,7 @@ pub async fn create_projects(addr: SocketAddr, titles: &[&str]) -> Vec<String> {
             title: "Run a 10K".into(),
             target: "2027-06-30".into(),
             created_on: "2027-01-04".into(),
+            starts_on: None,
         })
         .await
         .expect("CreateGoal succeeds");

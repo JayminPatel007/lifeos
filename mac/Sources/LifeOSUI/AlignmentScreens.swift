@@ -408,7 +408,7 @@ struct AspirationScreen: View {
                     context.tick(end, y - 8, y + 8, isLate ? theme.attention : color)
                 }
             case .routine(let routine):
-                guard isActive else {
+                guard isActive || !dots(of: routine, life, calendar).isEmpty else {
                     if isLive { context.line(438, target, y: y, color, dotted: true) }
                     continue
                 }
@@ -449,6 +449,8 @@ struct AspirationScreen: View {
             ? "Nothing planned"
             : goal.status == .completed || goal.status == .dropped
             ? goal.status.name
+            : height > 40 && goal.status == .notStarted && goal.startsOn != nil
+            ? goal.state(today: life.today)
             : height > 40
                 ? goal.target < life.today
                     ? late(goal.target, life.today)
@@ -654,7 +656,7 @@ struct AspirationScreen: View {
                         Verb(title: "Add routine") { store.dialog = .routine(goal, editing: nil) },
                     ]
                     details(
-                        goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
+                        goal.title, "Goal, \(goal.state(today: life.today)), target \(goal.target.short(today: life.today))",
                         [life.measure(of: goal, in: life.recentTrackers), lastDone(life.lastDone(for: goal), life)],
                         plan + [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
                     ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
@@ -723,8 +725,10 @@ struct AspirationScreen: View {
     private func save(_ id: UUID, _ work: @escaping AppStore.Work) { Task { await store.change(id, work) } }
 
     private func routineState(_ state: LifeData.RoutineState) -> String {
-        if case .waiting = state, let text = state.text { text.prefix(1).lowercased() + text.dropFirst() } else {
-            state == .paused ? "Paused" : "Active"
+        switch state {
+        case .waiting, .starts: state.text.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? ""
+        case .paused: "Paused"
+        case .notAdded, .added, .done: "Active"
         }
     }
 

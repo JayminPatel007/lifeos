@@ -16,7 +16,7 @@ macro_rules! goal_columns {
     () => {
         "g.id, g.aspiration_id, g.title, g.target, g.status, \
          ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id \
-         ORDER BY l.topic_id), g.created_on, g.tracker_id, g.reach_hundredths"
+         ORDER BY l.topic_id), g.created_on, g.tracker_id, g.reach_hundredths, g.starts_on"
     };
 }
 
@@ -72,6 +72,7 @@ type GoalRow = (
     NaiveDate,
     Option<Uuid>,
     Option<i64>,
+    Option<NaiveDate>,
 );
 
 impl PgAspirations {
@@ -134,18 +135,20 @@ impl LifeAspirationRepository for PgAspirations {
     }
 }
 
-/// Stores the status over the one that is still `loaded`. `false` when it is not.
+/// Stores the status and the start over the one that is still `loaded`. `false` when it is not.
 pub async fn store_goal_status(
     executor: impl PgExecutor<'_>,
     goal: &Goal,
     loaded: GoalStatus,
 ) -> Result<bool, sqlx::Error> {
-    let result = sqlx::query("UPDATE goals SET status = $2 WHERE id = $1 AND status = $3")
-        .bind(Uuid::from(goal.id()))
-        .bind(goal_status_column(goal.status()))
-        .bind(goal_status_column(loaded))
-        .execute(executor)
-        .await?;
+    let result =
+        sqlx::query("UPDATE goals SET status = $2, starts_on = $4 WHERE id = $1 AND status = $3")
+            .bind(Uuid::from(goal.id()))
+            .bind(goal_status_column(goal.status()))
+            .bind(goal_status_column(loaded))
+            .bind(goal.starts_on())
+            .execute(executor)
+            .await?;
     Ok(result.rows_affected() == 1)
 }
 
@@ -168,8 +171,8 @@ impl GoalRepository for PgGoals {
         debug_assert!(goal.topics().is_empty(), "a new Goal has no Topics");
         debug_assert!(goal.measure().is_none(), "a new Goal has no Tracker");
         let result = sqlx::query(
-            "INSERT INTO goals (id, aspiration_id, title, target, status, created_on) \
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO goals (id, aspiration_id, title, target, status, created_on, starts_on) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(goal.id()))
         .bind(Uuid::from(goal.aspiration()))
@@ -177,6 +180,7 @@ impl GoalRepository for PgGoals {
         .bind(goal.target())
         .bind(goal_status_column(goal.status()))
         .bind(goal.created_on())
+        .bind(goal.starts_on())
         .execute(&self.pool)
         .await;
         child_insert(result)
@@ -188,12 +192,13 @@ impl GoalRepository for PgGoals {
 
     async fn save_details(&self, goal: &Goal) -> Result<bool, DbError> {
         let result = sqlx::query(
-            "UPDATE goals SET aspiration_id = $2, title = $3, target = $4 WHERE id = $1",
+            "UPDATE goals SET aspiration_id = $2, title = $3, target = $4, starts_on = $5 WHERE id = $1",
         )
         .bind(Uuid::from(goal.id()))
         .bind(Uuid::from(goal.aspiration()))
         .bind(goal.title().as_str())
         .bind(goal.target())
+        .bind(goal.starts_on())
         .execute(&self.pool)
         .await;
         parent_stored(result)
@@ -457,13 +462,13 @@ impl PgRoutines {
 /// The columns of a `RoutineRow` for the Routine `r`.
 macro_rules! routine_columns {
     () => {
-        "r.id, r.goal_id, r.title, r.status, r.weekdays, r.month_day, r.created_on, \
-         r.planned_through"
+        "r.id, r.goal_id, r.title, r.status, r.weekdays, r.month_day, r.starts_on, \
+         r.created_on, r.planned_through"
     };
 }
 
 /// A Routine's row: id, goal id, title, status, days of the week, day of the
-/// month, day of creation, last planned day.
+/// month, start, day of creation, last planned day.
 type RoutineRow = (
     Uuid,
     Uuid,
@@ -471,6 +476,7 @@ type RoutineRow = (
     String,
     Vec<i16>,
     Option<i16>,
+    Option<NaiveDate>,
     NaiveDate,
     Option<NaiveDate>,
 );
@@ -492,8 +498,8 @@ impl RoutineRepository for PgRoutines {
 
     async fn insert(&self, routine: &Routine) -> Result<ChildInsert, DbError> {
         let result = sqlx::query(
-            "INSERT INTO routines (id, goal_id, title, status, weekdays, month_day, created_on, planned_through) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (id) DO NOTHING",
+            "INSERT INTO routines (id, goal_id, title, status, weekdays, month_day, starts_on, created_on, planned_through) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(routine.id()))
         .bind(Uuid::from(routine.goal()))
@@ -501,6 +507,7 @@ impl RoutineRepository for PgRoutines {
         .bind(routine_status_column(routine.status()))
         .bind(weekdays_column(routine.days()))
         .bind(month_day_column(routine.days()))
+        .bind(routine.starts_on())
         .bind(routine.created_on())
         .bind(routine.planned_through())
         .execute(&self.pool)
@@ -518,11 +525,12 @@ impl RoutineRepository for PgRoutines {
     }
 
     async fn save_details(&self, routine: &Routine) -> Result<(), DbError> {
-        sqlx::query("UPDATE routines SET title = $2, weekdays = $3, month_day = $4 WHERE id = $1")
+        sqlx::query("UPDATE routines SET title = $2, weekdays = $3, month_day = $4, starts_on = $5 WHERE id = $1")
             .bind(Uuid::from(routine.id()))
             .bind(routine.title().as_str())
             .bind(weekdays_column(routine.days()))
             .bind(month_day_column(routine.days()))
+            .bind(routine.starts_on())
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -537,32 +545,6 @@ impl RoutineRepository for PgRoutines {
         .execute(&self.pool)
         .await?;
         Ok(())
-    }
-
-    async fn list_with_goal_status(&self) -> Result<Vec<(Routine, GoalStatus)>, DbError> {
-        #[derive(sqlx::FromRow)]
-        struct Row {
-            #[sqlx(flatten)]
-            routine: RoutineRow,
-            goal_status: String,
-        }
-        let rows: Vec<Row> = sqlx::query_as(concat!(
-            "SELECT ",
-            routine_columns!(),
-            ", g.status AS goal_status \
-              FROM routines r JOIN goals g ON g.id = r.goal_id ORDER BY r.created_at, r.id"
-        ))
-        .fetch_all(&self.pool)
-        .await?;
-        rows.into_iter()
-            .map(|row| {
-                let routine = parse_routine(row.routine)?;
-                let status = parse_goal_status(&row.goal_status).ok_or_else(|| {
-                    bad_word("Goal", routine.goal().into(), "status", &row.goal_status)
-                })?;
-                Ok((routine, status))
-            })
-            .collect()
     }
 
     async fn list_for_aspiration(
@@ -646,7 +628,7 @@ fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
 }
 
 fn parse_goal(
-    (id, aspiration, title, target, status, topics, created_on, tracker, reach): GoalRow,
+    (id, aspiration, title, target, status, topics, created_on, tracker, reach, starts_on): GoalRow,
 ) -> Result<Goal, DbError> {
     const KIND: &str = "Goal";
     let title = parse_title(KIND, id, &title)?;
@@ -675,6 +657,7 @@ fn parse_goal(
         topics,
         created_on,
         tracker.map(|tracker| GoalMeasure::restore(tracker.into(), reach)),
+        starts_on,
     ))
 }
 
@@ -693,7 +676,7 @@ fn parse_project((id, goal, title, target, status): ChildRow) -> Result<Project,
 }
 
 fn parse_routine(
-    (id, goal, title, status, weekdays, month_day, created_on, planned_through): RoutineRow,
+    (id, goal, title, status, weekdays, month_day, starts_on, created_on, planned_through): RoutineRow,
 ) -> Result<Routine, DbError> {
     const KIND: &str = "Routine";
     let title = parse_title(KIND, id, &title)?;
@@ -708,6 +691,7 @@ fn parse_routine(
         title,
         status,
         days,
+        starts_on,
         created_on,
         planned_through,
     ))

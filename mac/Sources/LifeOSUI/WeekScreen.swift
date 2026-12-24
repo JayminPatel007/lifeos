@@ -210,7 +210,7 @@ struct WeekScreen: View {
                         .at(layout.starts[day] + 4, row.cells[day].done.isEmpty ? 3 : 28)
                 }
             case .noGoal(let aspiration, _):
-                GutterLabel(hue: hue, small: aspiration.title, title: week.life.alignment.missingGoal(of: aspiration.id),
+                GutterLabel(hue: hue, small: aspiration.title, title: week.life.alignment.missingGoal(of: aspiration.id, today: week.life.today),
                     height: placed.height - 8)
                 GoalStarter(store: store, alignment: week.life.alignment, aspiration: aspiration)
                 .patch(todayIndex == nil ? theme.bg : theme.panel)

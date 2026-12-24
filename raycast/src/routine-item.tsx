@@ -1,10 +1,17 @@
 import { Action, ActionPanel, Color, Icon, Keyboard, List } from "@raycast/api";
 import type { ReactNode } from "react";
+import { dateOf } from "./cli.ts";
 import { RoutineForm } from "./goal-forms.tsx";
 import type { Answer, Routine } from "./lifeos.ts";
 import { lifeos } from "./screen.tsx";
 import { change } from "./toasts.ts";
 import { daysText } from "./words.ts";
+
+/** When a Goal or a Routine starts by itself, until that day. */
+export function startAccessory(day: string | null): List.Item.Accessory[] {
+  if (day === null || dateOf(day) <= new Date()) return [];
+  return [{ date: dateOf(day), icon: Icon.Clock, tooltip: "Starts by itself on this day" }];
+}
 
 /** `more` holds the actions of the screen itself. */
 export function RoutineItem({
@@ -32,6 +39,7 @@ export function RoutineItem({
       title={title}
       subtitle={goal}
       accessories={[
+        ...startAccessory(routine.starts_on),
         { text: daysText(routine), tooltip: "The days it comes by itself" },
         ...(isPaused ? [{ tag: "Paused" }] : []),
       ]}

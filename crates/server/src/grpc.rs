@@ -40,6 +40,7 @@ use crate::app::knowledge::Topics;
 use crate::app::neurobits::NeuroBits;
 use crate::app::notables::Notables;
 use crate::app::people::People;
+use crate::app::planning::Planning;
 use crate::app::search::Search;
 use crate::app::trackers::Trackers;
 use crate::app::weekly_reviews::WeeklyReviews;
@@ -65,11 +66,18 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
     println!("listening on {}", incoming.local_addr()?);
     Server::builder()
         .add_service(SystemServiceServer::new(system::System::new(pool.clone())))
-        .add_service(FocusServiceServer::new(focus::Focus::new(FocusZone::new(
-            PgActions::new(pool.clone()),
-            PgRoutines::new(pool.clone()),
-            PgDailyEntries::new(pool.clone()),
-        ))))
+        .add_service(FocusServiceServer::new(focus::Focus::new(
+            FocusZone::new(
+                PgActions::new(pool.clone()),
+                PgRoutines::new(pool.clone()),
+                PgDailyEntries::new(pool.clone()),
+            ),
+            Planning::new(
+                PgActions::new(pool.clone()),
+                PgGoals::new(pool.clone()),
+                PgRoutines::new(pool.clone()),
+            ),
+        )))
         .add_service(AlignmentServiceServer::new(alignment::Alignment::new(
             AlignmentZone::new(
                 PgAspirations::new(pool.clone()),

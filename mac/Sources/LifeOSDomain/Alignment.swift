@@ -80,13 +80,23 @@ public struct Goal: Identifiable, Equatable, Sendable {
     public let tracker: RecordID<Tracker>?
     /// What the latest value of its Number Tracker counts toward, as exact decimal text.
     public let numberToReach: String?
+    /// The day it becomes active by itself, or did.
+    public let startsOn: Day?
     public init(
         id: RecordID<Goal>, aspiration: RecordID<LifeAspiration>, title: String, target: Day, status: Status,
-        topics: [RecordID<Topic>] = [], createdOn: Day, tracker: RecordID<Tracker>? = nil, numberToReach: String? = nil
+        topics: [RecordID<Topic>] = [], createdOn: Day, tracker: RecordID<Tracker>? = nil, numberToReach: String? = nil,
+        startsOn: Day? = nil
     ) {
         (self.id, self.aspiration, self.title, self.target, self.status, self.topics, self.createdOn) =
             (id, aspiration, title, target, status, topics, createdOn)
         (self.tracker, self.numberToReach) = (tracker, tracker == nil ? nil : numberToReach)
+        self.startsOn = startsOn
+    }
+    /// The first day that something could be done for it.
+    public var begins: Day { max(createdOn, startsOn ?? createdOn) }
+    /// "Active", or "Starts 1 Mar" while it waits for that day.
+    public func state(today: Day) -> String {
+        status == .notStarted ? startsOn.map { "Starts \($0.short(today: today))" } ?? status.name : status.name
     }
     public var isActive: Bool { status == .active }
     /// Active, or not started yet.
@@ -147,10 +157,14 @@ public struct Routine: Identifiable, Equatable, Sendable {
     public let status: Status
     /// The days it puts itself on the day's list. With none, each Action is added by hand.
     public let days: RoutineDays
+    /// The first day it can come by itself. Its Goal may start later.
+    public let startsOn: Day?
     public let createdOn: Day
     public init(
-        id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status, days: RoutineDays = .none, createdOn: Day
+        id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status, days: RoutineDays = .none,
+        startsOn: Day? = nil, createdOn: Day
     ) {
+        self.startsOn = startsOn
         (self.id, self.goal, self.title, self.status, self.days, self.createdOn) = (id, goal, title, status, days, createdOn)
     }
     public var isActive: Bool { status == .active }
@@ -230,15 +244,20 @@ public struct Alignment: Equatable, Sendable {
         }.filter { !$0.projects.isEmpty }
     }
 
-    /// Whether `routine` is running. It stands still while its Goal is not active.
-    public func isRunning(_ routine: Routine) -> Bool { routine.isActive && goal(routine.goal)?.isActive == true }
+    /// Whether `routine` will bring something on `day`, today or later, when it is one of its days. It stands still
+    /// while its Goal is not active, and before the start of either.
+    public func isRunning(_ routine: Routine, on day: Day) -> Bool {
+        guard routine.isActive, let goal = goal(routine.goal), day >= routine.startsOn ?? day else { return false }
+        return goal.isActive || goal.status == .notStarted && goal.startsOn.map { $0 <= day } == true
+    }
 
-    /// The Goal to begin with when `aspiration` has no active one.
+    /// The Goal to begin with when `aspiration` has no active one. One that starts by itself comes first.
     public func nextGoal(of aspiration: RecordID<LifeAspiration>) -> Goal? {
-        goals.filter { $0.aspiration == aspiration && $0.status == .notStarted }.min { $0.target < $1.target }
+        goals.filter { $0.aspiration == aspiration && $0.status == .notStarted }
+            .min { ($0.startsOn == nil ? 1 : 0, $0.startsOn ?? $0.target) < ($1.startsOn == nil ? 1 : 0, $1.startsOn ?? $1.target) }
     }
     /// What is wrong with a Life Aspiration that has no active Goal.
-    public func missingGoal(of aspiration: RecordID<LifeAspiration>) -> String {
-        nextGoal(of: aspiration).map { "Not started: \($0.title)" } ?? "No active Goal"
+    public func missingGoal(of aspiration: RecordID<LifeAspiration>, today: Day) -> String {
+        nextGoal(of: aspiration).map { "\($0.state(today: today)): \($0.title)" } ?? "No active Goal"
     }
 }

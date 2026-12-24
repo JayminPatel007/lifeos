@@ -142,15 +142,15 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
 | `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |
 | `lifeos goal show <id>` | Shows a Goal with its Topics, Tracker, Projects, and Routines |
-| `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet |
-| `lifeos goal edit <id> --target 2027-07-31` | Changes a Goal's title, target, or Life Aspiration |
+| `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet. `--starts 2027-03-01` starts it by itself that day |
+| `lifeos goal edit <id> --target 2027-07-31` | Changes a Goal's title, target, start, or Life Aspiration |
 | `lifeos goal status <id> active` | Starts, completes, drops, or reopens a Goal. `dropped` also drops its Projects that are not completed, and its open Actions |
 | `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it, or none with `--no-tracker`. `--reach 20` sets the number to reach |
 | `lifeos project list` | Lists the Projects of every status, or some with `--goal` and `--status`. `show <id>` has one, with every Action it has had |
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
 | `lifeos project status <id> active` | Starts, holds, completes, drops, or reopens a Project. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists the Routines. `show <id>` has one |
-| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead. `edit <id>` changes its title or days |
+| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead, and `--starts 2027-03-01` brings nothing before that day. `edit <id>` changes its title, days, or start |
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
 | `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |
 | `lifeos day show` | Shows a day's success Actions and its reflection |

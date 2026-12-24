@@ -69,6 +69,7 @@ impl Rig {
             title: "Swim 1 km without stopping".into(),
             target: "2027-06-30".into(),
             created_on: "2027-01-04".into(),
+            starts_on: None,
         };
         self.alignment.create_goal(request).await.unwrap();
         if status != GoalStatus::NotStarted {
@@ -164,6 +165,7 @@ impl Rig {
             weekdays: vec![],
             month_day: None,
             created_on: "2027-01-04".into(),
+            starts_on: None,
         };
         self.alignment.create_routine(request).await.unwrap();
         id

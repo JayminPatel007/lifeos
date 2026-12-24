@@ -457,6 +457,7 @@ fn run(
                     title: goal.title().as_str().to_owned(),
                     target: format_date(goal.target()),
                     created_on: format_date(goal.created_on()),
+                    starts_on: goal.starts_on().map(format_date),
                 };
                 let result = runtime.block_on(alignment.create_goal(request));
                 Reply::GoalCreated(goal.id(), result.map(drop).map_err(user_message))
@@ -507,6 +508,7 @@ fn run(
                     weekdays: routine.days().weekdays().iso_numbers().collect(),
                     month_day: routine.days().month_day().map(MonthDay::number),
                     created_on: format_date(routine.created_on()),
+                    starts_on: routine.starts_on().map(format_date),
                 };
                 let result = runtime.block_on(alignment.create_routine(request));
                 Reply::RoutineCreated(routine.id(), result.map(drop).map_err(user_message))
@@ -1794,6 +1796,10 @@ fn parse_aspiration(aspiration: pb::LifeAspiration) -> Result<LifeAspiration, St
     ))
 }
 
+fn parse_start(starts_on: Option<&str>) -> Result<Option<NaiveDate>, String> {
+    starts_on.map(parse_date).transpose()
+}
+
 fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
     let status = match pb::GoalStatus::try_from(goal.status) {
         Ok(pb::GoalStatus::NotStarted) => GoalStatus::NotStarted,
@@ -1817,6 +1823,7 @@ fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
             .map(parse_uuid)
             .transpose()?
             .map(|tracker| GoalMeasure::restore(tracker.into(), None)),
+        parse_start(goal.starts_on.as_deref())?,
     ))
 }
 
@@ -1854,6 +1861,7 @@ fn parse_routine(routine: pb::Routine) -> Result<Routine, String> {
         parse_title(&routine.title)?,
         status,
         RoutineDays::from_fields(routine.weekdays, routine.month_day).map_err(|e| e.to_string())?,
+        parse_start(routine.starts_on.as_deref())?,
         parse_date(&routine.created_on)?,
         // The server plans. This client only shows.
         None,
