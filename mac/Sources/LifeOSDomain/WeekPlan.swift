@@ -122,6 +122,8 @@ public struct WeekPlan: Equatable, Sendable {
         public let needsAttention: Bool
         /// The last day with an Action. The Goal's line is solid up to it.
         public let lastDay: Int?
+        /// Whether more can come after that day. A Goal that is completed or dropped has ended.
+        public var goesOn: Bool { if case .goal(let goal, _, _) = kind { goal.isAhead } else { true } }
     }
     public let rows: [Row]
     /// No Action was done or is planned on any day.
@@ -129,7 +131,8 @@ public struct WeekPlan: Equatable, Sendable {
 
     public init(_ s: WeekSnapshot) {
         let life = s.life, today = life.today, days = s.monday.week
-        func row(_ kind: Row.Kind, _ includes: (Action) -> Bool) -> Row {
+        /// `state` says why a Goal is not under way. Such a Goal needs no plan.
+        func row(_ kind: Row.Kind, state: String? = nil, needsPlan: Bool = true, _ includes: (Action) -> Bool) -> Row {
             let cells = days.enumerated().map { index, day -> Cell in
                 let done = life.done(on: day).filter(includes), open = life.open(on: day).filter(includes)
                 if day < today { return Cell(done: done, missed: LifeData.inOrder(open.filter { !$0.isWaiting(on: day) }), overdue: [], chips: []) }
@@ -144,22 +147,31 @@ public struct WeekPlan: Equatable, Sendable {
             let done = cells.reduce(0) { $0 + $1.done.count }
             let planned = cells.reduce(0) { $0 + $1.chips.count }
             let isOver = days[6] < today, isAhead = days[0] > today
-            let isBare = kind != .upkeep && !isOver && planned == 0 && cells.allSatisfy(\.overdue.isEmpty)
-            let status =
+            let isBare = needsPlan && !isOver && planned == 0 && cells.allSatisfy(\.overdue.isEmpty)
+            let count =
                 if done > 0 { "\(done) done\(isBare ? ", nothing planned" : "")" } else if planned > 0 {
                     "\(planned) planned"
-                } else { isBare || isAhead ? "Nothing planned" : "" }
+                } else { state == nil && (isBare || isAhead) ? "Nothing planned" : "" }
             return Row(
-                kind: kind, cells: cells, status: status, needsAttention: isBare, lastDay: cells.lastIndex { !$0.isEmpty })
+                kind: kind, cells: cells, status: [state ?? "", count].filter { !$0.isEmpty }.joined(separator: ", "), needsAttention: isBare, lastDay: cells.lastIndex { !$0.isEmpty })
         }
         var rows: [Row] = []
-        for aspiration in life.alignment.aspirations where aspiration.isActive {
+        for aspiration in life.alignment.aspirations {
             guard let hue = life.alignment.hue(of: aspiration.id) else { continue }
-            let goals = life.alignment.goals.filter { $0.aspiration == aspiration.id && $0.isActive }
-            rows += goals.map { goal in row(.goal(goal, aspiration, hue)) { life.serves($0, goal) } }
-            if goals.isEmpty { rows.append(row(.noGoal(aspiration, hue)) { _ in false }) }
+            let goals = life.alignment.goals.filter { $0.aspiration == aspiration.id }
+            for goal in goals {
+                let isUnderWay = goal.isActive && aspiration.isActive
+                let row = row(
+                    .goal(goal, aspiration, hue), state: goal.isActive ? nil : goal.status.name, needsPlan: isUnderWay
+                ) { life.serves($0, goal) }
+                // What was done for another one, or is still open, belongs to the week all the same.
+                if isUnderWay || !row.cells.allSatisfy(\.isEmpty) { rows.append(row) }
+            }
+            if aspiration.isActive, !goals.contains(where: \.isActive) {
+                rows.append(row(.noGoal(aspiration, hue)) { _ in false })
+            }
         }
-        rows.append(row(.upkeep) { life.alignment.goal(servedBy: $0) == nil })
+        rows.append(row(.upkeep, needsPlan: false) { life.alignment.goal(servedBy: $0) == nil })
         self.rows = rows
     }
 }

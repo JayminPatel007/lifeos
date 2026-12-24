@@ -144,6 +144,18 @@ extension Scenario {
         let week = goals.compactMap { goal in app.names().firstIndex { $0.contains(goal) } }
         try check(week.count == 4 && week == week.sorted(), "Week to have that order")
 
+        print("a week with a Goal that is over")
+        let beta = "Open Fieldnote to customers"
+        try app.see("\(beta), 7 done")
+        try app.press("Alignment Zone")
+        try app.press("Work I would show my kids")
+        try app.press("Complete, \(beta)")
+        try await stored("the Goal as completed") { try await goal(beta)?.status == .completed }
+        try app.press("Week")
+        try app.see("\(beta), Completed, 7 done")
+        try app.see("Finish the pricing page draft, planned for Thursday, 28 January")
+        try shoot(app, "goals-week-completed")
+
         print("Pillars that look like what they are")
         try app.press("Alignment Zone")
         try app.press("Overview")

@@ -592,7 +592,7 @@ Under the reflection, "7 still open" says what the day leaves, with **Move allâ€
 
 **Columns.** The gutter is 230. In the current week a past day is 84, today is 220 or less in a narrow window, and the coming days share the rest equally. If no days are left, today takes the rest. In any other week all seven are equal.
 
-**Rows, in this order:** each active Goal, grouped by Life Aspiration in creation order, then by target. Every screen but Day lists Goals in this order. A Life Aspiration with no active Goal, with **Add a Goal** in today's column. A Goal with nothing planned has the button of its next step there. In a coming week both are in Monday's column. Last, "Upkeep", with every Action not linked to a Goal. A row is at least 60 high, and otherwise 25 per chip plus 12.
+**Rows, in this order:** each active Goal, grouped by Life Aspiration in creation order, then by target. Every screen but Day lists Goals in this order. A Life Aspiration with no active Goal, with **Add a Goal** in today's column. A Goal with nothing planned has the button of its next step there. In a coming week both are in Monday's column. A Goal that is not active has a row in each week with Actions for it, so that no Action of the week is left out. It says "Completed, 7 done", "Dropped, 7 done", or "Not started, 1 planned", asks for no plan, and has no dotted line once it is over. Last, "Upkeep", with every Action not linked to a Goal. A row is at least 60 high, and otherwise 25 per chip plus 12.
 
 - The Goal's line runs at the height of the first chip. It is solid up to the last day with an Action and dotted after.
 - Past days show done and not-done squares. Today and later days show chips.

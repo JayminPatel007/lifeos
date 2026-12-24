@@ -171,7 +171,7 @@ struct WeekScreen: View {
                     guard let hue = hue(placed.row) else { continue }
                     let end = placed.row.lastDay.map(layout.middle) ?? Chart.gutter
                     context.line(Chart.gutter, end, y: placed.line, theme.hue(hue))
-                    context.line(end, width, y: placed.line, theme.hue(hue), dotted: true)
+                    if placed.row.goesOn { context.line(end, width, y: placed.line, theme.hue(hue), dotted: true) }
                 }
                 context.rule(y: layout.trackersTop, width: width, theme.line)
             }

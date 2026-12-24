@@ -541,6 +541,30 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(TrackerSummary(tracker: ran.id, daysRecorded: 2, average: nil, yesDays: 0).text(for: ran) == "0 of 2")
 }
 
+@Test func aWeekKeepsTheActionsOfAGoalThatIsOver() throws {
+    let w = World(), link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2), last = thursday.monday.adding(-7)
+    let actions = [
+        action("did", on: tuesday, done: tuesday, link), action("late", on: tuesday, link), action("next", .p2, link),
+        action("before", on: last, done: last, link),
+    ]
+    func run(_ status: Goal.Status, _ actions: [Action], _ monday: Day = thursday.monday) -> WeekPlan.Row? {
+        let goal = Goal(
+            id: w.run.id, aspiration: w.health.id, title: "Run", target: w.run.target, status: status, createdOn: w.run.createdOn)
+        return week(w.life(actions, goals: [w.sleep, goal]), monday).rows.first {
+            if case .goal(let shown, _, _) = $0.kind { shown == goal } else { false }
+        }
+    }
+    let completed = try #require(run(.completed, actions))
+    #expect(completed.status == "Completed, 1 done" && !completed.goesOn)
+    #expect(completed.cells[3].overdue.map(\.title.text) == ["late"] && completed.cells[3].chips.map(\.title.text) == ["next"])
+    let gone = Action(title: try! Title("let go"), doDate: thursday, priority: .p2, droppedOn: thursday, link: link)
+    #expect(run(.dropped, [actions[0], gone])?.status == "Dropped, 1 done")
+    #expect(run(.dropped, [actions[0], gone])?.needsAttention == false, "nothing to plan for it")
+    #expect(run(.dropped, [gone]) == nil, "no row for a week without its Actions")
+    #expect(run(.dropped, actions, last)?.status == "Dropped, 1 done", "an earlier week keeps them")
+    #expect(run(.notStarted, [actions[2]])?.status == "Not started, 1 planned")
+}
+
 @Test func aWeekShowsWhatAPastDayLeftOpen() {
     let w = World(), tuesday = thursday.adding(-2)
     let moved = action("moved", on: thursday.adding(4), passed: [tuesday])
