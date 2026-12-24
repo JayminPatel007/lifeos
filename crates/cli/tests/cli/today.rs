@@ -110,7 +110,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
     CycleServiceClient::new(life.channel().await)
         .save_daily_entry(SaveDailyEntryRequest {
             date: TODAY.into(),
-            success_ids: vec![urgent.clone()],
+            success_ids: vec![urgent.clone(), done.clone()],
             reflection: String::new(),
             expected_version: 0,
         })
@@ -177,6 +177,7 @@ async fn today_lists_the_backlog_today_and_what_is_done() {
                     "waiting_since": null,
                     "priority": "quick",
                     "timing": null,
+                    "starred": true,
                     "project": null,
                     "routine": null,
                     "neurobit_id": null,
@@ -204,7 +205,7 @@ Today (1)
   {urgent}  ★ urgent    15:30  Fix the sign-up email  [Project: Open Fieldnote]
 
 Done today (1)
-  {done}    quick            Buy milk
+  {done}  ★ quick            Buy milk
 
 ★ is a success Action: it would make the day a success.
 "

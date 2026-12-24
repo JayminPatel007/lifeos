@@ -111,11 +111,11 @@ impl FocusService for Focus {
                 format!("the range is over {MAX_LISTED_DAYS} days"),
             ));
         }
-        let (actions, open_success, last_done) =
+        let (actions, success, last_done) =
             self.zone.list_actions(from..=to).await.map_err(status)?;
         Ok(Response::new(pb::ListActionsResponse {
             actions: actions.iter().map(to_proto).collect(),
-            open_success_ids: open_success
+            success_ids: success
                 .into_iter()
                 .map(|id| Uuid::from(id).to_string())
                 .collect(),

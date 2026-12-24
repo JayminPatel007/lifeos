@@ -592,11 +592,7 @@ async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
     let mut listed = Vec::new();
     for action in actions.actions {
         if filter.keeps(&action)? {
-            listed.push(ListedAction::new(
-                action,
-                &actions.open_success_ids,
-                &titles,
-            )?);
+            listed.push(ListedAction::new(action, &actions.success_ids, &titles)?);
         }
     }
     Ok(ActionsView {
@@ -632,9 +628,8 @@ struct ActionsView {
 struct ListedAction {
     #[serde(flatten)]
     action: ActionView,
-    /// Absent for one that is not open. `lifeos day show` has those stars.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    starred: Option<bool>,
+    /// Whether it is a success Action of its Do Date, also when it is done.
+    starred: bool,
     project: Option<Titled>,
     routine: Option<Titled>,
     neurobit: Option<Titled>,
@@ -653,7 +648,7 @@ impl ListedAction {
             topics: (action.topic_ids.iter())
                 .map(|id| titled(id, &titles.topics))
                 .collect::<Result<_, _>>()?,
-            starred: is_open(&action).then(|| starred.contains(&action.id)),
+            starred: starred.contains(&action.id),
             action: ActionView::new(action)?,
         })
     }
@@ -684,7 +679,7 @@ impl View for ActionsView {
             topics,
         } in &self.actions
         {
-            let star = if *starred == Some(true) { "★" } else { " " };
+            let star = if *starred { "★" } else { " " };
             let time = action.time.as_deref().unwrap_or("");
             write!(
                 text,

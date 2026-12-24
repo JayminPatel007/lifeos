@@ -44,7 +44,7 @@ Use these words with the user.
 - **Do Date**: the day the user plans to do it.
 - **Backlog**: open Actions whose Do Date has passed.
 - **Waiting**: an open Action whose next move is someone else's. It is not in the Backlog.
-- **Success Action**: one of up to three that would make the day a success. It is starred.
+- **Success Action**: one of up to three that would make the day a success. It is starred, and keeps its star when done.
 - **Routine**: a behavior the user repeats for a Goal. It puts its Actions on the day by itself.
 - **Life Aspiration**: a direction for the user's life. Its Goals serve it.
 - **Goal**: what to reach in 3 to 12 months. It has Projects and Routines.
@@ -58,7 +58,7 @@ Use these words with the user.
 
 ## Answers
 
-`today` has `open`, `waiting`, and `completed_today`, each in the order LifeOS shows. An Action in `open` has `timing`, which is `backlog` or `today`, and `starred`, which marks a Success Action, in the Backlog one of an earlier day. An error leaves stdout empty and prints `{"error": {"code", "message"}}` on stderr.
+`today` has `open`, `waiting`, and `completed_today`, each in the order LifeOS shows. An Action in `open` has `timing`, which is `backlog` or `today`. In each list, `starred` marks a Success Action of its `do_date`, in the Backlog one of an earlier day. An error leaves stdout empty and prints `{"error": {"code", "message"}}` on stderr.
 
 | Exit | Code | Do |
 | --- | --- | --- |

@@ -467,6 +467,7 @@ async fn list_has_every_open_action_and_the_others_of_the_days() {
         &note,
     ]));
     let done = id_of(&life.json(&["action", "add", "Stretch"]));
+    life.json(&["day", "star", &done]);
     life.json(&["action", "complete", &done, "--on", YESTERDAY]);
     let dropped = id_of(&life.json(&["action", "add", "Swim", "--do", "2027-02-01"]));
     life.json(&["action", "drop", &dropped]);
@@ -493,8 +494,13 @@ async fn list_has_every_open_action_and_the_others_of_the_days() {
         race["neurobit"],
         json!({ "id": note, "title": "Training plan" })
     );
-    assert_eq!(today["actions"][0]["starred"], Value::Null);
+    assert_eq!(today["actions"][0]["starred"], true);
+    assert_eq!(today["actions"][1]["starred"], false);
     let text = life.run(&["action", "list"]).stdout;
+    assert!(
+        text.contains("★ p2               Stretch  [done]\n"),
+        "{text}"
+    );
     assert!(text.contains("Swim  [dropped]\n"), "{text}");
     assert!(
         text.contains("Race  [Project: Build a base]  [NeuroBit: Training plan]  [Topic: Running]"),

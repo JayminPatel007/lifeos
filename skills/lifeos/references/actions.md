@@ -28,7 +28,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 
 ## Answers
 
-`today` prints this. `waiting` has the same items, with a `null` `timing` and the day in `waiting_since`, whatever their `do_date`. `completed_today` has them with a `null` `timing` and no `starred`.
+`today` prints this. `waiting` has the same items, with a `null` `timing` and the day in `waiting_since`, whatever their `do_date`. `completed_today` has them with a `null` `timing`, and `starred` as before they were done.
 
 ```json
 {
@@ -61,7 +61,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 }
 ```
 
-- `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, `person`, and `topics` with their titles, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
+- `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, `person`, and `topics` with their titles, `starred` as in `today`, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
 - Every change prints the changed `action`, with `project_id`, `routine_id`, `neurobit_id`, `person_id`, and `topic_ids`.
 - `projects` prints `projects`, each with `id` and `title`.
 

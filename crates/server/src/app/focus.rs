@@ -380,17 +380,18 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok((FocusView::build(candidates, today), link_titles))
     }
 
-    /// Every open Action, and every Action that `days` show. Beside them, the
-    /// open ones that are success Actions of their Do Date, and what was last
-    /// done for each Project and Routine.
+    /// Every open Action, and every Action that `days` show. Beside them, those
+    /// that are success Actions of their Do Date, and what was last done for
+    /// each Project and Routine.
     pub async fn list_actions(
         &self,
         days: RangeInclusive<NaiveDate>,
     ) -> Result<(Vec<Action>, Vec<ActionId>, Vec<Action>), FocusError> {
         let actions = self.actions.open_or_on(days).await.map_err(storage)?;
-        let open_success = self.entries.open_success().await.map_err(storage)?;
+        let ids: Vec<_> = actions.iter().map(Action::id).collect();
+        let success = self.entries.starred(&ids).await.map_err(storage)?;
         let last_done = self.actions.last_done().await.map_err(storage)?;
-        Ok((actions, open_success, last_done))
+        Ok((actions, success, last_done))
     }
 
     /// Every Action of `project`, by Do Date.
@@ -642,7 +643,7 @@ mod tests {
             unreachable!("a change never rolls up a week")
         }
 
-        async fn open_success(&self) -> Result<Vec<ActionId>, Infallible> {
+        async fn starred(&self, _: &[ActionId]) -> Result<Vec<ActionId>, Infallible> {
             unreachable!("a change never lists Actions")
         }
 

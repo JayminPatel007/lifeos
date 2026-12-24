@@ -225,8 +225,9 @@ message ListActionsRequest {
 
 message ListActionsResponse {
   repeated Action actions = 1;
-  // The open Actions that are success Actions of their Do Date.
-  repeated string open_success_ids = 2;
+  // Those of `actions` that are success Actions of their Do Date, also when
+  // they are done, in no set order.
+  repeated string success_ids = 2;
   // For each Project and Routine that has a done Action, the one completed
   // last, latest first. Of two completed on the same day, the newer one.
   repeated Action last_done = 3;

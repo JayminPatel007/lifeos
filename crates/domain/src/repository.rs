@@ -440,9 +440,12 @@ pub trait DailyEntryRepository {
         week: WeekStart,
     ) -> impl Future<Output = Result<Vec<DailyEntry>, Self::Error>> + Send;
 
-    /// The open Actions that are success Actions of their Do Date, in no set
-    /// order.
-    fn open_success(&self) -> impl Future<Output = Result<Vec<ActionId>, Self::Error>> + Send;
+    /// Those of `actions` that are success Actions of their Do Date, whatever
+    /// their state, in no set order.
+    fn starred(
+        &self,
+        actions: &[ActionId],
+    ) -> impl Future<Output = Result<Vec<ActionId>, Self::Error>> + Send;
 
     /// Stores `entry` if the stored version is still `loaded`, the version
     /// `entry` was loaded with, and every success Action is still on its day.

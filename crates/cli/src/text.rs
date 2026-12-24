@@ -72,8 +72,10 @@ fn today_text(today: &TodayView) -> String {
             }
         }
     }
-    let mut open = today.open.iter().chain(&today.waiting);
-    if open.any(|item| item.starred == Some(true)) {
+    let mut items = (today.open.iter())
+        .chain(&today.waiting)
+        .chain(&today.completed_today);
+    if items.any(|item| item.starred) {
         text += "\n★ is a success Action: it would make the day a success.\n";
     }
     text
@@ -186,7 +188,7 @@ impl fmt::Display for FocusLine<'_> {
             f,
             "  {}  {} {:<9} {:<5}  {}",
             action.id,
-            if *starred == Some(true) { "★" } else { " " },
+            if *starred { "★" } else { " " },
             action.priority,
             action.time.as_deref().unwrap_or(""),
             OneLine(&action.title)

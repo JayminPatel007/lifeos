@@ -60,7 +60,7 @@ private struct World {
             id: RecordID(), goal: run.id, title: "Plan", target: Day(iso: "2027-02-20")!, status: .active)
     }
     func life(
-        _ actions: [Action] = [], openSuccess: [Action] = [], goals: [Goal]? = nil, duoCycles: [DuoCycle] = [],
+        _ actions: [Action] = [], success: [Action] = [], goals: [Goal]? = nil, duoCycles: [DuoCycle] = [],
         topics: [Topic] = [], trackers: [Tracker] = [], lastDone: [Action] = [], recent: RecentTrackers? = nil,
         projects: [Project]? = nil, routines: [Routine] = []
     ) -> LifeData {
@@ -68,7 +68,7 @@ private struct World {
             today: thursday,
             alignment: Alignment(
                 aspirations: [health, home], goals: goals ?? [sleep, run], projects: projects ?? [project], routines: routines),
-            actions: actions, openSuccess: Set(openSuccess.map(\.id)), duoCycles: duoCycles, trackers: trackers,
+            actions: actions, success: Set(success.map(\.id)), duoCycles: duoCycles, trackers: trackers,
             topics: topics, lastDone: lastDone, recentTrackers: recent)
     }
     func plan(day: Day = thursday, _ actions: [Action], starred: [Action] = []) -> DayPlan {
@@ -92,7 +92,7 @@ private struct World {
     let w = World(), wednesday = thursday.adding(-1)
     let urgent = action("urgent", .urgent, on: wednesday), star = action("star", .p3, on: wednesday)
     let starToo = action("star too", .p1, on: thursday.adding(-9))
-    let life = w.life([urgent, star, starToo], openSuccess: [star, starToo])
+    let life = w.life([urgent, star, starToo], success: [star, starToo])
     let plan = DayPlan(DaySnapshot(life: life, day: thursday, entry: DailyEntry(date: thursday)))
     #expect(plan.sections.map(\.kind) == [.backlog])
     #expect(plan.actions.map(\.title.text) == ["star too", "star", "urgent"])
@@ -115,7 +115,7 @@ private struct World {
         (action("done late", on: tuesday, done: thursday), .ofAnotherDay),
         (Action(title: try! Title("dropped"), doDate: thursday, priority: .p2, droppedOn: thursday), nil),
     ]
-    let life = w.life(cases.map(\.0), openSuccess: [wasStar])
+    let life = w.life(cases.map(\.0), success: [wasStar])
     let today = DaySnapshot(life: life, day: thursday, entry: DailyEntry(date: thursday, success: [star.id]))
     #expect(DayPlan(today).actions.count == cases.count, "all of them are on the list")
     for (action, expected) in cases { #expect(today.star(of: action) == expected, "\(action.title.text)") }
@@ -138,7 +138,7 @@ private struct World {
         action("a"), action("done", done: thursday), action("late", on: thursday.adding(-1)), action("b", on: friday),
         action("done ahead", on: friday, done: thursday), waits, waitingStar, dropped,
     ]
-    func life(_ actions: [Action]) -> LifeData { w.life(actions, openSuccess: [waitingStar], goals: [running], routines: [jog]) }
+    func life(_ actions: [Action]) -> LifeData { w.life(actions, success: [waitingStar], goals: [running], routines: [jog]) }
     #expect(life(actions).plannedCount(on: thursday) == 1, "without the Backlog")
     #expect(life(actions).plannedCount(on: friday) == 3, "b, the starred one, and what the Routine will bring")
     #expect(life(actions + [action("Jog", on: friday, .routine(jog.id))]).plannedCount(on: friday) == 3, "the Routine counts once")

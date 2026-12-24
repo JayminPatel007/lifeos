@@ -82,7 +82,7 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
                 server.list_actions(today, today),
                 person::names(&server)
             )?;
-            TodayView::new(today, focus, &actions.open_success_ids, people)?.into()
+            TodayView::new(today, focus, &actions.success_ids, people)?.into()
         }
         Command::Projects => ProjectsView::new(server.list_active_projects().await?).into(),
         Command::Action(command) => command.run(&server, today).await?,

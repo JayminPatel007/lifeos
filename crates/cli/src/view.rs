@@ -85,8 +85,8 @@ pub struct FocusItem {
     pub action: ActionView,
     /// Absent for one that waits or is done, which is in neither.
     pub timing: Option<Timing>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub starred: Option<bool>,
+    /// Whether it is a success Action of its Do Date, also when it is done.
+    pub starred: bool,
     pub project: Option<Titled>,
     pub routine: Option<Titled>,
     pub neurobit_id: Option<String>,
@@ -193,7 +193,7 @@ pub struct Titled {
 }
 
 impl TodayView {
-    /// `starred` holds the ids of the open success Actions, and `people` every
+    /// `starred` holds the ids of the success Actions, and `people` every
     /// Person's name.
     pub fn new(
         date: NaiveDate,
@@ -224,22 +224,18 @@ impl TodayView {
                     let action = item
                         .action
                         .ok_or_else(|| Error::unreadable("an item without its Action"))?;
-                    let starred = starred.contains(&action.id);
-                    FocusItem::new(action, Some(timing), Some(starred), &titles)
+                    FocusItem::new(action, Some(timing), starred, &titles)
                 })
                 .collect::<Result<_, _>>()?,
             waiting: focus
                 .waiting
                 .into_iter()
-                .map(|action| {
-                    let starred = starred.contains(&action.id);
-                    FocusItem::new(action, None, Some(starred), &titles)
-                })
+                .map(|action| FocusItem::new(action, None, starred, &titles))
                 .collect::<Result<_, _>>()?,
             completed_today: focus
                 .completed_today
                 .into_iter()
-                .map(|action| FocusItem::new(action, None, None, &titles))
+                .map(|action| FocusItem::new(action, None, starred, &titles))
                 .collect::<Result<_, _>>()?,
         })
     }
@@ -285,7 +281,7 @@ impl FocusItem {
     fn new(
         action: pb::Action,
         timing: Option<Timing>,
-        starred: Option<bool>,
+        starred: &[String],
         titles: &LinkTitles,
     ) -> Result<Self, Error> {
         Ok(FocusItem {
@@ -294,9 +290,9 @@ impl FocusItem {
             neurobit_id: action.neurobit_id.clone(),
             person: linked(action.person_id.as_ref(), &titles.people)?,
             topic_ids: action.topic_ids.clone(),
+            starred: starred.contains(&action.id),
             action: ActionView::new(action)?,
             timing,
-            starred,
         })
     }
 }
