@@ -836,13 +836,21 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 
 For what you half remember. The build plan had left search out. There is no picture.
 
-**Field.** 120 to 240 wide and 36 high, with "Search", between the tabs and the way to add. ⌘F puts the cursor in it from any screen. While something is typed, what was found takes the place of the screen below. Return opens the first one. Escape, or going anywhere, ends the search.
+**Field.** 120 to 240 wide and 36 high, with "Search", between the tabs and the way to add. ⌘F puts the cursor in it from any screen. While something is typed, what was found takes the place of the screen below. Return opens the first one, and waits for it when the answer is not there yet. Escape, or going anywhere, ends the search.
 
-**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, and interactions. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions.
+**One search.** The server searches, so the app, `lifeos search`, and Raycast find the same in the same order. It reads every text for each search. That takes about 5 ms over ten months of a crowded life and 45 ms over ten years, so there is no index to keep.
 
-**What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. An interaction has its Person's name and "Interaction, 28 Jan", and opens the Person. Those with every word in the title come first, then by kind: Topics, NeuroBits, People, and interactions, newest first.
+**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles and notes of Actions of any day, and interactions. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them.
 
-**Empty.** "Nothing here has all of these words."
+**What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. Those with every word in the title come first, then by kind:
+
+1. Topics, NeuroBits, and People, by title.
+2. Open Actions, the earliest Do Date first, then done and dropped ones, the latest first. The row says "Action, 29 Jan", "Action, waiting since 20 Jan", "Action, done 6 Jan", or "Action, dropped 6 Jan". It opens the day that lists the Action, with the Action selected. For one in the Backlog, or one that waits, that is today.
+3. Interactions, the latest first. The row has the Person's name and "Interaction, 28 Jan", and opens the Person.
+
+One letter finds nearly everything, so only the first 200 show, and the count is of all. Below them it says "These are the first 200. Another word finds fewer."
+
+**Empty.** "Nothing has all of these words." If the search fails, the reason takes its place.
 
 ## 10. Behavior on every screen
 
@@ -873,7 +881,7 @@ For what you half remember. The build plan had left search out. There is no pict
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
 | ⌘N | Focus the New Action field in Day, from any screen. The day is the one that **Add an Action** would plan for (section 9.1) |
-| ⌘F | Search Knowledge, from any screen |
+| ⌘F | Search, from any screen |
 | ⌘⇧L | Switch between dark and light. The choice is remembered |
 | ⌘+, ⌘−, ⌘0 | Zoom in, zoom out, and the actual size (section 6). ⌘= zooms in too |
 

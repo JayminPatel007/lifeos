@@ -73,8 +73,8 @@ struct DayScreen: View {
                     .padding(.horizontal, 24)
                 }
                 .scrollIndicators(.never)
-                // The arrow keys can select a row that is out of sight.
-                .onChange(of: store.selection) { _, selection in if let selection { reader.scrollTo(Line.ID.action(selection)) } }
+                // The arrow keys and a search can select a row that is out of sight.
+                .onChange(of: store.selection, initial: true) { _, selection in if let selection { reader.scrollTo(Line.ID.action(selection)) } }
                 // A row out of sight is not there to open its menu.
                 .onChange(of: store.keyRequest) { _, request in
                     if case .actionMenu(let id) = request { reader.scrollTo(Line.ID.action(id)) }

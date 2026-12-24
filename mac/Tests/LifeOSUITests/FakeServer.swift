@@ -5,7 +5,7 @@ import LifeOSDomain
 /// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
 /// What no test asks for yet refuses.
 actor FakeServer {
-    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, dropProject, life }
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, dropProject, life, search }
 
     let today: Day
     private(set) var alignment: Alignment
@@ -71,6 +71,15 @@ extension FakeServer: ScreenReader {
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
     func knowledge() async throws(ServerRefusal) -> KnowledgeData {
         KnowledgeData(neuroBits: bits, people: people, interactions: [])
+    }
+    /// Finds Actions by a part of the title.
+    func search(_ query: String) async throws(ServerRefusal) -> SearchResult {
+        await arrive(.search)
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        let hits = actions.filter { $0.title.text.contains(query) }.map {
+            SearchResult.Hit(item: .action(.init(id: $0.id, doDate: $0.doDate, completedOn: $0.completedOn)), title: $0.title.text)
+        }
+        return SearchResult(hits: hits, total: hits.count)
     }
     func completedReviews(in cycle: DuoCycle) async throws(ServerRefusal) -> Set<Day> { [] }
 }

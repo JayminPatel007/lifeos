@@ -124,8 +124,13 @@ public final class AppStore {
     private(set) var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
     private(set) var bitFilter = NeuroBit.Filter.all
-    /// What is looked for in the Knowledge zone. While there is something, what was found takes the place of the screen.
-    var search = ""
+    /// What is looked for. While there is something, what was found takes the place of the screen.
+    var search = "" { didSet { if search != oldValue { look() } } }
+    var isSearching: Bool { !search.allSatisfy(\.isWhitespace) }
+    /// It stays until the server has found what is typed now.
+    private(set) var found: SearchResult?
+    private(set) var searchFailure: String?
+    @ObservationIgnored private var looking: Task<Void, Never>?
     var dialog: Dialog? {
         didSet {
             if dialog != nil { dialogNumber += 1 }
@@ -321,11 +326,37 @@ public final class AppStore {
         open(.knowledge)
         (search, keyRequest) = (started, .search)
     }
-    func open(_ hit: KnowledgeSearch.Hit) {
+    private func look() {
+        looking?.cancel()
+        guard isSearching else {
+            (looking, found, searchFailure) = (nil, nil, nil)
+            return
+        }
+        let query = search
+        looking = Task {
+            var result: SearchResult?, failure: String?
+            do throws(ServerRefusal) { result = try await repository.search(query) } catch { failure = error.message }
+            // Something else is typed by now.
+            guard !Task.isCancelled else { return }
+            (found, searchFailure) = (result ?? found, failure)
+        }
+    }
+    /// Waits for what is typed to be found.
+    func openFirstFound() async {
+        let query = search
+        await looking?.value
+        guard search == query, searchFailure == nil, let first = found?.hits.first else { return }
+        open(first)
+    }
+    func open(_ hit: SearchResult.Hit) {
         switch hit.item {
-        case .topic(let topic): go(.topic(topic.id))
-        case .neuroBit(let bit): open(bit.id)
-        case .person(let person), .interaction(_, let person): open(person.id)
+        case .topic(let topic): go(.topic(topic))
+        case .neuroBit(let bit): open(bit)
+        case .person(let person), .interaction(_, let person, _): open(person)
+        case .action(let action):
+            guard let life else { return }
+            open(life.day(listing: action))
+            select(action.id)
         }
     }
 
@@ -439,6 +470,7 @@ public final class AppStore {
             if let purpose { pillars = purpose }
             if let reviews { completedReviews = reviews }
             (isUnreachable, loadFailure, failedPings) = (false, nil, 0)
+            if isSearching { look() }
         } catch {
             guard mine == generation else { return }
             loadFailure = error.message

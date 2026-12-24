@@ -148,6 +148,14 @@ public struct LifeData: Equatable, Sendable {
         return actions.contains { $0.link == action.link && $0.doDate > action.doDate && $0.doDate <= day }
     }
 
+    /// The day whose list has an Action that a search found. The Backlog and what waits are on today, but for a
+    /// missed one that its Routine has brought again.
+    public func day(listing found: SearchResult.FoundAction) -> Day {
+        if let over = found.completedOn ?? found.droppedOn { return over }
+        let isReplaced = actions.first { $0.id == found.id }.map { !$0.isWaiting && hasComeAgain($0, by: today) } ?? false
+        return isReplaced ? found.doDate : found.waitingSince == nil ? max(found.doDate, today) : today
+    }
+
     /// What `dropped` took off the lists, such as "Dropped, with 1 Project and 3 Actions".
     public func summary(of dropped: Dropped) -> String {
         let unseen = Set(actions.filter { hasComeAgain($0, by: today) }.map(\.id))

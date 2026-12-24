@@ -47,6 +47,8 @@ public final class GRPCRepository: LifeOSRepository {
 
     var knowledgeZone: Lifeos_V1_KnowledgeService.Client<Transport> { .init(wrapping: client) }
 
+    var searching: Lifeos_V1_SearchService.Client<Transport> { .init(wrapping: client) }
+
     /// Turns every failure into words. `thing` is what a save is about.
     func ask<T>(about thing: String = "record", _ call: () async throws -> T) async throws(ServerRefusal) -> T {
         do {

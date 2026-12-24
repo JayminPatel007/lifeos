@@ -87,7 +87,7 @@ The app needs no `DATABASE_URL`. Only the server talks to Postgres.
 | --- | --- |
 | `⌘1` to `⌘4` | Open Focus Zone, Alignment Zone, Cycles, or Knowledge |
 | `⌘N` | Add an Action |
-| `⌘F` | Search Knowledge |
+| `⌘F` | Search |
 | `⇧⌘L` | Switch between dark and light |
 
 To start the egui client instead, run `cargo run -p client`.

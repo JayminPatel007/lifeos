@@ -190,7 +190,7 @@ if store.canRemind {
 let goMenu = NSMenu(title: "Go")
 for (title, command, key) in [
     ("Focus Zone", AppStore.Command.focus, "1"), ("Alignment Zone", .alignment, "2"), ("Cycles", .cycles, "3"),
-    ("Knowledge", .knowledge, "4"), ("Search Knowledge", .search, "f"), ("New Action", .newAction, "n"),
+    ("Knowledge", .knowledge, "4"), ("Search", .search, "f"), ("New Action", .newAction, "n"),
 ] {
     let item = goMenu.addItem(withTitle: title, action: #selector(CommandTarget.run(_:)), keyEquivalent: key)
     (item.target, item.tag) = (commands, command.rawValue)

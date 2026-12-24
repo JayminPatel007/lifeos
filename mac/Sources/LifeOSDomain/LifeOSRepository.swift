@@ -109,6 +109,8 @@ public protocol ScreenReader: Sendable {
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot
     func knowledge() async throws(ServerRefusal) -> KnowledgeData
+    /// What has every word of `query`, the best first.
+    func search(_ query: String) async throws(ServerRefusal) -> SearchResult
     /// The weeks of `cycle` whose review is complete.
     func completedReviews(in cycle: DuoCycle) async throws(ServerRefusal) -> Set<Day>
 }
