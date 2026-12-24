@@ -609,7 +609,7 @@ Under the reflection, "7 still open" says what the day leaves, with **Move allâ€
 
 **Footer, 74 high.** "Weekly review", the week it is of, and "2 of 5", without the count while no step is checked. Then the five steps, **Open review** with "3 reflections" under it when there are some, and **Complete**. Under steps 2 and 3, "1 to fix" is underlined in `attention` and opens the list of those aspirations or Projects (section 9.3). A week that has not begun has no review of its own, so there the footer and the drawer stay on this week's, where **Plan next week** is a step.
 
-**Weekly review drawer.** Opens from **Open review**. It has the steps, with "1 Project with no next Action" in full, the week's reflections, and the notes, which take the height left over. The notes save on leaving the field, the drawer, or the week. "Not saved yet" and "Saved" are at the right of their heading.
+**Weekly review drawer.** Opens from **Open review**. It has the steps, with "1 Project with no next Action" in full, what was done, the week's reflections, and the notes, which take the height left over. "What you did, 19" lists the Actions of the week under their Goals, and Upkeep last. What was done on several days, such as what a Routine brings, is one line with "Mon, Wed" at the right, or "5 days" for more than three. The notes save on leaving the field, the drawer, or the week. "Not saved yet" and "Saved" are at the right of their heading.
 
 ![Weekly review](design/review.png)
 

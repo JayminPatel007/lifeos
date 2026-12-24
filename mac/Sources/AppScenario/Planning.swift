@@ -74,6 +74,8 @@ extension Scenario {
         try app.see("3 reflections")
         try app.press("Open review")
         try app.see("What you wrote")
+        try app.see("What you did, 19")
+        try shoot(app, "planning-review-done")
         try app.type("Fewer calls next week.", into: "Weekly notes", role: "AXTextArea")
         try app.press("Close weekly review")
         try await stored("the notes with the week they are about") {

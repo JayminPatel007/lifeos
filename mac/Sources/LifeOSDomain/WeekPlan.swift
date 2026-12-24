@@ -94,6 +94,43 @@ public struct WeekSnapshot: Equatable, Sendable {
     public var reflections: [(day: Day, text: String)] {
         zip(monday.week, days).filter { !$1.reflection.isEmpty }.map { ($0, $1.reflection) }
     }
+
+    /// What was done in the week for one Goal, or for none.
+    public struct DoneWork: Equatable, Sendable {
+        public struct Line: Equatable, Sendable {
+            public let title: String
+            /// Each once, in order. What a Routine brings is one line, and not one for each day.
+            public let days: [Day]
+            /// "Mon, Wed", or "5 days" where the names would crowd out the title.
+            public var when: String {
+                days.count > 3 ? "\(days.count) days" : days.map(\.weekdayShort).joined(separator: ", ")
+            }
+        }
+        /// `nil` for Upkeep.
+        public let goal: Goal?
+        /// By the day each was first done.
+        public let lines: [Line]
+    }
+    /// By Goal, in the order that every screen but Day lists them, and Upkeep last.
+    public var doneWork: [DoneWork] {
+        let done = monday.week.flatMap { life.done(on: $0) }
+        func work(_ goal: Goal?) -> DoneWork? {
+            let own = done.filter { life.alignment.goal(servedBy: $0)?.id == goal?.id }
+            var titles: [String] = [], days: [String: [Day]] = [:]
+            for action in own {
+                let title = action.title.text, day = action.completedOn!
+                if days[title] == nil { titles.append(title) }
+                if days[title]?.last != day { days[title, default: []].append(day) }
+            }
+            return own.isEmpty ? nil : DoneWork(goal: goal, lines: titles.map { .init(title: $0, days: days[$0]!) })
+        }
+        let goals = life.alignment.aspirations.flatMap { aspiration in
+            life.alignment.goals.filter { $0.aspiration == aspiration.id }
+        }
+        return (goals + [nil]).compactMap(work)
+    }
+    /// How many Actions were done in the week.
+    public var doneCount: Int { life.actions.count { $0.completedOn.map(monday.week.contains) == true } }
 }
 
 /// The Week screen: is every Goal moving?

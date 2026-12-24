@@ -714,6 +714,26 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(CyclePlan(life, cycle).priorities[0].lane?.warning == "Not started")
 }
 
+@Test func aWeeklyReviewListsWhatWasDoneByGoal() {
+    let w = World(), monday = thursday.monday
+    let run = Routine(id: RecordID(), goal: w.sleep.id, title: "In bed by ten", status: .active, days: .none)
+    func on(_ day: Int, _ title: String, _ link: Action.Link = .none) -> Action {
+        action(title, on: monday, done: monday.adding(day), link)
+    }
+    let life = w.life(
+        [
+            on(2, "Long run", .project(w.project.id)), on(0, "Easy run", .project(w.project.id)),
+            on(3, "Easy run", .project(w.project.id)), on(1, "Call the bank"), on(-1, "Last week"),
+            action("Still open", on: monday, .project(w.project.id)),
+        ] + (0..<4).map { on($0, "In bed by ten", .routine(run.id)) }, routines: [run])
+    let week = WeekSnapshot(
+        life: life, monday: monday, review: WeeklyReview(week: monday), days: Array(repeating: .init(), count: 7), trackers: [])
+    #expect(week.doneWork.map(\.goal?.title) == ["Sleep", "Run", nil], "Upkeep is last")
+    #expect(week.doneWork[0].lines.map { [$0.title, $0.when] } == [["In bed by ten", "4 days"]])
+    #expect(week.doneWork[1].lines.map { [$0.title, $0.when] } == [["Easy run", "Mon, Thu"], ["Long run", "Wed"]])
+    #expect(week.doneCount == 8)
+}
+
 // MARK: Year
 
 @Test func aYearPlacesEveryGoalAndTheDuoCyclesThatFit() {
