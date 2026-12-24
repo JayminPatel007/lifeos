@@ -1,4 +1,5 @@
 import AppDriving
+import CoreGraphics
 import LifeOSDomain
 
 /// More of everything than the design draws.
@@ -71,5 +72,54 @@ extension Scenario {
             if title == next { try check(left.width > 230, "all of the next Action, not \(left.width) points") }
         }
         try shoot(app, "crowded-late")
+
+        try await yearLabels(app)
+    }
+
+    private func yearLabels(_ app: AppDriver) async throws {
+        print("the label of every Goal in a year")
+        let health = try await life().alignment.aspirations.first { $0.title == "Health that lasts" }!
+        func add(_ title: String, _ target: String, _ status: Goal.Status) async throws {
+            let goal = Goal(
+                id: RecordID(), aspiration: health.id, title: title, target: Day(iso: target)!, status: .notStarted,
+                createdOn: Day(iso: "2026-01-01")!)
+            try await repository.create(goal)
+            try await repository.set(Goal.Status.active, of: goal.id)
+            if status != .active { try await repository.set(status, of: goal.id) }
+        }
+        let completed = [
+            ("Walk to work", "2026-01-10"), ("Give up sugar", "2026-06-30"), ("Run 5 km without stopping", "2026-10-31"),
+            ("Know what the knee needs", "2026-12-15"), ("Sleep through the night", "2026-12-31"),
+        ]
+        for (title, target) in completed { try await add(title, target, .completed) }
+        let long = "Do every exercise that the physiotherapist wrote down for the left knee, the right knee, and the back"
+        try await add("\(long), and keep at it on the days when work runs late and the weather is bad", "2026-07-15", .completed)
+        try await add("Climb with Ana", "2026-12-12", .active)
+        try await add("Swim in the sea", "2027-12-20", .active)
+
+        /// Each is beside its mark and off it, 9 points around the target.
+        func checkLabels(_ app: AppDriver) throws {
+            let edge = try app.area(of: "Open annual review").maxX
+            let start = try app.names().first { $0.hasPrefix("Health that lasts, ") }.map { try app.area(of: $0).minX + 230 } ?? 0
+            for (title, target) in completed {
+                let day = CGFloat(Day(iso: "2026-01-01")!.days(until: Day(iso: target)!))
+                let mark = start + day / 365 * (edge - start), label = try app.area(of: "\(title), Completed")
+                let gap = max(label.minX - mark, mark - label.maxX) - 9
+                try check((5...20).contains(gap) && label.maxX <= edge + 1, "“\(title)” beside its mark, \(Int(gap)) points away")
+            }
+        }
+        try app.press("Year")
+        try app.see("Swim in the sea, 20 Dec, after 5 more DuoCycles")
+        try shoot(app, "crowded-year")
+        try app.press("Show 2026")
+        try app.see("2026, is over")
+        try checkLabels(app)
+        try shoot(app, "crowded-last-year")
+
+        let december = try open(on: Day(iso: "2026-12-28")!)
+        try december.press("Year")
+        try december.see("Climb with Ana, Due 12 Dec, 16 days late")
+        try checkLabels(december)
+        try shoot(december, "crowded-december")
     }
 }

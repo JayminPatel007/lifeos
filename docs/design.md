@@ -633,7 +633,7 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 - **An active Goal** is a ribbon in the full hue, 34 high, from today to its target. Its right corners have a radius of 7.
 - **A Goal not started** is a dashed outline.
 - **A completed Goal** is a check at its target date, because the app keeps no completion date.
-- **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long, and otherwise 10 to its right.
+- **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long. Otherwise it is 10 to the right of its mark, or 10 to the left where there is no room on the right. Outside a ribbon it covers no mark and does not cross today's line: early in the year, where neither side has room, the label of a completed Goal starts 12 past that line. A label too long for every place loses the end of what follows the title, down to 80, and then the end of the title.
 - **Dropped Goals** are not shown.
 
 **Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun (left out when none has), weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
