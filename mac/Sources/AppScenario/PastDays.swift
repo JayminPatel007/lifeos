@@ -47,6 +47,19 @@ extension Scenario {
             return try await action(anika)?.doDate == wednesday && stars == 2
         }
 
+        print("so does any other Action of the Backlog")
+        try app.press("Star Descale the kettle for today")
+        try await stored("it as a success Action of today") {
+            guard let kettle = try await action("Descale the kettle") else { return false }
+            return try await day(today).entry.isStarred(kettle.id) && kettle.doDate == today
+        }
+        try app.see("Backlog, 4")
+        undo()
+        try await stored("it in the Backlog again, without a star") {
+            let stars = try await day(today).entry.success.count
+            return try await action("Descale the kettle")?.doDate == tuesday && stars == 2
+        }
+
         print("several of them, from the keyboard")
         let shift = CGEventFlags.maskShift, library = "Return the library books"
         func isOpen(_ titles: [String]) async throws -> Bool {

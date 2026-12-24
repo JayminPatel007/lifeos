@@ -843,6 +843,11 @@ public final class AppStore {
         for day in Set(days) { if let now = try? await repository.day(day, in: life).entry { didStore(now) } }
     }
 
+    /// Why a row in the list of today cannot be starred.
+    func ofAnotherDay(_ action: Action) -> String {
+        "Only Actions of today can be starred. This is one of \(action.doDate.short(today: today))."
+    }
+
     /// Stars or unstars. For one of an earlier day, it brings the Action to today with a star.
     func toggleStar(_ action: Action) async {
         await inTurn { [self] in await toggleStarNow(action) }.value
@@ -856,7 +861,7 @@ public final class AppStore {
             try entry.toggleStar(comesToday ? action.moved(to: today, today: today) : action)
         } catch {
             return refuse(
-                error == .threeAlready ? "Three is the most for one day." : "Only this day’s Actions can be starred.",
+                error == .threeAlready ? "Three is the most for one day." : ofAnotherDay(action),
                 about: action.id.uuid)
         }
         forgetTyping()

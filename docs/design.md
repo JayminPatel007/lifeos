@@ -348,7 +348,7 @@ The New Action field is 36 high and takes the free width of the header. Inside i
 
 ### Star
 
-16 wide, icon at 15. Off is the outline in `text_3`. On is filled `star`. When three are used, the rest go to 40% and a click says "Three is the most for one day." In the Backlog, an Action that was a success Action on its Do Date has the outline in `star`. A click brings it to today with its star. The other overdue Actions have an empty space, because only an Action of the open day can be starred. A coming day has stars too. What a Routine will bring has the repeat icon in place of one, until its day begins. A rating is five stars at 12, or 18 in the NeuroBit panel where you set it.
+16 wide, icon at 15. Off is the outline in `text_3`. On is filled `star`. When three are used, the rest go to 40% and a click says "Three is the most for one day." On today, every open Action of an earlier day has a star too, in the Backlog and under **Waiting**. A click brings the Action to today with its star, if today has room for one more. One that was a success Action on its Do Date has the outline in `star`, and its tooltip says of which day. Today also lists Actions of another day that a star cannot bring: one that is done, and one that waits and is planned for later. Their outline is at 40%, and its tooltip and a click say "Only Actions of today can be starred. This is one of 29 Jan." A dropped Action has an empty space, and so has a row of a past day that was no success Action. A coming day has stars too. What a Routine will bring has the repeat icon in place of one, until its day begins. A rating is five stars at 12, or 18 in the NeuroBit panel where you set it.
 
 ### Segmented control
 

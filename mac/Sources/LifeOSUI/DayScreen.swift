@@ -523,31 +523,31 @@ private struct ActionRow: View {
     }
 
     @ViewBuilder private var star: some View {
-        let isOn = snapshot.entry.isStarred(action.id)
-        if action.isOn(snapshot.day), snapshot.day >= store.today, !action.isExpected {
-            Button { Task { await store.toggleStar(action) } } label: {
-                Icon(glyph: .star, size: 15, filled: isOn).foregroundStyle(isOn ? theme.star : theme.text3)
-                    .frame(width: 16).contentShape(.rect)
-            }
-            .buttonStyle(AsDrawn()).disabled(store.isUnreachable)
-            .accessibilityLabel("Star \(action.title.text)").accessibilityValue(isOn ? "on" : "off")
-        } else if snapshot.day == store.today, snapshot.life.openSuccess.contains(action.id) {
-            Button { Task { await store.toggleStar(action) } } label: {
-                Icon(glyph: .star, size: 15).foregroundStyle(theme.star).frame(width: 16).contentShape(.rect)
-            }
-            .buttonStyle(AsDrawn()).disabled(store.isUnreachable)
-            .help("A success Action of \(action.doDate.short(today: store.today)). Star it for today.")
-            .accessibilityLabel("Star \(action.title.text) for today")
-            .accessibilityValue("was a success Action")
-        } else if isOn, snapshot.day < store.today {
+        let title = action.title.text
+        switch snapshot.star(of: action) {
+        case .free(let isOn): starButton("Star \(title)", isOn ? "on" : "off", isOn ? theme.star : theme.text3, filled: isOn)
+        case .comesToday(let wasSuccess):
+            starButton("Star \(title) for today", wasSuccess ? "was a success Action" : "off", wasSuccess ? theme.star : theme.text3)
+                .help(
+                    wasSuccess
+                        ? "A success Action of \(action.doDate.short(today: store.today)). Star it for today."
+                        : "Star it, and it comes to today.")
+        case .ofAnotherDay:
+            starButton("Star \(title)", "not on this day", theme.text3).opacity(0.4).help(store.ofAnotherDay(action))
+        case .was:
             Icon(glyph: .star, size: 15, filled: true).foregroundStyle(theme.star).frame(width: 16)
-                .accessibilityElement().accessibilityLabel("\(action.title.text) was a success Action")
-        } else if action.isExpected {
+                .accessibilityElement().accessibilityLabel("\(title) was a success Action")
+        case .none where action.isExpected:
             Icon(glyph: .routine, size: 15).foregroundStyle(theme.text3).frame(width: 16)
                 .help("This Routine comes on the list when the day begins.").accessibilityHidden(true)
-        } else {
-            Color.clear.frame(width: 16, height: 16)
+        case .none: Color.clear.frame(width: 16, height: 16)
         }
+    }
+    private func starButton(_ name: String, _ value: String, _ color: Color, filled: Bool = false) -> some View {
+        Button { Task { await store.toggleStar(action) } } label: {
+            Icon(glyph: .star, size: 15, filled: filled).foregroundStyle(color).frame(width: 16).contentShape(.rect)
+        }
+        .buttonStyle(AsDrawn()).disabled(store.isUnreachable).accessibilityLabel(name).accessibilityValue(value)
     }
 
     private func openMenu(under frame: CGRect) {

@@ -98,6 +98,32 @@ private struct World {
     #expect(plan.actions.map(\.title.text) == ["star too", "star", "urgent"])
 }
 
+@Test func everyRowOfTodayHasAStarOrSaysWhyNot() {
+    let w = World(), friday = thursday.adding(1), tuesday = thursday.adding(-2)
+    func waits(_ title: String, on day: Day) -> Action {
+        var details = Action.Details()
+        details.waitingSince = tuesday
+        return Action(title: try! Title(title), doDate: day, priority: .p2, details: details)
+    }
+    let star = action("star"), plain = action("plain"), wasStar = action("was star", on: tuesday)
+    let cases: [(Action, RowStar?)] = [
+        (star, .free(isOn: true)), (plain, .free(isOn: false)), (action("done", done: thursday), .free(isOn: false)),
+        (wasStar, .comesToday(wasSuccess: true)), (action("late", on: tuesday), .comesToday(wasSuccess: false)),
+        (waits("waits late", on: tuesday), .comesToday(wasSuccess: false)),
+        (waits("waits ahead", on: friday), .ofAnotherDay),
+        (action("done ahead", on: friday, done: thursday), .ofAnotherDay),
+        (action("done late", on: tuesday, done: thursday), .ofAnotherDay),
+        (Action(title: try! Title("dropped"), doDate: thursday, priority: .p2, droppedOn: thursday), nil),
+    ]
+    let life = w.life(cases.map(\.0), openSuccess: [wasStar])
+    let today = DaySnapshot(life: life, day: thursday, entry: DailyEntry(date: thursday, success: [star.id]))
+    #expect(DayPlan(today).actions.count == cases.count, "all of them are on the list")
+    for (action, expected) in cases { #expect(today.star(of: action) == expected, "\(action.title.text)") }
+    let past = DaySnapshot(life: life, day: tuesday, entry: DailyEntry(date: tuesday, success: [wasStar.id]))
+    #expect(past.star(of: wasStar) == .was)
+    #expect(past.star(of: cases[4].0) == nil, "a past day is only read")
+}
+
 @Test func aDayCountsWhatItHasToDo() {
     let w = World(), friday = thursday.adding(1)
     let running = Goal(
