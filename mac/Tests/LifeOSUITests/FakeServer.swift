@@ -5,7 +5,7 @@ import LifeOSDomain
 /// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
 /// What no test asks for yet refuses.
 actor FakeServer {
-    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, reschedule, life }
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, reschedule, rename, life }
 
     let today: Day
     let alignment: Alignment
@@ -27,6 +27,10 @@ actor FakeServer {
         (self.cycle, self.trackers, self.bits) = (cycle, trackers, bits)
         self.entries = Dictionary(uniqueKeysWithValues: entries.map { ($0.date, $0) })
     }
+
+    /// While it is away, it renames nothing.
+    var isAway = false
+    func set(isAway: Bool) { self.isAway = isAway }
 
     func hold(_ request: Request) { toHold.insert(request) }
     /// How many requests of a kind wait now.
@@ -126,9 +130,19 @@ extension FakeServer: ActionRepository {
     func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
     func reopen(_ id: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
     func drop(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
-    func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal) { throw refusal }
+    func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal) {
+        await arrive(.rename)
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        try change(id) { Action(id: id, title: title, doDate: $0.doDate, priority: $0.priority, time: $0.time) }
+    }
     func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal) { throw refusal }
-    func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
+    func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try change(action) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: time) }
+    }
+    private func change(_ id: RecordID<Action>, _ edit: (Action) -> Action) throws(ServerRefusal) {
+        guard let index = actions.firstIndex(where: { $0.id == id }) else { throw refusal }
+        actions[index] = edit(actions[index])
+    }
     func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) { throw refusal }
     func use(_ bit: RecordID<NeuroBit>?, for action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
     func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }

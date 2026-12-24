@@ -35,7 +35,7 @@ public final class AppStore {
     /// Typed text that only its own button or Return saves.
     struct KeptText { let name: String, value: Any, isTyped: Bool }
     /// Text whose save can be refused.
-    enum TypedText: Equatable { case newAction, form, kept(String), record(Place) }
+    enum TypedText: Equatable { case newAction, form, kept(String), record(Place), action(RecordID<Action>) }
     struct Failure {
         let subject: UUID?, message: String
         /// The failure goes once this text changes.
@@ -119,7 +119,11 @@ public final class AppStore {
     private(set) var isAskingToDiscard = false
     private(set) var panels: [Panel] = [] {
         // A list of choices takes no keyboard, so there is none to give back.
-        didSet { if oldValue.contains(where: \.isActionMenu), !panels.contains(where: \.isActionMenu) { returnToList() } }
+        didSet {
+            guard let closed = oldValue.lazy.compactMap(\.action).first, !panels.contains(where: { $0.action == closed }) else { return }
+            returnToList()
+            Task { await saveTyped(in: closed) }
+        }
     }
     var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveText(on: [place]) } } }
     private(set) var isReviewOpen = false
@@ -133,6 +137,7 @@ public final class AppStore {
     private var weeklyNotes = Drafts<WeeklyReview>()
     private var annualTexts = Drafts<AnnualReview>()
     private var typedNumbers: [NumberKey: TypedNumber] = [:]
+    private var actionDrafts: [RecordID<Action>: ActionDraft] = [:]
     private(set) var kept: [String: KeptText] = [:]
     /// The last save of a record with a version. The next one waits for it, so that both have the newest version.
     private var recordSave: Task<Void, Never>?
@@ -434,6 +439,7 @@ public final class AppStore {
             if textWaitsForServer {
                 textWaitsForServer = false
                 saveText(on: placesWithText)
+                await saveActionDrafts()
             }
             if wasGone { await load() }
         } catch {
@@ -526,9 +532,10 @@ public final class AppStore {
         }
     }
 
-    /// Changes an Action, so that ⌘Z can take it back.
+    /// Changes an Action, so that ⌘Z can take it back. What is typed in its menu is saved first.
     @discardableResult
     func apply(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
+        if let refusal = await saveTyped(in: id) { return refusal }
         // Taking its star changes the day, which may be being saved.
         guard change.leavesDay else { return await applyNow(change, to: id) }
         var refusal: ServerRefusal?
@@ -895,6 +902,38 @@ public final class AppStore {
         } catch { typedNumbers[key]?.error = error.reason }
     }
 
+    func titleText(of action: Action) -> String { actionDrafts[action.id]?.title ?? action.title.text }
+    func timeText(of action: Action) -> String { actionDrafts[action.id]?.time ?? action.time?.text ?? "" }
+    func typeTitle(_ text: String, of action: Action) {
+        // A field also sets its text when the keyboard leaves it.
+        guard text != titleText(of: action) else { return }
+        actionDrafts[action.id, default: ActionDraft()].title = text
+        textChanged(.action(action.id))
+    }
+    func typeTime(_ text: String, of action: Action) {
+        guard text != timeText(of: action) else { return }
+        actionDrafts[action.id, default: ActionDraft()].time = text
+        textChanged(.action(action.id))
+    }
+
+    /// Saves what is typed in the menu of an Action. What cannot be saved stays there.
+    @discardableResult
+    func saveTyped(in id: RecordID<Action>) async -> ServerRefusal? {
+        // Closing the menu and what closed it both ask for this. The second finds nothing left to change.
+        while saving.contains(id.uuid) { await end(of: id.uuid) }
+        guard let draft = actionDrafts[id], let action = life?.actions.first(where: { $0.id == id }) else { return nil }
+        for change in draft.changes(to: action) {
+            guard let refusal = await applyNow(change, to: id) else { continue }
+            if refusal.reason == .unreachable { textWaitsForServer = true }
+            failure?.text = .action(id)
+            return refusal
+        }
+        // It may have been typed in meanwhile.
+        if let stored = life?.actions.first(where: { $0.id == id }) { actionDrafts[id] = actionDrafts[id]?.unsaved(in: stored) }
+        return nil
+    }
+    private func saveActionDrafts() async { for id in actionDrafts.keys { await saveTyped(in: id) } }
+
     func keep(_ text: KeptText?, as key: String) {
         kept[key] = text
         textChanged(.kept(key))
@@ -905,17 +944,24 @@ public final class AppStore {
     }
 
     /// Whether closing the app now would lose something.
-    public var hasUnsavedText: Bool { !placesWithText.isEmpty || !unsavable.isEmpty }
+    public var hasUnsavedText: Bool { !placesWithText.isEmpty || !actionDrafts.isEmpty || !unsavable.isEmpty }
 
     /// Saves what it can. Returns the names of what is still only typed.
     public func saveAllText() async -> [String] {
         await saveText(on: placesWithText).value
+        await saveActionDrafts()
         let numbers = typedNumbers.map { key, typed in
             "\(life?.trackers.first { $0.id == key.tracker }?.name ?? "Tracker"): \(typed.text)"
         }
         return reflections.unsavedKeys.map { "Reflection, \($0.long(today: today))" } + numbers
             + weeklyNotes.unsavedKeys.map { "Weekly notes, \(Day.week($0))" }
-            + annualTexts.unsavedKeys.map { "Annual review, \($0)" } + unsavable
+            + annualTexts.unsavedKeys.map { "Annual review, \($0)" } + unsavedInMenus + unsavable
+    }
+    private var unsavedInMenus: [String] {
+        actionDrafts.flatMap { id, draft in
+            let title = life?.actions.first { $0.id == id }?.title.text ?? "an Action"
+            return (draft.title == nil ? [] : ["Title of \(title)"]) + (draft.time == nil ? [] : ["Time of \(title)"])
+        }.sorted()
     }
     /// What only a person can finish.
     private var unsavable: [String] {
