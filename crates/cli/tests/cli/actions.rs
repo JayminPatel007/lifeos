@@ -200,6 +200,51 @@ async fn several_actions_change_in_one_command_or_none_does() {
 }
 
 #[tokio::test]
+async fn a_change_that_takes_the_star_away_says_so() {
+    let life = LifeOs::start().await;
+    let add = |title: &str, day: &str| {
+        let id = id_of(&life.json(&["action", "add", title, "--do", day]));
+        life.json(&["day", "star", &id, "--on", day]);
+        id
+    };
+    let (mum, run) = (add("Call Mum", TODAY), add("Run", TODAY));
+
+    let moved = life.json(&["action", "move", &mum, "--to", "2027-01-18"]);
+    assert_eq!(moved["action"]["star_lost_on"], TODAY);
+    let back = life.json(&["action", "move", &mum, "--to", "today"]);
+    assert_eq!(back["action"].get("star_lost_on"), None);
+    life.json(&["day", "star", &mum]);
+    assert_eq!(
+        life.run(&["action", "move", &mum, "--to", "2027-01-18"])
+            .stdout,
+        format!(
+            "Moved \"Call Mum\" to 2027-01-18. It is no longer a success Action of {TODAY}.\n\
+             Id: {mum}\n"
+        )
+    );
+    let swim = add("Swim", TOMORROW);
+    let both = life.run(&["action", "drop", &run, &swim]).stdout;
+    assert_eq!(
+        both,
+        format!(
+            "Dropped 2 Actions.\n\
+             \x20 {run}  Run  [dropped {TODAY}]  [no longer a success Action of {TODAY}]\n\
+             \x20 {swim}  Swim  [dropped {TODAY}]  [no longer a success Action of {TOMORROW}]\n"
+        )
+    );
+
+    // A done one keeps its star, and so does a day that has passed.
+    let milk = add("Buy milk", TODAY);
+    let done = life.json(&["action", "complete", &milk]);
+    assert_eq!(done["action"].get("star_lost_on"), None);
+    let late = add("Reply to Anika", YESTERDAY);
+    let moved = life.json(&["action", "move", &late, "--to", "today"]);
+    assert_eq!(moved["action"].get("star_lost_on"), None);
+    let kept = life.json(&["day", "show", YESTERDAY]);
+    assert_eq!(kept["day"]["success"][0]["id"], json!(late));
+}
+
+#[tokio::test]
 async fn the_backlog_moves_but_for_what_its_routine_brings_again() {
     let life = LifeOs::start().await;
     let empty = ["action", "move", "--backlog", "--to", "today"];

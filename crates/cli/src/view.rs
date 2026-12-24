@@ -170,6 +170,10 @@ pub struct ChangedAction {
     pub neurobit_id: Option<String>,
     pub person_id: Option<String>,
     pub topic_ids: Vec<String>,
+    /// The day of which it is no success Action any more, because this change
+    /// took it off that day before the day had passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub star_lost_on: Option<String>,
 }
 
 /// What every answer says about an Action.
@@ -287,34 +291,29 @@ impl ProjectsView {
 }
 
 impl ChangedView {
-    pub fn new(change: Change, action: pb::Action) -> Result<Self, Error> {
-        Ok(ChangedView {
+    pub fn new(change: Change, action: ChangedAction) -> Self {
+        ChangedView {
             change,
             names: LinkNames::default(),
-            action: ChangedAction::new(action)?,
-        })
-    }
-}
-
-impl ChangedTogetherView {
-    pub fn new(
-        change: Change,
-        actions: Vec<pb::Action>,
-        stayed: Option<Stayed>,
-    ) -> Result<Self, Error> {
-        Ok(ChangedTogetherView {
-            change,
-            actions: (actions.into_iter())
-                .map(ChangedAction::new)
-                .collect::<Result<_, _>>()?,
-            stayed,
-        })
+            action,
+        }
     }
 }
 
 impl ChangedAction {
-    fn new(action: pb::Action) -> Result<Self, Error> {
+    /// `before` is what the server says that a change took from it.
+    pub fn after(action: pb::Action, before: Option<&pb::ActionBefore>) -> Result<Self, Error> {
+        let left = before.filter(|before| before.star.is_some());
+        let star_lost_on = left.map(|before| before.moved_from.as_ref().unwrap_or(&action.do_date));
         Ok(ChangedAction {
+            star_lost_on: star_lost_on.cloned(),
+            ..Self::new(action)?
+        })
+    }
+
+    pub fn new(action: pb::Action) -> Result<Self, Error> {
+        Ok(ChangedAction {
+            star_lost_on: None,
             project_id: action.project_id.clone(),
             routine_id: action.routine_id.clone(),
             neurobit_id: action.neurobit_id.clone(),

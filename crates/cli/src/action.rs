@@ -23,8 +23,8 @@ use crate::text::{OneLine, Paragraphs};
 use crate::time::parse_time;
 use crate::topic_flags::{self, RequiredTopicFlags, TopicChange};
 use crate::view::{
-    ActionView, Answer, Change, ChangedTogetherView, ChangedView, LinkNames, State, Stayed, Titled,
-    View, iso_date, linked, titled,
+    ActionView, Answer, Change, ChangedAction, ChangedTogetherView, ChangedView, LinkNames, State,
+    Stayed, Titled, View, iso_date, linked, titled,
 };
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
@@ -563,17 +563,24 @@ async fn change_all(
 ) -> Result<Answer, Error> {
     let mut actions = change_together(server, ids, change).await?;
     if actions.len() == 1 {
-        return changed(what, actions.pop());
+        let action = actions.remove(0);
+        return Ok(ChangedView::new(what, action).into());
     }
-    Ok(ChangedTogetherView::new(what, actions, None)?.into())
+    Ok(ChangedTogetherView {
+        change: what,
+        actions,
+        stayed: None,
+    }
+    .into())
 }
 
-/// The Actions as they are now, in the order of `ids`.
+/// The Actions as they are now, with what the change took from each, in the
+/// order of `ids`.
 async fn change_together(
     server: &Server,
     ids: &[ActionId],
     change: SharedChange,
-) -> Result<Vec<pb::Action>, Error> {
+) -> Result<Vec<ChangedAction>, Error> {
     let ids: Vec<_> = (ids.iter()).map(|id| Uuid::from(*id).to_string()).collect();
     let request = pb::ChangeActionsRequest {
         ids: ids.clone(),
@@ -582,7 +589,12 @@ async fn change_together(
     let reply = server.call(server.focus().change_actions(request)).await?;
     let mut actions = reply.actions;
     actions.sort_by_key(|action| ids.iter().position(|id| *id == action.id));
-    Ok(actions)
+    (actions.into_iter())
+        .map(|action| {
+            let before = reply.before.iter().find(|before| before.id == action.id);
+            ChangedAction::after(action, before)
+        })
+        .collect()
 }
 
 /// Moves what `lifeos today` has in the Backlog. A Routine has one Action on
@@ -622,7 +634,12 @@ async fn move_backlog(
         on: to,
         actions: stayed,
     };
-    Ok(ChangedTogetherView::new(Change::Moved, moved, Some(stayed))?.into())
+    Ok(ChangedTogetherView {
+        change: Change::Moved,
+        actions: moved,
+        stayed: Some(stayed),
+    }
+    .into())
 }
 
 fn action_id(raw: &str) -> Result<ActionId, Error> {
@@ -645,7 +662,7 @@ fn no_action() -> Error {
 
 pub fn changed(change: Change, action: Option<pb::Action>) -> Result<Answer, Error> {
     let action = action.ok_or_else(no_action)?;
-    Ok(ChangedView::new(change, action)?.into())
+    Ok(ChangedView::new(change, ChangedAction::new(action)?).into())
 }
 
 /// As `changed`, for a change that says what it linked to.
@@ -657,7 +674,7 @@ fn changed_link(
     let action = action.ok_or_else(no_action)?;
     Ok(ChangedView {
         names,
-        ..ChangedView::new(change, action)?
+        ..ChangedView::new(change, ChangedAction::new(action)?)
     }
     .into())
 }

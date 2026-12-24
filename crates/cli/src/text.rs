@@ -122,6 +122,7 @@ fn changed_text(
         neurobit_id,
         person_id,
         topic_ids,
+        star_lost_on,
         ..
     } = action;
     let title = OneLine(&action.title);
@@ -209,7 +210,10 @@ fn changed_text(
             action.priority
         ),
     };
-    format!("{what}\nId: {}", action.id)
+    let star = (star_lost_on.as_ref())
+        .map(|day| format!(" It is no longer a success Action of {day}."))
+        .unwrap_or_default();
+    format!("{what}{star}\nId: {}", action.id)
 }
 
 fn changed_together_text(view: &ChangedTogetherView) -> String {
@@ -229,13 +233,22 @@ fn changed_together_text(view: &ChangedTogetherView) -> String {
             }
         }
     };
-    for ChangedAction { action, .. } in actions {
+    for ChangedAction {
+        action,
+        star_lost_on,
+        ..
+    } in actions
+    {
         let ended = match (&action.completed_on, &action.dropped_on) {
             (Some(day), _) => format!("  [done {day}]"),
             (_, Some(day)) => format!("  [dropped {day}]"),
             (None, None) => String::new(),
         };
-        text += &format!("  {}  {}{ended}\n", action.id, OneLine(&action.title));
+        text += &format!("  {}  {}{ended}", action.id, OneLine(&action.title));
+        if let Some(day) = star_lost_on {
+            text += &format!("  [no longer a success Action of {day}]");
+        }
+        text.push('\n');
     }
     if let Some(Stayed { on, actions }) = stayed
         && !actions.is_empty()

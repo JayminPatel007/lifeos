@@ -71,6 +71,7 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
 
 ## Rules
 
+- Moving or dropping a Success Action before its day has passed takes its star away. The answer then has `star_lost_on` with that day. Tell the user, and when the Action is still to be one of the new day's three, offer `lifeos day star <id> --on <do_date>`. Done, or moved after its day, it keeps the star of that day.
 - `action add` with `--time`, `--deadline`, `--note`, or `--topic` can add the Action and then fail. The error then says that the Action was added. Correct the command and run it again with `--id <action_id>`.
 - Put details in the `note` and keep the title short. A plain `action note` replaces the note, so use `--append` to add to one.
 - The `do_date` is when the user plans to do it, and the `deadline` is when it is too late. For "due Friday" or "by Friday", set the deadline, and ask or choose the Do Date by itself. Tell the user when an open Action has a `deadline` that is near, or a `do_date` after it.
