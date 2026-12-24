@@ -671,13 +671,13 @@ If one is saved and has not begun, the title is "Your DuoCycle starts on Monday,
 - **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long. Otherwise it is 10 to the right of its mark, or 10 to the left where there is no room on the right. Outside a ribbon it covers no mark and does not cross today's line: early in the year, where neither side has room, the label of a completed Goal starts 12 past that line. A label too long for every place loses the end of what follows the title, down to 80, and then the end of the title.
 - **Dropped Goals** are not shown.
 
-**Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun (left out when none has), weekly reviews complete, Notables, and **Open** for the annual review. Clicking Notables opens Remembrance for that year.
+**Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun (left out when none has), weekly reviews complete, Notables, and **Open** for the annual review. The reviews are out of the year's weeks. In the year that LifeOS was first used, they are out of the weeks from the first one with anything in it, "28 of 40 weekly reviews, since 30 Mar", so that the weeks before do not look missed. A year before that has no such count. Clicking Notables opens Remembrance for that year.
 
 **Annual review.** A page with a back button, the year, and **Complete**.
 
 ![Annual review](design/annual.png)
 
-The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only, when there is something. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
+The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only, when there is something. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
 
 ### 9.5 Alignment Zone: Overview
 

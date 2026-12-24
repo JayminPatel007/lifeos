@@ -565,6 +565,11 @@ pub trait AnnualReviewRepository {
         review: &AnnualReview,
         loaded: i64,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// The first day with anything in it: an Action that was on it or was done
+    /// on it, a daily entry, a Tracker value, or a day of a week with a
+    /// review. Dropped Actions do not count. `None` before the first use.
+    fn first_day(&self) -> impl Future<Output = Result<Option<NaiveDate>, Self::Error>> + Send;
 }
 
 /// What happened when a new Topic was offered for storage.

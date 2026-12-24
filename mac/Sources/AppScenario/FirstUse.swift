@@ -43,6 +43,17 @@ extension Scenario {
         try app.see("No active Goals yet")
         try shoot(app, "week-upkeep")
 
+        print("the weekly reviews of the first year")
+        try app.press("Year")
+        try app.see("0 of 49, weekly reviews, since 25 Jan")
+        try shoot(app, "year-first")
+        try app.press("Open annual review")
+        try app.see("0 of 49, weekly reviews, since 25 Jan")
+        try app.press("Back to Year")
+        try app.press("Show 2026")
+        try app.see("2026, is over")
+        try check(!app.names().contains { $0.contains("weekly reviews") }, "no weekly reviews to count before the first use")
+
         print("a first life")
         try app.press("Alignment Zone")
         try app.see("What is your life for?")

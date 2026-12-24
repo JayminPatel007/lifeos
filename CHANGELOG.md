@@ -34,6 +34,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- The weekly reviews of the year you began to use LifeOS count from the first week with anything in it: “28 of 40 weekly reviews, since 30 Mar”. Before, the weeks before that looked missed. This is so in **Year**, in the annual review, and in `lifeos annual-review show`. ([#225])
 - The button for the next step of a Goal names the Project or the Routine that it starts, such as **Activate Darken the bedroom**. On a Goal’s card, where that does not fit, a message says it. ([#200])
 - A Goal’s measure says how many days it is from, such as “Sleep 7.0 h, average of 4 days in the last 4 weeks”. ([#195])
 - **Week** comes back to the week that you left, until the next day. **Back to this week** is under the title, and a week of another year says the year. ([#232])
@@ -334,6 +335,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224
+[#225]: https://github.com/JayminPatel007/lifeos/issues/225
 [#227]: https://github.com/JayminPatel007/lifeos/issues/227
 [#228]: https://github.com/JayminPatel007/lifeos/issues/228
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229

@@ -728,6 +728,19 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(past.slots.map(\.kind) == [.past(achieved: 1, of: 1)] && past.rows[0].marks.isEmpty)
 }
 
+@Test func theFirstYearSaysFromWhichWeekItsReviewsCount() {
+    func reviews(_ weeks: Int, since: Day? = nil) -> String {
+        let life = LifeData(today: thursday, alignment: Alignment(aspirations: [], goals: [], projects: [], routines: []), actions: [])
+        let year = YearSnapshot(
+            life: life, review: AnnualReview(year: 2026), actionsCompleted: 0, goalsCompleted: [], cycles: [], reviewsCompleted: 28,
+            weeks: weeks, weeksSince: since, trackers: [])
+        return year.reviews.map { [$0.count, $0.since].compactMap { $0 }.joined(separator: ", ") } ?? "none"
+    }
+    #expect(reviews(40, since: Day(iso: "2026-03-30")!) == "28 of 40, since 30 Mar")
+    #expect(reviews(52) == "28 of 52")
+    #expect(reviews(0) == "none", "the year before had nothing to review")
+}
+
 @Test func aYearCountsPrioritiesOnlyOnceTheirDuoCycleBegins() {
     let current = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "a", isAchieved: true), .init(title: "b")])
     let next = DuoCycle(start: Day(iso: "2027-03-01")!, priorities: [.init(title: "c")])

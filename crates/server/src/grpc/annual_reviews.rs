@@ -130,6 +130,7 @@ fn rollup_to_proto(rollup: &YearRollup) -> pb::YearRollup {
             .collect(),
         weekly_reviews_completed: rollup.weekly_reviews_completed,
         weeks: rollup.weeks,
+        weeks_since: rollup.weeks_since.map(|week| format_date(week.monday())),
         notables_by_kind: rollup
             .notables_by_kind
             .iter()

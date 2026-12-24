@@ -15,10 +15,11 @@ use proto::lifeos::v1::tracker_kind::Kind;
 use proto::lifeos::v1::{
     AnnualReview, CompleteActionRequest, CompletedGoal, CreateActionRequest,
     CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CreateProjectRequest,
-    DuoCycle, DuoPriority, GetAnnualReviewRequest, GoalStatus, MarkNotableRequest, MonthAverage,
-    NotableCount, NotableItem, NotableKind, NumberKind, Priority, SaveAnnualReviewRequest,
-    SaveWeeklyReviewRequest, ScaleKind, SetGoalStatusRequest, Tracker, TrackerSummary, TrackerYear,
-    YearDuoCycle, YearRollup, YesNoKind,
+    DropActionRequest, DuoCycle, DuoPriority, GetAnnualReviewRequest, GoalStatus,
+    MarkNotableRequest, MonthAverage, NotableCount, NotableItem, NotableKind, NumberKind, Priority,
+    SaveAnnualReviewRequest, SaveDailyEntryRequest, SaveWeeklyReviewRequest, ScaleKind,
+    SetGoalStatusRequest, Tracker, TrackerSummary, TrackerYear, YearDuoCycle, YearRollup,
+    YesNoKind,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -174,6 +175,7 @@ async fn the_roll_up_of_a_seeded_year_matches_every_count() {
             }],
             weekly_reviews_completed: 3,
             weeks: 52,
+            weeks_since: None,
             notables_by_kind: notables([1, 1, 1, 0, 0]),
             trackers: vec![],
         }
@@ -275,10 +277,73 @@ async fn an_empty_year_reads_at_version_0_with_an_empty_roll_up() {
             duo_cycles: vec![],
             weekly_reviews_completed: 0,
             weeks: 53,
+            weeks_since: None,
             notables_by_kind: notables([0; 5]),
             trackers: vec![],
         }
     );
+}
+
+#[tokio::test]
+async fn the_weeks_of_the_first_year_count_from_the_first_one_with_anything_in_it() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let weeks = async |c: &mut Clients, year| {
+        let (_, rollup) = get(&mut c.cycles, year).await;
+        (rollup.weeks, rollup.weeks_since)
+    };
+    let since = |weeks, monday: &str| (weeks, Some(monday.to_owned()));
+
+    // A dropped Action is not a start.
+    let dropped = create_action(&mut c, "2027-02-02").await;
+    c.focus
+        .drop_action(DropActionRequest {
+            id: dropped,
+            on: "2027-02-02".into(),
+        })
+        .await
+        .expect("DropAction");
+    assert_eq!(weeks(&mut c, YEAR).await, (52, None));
+
+    // Each one is on an earlier day than the ones before it.
+    let action = create_action(&mut c, "2027-12-14").await;
+    assert_eq!(weeks(&mut c, YEAR).await, since(3, "2027-12-13"));
+    c.focus
+        .complete_action(CompleteActionRequest {
+            id: action,
+            on: "2027-12-08".into(),
+        })
+        .await
+        .expect("CompleteAction");
+    assert_eq!(weeks(&mut c, YEAR).await, since(4, "2027-12-06"));
+    c.cycles
+        .save_daily_entry(SaveDailyEntryRequest {
+            date: "2027-11-30".into(),
+            success_ids: vec![],
+            reflection: "A start.".into(),
+            expected_version: 0,
+        })
+        .await
+        .expect("SaveDailyEntry");
+    assert_eq!(weeks(&mut c, YEAR).await, since(5, "2027-11-29"));
+    let ran = define_tracker(&mut c.cycles, "Ran", Kind::YesNo(YesNoKind {})).await;
+    record_value(&mut c.cycles, &ran, "2027-11-28", Value::YesNo(true)).await;
+    assert_eq!(weeks(&mut c, YEAR).await, since(6, "2027-11-22"));
+    c.cycles
+        .save_weekly_review(SaveWeeklyReviewRequest {
+            week: "2027-11-15".into(),
+            done_steps: vec![],
+            notes: String::new(),
+            completed: true,
+            expected_version: 0,
+        })
+        .await
+        .expect("SaveWeeklyReview");
+    assert_eq!(weeks(&mut c, YEAR).await, since(7, "2027-11-15"));
+
+    assert_eq!(weeks(&mut c, YEAR + 1).await, (52, None));
+    assert_eq!(weeks(&mut c, YEAR - 1).await, (0, None));
 }
 
 #[tokio::test]

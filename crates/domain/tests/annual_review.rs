@@ -264,6 +264,7 @@ fn no_data() -> YearData<'static> {
         goals: &[],
         duo_cycles: &[],
         weekly_reviews: &[],
+        first_day: None,
         notables_by_kind: NO_NOTABLES,
         trackers: &NO_TRACKERS,
         tracker_entries: &[],
@@ -350,6 +351,37 @@ fn the_weeks_of_a_year_are_its_mondays() {
     assert_eq!(weeks(2029), 53);
     assert_eq!(weeks(2024), 53);
     assert_eq!(weeks(2040), 53);
+}
+
+#[test]
+fn the_weeks_count_from_the_first_one_with_anything_in_it() {
+    // A Thursday. Its week is that of Monday 30 March 2026.
+    let first_day = Some(date(2026, 4, 2));
+    let weeks = |y| {
+        let rollup = YearRollup::build(
+            year(y),
+            YearData {
+                first_day,
+                ..no_data()
+            },
+        );
+        (rollup.weeks, rollup.weeks_since.map(|w| w.monday()))
+    };
+    assert_eq!(weeks(2026), (40, Some(date(2026, 3, 30))));
+    assert_eq!(weeks(2027), (52, None));
+    assert_eq!(weeks(2025), (0, None), "nothing to review before that");
+}
+
+#[test]
+fn a_first_day_in_the_first_week_of_the_year_leaves_out_no_week() {
+    // 2027 starts on a Friday, and its first Monday is the 4th.
+    for first_day in [date(2027, 1, 1), date(2027, 1, 10)] {
+        let rollup = rollup_2027(YearData {
+            first_day: Some(first_day),
+            ..no_data()
+        });
+        assert_eq!((rollup.weeks, rollup.weeks_since), (52, None));
+    }
 }
 
 #[test]

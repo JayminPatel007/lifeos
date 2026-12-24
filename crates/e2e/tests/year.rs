@@ -379,11 +379,12 @@ fn this_year_rollup() -> Vec<String> {
     ]
 }
 
-/// Last year's two Actions, each done and Notable.
+/// Last year's two Actions, each done and Notable. The weeks count from the
+/// one of the first.
 fn last_year_rollup() -> Vec<String> {
     [
         "Actions completed: 2",
-        "Weekly reviews done: 0 of 52",
+        "Weekly reviews done: 0 of 44",
         "Notable Actions: 2",
     ]
     .map(str::to_owned)

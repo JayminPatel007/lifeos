@@ -195,20 +195,29 @@ public struct YearSnapshot: Equatable, Sendable {
     public let goalsCompleted: [RecordID<Goal>]
     public let cycles: [DuoCycle]
     public let reviewsCompleted: Int
+    /// The weeks that there was something to review in.
     public let weeks: Int
+    /// The Monday that `weeks` counts from, when it is not the year's first.
+    public let weeksSince: Day?
     public let trackers: [TrackerYear]
     public init(
         life: LifeData, review: AnnualReview, focus: String = "", actionsCompleted: Int, goalsCompleted: [RecordID<Goal>],
-        cycles: [DuoCycle], reviewsCompleted: Int, weeks: Int, trackers: [TrackerYear]
+        cycles: [DuoCycle], reviewsCompleted: Int, weeks: Int, weeksSince: Day? = nil, trackers: [TrackerYear]
     ) {
         (self.life, self.review, self.actionsCompleted, self.goalsCompleted) =
             (life, review, actionsCompleted, goalsCompleted)
         self.focus = focus
         (self.cycles, self.reviewsCompleted, self.weeks, self.trackers) = (cycles, reviewsCompleted, weeks, trackers)
+        self.weeksSince = weeksSince
     }
     /// Takes what the server stored in a save, before everything is read again.
     public mutating func didStore(_ review: AnnualReview) {
         if review.year == self.review.year, review.version >= self.review.version { self.review = review }
+    }
+    /// How many weekly reviews are complete, such as "28 of 40" and "since 30 Mar". The first year of use counts
+    /// from its first week. `nil` in a year before that.
+    public var reviews: (count: String, since: String?)? {
+        weeks == 0 ? nil : ("\(reviewsCompleted) of \(weeks)", weeksSince.map { "since \($0.short)" })
     }
     public var notables: [Notable] { life.notables.filter { $0.markedOn.year == review.year } }
     /// The ones there has been a chance to do something about.

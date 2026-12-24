@@ -128,6 +128,7 @@ extension GRPCRepository {
                 goalsCompleted: try rollup.goalsCompleted.map { try RecordID(wire: $0.id) },
                 cycles: try rollup.duoCycles.map { try DuoCycle($0.duoCycle) },
                 reviewsCompleted: Int(rollup.weeklyReviewsCompleted), weeks: Int(rollup.weeks),
+                weeksSince: rollup.hasWeeksSince ? try Day(wire: rollup.weeksSince) : nil,
                 trackers: try rollup.trackers.map {
                     YearSnapshot.TrackerYear(
                         summary: try TrackerSummary($0.summary),

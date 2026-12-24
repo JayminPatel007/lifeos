@@ -162,7 +162,7 @@ Each takes a year right after its name, as in `annual-review show 2026`. `edit` 
 
 `annual_review` has `year`, `highlights`, `lessons`, `next_focus`, `completed`, and `version`. A change prints only that. `show` also prints `rollup`:
 
-- `actions_completed`, and `weekly_reviews_completed` out of the year's `weeks`
+- `actions_completed`, and `weekly_reviews_completed` out of the year's `weeks`. In the year that LifeOS was first used, `weeks` counts from the first week with anything in it, and `weeks_since` is its Monday. It is `null` in a later year
 - `goals_completed`, each with `id`, `title`, and `target`. A Goal is in the year of its target date
 - `duo_cycles` that start in the year, each with its `priorities` and how many are `achieved`
 - `notables`, a `count` for each `kind`

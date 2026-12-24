@@ -210,7 +210,7 @@ struct YearScreen: View {
                     "\(year.priorities.count(where: \.isAchieved)) of \(year.priorities.count)", "priorities achieved",
                     "in \(year.begunCycles.count) DuoCycle\(year.begunCycles.count == 1 ? "" : "s")")
             }
-            fact("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews", "complete")
+            if let reviews = year.reviews { fact(reviews.count, "weekly reviews", reviews.since ?? "complete") }
             PlainButton("\(year.notables.count) Notables, see Remembrance") { store.go(.remembrance(self.year)) } label: {
                 fact("\(year.notables.count)", year.notables.count == 1 ? "Notable" : "Notables", "see Remembrance")
             }
@@ -327,7 +327,9 @@ struct AnnualReviewScreen: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 0) {
                 total("\(year.actionsCompleted)", "Actions completed")
-                total("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews")
+                if let reviews = year.reviews {
+                    total(reviews.count, ["weekly reviews", reviews.since].compactMap { $0 }.joined(separator: ", "))
+                }
             }
             let goals = year.goalsCompleted.compactMap(year.life.alignment.goal)
             Heading("Goals completed", goals.count).padding(.top, 9)
