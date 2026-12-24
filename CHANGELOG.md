@@ -29,6 +29,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- When you complete an Action of a coming day, the app says “Done today. It is in today’s list.” Before, it said “Done on today” and did not say where the Action went. ([#180])
 - When you drop a Goal, its Projects that are not completed and its open Actions are dropped with it, and leave your day. Before, they stayed, and nothing said so. The app says how many went, and one **Undo ⌘Z** brings all of it back. `lifeos goal status <id> dropped` does the same, and names what went. ([#223])
 - A title or time typed in the Action menu is saved when you then move the Action, change something else, or close the menu. Before, only Return saved it, and a typed time was lost. ([#179])
 - In **Year**, the name of a Goal is beside its mark. In a past year and late in this one, the check mark was on top of the name or far from it, and “Completed” was cut off. ([#224])
@@ -290,6 +291,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#171]: https://github.com/JayminPatel007/lifeos/issues/171
 [#172]: https://github.com/JayminPatel007/lifeos/issues/172
 [#179]: https://github.com/JayminPatel007/lifeos/issues/179
+[#180]: https://github.com/JayminPatel007/lifeos/issues/180
 [#181]: https://github.com/JayminPatel007/lifeos/issues/181
 [#182]: https://github.com/JayminPatel007/lifeos/issues/182
 [#184]: https://github.com/JayminPatel007/lifeos/issues/184

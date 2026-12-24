@@ -723,7 +723,8 @@ public final class AppStore {
         case .move(let day): say("Moved to \(name(of: day))", canUndo: true)
         case .drop: say("Dropped", canUndo: true)
         // It is on that day now, not on this one.
-        case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true, toLog: toLog)
+        case .complete(let past) where past < day:
+            say(past == today ? "Done today. It is in today’s list." : "Done on \(name(of: past))", canUndo: true, toLog: toLog)
         case .complete where toLog != nil: say("Done", canUndo: true, toLog: toLog)
         case .wait(since: .some):
             let whom = life.flatMap { life in life.actions.first { $0.id == id }.flatMap(life.person) }
