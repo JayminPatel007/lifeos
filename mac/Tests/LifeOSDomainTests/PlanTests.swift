@@ -295,6 +295,26 @@ private struct World {
     #expect(rows[0].words == "Sleep, week of 4 Jan 6.5 h, week of 11 Jan 7.0 h")
 }
 
+@Test func aCardSaysWhichProjectIsDueSoon() {
+    let w = World()
+    func project(_ title: String, in days: Int, _ status: Project.Status = .active) -> Project {
+        Project(id: RecordID(), goal: w.run.id, title: title, target: thursday.adding(days), status: status)
+    }
+    func due(_ projects: Project..., on day: Day = thursday) -> ProjectDue? {
+        DayPlan(DaySnapshot(life: w.life(projects: projects), day: day, entry: DailyEntry(date: day)))
+            .cards.first { $0.goal == w.run }!.due
+    }
+    let tax = project("Tax", in: 2)
+    #expect(due(tax)?.text == "Tax, 2 days left" && due(tax)?.isLate == false)
+    #expect(due(tax, on: thursday.adding(1))?.text == "Tax, 1 day left")
+    #expect(due(tax, on: thursday.adding(2))?.text == "Tax, due this day" && due(project("Tax", in: 0))?.text == "Tax, due today")
+    #expect(due(tax, on: thursday.adding(-1)) == nil, "a past day shows what it was, not what is ahead")
+    #expect(due(project("Tax", in: -1))?.text == "Tax, 1 day late" && due(project("Tax", in: -1))?.isLate == true)
+    #expect(due(project("Later", in: 6), tax, project("Far", in: 8))?.text == "Tax, 2 days left, and 1 more")
+    #expect(due(project("Week", in: 7)) != nil && due(project("Far", in: 8)) == nil)
+    #expect(due(project("Held", in: 2, .onHold), project("Done", in: 2, .completed)) == nil)
+}
+
 @Test func aPastDayDoesNotShowWhatTrackersSayToday() {
     let w = World(), recent = RecentTrackers(until: thursday, summaries: [])
     let life = w.life(recent: recent)

@@ -99,6 +99,8 @@ public struct DayPlan: Equatable, Sendable {
         public let status: String
         /// From the open day. Negative when the target is over.
         public let daysToTarget: Int
+        /// Its Project that is due soon or late, from the open day. `nil` on a past day.
+        public let due: ProjectDue?
         /// What the Goal's Tracker says, or `nil`.
         public let measure: String?
         /// Monday to Sunday.
@@ -173,6 +175,7 @@ public struct DayPlan: Equatable, Sendable {
             let card = GoalCard(
                 goal: goal, aspiration: aspiration, hue: hue, isDry: mine.isEmpty,
                 status: Self.status(s, goal, mine), daysToTarget: s.day.days(until: goal.target),
+                due: s.day < s.life.today ? nil : ProjectDue(goal, s.life, on: s.day),
                 measure: s.life.measure(of: goal, in: s.recentTrackers), squares: squares)
             return (card, open, mine.count)
         }
@@ -248,5 +251,23 @@ public struct DayPlan: Equatable, Sendable {
         let overdue = mine.count { $0.isOverdue(on: s.today) }
         return [(mine.count - done - overdue, "today"), (overdue, "overdue"), (done, "done"), (waiting, "waiting")]
             .filter { $0.0 > 0 }.map { "\($0) \($1)" }.joined(separator: ", ")
+    }
+}
+
+/// The active Project of a Goal with the nearest target, once that is a week away or has passed.
+public struct ProjectDue: Equatable, Sendable {
+    public static let days = 7
+    /// "File the tax return, 2 days left", ending in "and 1 more" when others are due too.
+    public let text: String
+    public let isLate: Bool
+
+    init?(_ goal: Goal, _ life: LifeData, on day: Day) {
+        let due = life.alignment.projects.filter { $0.goal == goal.id && $0.isActive && day.days(until: $0.target) <= Self.days }
+            .sorted { $0.target < $1.target }
+        guard let first = due.first else { return nil }
+        let left = day.days(until: first.target), days = abs(left) == 1 ? "1 day" : "\(abs(left)) days"
+        let when = left == 0 ? day == life.today ? "due today" : "due this day" : "\(days) \(left < 0 ? "late" : "left")"
+        text = "\(first.title), \(when)\(due.count > 1 ? ", and \(due.count - 1) more" : "")"
+        isLate = left < 0
     }
 }

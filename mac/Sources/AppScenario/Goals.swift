@@ -186,6 +186,17 @@ extension Scenario {
         try app.press("DuoCycle")
         try app.see("8 of 20 on 26 Jan")
         try shoot(app, "goals-number-duocycle")
+
+        print("a Project that is due in two days")
+        let savings = try await goal("Six months of savings")!
+        let tax = Project(id: RecordID(), goal: savings.id, title: "File the tax return", target: today.adding(2), status: .planned)
+        try await repository.create(tax)
+        try await repository.set(.active, of: tax.id)
+        try app.press("Day")
+        try app.see("Six months of savings, Money without worry, 3 today, 306 days to target, File the tax return, 2 days left")
+        try app.see("\(beta), Work I would show my kids, 2 today, 1 overdue, 120 days to target, Beta users, 8 of 20 on 26 Jan")
+        try shoot(app, "goals-project-due")
+        try await repository.set(.completed, of: tax.id)
         try app.press("Week")
 
         print("a week with a Goal that is over")

@@ -405,6 +405,8 @@ The days to target count from the open day, not from today. Once the target has 
 
 A Goal that names a Tracker has a fourth line across the card, in `text`, and is 98 high: "Sleep 7.0 h, average of 23 days in the last 4 weeks". The days say how much the average tells. On a past day it reads "in the 4 weeks to 26 Jan". With a number to reach it is the latest value and that number in place of the average, "Beta users, 8 of 20", and the day of the value unless it is the open one: "Beta users, 8 of 20 on 12 Jan". Before the first value it says "20 to reach". The other cards stay 78.
 
+An Active Project of the Goal that is due within a week, or was due, has a line of its own above that, 20 more: "File the tax return, 2 days left", "due today", or "3 days late" in `attention`. It counts from the open day too. Of several it names the first, "and 1 more". A Project that is further away, and every one on a past day, is left out, so that most cards have no such line.
+
 | State | Look |
 |---|---|
 | Rest | As above |
