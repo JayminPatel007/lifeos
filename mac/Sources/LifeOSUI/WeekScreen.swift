@@ -121,9 +121,14 @@ struct WeekScreen: View {
         HStack(spacing: 0) {
             HStack(spacing: 5) {
                 IconButton(name: "Previous week", glyph: .left, size: 26) { store.go(.week(monday.adding(-7))) }
-                PlainButton { store.go(.week(store.today.monday)) } label: {
-                    Text(Day.week(monday)).type(18, 650).lineLimit(1).minimumScaleFactor(0.7)
-                }.help(todayIndex == nil ? "Back to this week" : "")
+                VStack(spacing: 0) {
+                    GoToButton(store: store, title: Day.week(monday, today: store.today), size: 18)
+                    if todayIndex == nil {
+                        PlainButton { store.go(.week(store.today.monday)) } label: {
+                            Text("Back to this week").underline().type(12.5).foregroundStyle(theme.text2).fixedSize()
+                        }
+                    }
+                }
                 IconButton(name: "Next week", glyph: .right, size: 26) { store.go(.week(monday.adding(7))) }
             }
             .padding(.trailing, 8).frame(width: Chart.gutter, alignment: .leading)
@@ -516,7 +521,7 @@ struct ReviewDrawer: View {
     }
 
     private var subtitle: String {
-        let range = Day.week(week.monday)
+        let range = Day.week(week.monday, today: store.today)
         guard let cycle = week.life.duoCycle, cycle.weekStarts.contains(week.monday) else { return range }
         return "\(range), week \(cycle.week(of: week.monday) + 1) of \(DuoCycle.weeks)"
     }

@@ -874,8 +874,12 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
 // MARK: Small rules
 
 @Test func weeksAreNamedAcrossMonths() {
-    #expect(Day.week(thursday.monday) == "25–31 January")
-    #expect(Day.week(Day(iso: "2027-03-29")!) == "29 March – 4 April")
+    func week(_ monday: String) -> String { Day.week(Day(iso: monday)!, today: thursday) }
+    #expect(week("2027-01-25") == "25–31 January")
+    #expect(week("2027-03-29") == "29 March – 4 April")
+    #expect(week("2026-12-28") == "28 December – 3 January")
+    #expect(week("2026-07-13") == "13–19 July 2026")
+    #expect(week("2026-09-28") == "28 Sep – 4 Oct 2026")
 }
 
 @Test func pillarsAreCheckedByPlace() {

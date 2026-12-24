@@ -29,7 +29,7 @@ struct Choice: Identifiable {
 /// A menu that opens under a control.
 struct Panel: Identifiable {
     enum Content {
-        case choices([Choice]), action(RecordID<Action>), move([RecordID<Action>]), goalTopics(RecordID<Goal>), gaps(Gap.Scope)
+        case choices([Choice]), action(RecordID<Action>), move([RecordID<Action>]), goalTopics(RecordID<Goal>), gaps(Gap.Scope), goTo
     }
     let id = UUID()
     let content: Content
@@ -104,6 +104,7 @@ private struct PanelContent: View {
                 }
                 .padding(14).frame(width: 300, alignment: .leading)
             }
+        case .goTo: GoTo(store: store)
         case .goalTopics(let id):
             if let life = store.life, let goal = life.alignment.goal(id) {
                 VStack(alignment: .leading, spacing: 9) {
@@ -242,6 +243,65 @@ private struct MoveTo: View {
     /// How full a day is that is still to be planned.
     private func planned(_ day: Day) -> String? {
         day < store.today ? nil : store.life.map { "\($0.plannedCount(on: day)) planned" }
+    }
+}
+
+/// The title of Day or Week. It opens **Go to**.
+struct GoToButton: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let title: String
+    let size: CGFloat
+    var body: some View {
+        MenuButton(name: title) { store.show(.goTo, under: $0) } label: {
+            HStack(spacing: 5) {
+                Text(title).type(size, 650).lineLimit(1).minimumScaleFactor(0.7)
+                Icon(glyph: .down).foregroundStyle(theme.text3)
+            }
+        }
+        .help("Go to a date").accessibilityHint("Opens a field to go to a date")
+    }
+}
+
+/// A date to look at in Day, or its week in Week. It says how the text was read, and offers the other day it could mean.
+private struct GoTo: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    private struct DateDraft { var text = "", isSubmitted = false }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            PanelHeading(title: "Go to")
+            Local(DateDraft()) { $draft in
+                let reading = Result { () throws(Day.Unreadable) in try Day.toOpen(written: draft.text, today: store.today) }
+                let days = (try? reading.get()) ?? []
+                let isWrong = draft.isSubmitted && days.isEmpty
+                Field(
+                    name: "Go to date", text: $draft.text, prompt: "Such as 18 July or last Friday", isInvalid: isWrong, height: 30,
+                    startsFocused: true
+                ) { if let day = days.first { store.goTo(day) } else { draft.isSubmitted = true } }
+                VStack(spacing: 0) {
+                    ForEach(days, id: \.self) { day in
+                        Hovering { hovering in
+                            // Two that differ by the year both say it.
+                            let title = day.long(today: days.first { $0.year != day.year } ?? store.today)
+                            PlainButton(title) { store.goTo(day) } label: {
+                                HStack {
+                                    Text(title)
+                                    Spacer(minLength: 8)
+                                    if day == days.first { Text("Return").type(12.5).foregroundStyle(theme.text3) }
+                                }
+                                .type(13.5).padding(.horizontal, 10).frame(height: 30)
+                                .background(hovering ? theme.raised : .clear, in: .rect(cornerRadius: 6))
+                            }
+                        }
+                    }
+                }
+                // Half a date is not a mistake until Return.
+                if isWrong, case .failure(let why) = reading { ErrorLine(why.reason) }
+            }
+        }
+        .padding(14).frame(width: 300, alignment: .leading)
     }
 }
 

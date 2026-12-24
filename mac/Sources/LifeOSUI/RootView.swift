@@ -119,7 +119,7 @@ private struct NavigationBar: View {
             SegmentedControl(segments: View4.allCases.map { ($0, $0.rawValue) }, chosen: chosen, size: .large) {
                 switch $0 {
                 case .day: store.go(.day(store.today))
-                case .week: store.go(.week(store.day.monday))
+                case .week: store.openWeek()
                 case .duoCycle: store.go(.duoCycle)
                 case .year: store.go(.year(store.today.year))
                 }

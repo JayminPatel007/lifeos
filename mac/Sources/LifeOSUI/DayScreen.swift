@@ -301,7 +301,7 @@ private struct DayHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             IconButton(name: "Day before", glyph: .left) { store.open(store.day.adding(-1)) }
-            Text(store.day.long(today: store.today)).type(20, 650).fixedSize()
+            GoToButton(store: store, title: store.day.long(today: store.today), size: 20).fixedSize()
             IconButton(name: "Day after", glyph: .right) { store.open(store.day.adding(1)) }
             if store.day != store.today {
                 TextButton(title: "Back to today") { store.open(store.today) }

@@ -89,6 +89,8 @@ public final class AppStore {
     @ObservationIgnored private var newestLoad: Task<Void, Never>?
     private var failedPings = 0
     private var lastPlace: [Zone: Place] = [:]
+    /// The week that Week showed last. A new day starts at its own week again.
+    private var lastWeek: Day?
 
     private(set) var today: Day
     private(set) var place: Place
@@ -246,11 +248,22 @@ public final class AppStore {
         // Undo works where its effect can be seen.
         if case .day = place { notice = nil } else { forgetSteps() }
         lastPlace[self.place.zone] = self.place
+        if case .week(let monday) = self.place { lastWeek = monday }
         self.place = place
         (selection, node, failure, conflict, loadFailure, unmarked, keyRequest) = (nil, nil, nil, nil, nil, nil, nil)
         Task { await load() }
     }
     func open(_ day: Day) { go(.day(day)) }
+    /// Week, at the week of the open day, or else where it was left. From Week itself, at this week.
+    func openWeek() {
+        switch place {
+        case .day(let day) where day != today: go(.week(day.monday))
+        case .week: go(.week(today.monday))
+        default: go(.week(lastWeek ?? today.monday))
+        }
+    }
+    /// Shows `day` in Day, or its week in Week.
+    func goTo(_ day: Day) { if case .week = place { go(.week(day.monday)) } else { go(.day(day)) } }
     func open(_ goal: Goal) {
         go(.aspiration(goal.aspiration))
         node = .goal(goal.id)
@@ -554,7 +567,7 @@ public final class AppStore {
         if now != today {
             let wasToday = place == .day(today)
             saveText(on: [textPlace])
-            today = now
+            (today, lastWeek) = (now, nil)
             if wasToday { place = .day(now) }
             await load()
             return
@@ -1276,7 +1289,7 @@ public final class AppStore {
             "\(life?.trackers.first { $0.id == key.tracker }?.name ?? "Tracker"): \(typed.text)"
         }
         return reflections.unsavedKeys.map { "Reflection, \($0.long(today: today))" } + numbers
-            + weeklyNotes.unsavedKeys.map { "Weekly notes, \(Day.week($0))" }
+            + weeklyNotes.unsavedKeys.map { "Weekly notes, \(Day.week($0, today: today))" }
             + annualTexts.unsavedKeys.map { "Annual review, \($0)" } + unsavedInMenus + unsavable
     }
     private var unsavedInMenus: [String] {

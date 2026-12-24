@@ -488,7 +488,9 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 
 The picture is from before **Today** came above **Backlog**.
 
-**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January". On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
+**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January", which opens **Go to** below. On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
+
+**Go to.** The title of Day and of Week has a caret, and opens a panel 300 wide with a date field, where the cursor starts. In Day it goes to that day, and in Week to its week. The field is mostly for looking back. So "18 July" is the last one that there was, and the next one is under it, each in full: "Saturday, 18 July 2026", "Sunday, 18 July 2027". A click opens either, and Return the first. `docs/dates.md` says how each text is read. What is not a date says so on Return, as in **Move to**.
 
 **Action list, x 0 to 650.** Section headings and rows are both 29 high. The sections are, in order:
 
@@ -586,7 +588,7 @@ Under the reflection, "7 still open" says what the day leaves, with **Move all�
 
 ![Week](design/week.png)
 
-**Header, 46 high.** In the gutter, previous and next week buttons around "25–31 January". When another week is open, clicking the range returns to this week. Then the seven days, each with its number and "3 of 3" success Actions done, or only the number on a day without a star. Today is filled `accent` with round top corners. Clicking a day opens it in Day. **Week** in the view switch opens the week of the day that is open in Day.
+**Header, 46 high.** In the gutter, previous and next week buttons around "25–31 January", which opens **Go to** (section 9.1). A week of another year has the year too: "13–19 July 2026". When another week is open, **Back to this week** is under the range. Then the seven days, each with its number and "3 of 3" success Actions done, or only the number on a day without a star. Today is filled `accent` with round top corners. Clicking a day opens it in Day. **Week** in the view switch opens the week of the day that is open in Day. From today, or from any other screen, it opens the week that Week showed last, until the date changes. Pressed in Week, it goes to this week.
 
 **Columns.** The gutter is 230. In the current week a past day is 84, today is 220 or less in a narrow window, and the coming days share the rest equally. If no days are left, today takes the rest. In any other week all seven are equal.
 

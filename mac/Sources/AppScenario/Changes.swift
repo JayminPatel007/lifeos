@@ -296,6 +296,8 @@ extension Scenario {
         print("Trackers")
         func names() async throws -> [String] { try await life().activeTrackers.map(\.name) }
         try app.press("Week")
+        try app.see("18–24 January")
+        try app.press("Back to this week")
         try app.press("Sleep, 7.0 h")
         try app.press("Move Sleep down")
         try await stored("the order") { try await names() == ["Energy", "Sleep", "Ran", "Deep work"] }

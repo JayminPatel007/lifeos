@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- The title of **Day** and of **Week** opens **Go to**, where you type a date, such as “18 July”, “last Friday”, or “July 2025”. A date without a year is the last one that there was, and the next one is offered under it. [docs/dates.md](docs/dates.md#in-go-to) says how each is read. ([#232])
 - **Move to** and **Move all…** say how full each day already is, such as “14 planned” under **Tomorrow**, and beside a date that you type. The Actions that your Routines will bring on that day are in it. ([#235])
 - **End of day** says how many Actions are still open, with **Move all…** to move them to another day from there. **Undo ⌘Z** brings all of them back. ([#189])
 - Several Actions can be selected in Day, with ⌘ or ⇧ and a click, or with ⇧↑ and ⇧↓. A bar then moves, completes, or drops all of them, as Return, Space, and Delete do. One ⌘Z brings all of them back. ([#183])
@@ -27,6 +28,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- **Week** comes back to the week that you left, until the next day. **Back to this week** is under the title, and a week of another year says the year. ([#232])
 - Every Action in the Backlog has a star that brings it to today, not only the ones that were success Actions of their day. Those are still first, in yellow. An Action of another day that you did today cannot be starred, and its star says why. ([#188])
 - **Move all…** of the Backlog moves all or nothing, so a lost connection no longer leaves half of it behind. An Action whose Routine has one on that day already stays, as before. ([#183])
 - In `lifeos`, a day something was done, such as `action complete --on`, no longer takes `tomorrow`. A date that does not exist says so, such as “February has no 31st”. ([#218])
@@ -317,5 +319,6 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
 [#231]: https://github.com/JayminPatel007/lifeos/issues/231
+[#232]: https://github.com/JayminPatel007/lifeos/issues/232
 [#235]: https://github.com/JayminPatel007/lifeos/issues/235
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237

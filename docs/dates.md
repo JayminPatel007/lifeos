@@ -6,7 +6,7 @@ This page says what each way to write a date or a time means, in the app and in 
 
 A weekday, such as `Thursday`, is the first one from today on. On a Thursday it is today. `next Thursday` is the Thursday of next week, and a week starts on a Monday. So on a Monday, `Thursday` is three days away and `next Thursday` is ten. On a Sunday, `next Monday` is tomorrow, as `Monday` is.
 
-A weekday never means a day that has passed.
+A weekday never means a day that has passed. Only **Go to** looks back, as its own section below says.
 
 | Today | Written | Read as |
 | --- | --- | --- |
@@ -50,6 +50,39 @@ The app also reads a date with the name of its month, such as "1 May 2027", "May
 - **A day to plan for**, such as `action add --do`, `action move --to`, `action deadline`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
 - **A day something was done**, which is `--on` of `action complete`, `tracker record`, `tracker clear`, and `interaction`, takes only `today` and `yesterday`.
 - **Any other day**, such as `day show` or `--week`, may be past or coming. It takes every word but a weekday, because `monday` on a Tuesday could be meant either way.
+
+## In Go to
+
+**Go to**, under the title of Day and of Week in the app, is for looking at a day, and most often one that has passed. So a date that could be either is the last one that there was, today included, and the next one is offered under it. Return opens the first of them. The field shows each with its weekday, and with its year when that is another one.
+
+- **A date without a year**, such as `18 July`, is the last one, then the next one.
+- **A weekday** is the last such day, then the next one.
+- **`last` and a weekday** is that day of last week, as `next` is that day of next week. When there was one since, it is offered too.
+- **A month**, such as `July` or `July 2026`, is its first day.
+- **`yesterday`** is read too, and all other words mean what they mean above.
+
+On 2027-01-28, a Thursday:
+
+| Typed | First | Then |
+| --- | --- | --- |
+| **18 July** | 2026-07-18 | 2027-07-18 |
+| **20 Jan** | 2027-01-20 | 2028-01-20 |
+| **28 Jan** | 2027-01-28 | 2028-01-28 |
+| **Sat, 18 July** | 2026-07-18 | 2027-07-18 |
+| **18 July 2025** | 2025-07-18 | |
+| **2025-07-18** | 2025-07-18 | |
+| **29 Feb** | 2024-02-29 | 2028-02-29 |
+| **July** | 2026-07-01 | 2027-07-01 |
+| **July 2025** | 2025-07-01 | |
+| **Thursday** | 2027-01-28 | 2027-02-04 |
+| **Friday** | 2027-01-22 | 2027-01-29 |
+| **Monday** | 2027-01-25 | 2027-02-01 |
+| **last Thursday** | 2027-01-21 | |
+| **last Friday** | 2027-01-22 | |
+| **last Tuesday** | 2027-01-19 | 2027-01-26 |
+| **next Thursday** | 2027-02-04 | |
+| **yesterday** | 2027-01-27 | |
+| **tomorrow** | 2027-01-29 | |
 
 ## In a new Action
 
