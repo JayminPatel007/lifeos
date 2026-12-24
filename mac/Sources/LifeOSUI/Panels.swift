@@ -33,6 +33,8 @@ struct Panel: Identifiable {
     enum Content {
         case choices([Choice]), action(RecordID<Action>), move([RecordID<Action>]), goalTopics(RecordID<Goal>), gaps(Gap.Scope), goTo
         case actions(RecordID<Project>)
+        /// One that is over, with the way to the others.
+        case pastDuoCycle(RecordID<DuoCycle>)
     }
     let id = UUID()
     let content: Content
@@ -109,6 +111,7 @@ private struct PanelContent: View {
             }
         case .goTo: GoTo(store: store)
         case .actions(let project): if let life = store.life { ProjectActions(store: store, life: life, project: project) }
+        case .pastDuoCycle(let id): if let life = store.life { PastDuoCycle(store: store, life: life, id: id) }
         case .goalTopics(let id):
             if let life = store.life, let goal = life.alignment.goal(id) {
                 VStack(alignment: .leading, spacing: 9) {
@@ -136,6 +139,58 @@ private struct PanelContent: View {
                 }
                 .padding(14).frame(width: 640)
             }
+        }
+    }
+}
+
+/// What a DuoCycle that is over was for, and what came of it.
+private struct PastDuoCycle: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let id: RecordID<DuoCycle>
+    var body: some View {
+        Local(id) { $id in
+            let past = life.pastDuoCycles
+            if let index = past.firstIndex(where: { $0.id == id }) {
+                let cycle = past[index]
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(cycle.range(today: life.today)).type(15, 650)
+                            Text(cycle.score).foregroundStyle(theme.text2)
+                        }
+                        Spacer(minLength: 0)
+                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { id = past[index - 1].id }.disabled(index == 0)
+                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { id = past[index + 1].id }
+                            .disabled(index == past.count - 1)
+                    }
+                    ForEach(Array(cycle.priorities.enumerated()), id: \.offset) { index, priority in row(index, priority, of: cycle) }
+                    if let failure = store.failure { ErrorLine(failure.message) }
+                }
+                .padding(14).frame(width: 400, alignment: .leading)
+            }
+        }
+    }
+    private func row(_ index: Int, _ priority: DuoCycle.Priority, of cycle: DuoCycle) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Checkbox(name: "Mark \(priority.title) achieved", isOn: priority.isAchieved) {
+                Task { await store.toggleAchieved(index, in: cycle.id) }
+            }.disabled(store.isUnreachable).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(priority.title).type(13.5, 650).fixedSize(horizontal: false, vertical: true)
+                if let goal = life.alignment.goal(priority.goal) {
+                    PlainButton("Open \(goal.title)") { store.open(goal) } label: {
+                        HStack(spacing: 8) {
+                            Circle().fill(theme.hue(life.alignment.hue(of: goal))).frame(width: 8, height: 8)
+                            Text(goal.title).type(12.5).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Text(priority.isAchieved ? "Achieved" : "Not achieved").type(12.5)
+                .foregroundStyle(priority.isAchieved ? theme.done : theme.text3).fixedSize()
         }
     }
 }

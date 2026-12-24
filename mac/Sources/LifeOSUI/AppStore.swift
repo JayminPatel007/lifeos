@@ -1428,7 +1428,7 @@ public final class AppStore {
 
     func toggleAchieved(_ index: Int, in id: RecordID<DuoCycle>) async {
         await inTurn { [self] in
-            guard var cycle = life?.duoCycle, cycle.id == id else { return }
+            guard var cycle = life?.duoCycles.first(where: { $0.id == id }) else { return }
             cycle.toggleAchieved(index)
             await change { [cycle] (repository, today) async throws(ServerRefusal) in
                 try await repository.save(cycle, today: today)

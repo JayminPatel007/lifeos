@@ -143,7 +143,7 @@ public struct YearPlan: Equatable, Sendable {
             Slot(
                 start: cycle.start,
                 kind: cycle.lastDay < today
-                    ? .past(achieved: cycle.priorities.count(where: \.isAchieved), of: cycle.priorities.count)
+                    ? .past(achieved: cycle.achieved, of: cycle.priorities.count)
                     : cycle.start > today ? .planned : .current)
         }
         // Every eight weeks that are still to come and that no DuoCycle has a day of, also between two of them.

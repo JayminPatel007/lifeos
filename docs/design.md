@@ -623,7 +623,7 @@ When the review is complete, the steps and notes are read-only. "Complete" in `d
 
 **Calendar.** The gutter is 230, and 8 equal weeks fill the rest, lined up under the time strip.
 
-**Priorities.** One lane of 78 per priority. The gutter has a checkbox for achieved, the priority, and its Goal. Under them, a Goal with a number to reach says how close it is, "8 of 20". A Goal that is not started says "Not started" in `attention` where the others warn that nothing is planned. The number is on the Goal and not on the priority, because the Goal goes on after the DuoCycle and has the Tracker. A priority without a Goal has a 52 high row and no line. During week 1, **Edit** follows the heading and opens the DuoCycle form with the start date fixed. From week 2, the heading ends with "Locked since 11 January" in `text_3`.
+**Priorities.** One lane of 78 per priority. The gutter has a checkbox for achieved, the priority, and its Goal. Under them, a Goal with a number to reach says how close it is, "8 of 20". A Goal that is not started says "Not started" in `attention` where the others warn that nothing is planned. The number is on the Goal and not on the priority, because the Goal goes on after the DuoCycle and has the Tracker. A priority without a Goal has a 52 high row and no line. During week 1, **Edit** follows the heading and opens the DuoCycle form with the start date fixed. From week 2, the heading ends with "Locked since 11 January" in `text_3`. After it, **Last DuoCycle** opens the one before, once there is one.
 
 **Other active Goals.** One lane of 76 per active Goal that no priority names, with "Due 31 Mar, 8 of 20" under its title.
 
@@ -642,6 +642,8 @@ In each lane:
 ![No DuoCycle](design/nocycle.png)
 
 If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities, with **Edit** and **Plan another** under it.
+
+**A DuoCycle that is over.** A menu of 400 with its days, "1 of 3 achieved", and every priority with its Goal and "Achieved" or "Not achieved", so that a plan can be held against what became of it. Earlier and later buttons at the right go through all that are over. The checkboxes work, because something can turn out achieved a week later. A Goal opens its page. It opens from **Last DuoCycle**, from Year, and from the annual review.
 
 **DuoCycle form.** 680 wide. A start date, and three priorities with an optional Goal each. The second and third are optional. The Goals to pick from are the active ones, then the ones that are not started, with "Not started" at the right, because the next eight weeks can be the reason to begin one.
 
@@ -665,7 +667,7 @@ Until its first day, a DuoCycle can move to another Monday, and its form has **R
 
 **Calendar.** The gutter is 230, and the 365 days fill the rest. The current DuoCycle is a `panel` band down the full height, and today is a line.
 
-- **DuoCycles, 60 high.** The current one is filled `accent`. Past DuoCycles are `raised` with "2 of 3". Each planned one is `raised` with its start date, and clicking it opens its form. Every eight weeks still to come that no DuoCycle has a day of are a dashed slot with their start date, also between two that are planned. Clicking one plans a DuoCycle from that day. So the DuoCycles of a year can be planned in one sitting, in any order.
+- **DuoCycles, 60 high.** The current one is filled `accent`. Clicking it opens DuoCycle. Past DuoCycles are `raised` with "2 of 3", and clicking one shows its priorities (section 9.3). Each planned one is `raised` with its start date, and clicking it opens its form. Every eight weeks still to come that no DuoCycle has a day of are a dashed slot with their start date, also between two that are planned. Clicking one plans a DuoCycle from that day. So the DuoCycles of a year can be planned in one sitting, in any order.
 - **Life Aspirations.** At least 62 high, and otherwise 44 per Goal plus 12.
 - **An active Goal** is a ribbon in the full hue, 34 high, from today to its target. Its right corners have a radius of 7.
 - **A Goal not started** is a dashed outline.
@@ -679,7 +681,7 @@ Until its first day, a DuoCycle can move to another Monday, and its form has **R
 
 ![Annual review](design/annual.png)
 
-The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only. Without one, **Set a focus for 2027** is there too, unless the year is over. If the review that it opens is complete, a line over the field says to reopen it. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, DuoCycles, Notables by kind, and Trackers. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
+The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only. Without one, **Set a focus for 2027** is there too, unless the year is over. If the review that it opens is complete, a line over the field says to reopen it. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, DuoCycles, Notables by kind, and Trackers. A DuoCycle opens as in Year. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
 
 ### 9.5 Alignment Zone: Overview
 

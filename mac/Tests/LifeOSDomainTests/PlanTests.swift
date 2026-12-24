@@ -759,6 +759,10 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
         "2027-01-04", "2027-03-01", "2027-04-26", "2027-07-05", "2027-08-30", "2027-11-22",
     ])
     #expect(free(life, 2028).first == "2028-01-17")
+    #expect(life.pastDuoCycles.isEmpty && w.life(duoCycles: cycles("2026-10-05", "2026-02-02")).pastDuoCycles.map(\.start.iso)
+        == ["2026-02-02", "2026-10-05"])
+    #expect(cycles("2026-11-23")[0].range(today: thursday) == "23 Nov – 17 Jan")
+    #expect(cycles("2026-01-05")[0].range(today: thursday) == "5 Jan – 1 Mar 2026")
     #expect((life.duoCycle?.start.iso, life.nextDuoCycle?.start.iso) == ("2027-01-04", "2027-04-26"))
     #expect(life.nextDuoCycleStart.iso == "2028-01-17", "after the last one that is planned")
     #expect(w.life(duoCycles: cycles("2026-10-05")).nextDuoCycleStart.iso == "2027-02-01", "never in the past")

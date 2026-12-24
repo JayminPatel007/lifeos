@@ -20,6 +20,7 @@ struct DuoCycleScreen: View {
                     HStack(spacing: 10) {
                         editNext(next, .page)
                         planAnother(.page)
+                        lastOne(life, .page)
                     }
                 }
                 .showsNotice(of: store)
@@ -28,7 +29,10 @@ struct DuoCycleScreen: View {
                     title: "Nothing is steering these weeks",
                     text: "Pick a Monday and one to three priorities. The next eight weeks count down to them."
                 ) {
-                    TextButton(title: "New DuoCycle", size: .page, isPrimary: true) { store.dialog = .duoCycle(editing: nil) }
+                    HStack(spacing: 10) {
+                        TextButton(title: "New DuoCycle", size: .page, isPrimary: true) { store.dialog = .duoCycle(editing: nil) }
+                        lastOne(life, .page)
+                    }
                 }
                 .showsNotice(of: store)
             }
@@ -46,6 +50,15 @@ struct DuoCycleScreen: View {
     private func planAnother(_ size: TextButton.Size) -> some View {
         TextButton(title: "Plan another", size: size, name: "Plan another DuoCycle") { store.dialog = .duoCycle(editing: nil) }
             .disabled(store.isUnreachable)
+    }
+
+    /// The way back, while there is one that is over.
+    @ViewBuilder private func lastOne(_ life: LifeData, _ size: TextButton.Size) -> some View {
+        if let last = life.pastDuoCycles.last {
+            Placed { frame in
+                TextButton(title: "Last DuoCycle", size: size) { store.show(.pastDuoCycle(last.id), under: frame()) }
+            }
+        }
     }
 
     // MARK: Lanes
@@ -131,6 +144,7 @@ struct DuoCycleScreen: View {
                     } else {
                         TextButton(title: "Edit", name: "Edit priorities") { store.dialog = .duoCycle(editing: cycle) }
                     }
+                    lastOne(life, .small)
                 }
             }.frame(height: 26)
         case .priority(let row):

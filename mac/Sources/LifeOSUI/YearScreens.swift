@@ -162,7 +162,8 @@ struct YearScreen: View {
         .offset(x: place.x)
     }
 
-    /// A DuoCycle that is planned opens its form, and an empty place the form of a new one.
+    /// A DuoCycle that is planned opens its form, one that is over what became of it, the current one its screen, and
+    /// an empty place the form of a new one.
     @ViewBuilder private func slotButton(_ slot: YearPlan.Slot, _ life: LifeData) -> some View {
         if let planned = life.plannedDuoCycles.first(where: { $0.start == slot.start }) {
             PlainButton("Edit the DuoCycle from \(slot.start.short)") { store.dialog = .duoCycle(editing: planned) } label: {
@@ -178,8 +179,15 @@ struct YearScreen: View {
                 }
             }
             .help("Plan a DuoCycle from \(slot.start.short)").disabled(store.isUnreachable)
+        } else if let past = life.pastDuoCycles.first(where: { $0.start == slot.start }) {
+            MenuButton(name: "DuoCycle from \(slot.start.short), \(past.score)") {
+                store.show(.pastDuoCycle(past.id), under: $0)
+            } label: {
+                slotView(slot)
+            }
+            .help(past.priorities.map(\.title).joined(separator: "\n"))
         } else {
-            slotView(slot)
+            PlainButton("Open this DuoCycle, from \(slot.start.short)") { store.go(.duoCycle) } label: { slotView(slot) }
         }
     }
 
@@ -374,7 +382,9 @@ struct AnnualReviewScreen: View {
             }
             Heading("DuoCycles", year.begunCycles.count).padding(.top, 9)
             ForEach(year.begunCycles) { cycle in
-                fact(cycle.range, "\(cycle.priorities.count(where: \.isAchieved)) of \(cycle.priorities.count) achieved", isBold: true)
+                MenuButton(name: "\(cycle.range), \(cycle.score)") {
+                    if cycle.lastDay < year.life.today { store.show(.pastDuoCycle(cycle.id), under: $0) } else { store.go(.duoCycle) }
+                } label: { fact(cycle.range, cycle.score, isBold: true) }
             }
             Heading("Notables", year.notables.count).padding(.top, 9)
             HStack(spacing: 0) {

@@ -90,6 +90,11 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
     /// The day the titles and Goals lock.
     public var lockDay: Day { start.adding(7) }
     public func isLocked(on day: Day) -> Bool { day >= lockDay }
+    public var achieved: Int { priorities.count(where: \.isAchieved) }
+    /// "2 of 3 achieved"
+    public var score: String { "\(achieved) of \(priorities.count) achieved" }
     /// "4 Jan – 28 Feb"
     public var range: String { "\(start.short) – \(lastDay.short)" }
+    /// With the year where it could be read as another one: "7 Sep – 1 Nov 2025".
+    public func range(today: Day) -> String { "\(start.short) – \(lastDay.short(today: today))" }
 }
