@@ -22,18 +22,39 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
         }
     }
 
-    /// What two of the steps look for, and what they found. `nil` when there is none.
-    public func finding(in life: LifeData) -> (scope: Gap.Scope, count: Int, text: String)? {
+    /// What a step is about, and where that is.
+    public struct Finding: Equatable, Sendable {
+        public enum Place: Equatable, Sendable {
+            case gaps(Gap.Scope)
+            /// The week from this Monday, to plan it.
+            case week(Day)
+        }
+        public let place: Place
+        /// How many there are to fix. A week with nothing left to plan has 0, and still opens.
+        public let count: Int
+        /// "1 Project with no next Action"
+        public let text: String
+    }
+    /// What the review of the week from `monday` has under this step. `nil` when there is nothing to lead to.
+    public func finding(in life: LifeData, week monday: Day) -> Finding? {
         let scope: Gap.Scope, one: String, many: String
         switch self {
         case .aspirationsWithoutGoal:
             (scope, one, many) = (.aspirationsWithoutGoal, "aspiration without an active Goal", "aspirations without an active Goal")
         case .stalledProjects:
             (scope, one, many) = (.stalledProjects, "Project with no next Action", "Projects with no next Action")
-        default: return nil
+        case .planNextWeek:
+            let next = monday.adding(7)
+            guard next.adding(6) >= life.today else { return nil }
+            let count = life.unplannedGoals(in: next).count
+            return Finding(
+                place: .week(next), count: count,
+                text: count == 0
+                    ? "Open \(Day.week(next, today: life.today))" : "\(count) Goal\(count == 1 ? "" : "s") with nothing planned")
+        case .pillars, .priorities: return nil
         }
         let count = life.gaps(scope).count
-        return count == 0 ? nil : (scope, count, "\(count) \(count == 1 ? one : many)")
+        return count == 0 ? nil : Finding(place: .gaps(scope), count: count, text: "\(count) \(count == 1 ? one : many)")
     }
 }
 

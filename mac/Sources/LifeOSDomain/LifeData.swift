@@ -238,6 +238,13 @@ public struct LifeData: Equatable, Sendable {
     public func planned(for goal: Goal) -> [Action] {
         (openByGoal[goal.id] ?? []).filter { !$0.isOverdue(on: today) }
     }
+    /// The active Goals with nothing planned from today on in the week from `monday`, which Week marks as well.
+    public func unplannedGoals(in monday: Day) -> [Goal] {
+        let ahead = monday.week.filter { $0 >= today }
+        let work = ahead.flatMap(open(on:)) + (ahead.contains(today) ? overdue : [])
+        let served = Set(work.compactMap { alignment.goal(servedBy: $0)?.id })
+        return ahead.isEmpty ? [] : alignment.activeGoals.filter { !served.contains($0.id) }
+    }
     /// What is left to do for `goal`.
     public func work(for goal: Goal) -> OpenWork { listed(openByGoal[goal.id] ?? []) }
     /// What is left to do in `project`.

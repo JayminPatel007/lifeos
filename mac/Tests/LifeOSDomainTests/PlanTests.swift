@@ -534,11 +534,11 @@ private struct World {
     #expect(life.gaps(.aspiration(w.home.id)).map(\.title) == ["Home"])
     #expect(life.gaps(.stalledProjects).map(\.title) == ["Plan"])
     #expect(life.gaps(.aspirationsWithoutGoal).map(\.title) == ["Home"])
-    #expect(ReviewStep.stalledProjects.finding(in: life)?.text == "1 Project with no next Action")
-    #expect(ReviewStep.aspirationsWithoutGoal.finding(in: life)?.scope == .aspirationsWithoutGoal)
-    #expect(ReviewStep.planNextWeek.finding(in: life) == nil)
+    #expect(ReviewStep.stalledProjects.finding(in: life, week: thursday.monday)?.text == "1 Project with no next Action")
+    #expect(ReviewStep.aspirationsWithoutGoal.finding(in: life, week: thursday.monday)?.place == .gaps(.aspirationsWithoutGoal))
+    #expect(ReviewStep.pillars.finding(in: life, week: thursday.monday) == nil)
     let planned = w.life([action("next", on: thursday, .project(w.project.id))])
-    #expect(ReviewStep.stalledProjects.finding(in: planned) == nil)
+    #expect(ReviewStep.stalledProjects.finding(in: planned, week: thursday.monday) == nil)
 }
 
 @Test func theNextStepOfAGoalIsTheNearestToAnAction() {
@@ -732,6 +732,35 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(week.doneWork[0].lines.map { [$0.title, $0.when] } == [["In bed by ten", "4 days"]])
     #expect(week.doneWork[1].lines.map { [$0.title, $0.when] } == [["Easy run", "Mon, Thu"], ["Long run", "Wed"]])
     #expect(week.doneCount == 8)
+}
+
+@Test func planningNextWeekLeadsToWhatHasNothingPlannedThere() {
+    let w = World(), this = thursday.monday, next = this.adding(7), link = Action.Link.project(w.project.id)
+    func finding(_ life: LifeData, _ week: Day) -> ReviewStep.Finding? { ReviewStep.planNextWeek.finding(in: life, week: week) }
+    let bare = w.life([action("late", on: thursday.adding(-2), link), action("today", on: thursday, link)])
+    #expect(finding(bare, this) == .init(place: .week(next), count: 2, text: "2 Goals with nothing planned"))
+    let sleep = Routine(
+        id: RecordID(), goal: w.sleep.id, title: "In bed by ten", status: .active, days: .weekly(Weekdays(iso: [3])))
+    let half = w.life([action("later", on: next.adding(9), link)], routines: [sleep])
+    #expect(finding(half, this)?.text == "1 Goal with nothing planned", "what a Routine will bring is planned")
+    let full = w.life([action("next", on: next.adding(6), link)], routines: [sleep])
+    #expect(finding(full, this) == .init(place: .week(next), count: 0, text: "Open 1–7 February"))
+    // On a Monday, the review of the week before plans the week that has just begun.
+    #expect(finding(bare, this.adding(-7))?.place == .week(this))
+    #expect(finding(bare, this.adding(-7))?.count == 1, "what is late is on today’s list")
+    #expect(finding(bare, this.adding(-14)) == nil, "that week is over")
+
+    for life in [bare, half, full] {
+        for monday in [this, next] {
+            let week = WeekSnapshot(
+                life: life, monday: monday, review: WeeklyReview(week: monday), days: Array(repeating: .init(), count: 7),
+                trackers: [])
+            let marked = WeekPlan(week).rows.filter(\.needsAttention).compactMap {
+                if case .goal(let goal, _, _) = $0.kind { goal } else { nil }
+            }
+            #expect(marked == life.unplannedGoals(in: monday), "Week marks the ones that are counted")
+        }
+    }
 }
 
 // MARK: Year

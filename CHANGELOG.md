@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **Plan next week** in the weekly review leads there, and says how many Goals have nothing planned in it. ([#198])
 - The weekly review has **What you did**, the Actions you finished in the week, by Goal and with their days. ([#201])
 - A DuoCycle that is over opens from **Year**, the annual review, and **Last DuoCycle**, with its priorities and which of them you achieved. ([#233])
 - A DuoCycle that has not begun can move to another Monday or be removed, in its form, or with `lifeos duo-cycle move` and `remove`. ⌘Z brings a removed one back with its priorities. ([#209])
@@ -333,6 +334,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#195]: https://github.com/JayminPatel007/lifeos/issues/195
 [#196]: https://github.com/JayminPatel007/lifeos/issues/196
+[#198]: https://github.com/JayminPatel007/lifeos/issues/198
 [#200]: https://github.com/JayminPatel007/lifeos/issues/200
 [#201]: https://github.com/JayminPatel007/lifeos/issues/201
 [#202]: https://github.com/JayminPatel007/lifeos/issues/202

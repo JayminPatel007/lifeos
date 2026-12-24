@@ -393,20 +393,14 @@ private struct ReviewSteps: View {
 
     var body: some View {
         ForEach(ReviewStep.allCases, id: \.self) { step in
-            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life)
+            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life, week: week.monday)
             HStack(alignment: isWide ? .top : .center, spacing: isWide ? 10 : 8) {
                 Checkbox(name: step.title, isOn: isOn) { Task { await store.changeReview { $0.toggle(step) } } }
                     .disabled(week.review.isComplete || store.isUnreachable)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(isShort ? step.shortTitle : step.title)
                         .foregroundStyle(isOn ? (isWide ? theme.text2 : theme.text3) : theme.text).help(isShort ? step.title : "")
-                    if let finding {
-                        GapCount(
-                            store: store, gaps: week.life.gaps(finding.scope), scope: finding.scope,
-                            text: isWide ? finding.text : "\(finding.count) to fix",
-                            name: finding.text
-                        ).type(12.5)
-                    }
+                    if let finding { link(to: finding).type(12.5) }
                 }
                 .type(isWide ? 13.5 : 12.5).fixedSize(horizontal: false, vertical: true)
             }
@@ -414,6 +408,21 @@ private struct ReviewSteps: View {
         }
     }
 
+    @ViewBuilder private func link(to finding: ReviewStep.Finding) -> some View {
+        switch finding.place {
+        case .gaps(let scope):
+            GapCount(
+                store: store, gaps: week.life.gaps(scope), scope: scope,
+                text: isWide ? finding.text : "\(finding.count) to fix", name: finding.text)
+        // Beside that week, the footer has no need to lead there. The drawer is over it.
+        case .week(let monday) where isWide || store.place != .week(monday):
+            PlainButton(finding.text) { store.go(.week(monday)) } label: {
+                Text(isWide ? finding.text : finding.count == 0 ? "Open it" : "\(finding.count) to plan").underline()
+                    .foregroundStyle(finding.count == 0 ? theme.text2 : theme.attention)
+            }
+        case .week: EmptyView()
+        }
+    }
 }
 
 private struct ReviewButton: View {
