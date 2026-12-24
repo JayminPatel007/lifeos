@@ -211,9 +211,37 @@ extension Scenario {
         try check(try await stars(today) == starred, "every star to be where it was")
         try app.see("Project, Active, target 28 Feb")
 
-        print("dropping a Goal, and thinking again")
-        let swim = "Swim 1 km without stopping"
+        print("dropping a Goal with all that is under it, and thinking again")
         func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
+        let run = "Run a 10K under 60 minutes"
+        /// What a drop can reach, but the days that Routines will come on.
+        func everything() async throws -> (Alignment, [Action]) {
+            let life = try await life()
+            return (life.alignment, life.actions.filter { !$0.isExpected }.sorted { $0.id.text < $1.id.text })
+        }
+        let was = try await everything()
+        let serving = was.1.filter { $0.isOpen && was.0.goal(servedBy: $0)?.title == run }
+        try app.press("Goal \(run), Active")
+        try app.press("Drop, \(run)")
+        try await stored("it as dropped") { try await goal(run)?.status == .dropped }
+        let left = try await everything()
+        try check(!left.1.contains { $0.isOpen && left.0.goal(servedBy: $0)?.title == run }, "none of its Actions to be open")
+        try app.see("Dropped, with 3 Projects and \(serving.count) Actions")
+        try shoot(app, "editing-goal-and-projects-dropped")
+        try app.press("Day")
+        try app.see("\(physio), P2, serves \(run), dropped")
+        try shoot(app, "editing-goal-dropped-day")
+        undo()
+        try await stored("it as active") { try await goal(run)?.status == .active }
+        let now = try await everything()
+        try check(now.0 == was.0 && now.1 == was.1, "every Project and Action to be as it was")
+        try check(try await stars(today) == starred, "every star to be where it was")
+        try shoot(app, "editing-goal-undone-day")
+        try app.press("Alignment Zone")
+        try app.press("Health that lasts, 2 to fix")
+
+        print("dropping a Goal that is not started, and thinking again")
+        let swim = "Swim 1 km without stopping"
         try app.press("Goal \(swim), Not started")
         try app.press("Drop, \(swim)")
         try await stored("it as dropped") { try await goal(swim)?.status == .dropped }

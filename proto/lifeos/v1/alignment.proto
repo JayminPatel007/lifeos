@@ -35,8 +35,12 @@ service AlignmentService {
   // INVALID_ARGUMENT for DROPPED, which is what DropGoal does.
   rpc SetGoalStatus(SetGoalStatusRequest) returns (SetGoalStatusResponse);
   // Drops a Goal that is NotStarted or Active, and returns what TakeBackDrop
-  // needs. Dropping a Dropped Goal succeeds and lets go of nothing. A Completed
-  // one fails with FAILED_PRECONDITION. NOT_FOUND when the Goal is not stored.
+  // needs. Each of its Projects that is Planned, Active, or On hold is dropped
+  // with it, and each open Action of its Projects and Routines. A Routine keeps
+  // its status, and brings nothing while its Goal is not Active. All of it is
+  // dropped, or nothing. Dropping a Dropped Goal succeeds and lets go of
+  // nothing. A Completed one fails with FAILED_PRECONDITION. NOT_FOUND when the
+  // Goal is not stored.
   rpc DropGoal(DropGoalRequest) returns (DropGoalResponse);
   // Drops a Project that is Planned, Active, or On hold, with each of its
   // Actions that is open, and returns what TakeBackDrop needs. All of it is
@@ -242,6 +246,8 @@ message DroppedAction {
 
 message DropGoalRequest {
   string goal_id = 1;
+  // The day it is dropped, in the client's calendar.
+  string today = 2;
 }
 
 message DropGoalResponse {

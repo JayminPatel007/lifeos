@@ -273,9 +273,11 @@ extension GRPCRepository {
         }
     }
 
-    @discardableResult public func drop(_ goal: RecordID<Goal>) async throws(ServerRefusal) -> Dropped {
+    @discardableResult public func drop(_ goal: RecordID<Goal>, on day: Day) async throws(ServerRefusal) -> Dropped {
         try await ask {
-            try Dropped(try await alignment.dropGoal(.with { $0.goalID = goal.text }, options: Self.options).dropped)
+            try Dropped(
+                try await alignment.dropGoal(
+                    .with { ($0.goalID, $0.today) = (goal.text, day.iso) }, options: Self.options).dropped)
         }
     }
 

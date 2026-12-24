@@ -236,6 +236,13 @@ pub trait GoalRepository {
 pub trait BranchRepository {
     type Error: std::error::Error + Send + Sync + 'static;
 
+    /// The Goal with its Projects, and the open Actions of those and of its
+    /// Routines. `None` when it is not stored.
+    fn of_goal(
+        &self,
+        goal: GoalId,
+    ) -> impl Future<Output = Result<Option<Branch>, Self::Error>> + Send;
+
     /// The Project with its open Actions. `None` when it is not stored.
     fn of_project(
         &self,

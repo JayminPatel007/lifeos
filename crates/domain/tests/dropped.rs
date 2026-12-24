@@ -1,7 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Branch, DailyEntry, DropError, Dropped, GoalId,
-    Priority, Project, ProjectError, ProjectId, ProjectStatus, Title,
+    Action, ActionId, ActionLink, ActionState, Branch, DailyEntry, DropError, Dropped, Goal,
+    GoalError, GoalId, GoalStatus, LifeAspirationId, Priority, Project, ProjectError, ProjectId,
+    ProjectStatus, Title, TopicSet,
 };
 
 fn day(day: u32) -> NaiveDate {
@@ -164,4 +165,70 @@ fn an_action_that_was_done_after_the_drop_stays_done() {
 
     assert_eq!(b.actions[0].state(), done);
     assert_eq!(b.projects[0].status(), ProjectStatus::Active);
+}
+
+fn goal(status: GoalStatus) -> Goal {
+    let (id, aspiration) = (GoalId::new(), LifeAspirationId::new());
+    let topics = TopicSet::empty();
+    Goal::restore(
+        id,
+        aspiration,
+        title(),
+        day(31),
+        status,
+        topics,
+        day(4),
+        None,
+    )
+}
+
+#[test]
+fn a_goal_takes_along_what_is_not_over_and_only_that_comes_back() {
+    for before in [GoalStatus::NotStarted, GoalStatus::Active] {
+        let statuses = ProjectStatus::ALL;
+        let mut b = Branch {
+            goal: Some(goal(before)),
+            projects: statuses.map(project).to_vec(),
+            actions: vec![action(today()), action(day(30))],
+            entries: vec![],
+        };
+        b.actions[1].complete(today());
+
+        let dropped = b.drop_on(today()).unwrap();
+
+        let now = |b: &Branch| Vec::from_iter(b.projects.iter().map(Project::status));
+        let mut expected = [ProjectStatus::Dropped; 5];
+        expected[3] = ProjectStatus::Completed;
+        assert_eq!(now(&b), expected);
+        assert_eq!(dropped.projects.len(), 3);
+        assert_eq!(dropped.actions.len(), 1);
+        let status = |b: &Branch| b.goal.as_ref().unwrap().status();
+        assert_eq!(status(&b), GoalStatus::Dropped);
+
+        b.take_back(&dropped).unwrap();
+
+        assert_eq!(now(&b), statuses);
+        assert_eq!(status(&b), before);
+        assert_eq!(b.actions[0].state(), ActionState::Open);
+    }
+}
+
+#[test]
+fn a_goal_that_is_over_takes_nothing_along() {
+    let with = |status| Branch {
+        goal: Some(goal(status)),
+        ..branch(ProjectStatus::Active, vec![action(today())], vec![])
+    };
+    let mut gone = with(GoalStatus::Dropped);
+    assert_eq!(gone.drop_on(today()), Ok(Dropped::default()));
+    let mut done = with(GoalStatus::Completed);
+    let refused = DropError::Goal(GoalError::InvalidTransition {
+        from: GoalStatus::Completed,
+        to: GoalStatus::Dropped,
+    });
+    assert_eq!(done.drop_on(today()), Err(refused));
+    for b in [gone, done] {
+        assert_eq!(b.projects[0].status(), ProjectStatus::Active);
+        assert_eq!(b.actions[0].state(), ActionState::Open);
+    }
 }

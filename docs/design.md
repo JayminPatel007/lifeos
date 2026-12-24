@@ -459,7 +459,7 @@ A menu opens under its button, and above it when it would leave the window. With
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
-| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Dropped", or "Dropped, with 3 Actions", with **Undo ⌘Z** |
+| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z** |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -698,7 +698,7 @@ The first tab. It has no time strip.
 
 **Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put those two behind a ⋯ button.
 
-**Dropping a Goal or a Project.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. A dropped Project takes its open Actions along, also those of the Backlog, so that nothing asks for work on it. "Dropped, with 3 Actions" says so, and the day lists them under Dropped. One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts what was dropped, and brings no Action back.
+**Dropping a Goal or a Project.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. Either takes along what is unfinished under it, so that nothing asks for work on what you let go. For a Project, that is its open Actions, also those of the Backlog. For a Goal, it is its Projects that are planned, active, or on hold, and the open Actions of all its Projects and Routines. A Routine keeps its status, and says "Stopped with the Goal". "Dropped, with 1 Project and 3 Actions" says what went, and the day lists the Actions under Dropped. The missed Actions of a Routine that has come again since are dropped too. The count and the day leave them out, because no list had them (section 9.1). One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts the one Goal or Project, and brings back nothing that went with it.
 
 **No Goals.** "No Goal serves this yet", "What would make “A home people visit” truer by the end of the year?", and **Add a Goal**.
 

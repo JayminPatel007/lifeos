@@ -110,10 +110,12 @@ private func alignment() -> Alignment { Alignment(aspirations: [health], goals: 
     await store.load()
     await store.drop(swim)
     #expect(await server.alignment.goals.first?.status == .dropped)
-    #expect(store.notice?.text == "Dropped")
+    #expect(await server.alignment.projects.first?.status == .dropped)
+    #expect(store.notice?.text == "Dropped, with 1 Project")
     #expect(store.notice?.canUndo == true)
     await store.undo()
     #expect(await server.alignment.goals.first?.status == .notStarted)
+    #expect(await server.alignment.projects.first?.status == .planned)
     #expect(store.node == .goal(swim.id))
     #expect(!store.canUndo)
 }

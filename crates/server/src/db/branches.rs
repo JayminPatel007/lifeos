@@ -2,7 +2,7 @@ use std::iter::zip;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, Branch, BranchRepository, DailyEntry, DailyEntrySave, Dropped,
+    Action, ActionId, Branch, BranchRepository, DailyEntry, DailyEntrySave, Dropped, GoalId,
     GoalRepository, ProjectId, ProjectRepository,
 };
 use sqlx::PgPool;
@@ -41,6 +41,19 @@ impl PgBranches {
 
 impl BranchRepository for PgBranches {
     type Error = DbError;
+
+    async fn of_goal(&self, id: GoalId) -> Result<Option<Branch>, DbError> {
+        let Some(goal) = PgGoals::new(self.pool.clone()).get(id).await? else {
+            return Ok(None);
+        };
+        let actions = actions::open_of_goal(&self.pool, id).await?;
+        Ok(Some(Branch {
+            goal: Some(goal),
+            projects: alignment::projects_of_goal(&self.pool, id).await?,
+            entries: self.entries_of(&actions).await?,
+            actions,
+        }))
+    }
 
     async fn of_project(&self, id: ProjectId) -> Result<Option<Branch>, DbError> {
         let Some(project) = PgProjects::new(self.pool.clone()).get(id).await? else {

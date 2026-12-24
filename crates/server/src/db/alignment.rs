@@ -279,6 +279,16 @@ pub async fn store_project_status(
     Ok(result.rows_affected() == 1)
 }
 
+pub async fn projects_of_goal(pool: &PgPool, goal: GoalId) -> Result<Vec<Project>, DbError> {
+    let rows: Vec<ChildRow> = sqlx::query_as(
+        "SELECT id, goal_id, title, target, status FROM projects WHERE goal_id = $1 ORDER BY id",
+    )
+    .bind(Uuid::from(goal))
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(parse_project).collect()
+}
+
 /// The stored ones among `ids`.
 pub async fn projects_among(pool: &PgPool, ids: &[ProjectId]) -> Result<Vec<Project>, DbError> {
     let ids: Vec<Uuid> = ids.iter().copied().map(Uuid::from).collect();

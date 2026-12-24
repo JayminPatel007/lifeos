@@ -10,11 +10,12 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    CompleteActionRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
-    CreateProjectRequest, DropActionRequest, DropGoalRequest, DropGoalResponse, DropProjectRequest,
-    DropProjectResponse, Dropped, DroppedGoal, GetDailyEntryRequest, GoalStatus,
-    ListActionsRequest, ListAlignmentRequest, Priority, ProjectStatus, SaveDailyEntryRequest,
-    SetGoalStatusRequest, SetProjectStatusRequest, TakeBackDropRequest,
+    AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest,
+    CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest, DropActionRequest,
+    DropGoalRequest, DropGoalResponse, DropProjectRequest, DropProjectResponse, Dropped,
+    DroppedGoal, GetDailyEntryRequest, GoalStatus, ListActionsRequest, ListAlignmentRequest,
+    Priority, ProjectStatus, SaveDailyEntryRequest, SetGoalStatusRequest, SetProjectStatusRequest,
+    TakeBackDropRequest,
 };
 use sqlx::migrate::Migrate;
 use sqlx::{Connection, PgConnection};
@@ -90,6 +91,7 @@ impl Rig {
     async fn drop_goal(&mut self, id: &str) -> Result<DropGoalResponse, Status> {
         let request = DropGoalRequest {
             goal_id: id.to_owned(),
+            today: TODAY.into(),
         };
         let reply = self.alignment.drop_goal(request).await?;
         Ok(reply.into_inner())
@@ -153,6 +155,30 @@ impl Rig {
         id
     }
 
+    async fn routine(&mut self, goal: &str) -> String {
+        let id = new_id();
+        let request = CreateRoutineRequest {
+            id: id.clone(),
+            goal_id: goal.to_owned(),
+            title: "Morning run".into(),
+            weekdays: vec![],
+        };
+        self.alignment.create_routine(request).await.unwrap();
+        id
+    }
+
+    /// The Action that the Routine has on `day` then.
+    async fn add_routine(&mut self, routine: &str, day: &str) -> String {
+        let request = AddRoutineTodayRequest {
+            routine_id: routine.to_owned(),
+            action_id: new_id(),
+            today: day.into(),
+            priority: Priority::P1.into(),
+        };
+        let added = self.focus.add_routine_today(request).await.unwrap();
+        added.into_inner().action.unwrap().id
+    }
+
     async fn star(&mut self, day: &str, ids: &[&String]) {
         let entry = self
             .cycles
@@ -197,10 +223,7 @@ impl Rig {
             .actions;
         actions.sort_by(|a, b| a.id.cmp(&b.id));
         let stars = [self.stars("2027-01-27").await, self.stars(TODAY).await];
-        format!(
-            "{:#?}\n{:#?}\n{actions:#?}\n{stars:#?}",
-            all.goals, all.projects
-        )
+        format!("{all:#?}\n{actions:#?}\n{stars:#?}")
     }
 
     async fn sql(&self, statement: &'static str) {
@@ -280,6 +303,75 @@ async fn a_drop_the_rules_do_not_allow_is_refused() {
     let refused = rig.take_back(&forged).await.unwrap_err();
     assert_eq!(refused.code(), Code::FailedPrecondition);
     assert_eq!(rig.goal_status(&goal).await, GoalStatus::Dropped);
+}
+
+#[tokio::test]
+async fn a_goal_takes_along_what_is_not_over_and_only_that_comes_back() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    let mut projects = Vec::new();
+    let mut went = Vec::new();
+    for status in [
+        ProjectStatus::Planned,
+        ProjectStatus::Active,
+        ProjectStatus::OnHold,
+        ProjectStatus::Completed,
+    ] {
+        let project = rig.project(&goal, status).await;
+        went.push(rig.action(&project, "2027-02-03").await);
+        projects.push((project, status));
+    }
+    let gone = rig.project(&goal, ProjectStatus::Active).await;
+    rig.action(&gone, TODAY).await;
+    rig.drop_project(&gone).await.unwrap();
+    went.push(rig.action(&gone, TODAY).await);
+    let routine = rig.routine(&goal).await;
+    let missed = rig.add_routine(&routine, "2027-01-27").await;
+    let run = rig.add_routine(&routine, TODAY).await;
+    went.extend([missed, run.clone()]);
+    let other = rig.goal(GoalStatus::Active).await;
+    let other = rig.project(&other, ProjectStatus::Active).await;
+    let stays = rig.action(&other, TODAY).await;
+    rig.star(TODAY, &[&run, &stays]).await;
+    let was = rig.everything().await;
+
+    let reply = rig.drop_goal(&goal).await.unwrap();
+
+    let dropped = reply.dropped.unwrap();
+    let mut actions: Vec<_> = (dropped.actions.iter())
+        .map(|action| action.action_id.clone())
+        .collect();
+    actions.sort();
+    went.sort();
+    assert_eq!(actions, went);
+    let mut before: Vec<_> = (dropped.projects.iter())
+        .map(|project| (project.project_id.clone(), project.status()))
+        .collect();
+    before.sort();
+    projects.pop();
+    projects.sort();
+    assert_eq!(before, projects);
+    assert_eq!(rig.stars(TODAY).await, [stays]);
+
+    rig.take_back(&dropped).await.unwrap();
+    assert_eq!(rig.everything().await, was);
+}
+
+#[tokio::test]
+async fn an_action_whose_routine_has_another_that_day_stays_dropped() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    let routine = rig.routine(&goal).await;
+    let first = rig.add_routine(&routine, TODAY).await;
+    let dropped = rig.drop_goal(&goal).await.unwrap().dropped.unwrap();
+    rig.set_goal(&goal, GoalStatus::Active).await.unwrap();
+    let second = rig.add_routine(&routine, TODAY).await;
+    assert_ne!(first, second);
+    let was = rig.everything().await;
+
+    rig.take_back(&dropped).await.unwrap();
+
+    assert_eq!(rig.everything().await, was);
 }
 
 #[tokio::test]
@@ -383,7 +475,7 @@ async fn a_drop_that_fails_midway_changes_nothing() {
     let project = rig.project(&goal, ProjectStatus::Active).await;
     let action = rig.action(&project, TODAY).await;
     rig.star(TODAY, &[&action]).await;
-    // The Actions are written after the entry and the Project.
+    // The Actions are written after the entry, the Goal, and the Project.
     rig.sql(
         "CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql \
          AS $$ BEGIN RAISE EXCEPTION 'the disk is full'; END $$; \
@@ -391,12 +483,12 @@ async fn a_drop_that_fails_midway_changes_nothing() {
     )
     .await;
     let was = rig.everything().await;
-    let failed = rig.drop_project(&project).await.unwrap_err();
+    let failed = rig.drop_goal(&goal).await.unwrap_err();
     assert_eq!(failed.code(), Code::Internal);
     assert_eq!(rig.everything().await, was);
 
     rig.sql("ALTER TABLE actions DISABLE TRIGGER fail").await;
-    let dropped = rig.drop_project(&project).await.unwrap().dropped.unwrap();
+    let dropped = rig.drop_goal(&goal).await.unwrap().dropped.unwrap();
     rig.sql("ALTER TABLE actions ENABLE TRIGGER fail").await;
     let was = rig.everything().await;
     let failed = rig.take_back(&dropped).await.unwrap_err();
@@ -406,7 +498,7 @@ async fn a_drop_that_fails_midway_changes_nothing() {
 
 /// The client gives up after 2 seconds.
 #[tokio::test]
-async fn a_project_with_a_thousand_actions_drops_within_the_time_of_a_request() {
+async fn a_goal_with_a_thousand_actions_drops_within_the_time_of_a_request() {
     let mut rig = Rig::start().await;
     let goal = rig.goal(GoalStatus::Active).await;
     let project = rig.project(&goal, ProjectStatus::Active).await;
@@ -419,7 +511,7 @@ async fn a_project_with_a_thousand_actions_drops_within_the_time_of_a_request() 
     .await;
 
     let started = Instant::now();
-    let dropped = rig.drop_project(&project).await.unwrap().dropped.unwrap();
+    let dropped = rig.drop_goal(&goal).await.unwrap().dropped.unwrap();
     rig.take_back(&dropped).await.unwrap();
 
     assert_eq!(dropped.actions.len(), 1000);

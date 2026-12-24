@@ -47,7 +47,8 @@ public protocol AlignmentRepository: Sendable {
     /// Refuses `.dropped`, which is what `drop` does.
     func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal)
     func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal)
-    @discardableResult func drop(_ goal: RecordID<Goal>) async throws(ServerRefusal) -> Dropped
+    /// Drops its Projects that are not over, and every open Action that serves it, too.
+    @discardableResult func drop(_ goal: RecordID<Goal>, on day: Day) async throws(ServerRefusal) -> Dropped
     /// Drops its open Actions too.
     @discardableResult func drop(_ project: RecordID<Project>, on day: Day) async throws(ServerRefusal) -> Dropped
     /// Brings back what is still dropped, as it was before.

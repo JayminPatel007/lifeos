@@ -110,7 +110,7 @@ impl ProjectStatus {
         }
     }
 
-    fn from_proto(status: pb::ProjectStatus) -> Result<Self, Error> {
+    pub fn from_proto(status: pb::ProjectStatus) -> Result<Self, Error> {
         Ok(match status {
             pb::ProjectStatus::Unspecified => {
                 return Err(Error::unreadable("a Project with an unknown status"));
@@ -187,7 +187,7 @@ impl ProjectCommand {
                         today: today.to_string(),
                     };
                     let reply = server.call(alignment.drop_project(request)).await?;
-                    (reply.project, reply.dropped.map(DroppedView::new))
+                    (reply.project, reply.dropped.map(DroppedView::of_project))
                 } else {
                     let request = pb::SetProjectStatusRequest {
                         project_id,

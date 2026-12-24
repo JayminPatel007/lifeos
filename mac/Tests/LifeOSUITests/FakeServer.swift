@@ -185,10 +185,14 @@ extension FakeServer: AlignmentRepository {
     func create(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
     func save(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
     func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal) { change(goal, to: status) }
-    func drop(_ goal: RecordID<Goal>) async throws(ServerRefusal) -> Dropped {
+    func drop(_ goal: RecordID<Goal>, on day: Day) async throws(ServerRefusal) -> Dropped {
         guard let before = alignment.goal(goal)?.status, before != .dropped else { return Dropped() }
+        var went: [Dropped] = []
+        for project in alignment.projects where project.goal == goal && !project.isOver {
+            went.append(try await drop(project.id, on: day))
+        }
         change(goal, to: .dropped)
-        return Dropped(goal: .init(goal, before))
+        return Dropped(goal: .init(goal, before), projects: went.flatMap(\.projects), actions: went.flatMap(\.actions))
     }
     func takeBack(_ dropped: Dropped) async throws(ServerRefusal) {
         if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }

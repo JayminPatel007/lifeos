@@ -140,7 +140,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos goal show <id>` | Shows a Goal with its Topics, Tracker, Projects, and Routines |
 | `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet |
 | `lifeos goal edit <id> --target 2027-07-31` | Changes a Goal's title, target, or Life Aspiration |
-| `lifeos goal status <id> active` | Starts, completes, drops, or reopens a Goal |
+| `lifeos goal status <id> active` | Starts, completes, drops, or reopens a Goal. `dropped` also drops its Projects that are not completed, and its open Actions |
 | `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it, or none with `--no-tracker` |
 | `lifeos project list` | Lists the Projects of every status, or some with `--goal` and `--status`. `show <id>` has one |
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |

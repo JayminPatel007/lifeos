@@ -956,6 +956,24 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
     #expect(planned.filter { $0.doDate == ahead }.map(\.isExpected) == [true])
 }
 
+@Test func aDropSaysWhatItTookOffTheLists() {
+    let w = World(), routine = spanish(w, [1, 2, 3, 4, 5, 6, 7])
+    let link = Action.Link.routine(routine.id)
+    let missed = dropped("missed", due: thursday.adding(-1), link), now = dropped("now", link)
+    let life = routineLife(w, routine, [missed, now, dropped("by hand")])
+    #expect(life.dropped(on: thursday).map(\.title.text) == ["now", "by hand"])
+
+    let run = Dropped.Before<Goal, Goal.Status>(w.run.id, .active), plan = Dropped.Before<Project, Project.Status>(w.project.id, .active)
+    func says(_ goal: Dropped.Before<Goal, Goal.Status>?, projects: Int, _ actions: [Action]) -> String {
+        life.summary(
+            of: Dropped(goal: goal, projects: Array(repeating: plan, count: projects), actions: actions.map { .init($0.id) }))
+    }
+    #expect(says(run, projects: 0, []) == "Dropped")
+    #expect(says(run, projects: 1, []) == "Dropped, with 1 Project")
+    #expect(says(run, projects: 2, [missed, now]) == "Dropped, with 2 Projects and 1 Action")
+    #expect(says(nil, projects: 1, [now, action("x")]) == "Dropped, with 2 Actions", "a Project does not count itself")
+}
+
 @Test func everyChangeToAnActionCanBeTakenBack() throws {
     let project = RecordID<Project>(), topic = RecordID<Topic>(), noon = TimeOfDay(written: "12:00")
     let open = Action(title: try Title("a"), doDate: thursday, priority: .p2, link: .project(project), time: noon)

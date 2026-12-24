@@ -23,9 +23,4 @@ public struct Dropped: Equatable, Sendable {
 
     /// It was dropped already.
     public var isEmpty: Bool { goal == nil && projects.isEmpty }
-
-    /// Such as "Dropped, with 3 Actions".
-    public var summary: String {
-        actions.isEmpty ? "Dropped" : "Dropped, with \(actions.count) Action\(actions.count == 1 ? "" : "s")"
-    }
 }

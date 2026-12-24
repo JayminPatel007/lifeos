@@ -126,21 +126,28 @@ public struct LifeData: Equatable, Sendable {
     // MARK: Actions
 
     public func done(on day: Day) -> [Action] { actions.filter { $0.completedOn == day } }
-    public func dropped(on day: Day) -> [Action] { actions.filter { $0.droppedOn == day } }
+    /// Without missed ones that were off every list already, which a dropped Goal takes along.
+    public func dropped(on day: Day) -> [Action] { actions.filter { $0.droppedOn == day && !hasComeAgain($0, by: day) } }
     /// Actions of `day` that are not done. A past day has the ones that were open when it ended.
     public func open(on day: Day) -> [Action] { actions.filter { !$0.isDone(by: day) && $0.isOn(day) } }
     /// Open Actions of a past day. One that a Routine with days has brought
     /// again since is left out, so that missed days do not pile up, also when the newer one was dropped.
-    public var overdue: [Action] {
-        var latest: [RecordID<Routine>: Day] = [:]
-        for action in actions where action.doDate <= today {
-            if case .routine(let id) = action.link { latest[id] = max(latest[id] ?? action.doDate, action.doDate) }
-        }
-        return actions.filter { action in
-            guard action.isOverdue(on: today) else { return false }
-            guard case .routine(let id) = action.link, alignment.routine(id)?.days.isEmpty == false else { return true }
-            return latest[id] == action.doDate
-        }
+    public var overdue: [Action] { actions.filter { $0.isOverdue(on: today) && !hasComeAgain($0, by: today) } }
+
+    /// Whether a Routine with days has brought `action` again since, up to `day`.
+    private func hasComeAgain(_ action: Action, by day: Day) -> Bool {
+        guard case .routine(let id) = action.link, alignment.routine(id)?.days.isEmpty == false else { return false }
+        return actions.contains { $0.link == action.link && $0.doDate > action.doDate && $0.doDate <= day }
+    }
+
+    /// What `dropped` took off the lists, such as "Dropped, with 1 Project and 3 Actions".
+    public func summary(of dropped: Dropped) -> String {
+        let unseen = Set(actions.filter { hasComeAgain($0, by: today) }.map(\.id))
+        let along = [
+            (dropped.goal == nil ? 0 : dropped.projects.count, "Project"),
+            (dropped.actions.count { !unseen.contains($0.id) }, "Action"),
+        ].filter { $0.0 > 0 }.map { count, name in "\(count) \(name)\(count == 1 ? "" : "s")" }
+        return along.isEmpty ? "Dropped" : "Dropped, with \(along.joined(separator: " and "))"
     }
 
     private static func expected(after today: Day, _ alignment: Alignment, _ stored: [Action]) -> [Action] {

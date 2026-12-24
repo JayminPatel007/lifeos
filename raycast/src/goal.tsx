@@ -142,7 +142,7 @@ export function GoalStatusActions({ goal, reload }: { goal: Goal; reload: () => 
       (await confirmAlert({
         title: `Drop “${goal.title}”?`,
         message:
-          "Nothing is deleted. It keeps its Projects and Routines, and you can reopen it. Its Routines bring no Actions until then.",
+          "Its Projects that are not completed and its open Actions are dropped too, and its Routines bring no more. Nothing is deleted. You can reopen the Goal and each Project, and restore each Action in the LifeOS app.",
         primaryAction: { title: "Drop", style: Alert.ActionStyle.Destructive },
       }));
     if (!confirmed) return;

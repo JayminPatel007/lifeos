@@ -101,9 +101,9 @@ impl StatusChange {
         }
     }
 
-    fn command(self) -> Command {
+    fn command(self, today: NaiveDate) -> Command {
         match self {
-            StatusChange::Goal(id, to) => Command::SetGoalStatus { id, to },
+            StatusChange::Goal(id, to) => Command::SetGoalStatus { id, to, today },
             StatusChange::Project(id, to) => Command::SetProjectStatus { id, to },
             StatusChange::Routine(id, to) => Command::SetRoutineStatus { id, to },
         }
@@ -589,7 +589,7 @@ impl Dashboard {
             Event::SetStatus(change) => {
                 self.changes
                     .insert(change.item(), Change::Sent(Request::Status));
-                worker.send(change.command());
+                worker.send(change.command(today));
             }
             Event::SetTopics(goal, topics) => {
                 self.changes

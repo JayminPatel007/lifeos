@@ -196,25 +196,59 @@ where
         }
     }
 
+    /// Checks the change against the stored status at save time. If another
+    /// write lands between the load and the save, it loads and checks again.
     pub async fn set_goal_status(
         &self,
         id: GoalId,
         to: GoalStatus,
     ) -> Result<Goal, AlignmentError> {
-        let (goal, _) = self.change_goal(id, |goal| goal.change_status(to)).await?;
-        Ok(goal)
+        loop {
+            let mut goal = self
+                .goals
+                .get(id)
+                .await
+                .map_err(storage)?
+                .ok_or(AlignmentError::GoalNotFound(id))?;
+            let loaded = goal.status();
+            goal.change_status(to)?;
+            if loaded == to {
+                return Ok(goal);
+            }
+            if self
+                .goals
+                .save_status(&goal, loaded)
+                .await
+                .map_err(storage)?
+            {
+                return Ok(goal);
+            }
+        }
     }
 
-    /// Dropping a Dropped Goal lets go of nothing.
-    pub async fn drop_goal(&self, id: GoalId) -> Result<(Goal, Dropped), AlignmentError> {
-        let (goal, before) = self
-            .change_goal(id, |goal| goal.change_status(GoalStatus::Dropped))
-            .await?;
-        let dropped = Dropped {
-            goal: (before != GoalStatus::Dropped).then_some((id, before)),
-            ..Dropped::default()
-        };
-        Ok((goal, dropped))
+    /// Drops the Goal with its Projects that are not over and every open Action
+    /// that serves it. Dropping a Dropped one lets go of nothing.
+    pub async fn drop_goal(
+        &self,
+        id: GoalId,
+        today: NaiveDate,
+    ) -> Result<(Goal, Dropped), AlignmentError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let loaded = self.branches.of_goal(id).await.map_err(storage)?;
+            let loaded = loaded.ok_or(AlignmentError::GoalNotFound(id))?;
+            let mut branch = loaded.clone();
+            let dropped = branch.drop_on(today)?;
+            if self
+                .branches
+                .save(&branch, &loaded)
+                .await
+                .map_err(storage)?
+            {
+                let goal = branch.goal.ok_or(AlignmentError::GoalNotFound(id))?;
+                return Ok((goal, dropped));
+            }
+        }
+        Err(storage(KEPT_CHANGING))
     }
 
     pub async fn take_back_drop(&self, dropped: &Dropped) -> Result<(), AlignmentError> {
@@ -266,35 +300,6 @@ where
             }
         }
         Err(storage(KEPT_CHANGING))
-    }
-
-    /// Returns the Goal, and the status it had before. Checks the change
-    /// against the stored status at save time. If another write lands between
-    /// the load and the save, it loads and checks again.
-    async fn change_goal(
-        &self,
-        id: GoalId,
-        change: impl Fn(&mut Goal) -> Result<(), GoalError>,
-    ) -> Result<(Goal, GoalStatus), AlignmentError> {
-        loop {
-            let mut goal = self
-                .goals
-                .get(id)
-                .await
-                .map_err(storage)?
-                .ok_or(AlignmentError::GoalNotFound(id))?;
-            let loaded = goal.status();
-            change(&mut goal)?;
-            if loaded == goal.status()
-                || self
-                    .goals
-                    .save_status(&goal, loaded)
-                    .await
-                    .map_err(storage)?
-            {
-                return Ok((goal, loaded));
-            }
-        }
     }
 
     /// Changes the title and the target. The last write wins.

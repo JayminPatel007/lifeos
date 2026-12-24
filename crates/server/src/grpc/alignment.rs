@@ -170,8 +170,10 @@ impl AlignmentService for Alignment {
         &self,
         request: Request<pb::DropGoalRequest>,
     ) -> Result<Response<pb::DropGoalResponse>, Status> {
-        let id = parse_uuid("goal_id", &request.into_inner().goal_id)?;
-        let (goal, dropped) = self.zone.drop_goal(id.into()).await.map_err(status)?;
+        let req = request.into_inner();
+        let id = parse_uuid("goal_id", &req.goal_id)?;
+        let today = parse_date("today", &req.today)?;
+        let (goal, dropped) = (self.zone.drop_goal(id.into(), today).await).map_err(status)?;
         Ok(Response::new(pb::DropGoalResponse {
             goal: Some(goal_to_proto(&goal)),
             dropped: Some(dropped_to_proto(&dropped)),

@@ -44,12 +44,25 @@ pub struct Branch {
 }
 
 impl Branch {
-    /// Drops the Project, and with it each of its Actions that is open. A
-    /// Project that is dropped already lets go of nothing.
+    /// Drops the Goal, and with it each of its Projects that can be dropped
+    /// and each Action that is open. Without a Goal, drops the Project and its
+    /// open Actions. One that is dropped already lets go of nothing.
     pub fn drop_on(&mut self, on: NaiveDate) -> Result<Dropped, DropError> {
         let mut dropped = Dropped::default();
+        if let Some(goal) = &mut self.goal {
+            let before = goal.status();
+            goal.change_status(GoalStatus::Dropped)?;
+            if before == GoalStatus::Dropped {
+                return Ok(dropped);
+            }
+            dropped.goal = Some((goal.id(), before));
+        }
         for project in &mut self.projects {
             let before = project.status();
+            let can_go = before.allowed_next().any(|to| to == ProjectStatus::Dropped);
+            if dropped.goal.is_some() && !can_go {
+                continue;
+            }
             project.change_status(ProjectStatus::Dropped)?;
             if before != ProjectStatus::Dropped {
                 dropped.projects.push((project.id(), before));

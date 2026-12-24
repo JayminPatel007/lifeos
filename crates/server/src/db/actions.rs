@@ -4,8 +4,8 @@ use std::ops::RangeInclusive;
 use chrono::{NaiveDate, NaiveTime};
 use domain::{
     Action, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState, ActionUpdate,
-    DailyEntry, DailyEntrySave, LinkTitles, NeuroBitId, Priority, ProjectId, RoutineId, TimeOfDay,
-    Title, TopicId, WeekStart,
+    DailyEntry, DailyEntrySave, GoalId, LinkTitles, NeuroBitId, Priority, ProjectId, RoutineId,
+    TimeOfDay, Title, TopicId, WeekStart,
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -372,6 +372,21 @@ pub async fn open_of_project(pool: &PgPool, project: ProjectId) -> Result<Vec<Ac
          AND a.completed_on IS NULL AND a.dropped_on IS NULL ORDER BY a.do_date, a.id"
     ))
     .bind(Uuid::from(project))
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(parse_row).collect()
+}
+
+/// The open Actions that link to a Project or a Routine of `goal`, by Do Date.
+pub async fn open_of_goal(pool: &PgPool, goal: GoalId) -> Result<Vec<Action>, DbError> {
+    let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        action_columns!(),
+        " FROM actions a WHERE (a.project_id IN (SELECT id FROM projects WHERE goal_id = $1) \
+         OR a.routine_id IN (SELECT id FROM routines WHERE goal_id = $1)) \
+         AND a.completed_on IS NULL AND a.dropped_on IS NULL ORDER BY a.do_date, a.id"
+    ))
+    .bind(Uuid::from(goal))
     .fetch_all(pool)
     .await?;
     rows.into_iter().map(parse_row).collect()

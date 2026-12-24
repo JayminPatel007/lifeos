@@ -103,7 +103,7 @@ private func addHistory(to server: GRPCRepository, today: Day) async throws {
         try await server.create(part)
         try await server.set(Project.Status.active, of: part.id)
         try await server.set(status == .completed ? Project.Status.completed : .onHold, of: part.id)
-        if status == .dropped { try await server.drop(goal.id) } else { try await server.set(status, of: goal.id) }
+        if status == .dropped { try await server.drop(goal.id, on: goal.target) } else { try await server.set(status, of: goal.id) }
         return (goal.id, part.id)
     }
     let leave = try await goal("Work for myself", work, "2026-06-30", .completed, from: 0, "Leave the agency")

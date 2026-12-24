@@ -104,6 +104,7 @@ pub enum Command {
     SetGoalStatus {
         id: GoalId,
         to: GoalStatus,
+        today: NaiveDate,
     },
     SetProjectStatus {
         id: ProjectId,
@@ -473,14 +474,16 @@ fn run(
             Command::SetGoalStatus {
                 id,
                 to: GoalStatus::Dropped,
+                today,
             } => {
                 let request = pb::DropGoalRequest {
                     goal_id: Uuid::from(id).to_string(),
+                    today: format_date(today),
                 };
                 let result = runtime.block_on(alignment.drop_goal(request));
                 Reply::ItemChanged(Item::Goal(id), result.map(drop).map_err(user_message))
             }
-            Command::SetGoalStatus { id, to } => {
+            Command::SetGoalStatus { id, to, .. } => {
                 let request = pb::SetGoalStatusRequest {
                     goal_id: Uuid::from(id).to_string(),
                     status: goal_status_to_proto(to).into(),

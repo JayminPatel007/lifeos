@@ -11,6 +11,7 @@ use crate::alignment;
 use crate::args::{parse_id, word};
 use crate::aspiration;
 use crate::date::{Day, parse_coming_day};
+use crate::dropped::DroppedView;
 use crate::error::Error;
 use crate::project::ProjectView;
 use crate::routine::RoutineView;
@@ -52,7 +53,9 @@ pub enum GoalCommand {
     /// Start, complete, drop, or reopen a Goal
     ///
     /// active starts a Goal, and reopens a completed or dropped one. A Goal
-    /// cannot be deleted, and dropping one keeps it with all that it has.
+    /// cannot be deleted. Dropping one keeps it, and drops its Projects that are
+    /// not completed and its open Actions too. active brings none of those back:
+    /// use `lifeos project status` and `lifeos action reopen` for each.
     Status {
         /// The id of the Goal
         #[arg(value_parser = parse_id::<GoalId>)]
@@ -163,7 +166,7 @@ impl GoalCommand {
                 };
                 let reply = server.call(alignment.create_goal(request)).await;
                 let goal = reply.map_err(|e| e.of_create("Goal", id))?.goal;
-                changed(goal, |goal, title| {
+                changed(goal, None, |goal, title| {
                     format!("Added the Goal \"{title}\", to reach by {}.", goal.target)
                 })
             }
@@ -179,24 +182,31 @@ impl GoalCommand {
                         .map_or(stored.target, |target| target.date(today).to_string()),
                 };
                 let reply = server.call(alignment.edit_goal(request)).await?;
-                changed(reply.goal, |goal, title| {
+                changed(reply.goal, None, |goal, title| {
                     format!("Saved the Goal \"{title}\", to reach by {}.", goal.target)
                 })
             }
             GoalCommand::Status { id, status } => {
                 let goal_id = Uuid::from(id).to_string();
-                let goal = if status == GoalStatus::Dropped {
-                    let request = pb::DropGoalRequest { goal_id };
-                    server.call(alignment.drop_goal(request)).await?.goal
+                let (goal, dropped) = if status == GoalStatus::Dropped {
+                    let request = pb::DropGoalRequest {
+                        goal_id,
+                        today: today.to_string(),
+                    };
+                    let reply = server.call(alignment.drop_goal(request)).await?;
+                    let dropped = reply.dropped.map(DroppedView::of_goal).transpose()?;
+                    (reply.goal, dropped)
                 } else {
                     let request = pb::SetGoalStatusRequest {
                         goal_id,
                         status: status.to_proto().into(),
                     };
-                    server.call(alignment.set_goal_status(request)).await?.goal
+                    let reply = server.call(alignment.set_goal_status(request)).await?;
+                    (reply.goal, None)
                 };
-                changed(goal, |goal, title| {
-                    format!("The Goal \"{title}\" is {} now.", word(goal.status))
+                let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
+                changed(goal, dropped, |goal, title| {
+                    format!("The Goal \"{title}\" is {} now{with}.", word(goal.status))
                 })
             }
             GoalCommand::Tracker { id, tracker, .. } => {
@@ -205,7 +215,7 @@ impl GoalCommand {
                     tracker_id: tracker.map(|id| Uuid::from(id).to_string()),
                 };
                 let reply = server.call(alignment.set_goal_tracker(request)).await?;
-                changed(reply.goal, |_, title| match tracker {
+                changed(reply.goal, None, |_, title| match tracker {
                     Some(id) => format!(
                         "The Tracker {} measures the Goal \"{title}\" now.",
                         Uuid::from(id)
@@ -231,7 +241,7 @@ impl GoalCommand {
                 let reply = server
                     .call(server.knowledge().set_goal_topics(request))
                     .await?;
-                changed(reply.goal, |_, title| {
+                changed(reply.goal, None, |_, title| {
                     format!("Set the Topics of the Goal \"{title}\".")
                 })
             }
@@ -319,6 +329,7 @@ pub fn titles(goals: &[pb::Goal]) -> HashMap<String, String> {
 
 fn changed(
     goal: Option<pb::Goal>,
+    dropped: Option<DroppedView>,
     says: impl Fn(&GoalView, OneLine) -> String,
 ) -> Result<Answer, Error> {
     let goal = goal.ok_or_else(|| Error::unreadable("an answer without its Goal"))?;
@@ -331,6 +342,7 @@ fn changed(
             topic_ids: goal.topic_ids,
             tracker_id: goal.tracker_id,
         },
+        dropped,
     }
     .into())
 }
@@ -381,6 +393,9 @@ struct ChangedView {
     #[serde(skip)]
     says: String,
     goal: ChangedGoal,
+    /// Only after a drop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dropped: Option<DroppedView>,
 }
 
 /// A Goal as a change returns it, with ids and no titles.

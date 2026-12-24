@@ -1081,9 +1081,11 @@ public final class AppStore {
 
     // MARK: Dropping
 
-    /// Drops a Goal, so that ⌘Z can bring it back.
+    /// Drops a Goal with what is unfinished under it, so that ⌘Z can bring all of it back.
     func drop(_ goal: Goal) async {
-        await drop(.goal(goal.id)) { (repository, _) async throws(ServerRefusal) in try await repository.drop(goal.id) }
+        await drop(.goal(goal.id)) { (repository, today) async throws(ServerRefusal) in
+            try await repository.drop(goal.id, on: today)
+        }
     }
     /// Drops a Project with its open Actions, so that ⌘Z can bring all of them back.
     func drop(_ project: Project) async {
@@ -1101,7 +1103,7 @@ public final class AppStore {
             }
             guard refusal == nil, !dropped.isEmpty else { return }
             remember(.drop(dropped, node))
-            say(dropped.summary, canUndo: true)
+            say(life?.summary(of: dropped) ?? "Dropped", canUndo: true)
         }.value
     }
 
