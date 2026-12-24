@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- A Routine says how often it was done, such as “Done 9 times in the last 4 weeks”, beside the day it was last done. ([#234])
 - A Goal’s card in **Day** names its Project that is due within a week, such as “File the tax return, 2 days left”, also when the Goal itself has months to go. ([#227])
 - **Trackers** shows each Tracker week by week over this DuoCycle, so that you can see whether sleep is getting better. Click a Tracker’s name in **Week** to get there. ([#196])
 - A Goal can have a number to reach, which the latest value of its Tracker counts toward: “Beta users, 8 of 20”. Its card, its Life Aspiration’s screen, **DuoCycle**, and Raycast show it. In `lifeos`, it is `goal tracker --reach 20`. ([#202])
@@ -336,5 +337,6 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
 [#231]: https://github.com/JayminPatel007/lifeos/issues/231
 [#232]: https://github.com/JayminPatel007/lifeos/issues/232
+[#234]: https://github.com/JayminPatel007/lifeos/issues/234
 [#235]: https://github.com/JayminPatel007/lifeos/issues/235
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237

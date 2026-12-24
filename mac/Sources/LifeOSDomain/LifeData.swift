@@ -278,6 +278,14 @@ public struct LifeData: Equatable, Sendable {
     public func lastDone(in project: Project) -> Action? { lastDone.first { $0.link == .project(project.id) } }
     public func lastDone(of routine: Routine) -> Action? { lastDone.first { $0.link == .routine(routine.id) } }
 
+    /// How often `routine` was done lately, such as "Done 9 times in the last 4 weeks". `nil` when it was not,
+    /// because the day it was last done says that. It is no streak, so a missed day takes nothing away.
+    public func timesDone(_ routine: Routine) -> String? {
+        let days = RecentTrackers.days(until: today)
+        let times = actions.count { $0.link == .routine(routine.id) && $0.completedOn.map(days.contains) == true }
+        return times == 0 ? nil : "Done \(times == 1 ? "once" : "\(times) times") in the last \(RecentTrackers.weeks) weeks"
+    }
+
     /// How close `goal` is to its number by `recent`, such as "8 of 20". `nil` without a number to reach.
     public func progress(of goal: Goal, in recent: RecentTrackers?) -> String? {
         guard goal.isAhead, let recent, let reach = goal.numberToReach, let tracker = trackers.first(where: { $0.id == goal.tracker })

@@ -226,6 +226,18 @@ private struct World {
     #expect(life.lastDone(for: w.sleep) == nil)
 }
 
+@Test func aRoutineSaysHowOftenItWasDoneLately() {
+    let w = World(), routine = spanish(w, [1]), other = spanish(w, [])
+    func times(_ days: Int...) -> String? {
+        let done = days.map { action("Spanish", on: thursday.adding(-40), done: thursday.adding(-$0), .routine(routine.id)) }
+        let rest = [action("Open", .p2, .routine(routine.id)), action("Other", done: thursday, .routine(other.id))]
+        return w.life(done + rest, routines: [routine, other]).timesDone(routine)
+    }
+    #expect(times(0, 1, 27) == "Done 3 times in the last 4 weeks", "by the day it was done, not by its Do Date")
+    #expect(times(27, 28) == "Done once in the last 4 weeks")
+    #expect(times(28) == nil && times() == nil)
+}
+
 @Test func aGoalSaysWhatItsTrackerSays() {
     let w = World()
     let hours = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1)), energy = Tracker(name: "Energy", kind: .scale)

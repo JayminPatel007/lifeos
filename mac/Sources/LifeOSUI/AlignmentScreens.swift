@@ -699,7 +699,7 @@ struct AspirationScreen: View {
                             "Routine", routineState(life.state(of: routine)),
                             routine.days.isEmpty ? "added by hand" : routine.days.summary,
                         ].joined(separator: ", "),
-                        [lastDone(life.lastDone(of: routine), life, named: false)],
+                        [lastDone(life.lastDone(of: routine), life, named: false), life.timesDone(routine)],
                         [
                             Verb(title: "Edit") {
                                 guard let goal = life.alignment.goal(routine.goal) else { return }

@@ -716,7 +716,7 @@ The first tab. It has no time strip.
 
 **Add one** opens Day on today with the New Action field focused and the Project already chosen.
 
-**Footer, 58 high.** The selected Goal, Project, or Routine, in two lines of 18. The first has its title, kind, status, and target. The second, in `text_2`, says how it is going: "Last done Tue 26 Jan, Open a savings account", or "Nothing done yet". A Goal that names a Tracker has its measure before that, in the words of its card. At the right are its actions.
+**Footer, 58 high.** The selected Goal, Project, or Routine, in two lines of 18. The first has its title, kind, status, and target. The second, in `text_2`, says how it is going: "Last done Tue 26 Jan, Open a savings account", or "Nothing done yet". A Routine also has "Done 9 times in the last 4 weeks", the 28 days that end today, so that "Last done today" does not pass for every day. It counts, and is no streak to protect: a missed day takes nothing away. With none in those weeks it is left out, because the last day says so. A Goal that names a Tracker has its measure before that, in the words of its card. At the right are its actions.
 
 | Item | Status | Buttons |
 |---|---|---|
