@@ -60,7 +60,7 @@ public final class AppStore {
         /// A saved change to an Action. `entry` is the day whose star the change could take or give, as it was before.
         case action(Part, entry: DailyEntry? = nil)
         /// One change that several Actions got at once, and what each was before.
-        case together([ActionBefore])
+        case together([ActionBefore], inEndOfDay: Bool)
         /// The value that a Tracker had on a day, if any, before another took its place.
         case value(TrackedValue?, Tracker, Day)
         /// A dropped Goal or Project, and what brings it back with all that went along.
@@ -815,7 +815,7 @@ public final class AppStore {
         }
         if let refusal { return refuse(refusal.message) }
         if !before.isEmpty {
-            remember(.together(before))
+            remember(.together(before, inEndOfDay: isEndOfDayOpen))
             say(summary(of: change, count: before.count), canUndo: true)
             if wasSelected, let shown, let plan { selection = plan.selection(first, before: shown) }
         }
@@ -919,8 +919,13 @@ public final class AppStore {
         return steps.last.map(isInSight) == true || !saving.isEmpty || turns > 0
     }
     private func isInSight(_ step: Step) -> Bool {
-        // The End of day panel is over the Actions, and has the Trackers.
-        if case .value = step { isOnScreen(step) } else { isOnScreen(step) && !isEndOfDayOpen }
+        // The End of day panel is over the Actions. It has the Trackers, and what it moved itself.
+        let isInPanel =
+            switch step {
+            case .value, .together(_, inEndOfDay: true): true
+            default: false
+            }
+        return isOnScreen(step) && (isInPanel || !isEndOfDayOpen)
     }
     /// Whether the open screen shows what `step` brings back.
     private func isOnScreen(_ step: Step) -> Bool {
@@ -942,7 +947,7 @@ public final class AppStore {
         let refusal =
             switch step {
             case .action(let part, let entry): await takeBack(part, entry)
-            case .together(let before): await takeBack(before)
+            case .together(let before, _): await takeBack(before)
             case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
             case .drop(let dropped, let node): await takeBack(dropped, node)
             }
@@ -976,7 +981,7 @@ public final class AppStore {
         }
         return refusal
     }
-    /// Selects the ones that are in the list again.
+    /// Selects the ones that are in the list again, unless the End of day panel is over it.
     private func takeBack(_ before: [ActionBefore]) async -> ServerRefusal? {
         closePanels()
         notice = nil
@@ -987,7 +992,7 @@ public final class AppStore {
         stepNumber += 1
         if let refusal {
             refuse(refusal.message)
-        } else if let shown = ActionSelection(plan?.actions.map(\.id).filter { id in before.contains { $0.id == id } } ?? []) {
+        } else if !isEndOfDayOpen, let shown = ActionSelection(plan?.actions.map(\.id).filter { id in before.contains { $0.id == id } } ?? []) {
             selected = shown
         } else {
             say("Undone", canUndo: false)

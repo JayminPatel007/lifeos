@@ -95,6 +95,24 @@ extension Scenario {
         app.key(53)
         try app.gone("2 selected")
 
+        print("End of day says what is still open, and moves it")
+        let wasOpen = try await life().stillOpen(after: today).count, stars = try await day(today).entry.success
+        try app.press("End of day")
+        try app.see("\(wasOpen) still open")
+        try shoot(app, "past-days-still-open")
+        try app.press("Move all that are still open")
+        try app.see("Move \(wasOpen) to")
+        try app.press("Tomorrow")
+        try app.see("Moved \(wasOpen) to tomorrow")
+        try app.gone("\(wasOpen) still open")
+        try await stored("nothing as left open") { try await life().stillOpen(after: today).isEmpty }
+        try shoot(app, "past-days-nothing-open")
+        undo()
+        try app.see("\(wasOpen) still open")
+        try await stored("all of it back, with its stars") { try await day(today).entry.success == stars }
+        app.key(53)
+        try app.gone("Long reflection")
+
         print("the whole Backlog moves at once")
         try app.press("Move all in the Backlog")
         try app.see("Move 5 to")

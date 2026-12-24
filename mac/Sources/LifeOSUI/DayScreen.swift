@@ -19,9 +19,12 @@ struct DayScreen: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     VStack(alignment: .trailing, spacing: 0) {
-                        if let notice = store.notice { NoticeBar(store: store, notice: notice) }
-                        let several = store.severalSelected
-                        if !several.isEmpty { SelectionBar(store: store, actions: several) }
+                        // The End of day panel covers this corner, and has the notice in it.
+                        if !store.isEndOfDayOpen {
+                            if let notice = store.notice { NoticeBar(store: store, notice: notice) }
+                            let several = store.severalSelected
+                            if !several.isEmpty { SelectionBar(store: store, actions: several) }
+                        }
                     }
                 }
                 DayFooter(store: store, snapshot: snapshot)
@@ -217,7 +220,12 @@ private struct CurveLayer: View {
 
 /// Where something went, with a way back.
 struct NoticeBar: View {
-    @Environment(\.theme) private var theme
+    let store: AppStore
+    let notice: AppStore.Notice
+    var body: some View { NoticeLine(store: store, notice: notice).modifier(FloatingBar(endsInButton: notice.canUndo)) }
+}
+
+private struct NoticeLine: View {
     let store: AppStore
     let notice: AppStore.Notice
     var body: some View {
@@ -230,7 +238,6 @@ struct NoticeBar: View {
                 TextButton(title: "Undo ⌘Z", name: "Undo") { Task { await store.undo() } }.disabled(store.isUnreachable)
             }
         }
-        .modifier(FloatingBar(endsInButton: notice.canUndo))
     }
 }
 
@@ -810,6 +817,7 @@ struct EndOfDayPanel: View {
                         }
                         TextArea(name: "Long reflection", text: $store.reflection, lines: 4, startsFocused: true, leave: store.saveOpenText)
                     }
+                    stillOpen
                 }
             }
             HStack(spacing: 8) {
@@ -828,5 +836,26 @@ struct EndOfDayPanel: View {
         .type(13.5).padding(.horizontal, 22).padding(.vertical, 20).frame(width: 660)
         .background(theme.panel, in: .rect(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.text3, lineWidth: 1) }
+    }
+
+    /// What the day leaves open, and where it went.
+    @ViewBuilder private var stillOpen: some View {
+        let open = snapshot.life.stillOpen(after: snapshot.day)
+        if !open.isEmpty || store.notice != nil {
+            HStack(spacing: 12) {
+                if !open.isEmpty {
+                    Text("\(open.count) still open").type(14, 650)
+                    Placed { frame in
+                        TextButton(title: "Move all…", name: "Move all that are still open") {
+                            store.show(.move(open.map(\.id)), under: frame())
+                        }
+                    }
+                    .disabled(store.isUnreachable)
+                }
+                Spacer()
+                if let notice = store.notice { NoticeLine(store: store, notice: notice) }
+            }
+            .frame(height: 28)
+        }
     }
 }

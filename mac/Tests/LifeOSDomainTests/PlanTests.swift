@@ -98,6 +98,19 @@ private struct World {
     #expect(plan.actions.map(\.title.text) == ["star too", "star", "urgent"])
 }
 
+@Test func theEndOfADayLeavesWhatIsOpenAndWaitsForNoOne() {
+    let w = World(), wednesday = thursday.adding(-1)
+    var details = Action.Details()
+    details.waitingSince = wednesday
+    let waits = Action(title: try! Title("waits"), doDate: thursday, priority: .p2, details: details)
+    let life = w.life([
+        action("open"), action("done", done: thursday), action("late", on: wednesday), action("older", on: thursday.adding(-2)),
+        action("done late", on: wednesday, done: thursday), action("ahead", on: thursday.adding(1)), waits,
+    ])
+    #expect(life.stillOpen(after: thursday).map(\.title.text) == ["open", "late", "older"])
+    #expect(life.stillOpen(after: wednesday).map(\.title.text) == ["late"])
+}
+
 @Test func theSelectionStaysInPlaceWhenItsActionLeavesTheList() {
     let w = World()
     let a = action("a", .p1), b = action("b", .p2), c = action("c", .p3)

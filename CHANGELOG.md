@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **End of day** says how many Actions are still open, with **Move all…** to move them to another day from there. **Undo ⌘Z** brings all of them back. ([#189])
 - Several Actions can be selected in Day, with ⌘ or ⇧ and a click, or with ⇧↑ and ⇧↓. A bar then moves, completes, or drops all of them, as Return, Space, and Delete do. One ⌘Z brings all of them back. ([#183])
 - **New Topic** is at the end of the Topics to choose from, in every form and menu of the app. It makes the Topic and chooses it, and the form keeps what you typed. ([#210])
 - Search finds what you wrote: reflections, the notes of weekly reviews, and annual reviews, each with its day, week, or year. This is so in the app, `lifeos search`, and Raycast. `lifeos search --kind action` keeps to one kind, so that an AI agent need not see private texts. ([#237])
@@ -301,6 +302,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#185]: https://github.com/JayminPatel007/lifeos/issues/185
 [#186]: https://github.com/JayminPatel007/lifeos/issues/186
 [#187]: https://github.com/JayminPatel007/lifeos/issues/187
+[#189]: https://github.com/JayminPatel007/lifeos/issues/189
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206

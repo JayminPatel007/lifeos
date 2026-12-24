@@ -101,6 +101,21 @@ private struct Four {
     #expect(await server.actions == four.all)
 }
 
+/// ⌘Z there takes back what the panel moved, and nothing that was done before in the list behind it.
+@MainActor @Test func theEndOfDayPanelTakesBackWhatItMoved() async throws {
+    let four = try Four(), server = four.server(), store = await open(server)
+    await store.changeTogether([four.all[3].id], .drop(on: thursday))
+    store.isEndOfDayOpen = true
+    #expect(!store.canUndo)
+    await store.changeTogether(four.all.prefix(3).map(\.id), .move(to: thursday.adding(1)))
+    #expect(store.notice?.text == "Moved 3 to tomorrow")
+    await store.undo()
+    #expect(await server.actions.filter(\.isOpen) == Array(four.all.prefix(3)))
+    #expect(store.selection == nil, "nothing in the list behind it")
+    #expect(await server.entries[thursday]?.success == four.entry.success)
+    #expect(!store.canUndo)
+}
+
 /// The stars that leave change the entry of the day, which has text that is not saved yet.
 @MainActor @Test func whatIsTypedInDayOutlivesAChangeOfSeveral() async throws {
     let four = try Four(), server = four.server(), store = await open(server)

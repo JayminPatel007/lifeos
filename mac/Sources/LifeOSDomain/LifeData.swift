@@ -136,6 +136,12 @@ public struct LifeData: Equatable, Sendable {
     /// again since is left out, so that missed days do not pile up, also when the newer one was dropped.
     public var overdue: [Action] { actions.filter { $0.isOverdue(on: today) && !hasComeAgain($0, by: today) } }
 
+    /// What the end of `day` leaves to decide on: open Actions that wait for no one. For today, the Backlog too.
+    public func stillOpen(after day: Day) -> [Action] {
+        guard day == today else { return overdue.filter { $0.doDate == day } }
+        return actions.filter { $0.isOpen && !$0.isWaiting && $0.doDate == today } + overdue
+    }
+
     /// Every open Action that waits for someone else, whatever its Do Date, the longest wait first.
     public var waiting: [Action] {
         let ordered = Self.inOrder(actions.filter(\.isWaiting))
