@@ -99,12 +99,30 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
         return action.id
     }
 
-    // What the three weeks before this one finished, by Goal.
-    let past: [(RecordID<Project>, [Int])] = [(plan, [3, 2, 4]), (open, [4, 6, 5]), (bedroom, [2, 1, 0]), (move, [0, 1, 0])]
+    // What the three weeks before this one finished
+    let past: [(RecordID<Project>, [[String]])] = [
+        (plan, [
+            ["Easy run, 4 km", "Tempo run, 3 km", "Long run, 6 km"], ["Easy run, 5 km", "Long run, 7 km"],
+            ["Easy run, 5 km", "Hill repeats", "Recovery run, 3 km", "Long run, 8 km"],
+        ]),
+        (open, [
+            ["List who could test the beta", "Write to Priya about the beta", "Fix the crash on old iPhones", "Set up the test accounts"],
+            [
+                "Draft the sign-up page", "Record a two minute demo", "Fix the photo upload", "Ask Anika for a contract",
+                "Answer the first tester", "Tidy the settings screen",
+            ],
+            [
+                "Send Priya the first build", "Fix the map on slow networks", "Write the welcome email", "Test sign-up on a new phone",
+                "List what testers ask for",
+            ],
+        ]),
+        (bedroom, [["Measure the window", "Order blackout fabric"], ["Return the wrong curtain rail"], []]),
+        (move, [[], ["List every account and its interest"], []]),
+    ]
     for (project, weeks) in past {
-        for (week, count) in weeks.enumerated() {
-            for n in 0..<count {
-                try await add("Step \(n + 1) of week \(week + 1)", .p3, monday.adding((week - 3) * 7 + n), project, done: true)
+        for (week, titles) in weeks.enumerated() {
+            for (offset, title) in titles.enumerated() {
+                try await add(title, .p3, monday.adding((week - 3) * 7 + offset), project, done: true)
             }
         }
     }
@@ -117,7 +135,7 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
          [("Ship the import fix", open, true), ("Pay the electrician", nil, true), ("Write the help page", open, false),
           ("Open a savings account", move, false)]),
         ("Priya got through sign-up without help. Best call so far.",
-         [("Strength session", plan, true), ("Usability call with Priya", open, true), ("Fix the sign-up copy", open, false),
+         [("Hill session", plan, true), ("Usability call with Priya", open, true), ("Fix the sign-up copy", open, false),
           ("Answer two testers", open, false), ("Move the phone charger", bedroom, false), ("Do the laundry", nil, false)]),
     ]
     let insurance = try await add("Renew car insurance", .urgent, today.adding(-2), nil, ["Money"])
@@ -172,11 +190,23 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
     try await server.save(
         AnnualReview(year: 2027, highlights: "Full health check done after six years. Fieldnote has its first real tester."))
 
-    // Trackers, Monday to today
+    // Trackers, from 4 January to today. `nil` is a day that was forgotten.
     let recorded: [(String, Tracker.Kind, [TrackedValue?])] = [
-        ("Sleep", .number(unit: "h", decimals: 1), ["6.8", "6.2", "7.6", "7.4"].map { .number($0) }),
-        ("Energy", .scale, [3, 2, 4, 4].map { .scale($0) }), ("Ran", .yesNo, [true, false, true, true].map { .yesNo($0) }),
-        ("Deep work", .number(unit: "h", decimals: 1), [.number("3.5"), .number("2.0"), .number("4.0"), nil]),
+        ("Sleep", .number(unit: "h", decimals: 1), [
+            "6.1", "6.6", nil, "7.0", "6.4", nil, "7.6", "6.8", "6.5", "7.2", nil, "6.9", nil, "7.8", "6.7", "7.3", nil, "6.8",
+            "7.1", nil, "7.4", "6.8", "6.2", "7.6", "7.4",
+        ].map { $0.map { .number($0) } }),
+        ("Energy", .scale, [
+            2, 3, nil, 3, 3, nil, 4, 3, 3, 4, nil, 3, nil, 5, 3, 3, nil, 3, 3, nil, 4, 3, 2, 4, 4,
+        ].map { $0.map { .scale($0) } }),
+        ("Ran", .yesNo, [
+            true, true, true, nil, false, nil, nil, true, true, false, nil, false, nil, false, true, true, true, true, false, nil, false,
+            true, false, true, true,
+        ].map { $0.map { .yesNo($0) } }),
+        ("Deep work", .number(unit: "h", decimals: 1), [
+            "2.0", "3.0", "1.5", "3.5", nil, nil, nil, "3.0", "2.5", "4.0", "2.0", "1.0", nil, nil, "3.5", "3.0", "2.0", "4.5", nil, nil,
+            nil, "3.5", "2.0", "4.0", nil,
+        ].map { $0.map { .number($0) } }),
     ]
     for (name, kind, values) in recorded {
         let tracker = Tracker(name: name, kind: kind)
@@ -189,7 +219,7 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
                     topics: goal.topics, createdOn: goal.createdOn, tracker: tracker.id))
         }
         for (offset, value) in values.enumerated() {
-            if let value { try await server.record(value, for: tracker.id, on: monday.adding(offset), today: today) }
+            if let value { try await server.record(value, for: tracker.id, on: cycle.start.adding(offset), today: today) }
         }
     }
 

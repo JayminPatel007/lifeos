@@ -6,7 +6,7 @@ import LifeOSServer
 
 // One step in an app that scripts/user-test.sh started. That script documents the commands.
 // AppSession check
-// AppSession seed <port> <today>
+// AppSession seed <port> <today> <month|crowded|long>
 // AppSession <pid> <snapshot file> <look|press|fill|type|key|scroll> <arguments>
 
 let keyCodes: [String: CGKeyCode] = [
@@ -55,8 +55,10 @@ func run(_ arguments: [String]) async throws {
     switch arguments.first {
     case "check": return try AppDriver.checkAccess()
     case "seed":
-        guard arguments.count == 3, let port = Int(arguments[1]), let today = Day(iso: arguments[2]) else { break }
-        return try await seed(GRPCRepository(host: "127.0.0.1", port: port), today: today)
+        guard arguments.count == 4, let port = Int(arguments[1]), let today = Day(iso: arguments[2]),
+            let life = SampleLife(rawValue: arguments[3])
+        else { break }
+        return try await life.fill(GRPCRepository(host: "127.0.0.1", port: port), today: today)
     default: break
     }
     guard arguments.count >= 3, let pid = pid_t(arguments[0]) else { throw Failure("usage: see scripts/user-test.sh") }

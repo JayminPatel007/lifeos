@@ -48,7 +48,7 @@ They need Accessibility permission for your terminal, in System Settings > Priva
 
 ## Simulated users
 
-In Claude Code, `/user-test 3` sends three agents to use the app as different people would, and files GitHub issues for what they run into. Words after the number give them something to look at: `/user-test 4 weekly review`. Names send certain people: `/user-test planner returner`. Up to five can run at once. Each has its own database, server, and app in the background. The screen must stay unlocked.
+In Claude Code, `/user-test 3` sends three agents to use the app as different people would, and files GitHub issues for the bugs and usability problems they run into. Features come back as a shortlist of at most 10 for you to pick from, and [`docs/ideas.md`](../docs/ideas.md) remembers the ones you decline. After a fix, `/user-test recheck <issue>` sends the same person back to see whether it helped. Words after the number give them something to look at: `/user-test 4 weekly review`. Names send certain people: `/user-test planner returner`. Three groups send people for a purpose: `everyday` for rough edges, `ideas` for what is missing, and `method` for whether LifeOS helps over months. Up to five can run at once. Each has its own database, server, and app in the background. The screen must stay unlocked.
 
 The skill is in [`.claude/skills/user-test`](../.claude/skills/user-test/SKILL.md), with a file for each person in `personas/`. `scripts/user-test.sh help` lists what an agent can do in the app, and every step and screenshot stays in `artifacts/user-test/`.
 
