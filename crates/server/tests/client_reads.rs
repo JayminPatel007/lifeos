@@ -200,6 +200,7 @@ async fn list_alignment_has_every_aspiration_and_what_is_under_it() {
                 goal_id,
                 title: format!("{aspiration} routine"),
                 weekdays: vec![],
+                month_day: None,
             })
             .await
             .expect("CreateRoutine succeeds");

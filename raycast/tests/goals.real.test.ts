@@ -8,6 +8,7 @@ import {
   PROJECT_CHANGES,
   timeProblem,
   type Goal,
+  type RoutineDays,
   type OpenAction,
   type Project,
 } from "../src/lifeos.ts";
@@ -66,7 +67,8 @@ test("a Goal, its Project, and its Routine come back as they were sent", async (
   valueOf(await lifeos.addProject(PROJECT, GOAL, project));
   valueOf(await lifeos.addProject(PROJECT, GOAL, project));
   const routine = randomUUID();
-  valueOf(await lifeos.addRoutine(routine, GOAL, { title: ODD_TITLE, days: ["wed", "fri"] }));
+  const when: RoutineDays = { days: ["wed", "fri"], month_day: null };
+  valueOf(await lifeos.addRoutine(routine, GOAL, { title: ODD_TITLE, when }));
 
   const goal = {
     id: GOAL,
@@ -76,7 +78,7 @@ test("a Goal, its Project, and its Routine come back as they were sent", async (
     aspiration: { id: ASPIRATION, title: "Health" },
   };
   assert.deepEqual(valueOf(await lifeos.goals()), [goal]);
-  const shownRoutine = { id: routine, title: ODD_TITLE, status: "active", days: ["wed", "fri"] };
+  const shownRoutine = { id: routine, title: ODD_TITLE, status: "active", ...when };
   assert.deepEqual(valueOf(await lifeos.goal(GOAL)), {
     ...goal,
     topics: [],
@@ -132,8 +134,13 @@ test("an edit of one field leaves the others", async () => {
   assert.ok(routine);
   valueOf(await lifeos.editRoutine(routine.id, { title: "-Run" }));
   assert.deepEqual((await goal()).routines, [{ ...routine, title: "-Run" }]);
-  valueOf(await lifeos.editRoutine(routine.id, { days: [] }));
-  assert.deepEqual((await goal()).routines, [{ ...routine, title: "-Run", days: [] }]);
+  for (const when of [
+    { days: [], month_day: 31 },
+    { days: [], month_day: null },
+  ] satisfies RoutineDays[]) {
+    valueOf(await lifeos.editRoutine(routine.id, { when }));
+    assert.deepEqual((await goal()).routines, [{ ...routine, title: "-Run", ...when }]);
+  }
 });
 
 test("the screens offer each status that the server takes, and no other", async () => {

@@ -146,8 +146,8 @@ public struct Routine: Identifiable, Equatable, Sendable {
     public let title: String
     public let status: Status
     /// The days it puts itself on the day's list. With none, each Action is added by hand.
-    public let days: Weekdays
-    public init(id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status, days: Weekdays = Weekdays()) {
+    public let days: RoutineDays
+    public init(id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status, days: RoutineDays = .none) {
         (self.id, self.goal, self.title, self.status, self.days) = (id, goal, title, status, days)
     }
     public var isActive: Bool { status == .active }

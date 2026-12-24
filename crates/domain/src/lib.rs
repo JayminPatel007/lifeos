@@ -18,6 +18,7 @@ mod pillars;
 mod project;
 mod repository;
 mod routine;
+mod routine_days;
 mod search;
 mod time_of_day;
 mod title;
@@ -66,6 +67,7 @@ pub use repository::{
     WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
+pub use routine_days::{MonthDay, MonthDayError, RoutineDays, RoutineDaysError};
 pub use search::{Found, NoWords, SearchEntry, SearchHit, SearchItem, SearchKind, SearchQuery};
 pub use time_of_day::{TimeOfDay, TimeOfDayError};
 pub use title::{Title, TitleError};

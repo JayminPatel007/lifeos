@@ -162,6 +162,7 @@ impl Rig {
             goal_id: goal.to_owned(),
             title: "Morning run".into(),
             weekdays: vec![],
+            month_day: None,
         };
         self.alignment.create_routine(request).await.unwrap();
         id

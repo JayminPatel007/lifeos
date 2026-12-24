@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 use clap::{Args, Subcommand, ValueEnum};
-use domain::{ActionId, GoalId, Priority, RoutineId, Title, Weekdays};
+use domain::{ActionId, GoalId, MonthDay, Priority, RoutineDays, RoutineId, Title, Weekdays};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
@@ -75,8 +75,11 @@ pub struct NewRoutine {
     /// The days it comes by itself, such as mon,wed,fri
     #[arg(long, value_name = "DAYS", value_parser = parse_days)]
     days: Option<Weekdays>,
-    /// Bring no Action by itself, as without --days
-    #[arg(long, conflicts_with = "days")]
+    /// The day of every month it comes instead, 1 to 31. 31 is always the last day
+    #[arg(long, value_name = "DAY", value_parser = parse_month_day, conflicts_with = "days")]
+    month_day: Option<MonthDay>,
+    /// Bring no Action by itself, as without --days and --month-day
+    #[arg(long, conflicts_with_all = ["days", "month_day"])]
     no_days: bool,
     /// A UUID for the new Routine. A repeat with the same id and fields adds nothing
     #[arg(long, value_name = "UUID", value_parser = parse_id::<RoutineId>)]
@@ -92,8 +95,11 @@ pub struct RoutineEdit {
     /// All the days it comes by itself, such as mon,wed,fri
     #[arg(long, value_name = "DAYS", value_parser = parse_days)]
     days: Option<Weekdays>,
+    /// The day of every month it comes instead, 1 to 31. 31 is always the last day
+    #[arg(long, value_name = "DAY", value_parser = parse_month_day, conflicts_with = "days")]
+    month_day: Option<MonthDay>,
     /// Bring no Action by itself. `lifeos routine add-today` still can
-    #[arg(long, conflicts_with = "days")]
+    #[arg(long, conflicts_with_all = ["days", "month_day"])]
     no_days: bool,
 }
 
@@ -123,6 +129,17 @@ fn parse_days(raw: &str) -> Result<Weekdays, String> {
         })
 }
 
+fn parse_month_day(raw: &str) -> Result<MonthDay, String> {
+    (raw.parse().ok())
+        .and_then(|number| MonthDay::new(number).ok())
+        .ok_or_else(|| "use a day of the month from 1 to 31".to_owned())
+}
+
+/// `None` when neither flag was given.
+fn chosen(days: Option<Weekdays>, month_day: Option<MonthDay>) -> Option<RoutineDays> {
+    (days.map(RoutineDays::Weekly)).or(month_day.map(RoutineDays::Monthly))
+}
+
 impl RoutineCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         let mut alignment = server.alignment();
@@ -138,12 +155,13 @@ impl RoutineCommand {
             }
             RoutineCommand::Create(new) => {
                 let id = new.id.unwrap_or_else(RoutineId::new);
-                let days = new.days.unwrap_or(Weekdays::NONE);
+                let days = chosen(new.days, new.month_day).unwrap_or(RoutineDays::NONE);
                 let request = pb::CreateRoutineRequest {
                     id: Uuid::from(id).to_string(),
                     goal_id: Uuid::from(new.goal).to_string(),
                     title: new.title.as_str().to_owned(),
-                    weekdays: days.iso_numbers().collect(),
+                    weekdays: days.weekdays().iso_numbers().collect(),
+                    month_day: days.month_day().map(MonthDay::number),
                 };
                 let reply = server.call(alignment.create_routine(request)).await;
                 let routine = reply.map_err(|e| e.of_create("Routine", id))?.routine;
@@ -154,11 +172,19 @@ impl RoutineCommand {
             RoutineCommand::Edit { id, edit } => {
                 let stored = alignment::read(server).await?.routines;
                 let stored = alignment::find(NAMES, id, stored, |routine| &routine.id)?;
-                let days = edit.no_days.then_some(Weekdays::NONE).or(edit.days);
+                let (days, month_day) = (edit.no_days.then_some(RoutineDays::NONE))
+                    .or(chosen(edit.days, edit.month_day))
+                    .map_or((stored.weekdays, stored.month_day), |days| {
+                        (
+                            days.weekdays().iso_numbers().collect(),
+                            days.month_day().map(MonthDay::number),
+                        )
+                    });
                 let request = pb::EditRoutineRequest {
                     routine_id: stored.id,
                     title: (edit.title).map_or(stored.title, |title| title.as_str().to_owned()),
-                    weekdays: days.map_or(stored.weekdays, |days| days.iso_numbers().collect()),
+                    weekdays: days,
+                    month_day,
                 };
                 let reply = server.call(alignment.edit_routine(request)).await?;
                 changed(reply.routine, |routine, title| {
@@ -239,8 +265,10 @@ pub struct RoutineView {
     id: String,
     title: String,
     status: RoutineStatus,
-    /// Monday first. With none, each Action is added by hand.
+    /// Monday first. With none, and no `month_day`, each Action is added by hand.
     days: Vec<&'static str>,
+    /// The day of every month it comes instead, or the last one of a shorter month.
+    month_day: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -278,7 +306,7 @@ struct ChangedRoutine {
 
 impl RoutineView {
     pub fn new(routine: &pb::Routine) -> Result<Self, Error> {
-        let days = Weekdays::from_iso(routine.weekdays.iter().copied())
+        let days = RoutineDays::from_fields(routine.weekdays.iter().copied(), routine.month_day)
             .map_err(|_| Error::unreadable("a Routine with an unknown day"))?;
         Ok(RoutineView {
             status: match routine.status() {
@@ -290,9 +318,10 @@ impl RoutineView {
             },
             days: (1..)
                 .zip(DAYS)
-                .filter(|(number, _)| days.iso_numbers().any(|day| day == *number))
+                .filter(|(number, _)| days.weekdays().iso_numbers().any(|day| day == *number))
                 .map(|(_, name)| name)
                 .collect(),
+            month_day: days.month_day().map(MonthDay::number),
             id: routine.id.clone(),
             title: routine.title.clone(),
         })
@@ -303,13 +332,24 @@ impl RoutineView {
             "{}  {:<6}  {:<27}  {}",
             self.id,
             word(self.status),
-            self.days.join(","),
+            match self.month_day {
+                Some(day) => format!("every month on day {day}"),
+                None => self.days.join(","),
+            },
             OneLine(&self.title)
         )
     }
 
     fn when(&self) -> String {
-        if self.days.is_empty() {
+        if let Some(day) = self.month_day.and_then(|day| MonthDay::new(day).ok()) {
+            let number = day.number();
+            let or_last = if day.can_be_missing() {
+                ", or its last day"
+            } else {
+                ""
+            };
+            format!("every month on day {number}{or_last}")
+        } else if self.days.is_empty() {
             "on no days by itself".to_owned()
         } else {
             format!("on {}", self.days.join(","))
@@ -362,6 +402,9 @@ mod tests {
 
         assert_eq!(days("sun,mon"), Ok(vec![1, 7]));
         assert_eq!(days("Fri, wed,fri"), Ok(vec![3, 5]));
+        for raw in ["0", "32", "-1", "first", ""] {
+            assert!(parse_month_day(raw).is_err(), "{raw:?}");
+        }
         for raw in ["", "monday", "mon,", "1", "mon wed"] {
             assert!(days(raw).is_err(), "{raw:?}");
         }

@@ -18,7 +18,7 @@ export function RoutineItem({
   reload: () => void;
   more: ReactNode;
 }) {
-  const { id, title, status, days } = routine;
+  const { id, title, status } = routine;
   const isPaused = status === "paused";
 
   async function act(done: string, failed: string, run: () => Promise<Answer<unknown>>) {
@@ -32,7 +32,7 @@ export function RoutineItem({
       title={title}
       subtitle={goal}
       accessories={[
-        { text: daysText(days), tooltip: "The days it comes by itself" },
+        { text: daysText(routine), tooltip: "The days it comes by itself" },
         ...(isPaused ? [{ tag: "Paused" }] : []),
       ]}
       actions={

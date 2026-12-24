@@ -15,6 +15,8 @@ const project = titled.extend({
 const routine = titled.extend({
   status: z.enum(["active", "paused"]),
   days: z.array(z.enum(WEEKDAYS)),
+  /** The day of every month it comes instead, or the last one of a shorter month. */
+  month_day: z.number().nullable(),
 });
 const shownGoal = goal.extend({
   topics: z.array(titled),
@@ -28,6 +30,8 @@ const shownGoal = goal.extend({
 export type Goal = z.infer<typeof goal>;
 export type Project = z.infer<typeof project>;
 export type Routine = z.infer<typeof routine>;
+/** When a Routine comes by itself. One of the two at most is filled in. */
+export type RoutineDays = Pick<Routine, "days" | "month_day">;
 export type ShownGoal = z.infer<typeof shownGoal>;
 
 /** "Beta users, 8 of 20" with a number to reach, or the name of its Tracker. */
@@ -83,7 +87,7 @@ export interface GoalFields {
 export type ProjectFields = Pick<GoalFields, "title" | "target">;
 export interface RoutineFields {
   title: string;
-  days: Routine["days"];
+  when: RoutineDays;
 }
 
 export function alignmentCalls(run: Run) {
@@ -130,17 +134,17 @@ export function alignmentCalls(run: Run) {
 
     routines: () =>
       run(only("routines", z.array(routine.extend({ goal: titled }))), ["routine", "list"]),
-    addRoutine: (id: string, goalId: string, { title, days }: RoutineFields) =>
+    addRoutine: (id: string, goalId: string, { title, when }: RoutineFields) =>
       run(changedRoutine, [
         ...["routine", "create", "--id", id, "--goal", goalId],
-        ...dayFlags(days),
+        ...dayFlags(when),
         ...["--", title],
       ]),
-    editRoutine: (id: string, { title, days }: Partial<RoutineFields>) =>
+    editRoutine: (id: string, { title, when }: Partial<RoutineFields>) =>
       run(changedRoutine, [
         ...["routine", "edit", id],
         ...flag("title", title),
-        ...(days ? dayFlags(days) : []),
+        ...(when ? dayFlags(when) : []),
       ]),
     pauseRoutine: (id: string) => run(changedRoutine, ["routine", "pause", id]),
     resumeRoutine: (id: string) => run(changedRoutine, ["routine", "resume", id]),
@@ -154,6 +158,7 @@ function flag(name: string, value?: string): string[] {
   return value === undefined ? [] : [`--${name}=${value}`];
 }
 
-function dayFlags(days: Routine["days"]): string[] {
+function dayFlags({ days, month_day }: RoutineDays): string[] {
+  if (month_day !== null) return [`--month-day=${month_day}`];
   return days.length ? [`--days=${days.join(",")}`] : ["--no-days"];
 }

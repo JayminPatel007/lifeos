@@ -43,7 +43,7 @@ extension Alignment {
             routines: try m.routines.map {
                 Routine(
                     id: try RecordID(wire: $0.id), goal: try RecordID(wire: $0.goalID), title: $0.title,
-                    status: $0.status == .active ? .active : .paused, days: Weekdays(iso: $0.weekdays.map(Int.init)))
+                    status: $0.status == .active ? .active : .paused, days: RoutineDays($0))
             })
     }
 }
@@ -419,5 +419,20 @@ extension SearchResult.FoundAction {
             completedOn: m.hasCompletedOn ? try Day(wire: m.completedOn) : nil,
             droppedOn: m.hasDroppedOn ? try Day(wire: m.droppedOn) : nil,
             waitingSince: m.hasWaitingSince ? try Day(wire: m.waitingSince) : nil)
+    }
+}
+
+extension RoutineDays {
+    init(_ message: Lifeos_V1_Routine) {
+        self =
+            (message.hasMonthDay ? MonthDay(Int(message.monthDay)) : nil).map(RoutineDays.monthly)
+            ?? .weekly(Weekdays(iso: message.weekdays.map(Int.init)))
+    }
+    /// The two fields of a request, of which one at most is filled in.
+    var fields: (weekdays: [UInt32], monthDay: UInt32?) {
+        switch self {
+        case .weekly(let days): (days.isoNumbers.map(UInt32.init), nil)
+        case .monthly(let day): ([], UInt32(day.number))
+        }
     }
 }

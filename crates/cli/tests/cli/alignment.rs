@@ -126,6 +126,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
             "title": "Morning run",
             "status": "active",
             "days": ["mon", "fri"],
+            "month_day": null,
             "goal_id": goal_id,
         })
     );
@@ -160,6 +161,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                     "title": "Morning run",
                     "status": "active",
                     "days": ["mon", "fri"],
+                    "month_day": null,
                 }],
             }],
         })
@@ -401,6 +403,54 @@ async fn show_says_how_close_a_goal_is_to_its_number() {
 /// A command without its thing and id, the field it changes, and the value after.
 type FieldChange<'a> = (&'a [&'a str], &'a str, Value);
 
+/// 11 January 2027 is a Monday and day 11.
+#[tokio::test]
+async fn a_monthly_routine_comes_on_its_day_and_says_so() {
+    let life = LifeOs::start().await;
+    let goal = create_goal(
+        &life,
+        "Save",
+        &create_aspiration(&life, "Money"),
+        "2027-06-30",
+    );
+    life.json(&["goal", "status", &goal, "active"]);
+    let add = |title: &str, day: &str| {
+        let create = ["routine", "create", title, "--goal", &goal];
+        life.json(&[&create as &[&str], &["--month-day", day]].concat())["routine"].take()
+    };
+
+    let rent = add("Pay rent", "11");
+    add("Close the books", "31");
+
+    assert_eq!(
+        (&rent["days"], &rent["month_day"]),
+        (&json!([]), &json!(11))
+    );
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Pay rent"]);
+    let list = life.run(&["routine", "list"]).stdout;
+    assert!(
+        list.contains("active  every month on day 31        Close the books"),
+        "{list}"
+    );
+    let id = rent["id"].as_str().unwrap();
+    let shown = life.run(&["routine", "show", id]).stdout;
+    assert!(shown.contains("\nComes every month on day 11\n"), "{shown}");
+
+    // The days of the week take the place of the day of the month, and back.
+    let edited = life.json(&["routine", "edit", id, "--days", "mon"]);
+    assert_eq!(edited["routine"]["days"], json!(["mon"]));
+    assert_eq!(edited["routine"]["month_day"], Value::Null);
+    let edited = life
+        .run(&["routine", "edit", id, "--month-day", "30"])
+        .stdout;
+    assert!(
+        edited.starts_with(
+            "Saved the Routine \"Pay rent\", every month on day 30, or its last day.\n"
+        ),
+        "{edited}"
+    );
+}
+
 /// Each change leaves every other field as it was.
 #[tokio::test]
 async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
@@ -478,6 +528,9 @@ async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
                     json!(["tue", "sun"]),
                 ),
                 (&["edit", "--no-days"], "days", json!([])),
+                (&["edit", "--month-day", "31"], "month_day", json!(31)),
+                (&["edit", "--title", "Pay rent"], "title", json!("Pay rent")),
+                (&["edit", "--no-days"], "month_day", Value::Null),
                 (&["resume"], "status", json!("active")),
             ],
         ),

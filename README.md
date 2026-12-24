@@ -150,7 +150,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
 | `lifeos project status <id> active` | Starts, holds, completes, drops, or reopens a Project. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists the Routines. `show <id>` has one |
-| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `edit <id>` changes its title or days |
+| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead. `edit <id>` changes its title or days |
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
 | `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |
 | `lifeos day show` | Shows a day's success Actions and its reflection |

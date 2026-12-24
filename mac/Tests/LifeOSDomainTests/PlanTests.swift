@@ -128,7 +128,7 @@ private struct World {
     let w = World(), friday = thursday.adding(1)
     let running = Goal(
         id: RecordID(), aspiration: w.health.id, title: "Run", target: Day(iso: "2027-06-30")!, status: .active, createdOn: thursday)
-    let jog = Routine(id: RecordID(), goal: running.id, title: "Jog", status: .active, days: Weekdays(iso: [4, 5]))
+    let jog = Routine(id: RecordID(), goal: running.id, title: "Jog", status: .active, days: .weekly(Weekdays(iso: [4, 5])))
     var details = Action.Details()
     details.waitingSince = thursday
     let waits = Action(title: try! Title("waits"), doDate: friday, priority: .p2, details: details)
@@ -374,7 +374,7 @@ private struct World {
     {
         let goal = Goal(
             id: RecordID(), aspiration: w.health.id, title: "G", target: w.run.target, status: status, createdOn: thursday)
-        let routine = Routine(id: RecordID(), goal: goal.id, title: "R", status: routine, days: Weekdays(iso: [5]))
+        let routine = Routine(id: RecordID(), goal: goal.id, title: "R", status: routine, days: .weekly(Weekdays(iso: [5])))
         let life = LifeData(
             today: thursday,
             alignment: Alignment(aspirations: [w.health], goals: [goal], projects: [], routines: [routine]),
@@ -775,7 +775,7 @@ func aDayThatItsMonthDoesNotHaveIsNamed(text: String, reason: String) throws {
 }
 
 private func spanish(_ w: World, _ days: [Int], _ status: Routine.Status = .active) -> Routine {
-    Routine(id: RecordID(), goal: w.run.id, title: "Spanish", status: status, days: Weekdays(iso: days))
+    Routine(id: RecordID(), goal: w.run.id, title: "Spanish", status: status, days: .weekly(Weekdays(iso: days)))
 }
 private func routineLife(_ w: World, _ routine: Routine, _ actions: [Action] = []) -> LifeData {
     LifeData(
@@ -806,6 +806,32 @@ private func routineLife(_ w: World, _ routine: Routine, _ actions: [Action] = [
     #expect(warning(byHand, [action("today", .p2, Action.Link.routine(byHand.id))]) == "Nothing planned after today")
     #expect(routineLife(w, spanish(w, [2])).planned(of: spanish(w, [2])).isEmpty, "another Routine")
 }
+@Test func aMonthlyRoutineComesOnItsDayAndOnTheLastOneOfAShorterMonth() {
+    let w = World()
+    func monthly(_ day: Int) -> Routine {
+        Routine(id: RecordID(), goal: w.run.id, title: "Pay rent", status: .active, days: .monthly(MonthDay(day)!))
+    }
+    func coming(_ day: Int) -> [String] {
+        let rent = monthly(day)
+        return routineLife(w, rent).planned(of: rent).map(\.doDate.iso)
+    }
+    #expect(coming(1).prefix(3) == ["2027-02-01", "2027-03-01", "2027-04-01"])
+    #expect(coming(31).prefix(4) == ["2027-01-31", "2027-02-28", "2027-03-31", "2027-04-30"])
+    #expect(coming(30).prefix(3) == ["2027-01-30", "2027-02-28", "2027-03-30"], "once a month, also where the month is longer")
+    #expect(MonthDay(29)!.falls(on: Day(iso: "2028-02-29")!) && !MonthDay(30)!.falls(on: Day(iso: "2028-02-28")!))
+    #expect(MonthDay(0) == nil && MonthDay(32) == nil)
+
+    let rent = monthly(28), first = Day(iso: "2027-02-01")!
+    let missed = action("December", on: Day(iso: "2026-12-28")!, .routine(rent.id))
+    #expect(routineLife(w, rent, [missed]).overdue == [missed], "until it comes again")
+    #expect(routineLife(w, rent, [missed, action("January", .p2, .routine(rent.id))]).overdue.isEmpty)
+    #expect(routineLife(w, monthly(1)).plannedCount(on: first) == 1 && !routineLife(w, rent).isUnplanned(w.run))
+    #expect(w.life(projects: [], routines: [rent]).nextStep(for: w.run) == .addProject, "it has its day")
+}
+
+@Test(arguments: [(1, "every month on day 1"), (30, "every month on day 30, or its last day"), (31, "every month on its last day")])
+func aDayOfTheMonthIsNamed(day: Int, summary: String) { #expect(RoutineDays.monthly(MonthDay(day)!).summary == summary) }
+
 private func again(_ life: LifeData) -> LifeData {
     LifeData(today: life.today, alignment: life.alignment, actions: life.actions.filter { !$0.isExpected })
 }

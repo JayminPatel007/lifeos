@@ -258,6 +258,14 @@ fn a_wrong_argument_says_what_to_type() {
             "--no-days",
         ),
         (&["routine", "edit", ID, "--days", "monday"], "mon,wed,fri"),
+        (
+            &["routine", "edit", ID, "--month-day", "32"],
+            "from 1 to 31",
+        ),
+        (
+            &["routine", "edit", ID, "--days", "mon", "--month-day", "1"],
+            "cannot be used with",
+        ),
         (&["pillars", "edit"], "--pillar"),
         (&["pillars", "edit", "--if-version", "3"], "--purpose"),
         (

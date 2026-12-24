@@ -100,6 +100,7 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
                     goal_id: goal_id.clone(),
                     title: format!("Seeded Routine {g}.{r}"),
                     weekdays: vec![],
+                    month_day: None,
                 })
                 .await
                 .expect("seed CreateRoutine");

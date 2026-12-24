@@ -314,7 +314,9 @@ extension GRPCRepository {
             _ = try await alignment.createRoutine(
                 .with {
                     ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title)
-                    $0.weekdays = routine.days.isoNumbers.map(UInt32.init)
+                    let days = routine.days.fields
+                    $0.weekdays = days.weekdays
+                    if let day = days.monthDay { $0.monthDay = day }
                 }, options: Self.options)
         }
     }
@@ -324,7 +326,9 @@ extension GRPCRepository {
             _ = try await alignment.editRoutine(
                 .with {
                     ($0.routineID, $0.title) = (routine.id.text, routine.title)
-                    $0.weekdays = routine.days.isoNumbers.map(UInt32.init)
+                    let days = routine.days.fields
+                    $0.weekdays = days.weekdays
+                    if let day = days.monthDay { $0.monthDay = day }
                 }, options: Self.options)
         }
     }

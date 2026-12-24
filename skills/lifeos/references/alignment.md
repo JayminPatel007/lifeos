@@ -22,8 +22,8 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | `lifeos project status <id> <status>` | Sets `active`, `on-hold`, `completed`, or `dropped`. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists every Routine |
 | `lifeos routine show <id>` | Shows a Routine and its Goal |
-| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. Without `--days`, it comes on none by itself |
-| `lifeos routine edit <id>` | Changes only what you give of `--title` and `--days`. `--no-days` clears the days |
+| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. `--month-day 1` in its place brings it every month on that day. Without either, it comes on none by itself |
+| `lifeos routine edit <id>` | Changes only what you give of `--title` and `--days` or `--month-day`. Each of the two replaces the other. `--no-days` clears both |
 | `lifeos routine pause <id>` | Stops it for now. `lifeos routine resume <id>` makes it active again |
 | `lifeos pillars show` | Shows the user's Purpose and Pillars |
 | `lifeos pillars edit --if-version <n>` | Changes only what you give of `--purpose '<text>'` and `--pillar '<text>'` |
@@ -69,7 +69,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
       { "id": "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", "title": "Build a base", "status": "active", "target": "2027-03-31" }
     ],
     "routines": [
-      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"] }
+      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"], "month_day": null }
     ]
   }
 }
@@ -89,4 +89,6 @@ Take each id from the answer before. Ask for a target if the user gave none.
 - `lifeos` cannot change a Life Aspiration or make it inactive. Say so.
 - To rewrite the Purpose or the Pillars, read them with `pillars show`, show the user the new text, and save it with `--if-version` and that `version`.
 - A Routine brings Actions only while it and its Goal are both active.
+- A Routine comes on days of the week or on one day of the month, not both. A month without that day has it on its last day, so `--month-day 31` is the last day of every month. For "every 1st and 15th", make two Routines. It cannot come every two weeks or once a year. Say so.
+- A Routine with days of the week comes only on a day when the app is opened or `lifeos today` runs. One with a day of the month that was missed comes the next time, in the Backlog with its own date. A new Routine does not bring a day that has passed already, so offer to add this month's Action.
 - To find the Actions of a Project, use `lifeos action list` and keep those with its `project`.

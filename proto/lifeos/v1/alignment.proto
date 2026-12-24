@@ -369,8 +369,12 @@ message Routine {
   string title = 3;
   RoutineStatus status = 4;
   // The days of the week it puts itself on the day's list, 1 for Monday to
-  // 7 for Sunday, in order. With none, each Action is added by hand.
+  // 7 for Sunday, in order. With none, and no `month_day`, each Action is
+  // added by hand.
   repeated uint32 weekdays = 5;
+  // The day of every month it does so instead, 1 to 31. In a month without
+  // that day, it is the last one, so 31 is the last day of every month.
+  optional uint32 month_day = 6;
 }
 
 message CreateRoutineRequest {
@@ -379,6 +383,8 @@ message CreateRoutineRequest {
   string title = 3;
   // As in Routine, in any order.
   repeated uint32 weekdays = 4;
+  // As in Routine. INVALID_ARGUMENT together with `weekdays`.
+  optional uint32 month_day = 5;
 }
 
 message CreateRoutineResponse {
@@ -390,6 +396,9 @@ message EditRoutineRequest {
   string title = 2;
   // As in Routine, in any order.
   repeated uint32 weekdays = 3;
+  // As in Routine. INVALID_ARGUMENT together with `weekdays`. When both are
+  // unset, the Routine comes on no day by itself.
+  optional uint32 month_day = 4;
 }
 
 message EditRoutineResponse {

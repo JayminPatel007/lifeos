@@ -4,7 +4,7 @@ use domain::{
     GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalRepository, GoalStatus, LifeAspiration,
     LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose, PillarsError,
     PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository, ProjectStatus, Routine,
-    RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId, TrackerRepository, Weekdays,
+    RoutineDays, RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId, TrackerRepository,
 };
 use uuid::Uuid;
 
@@ -408,9 +408,9 @@ where
         id: RoutineId,
         goal: GoalId,
         title: Title,
-        weekdays: Weekdays,
+        days: RoutineDays,
     ) -> Result<Routine, AlignmentError> {
-        let routine = Routine::create(id, goal, title, weekdays);
+        let routine = Routine::create(id, goal, title, days);
         match self.routines.insert(&routine).await.map_err(storage)? {
             ChildInsert::Stored => Ok(routine),
             ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
@@ -428,7 +428,7 @@ where
         &self,
         id: RoutineId,
         title: Title,
-        weekdays: Weekdays,
+        days: RoutineDays,
     ) -> Result<Routine, AlignmentError> {
         let mut routine = self
             .routines
@@ -436,7 +436,7 @@ where
             .await
             .map_err(storage)?
             .ok_or(AlignmentError::RoutineNotFound(id))?;
-        routine.edit(title, weekdays);
+        routine.edit(title, days);
         self.routines
             .save_details(&routine)
             .await

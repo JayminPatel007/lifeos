@@ -358,9 +358,18 @@ private struct RoutineForm: View {
     let store: AppStore
     let goal: Goal
     let editing: Routine?
-    private struct Draft: Equatable { var title: String, days: Weekdays, id: RecordID<Routine> }
+    /// It keeps what is chosen of either kind of days, so that looking at the other loses nothing.
+    private struct Draft: Equatable {
+        var title: String, isMonthly = false, weekdays = Weekdays(), monthDay = MonthDay.all[0], id: RecordID<Routine>
+        var days: RoutineDays { isMonthly ? .monthly(monthDay) : .weekly(weekdays) }
+    }
     private var draft: Draft {
-        Draft(title: editing?.title ?? "", days: editing?.days ?? Weekdays(), id: editing?.id ?? RecordID())
+        var draft = Draft(title: editing?.title ?? "", id: editing?.id ?? RecordID())
+        switch editing?.days ?? .none {
+        case .weekly(let days): draft.weekdays = days
+        case .monthly(let day): (draft.isMonthly, draft.monthDay) = (true, day)
+        }
+        return draft
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
@@ -388,24 +397,47 @@ private struct RoutineForm: View {
                         ? "Choose the days it comes on your list by itself. With none, you add it with “Add today”."
                         : "It comes on your list by itself: \(draft.days.summary)."
                 ) {
-                    HStack(spacing: 6) {
-                        ForEach(Weekdays.names.indices, id: \.self) { index in
-                            let isOn = draft.days.includes(weekday: index)
-                            PlainButton(Weekdays.names[index]) { draft.days.toggle(weekday: index) } label: {
-                                Text(Weekdays.names[index].prefix(3)).type(13, isOn ? 600 : 400)
-                                    .foregroundStyle(isOn ? theme.onAccent : theme.text2).frame(width: 46, height: 28)
-                                    .background {
-                                        RoundedRectangle(cornerRadius: 6).fill(isOn ? theme.accent : .clear)
-                                            .strokeBorder(isOn ? .clear : theme.text3, lineWidth: 1)
-                                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        SegmentedControl(
+                            segments: [(false, "Days of the week"), (true, "Every month")], chosen: draft.isMonthly, size: .form
+                        ) { draft.isMonthly = $0 }
+                        if draft.isMonthly {
+                            // Seven in a row, as in a calendar.
+                            LazyVGrid(columns: Array(repeating: GridItem(.fixed(46), spacing: 6), count: 7), alignment: .leading, spacing: 6) {
+                                ForEach(MonthDay.all, id: \.number) { day in
+                                    toggle("Day \(day.number)", "\(day.number)", isOn: day == draft.monthDay) { draft.monthDay = day }
+                                }
                             }
-                            .accessibilityAddTraits(isOn ? .isSelected : [])
+                        } else {
+                            weekdays($draft.weekdays)
                         }
                     }
-                    .frame(height: 36)
                 }
             }
         }
+    }
+
+    private func weekdays(_ days: Binding<Weekdays>) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Weekdays.names.indices, id: \.self) { index in
+                let name = Weekdays.names[index]
+                toggle(name, String(name.prefix(3)), isOn: days.wrappedValue.includes(weekday: index)) {
+                    days.wrappedValue.toggle(weekday: index)
+                }
+            }
+        }
+        .frame(height: 36)
+    }
+    private func toggle(_ name: String, _ title: String, isOn: Bool, _ action: @escaping () -> Void) -> some View {
+        PlainButton(name, action: action) {
+            Text(title).type(13, isOn ? 600 : 400)
+                .foregroundStyle(isOn ? theme.onAccent : theme.text2).frame(width: 46, height: 28)
+                .background {
+                    RoundedRectangle(cornerRadius: 6).fill(isOn ? theme.accent : .clear)
+                        .strokeBorder(isOn ? .clear : theme.text3, lineWidth: 1)
+                }
+        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

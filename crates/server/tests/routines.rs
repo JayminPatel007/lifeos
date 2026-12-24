@@ -72,6 +72,7 @@ fn create_request(goal_id: &str, title: &str) -> CreateRoutineRequest {
         goal_id: goal_id.into(),
         title: title.into(),
         weekdays: vec![],
+        month_day: None,
     }
 }
 
@@ -446,10 +447,14 @@ async fn the_database_refuses_an_action_with_a_project_and_a_routine() {
 }
 
 async fn activate_goal(c: &mut Clients, goal_id: &str) {
+    set_goal(c, goal_id, GoalStatus::Active).await;
+}
+
+async fn set_goal(c: &mut Clients, goal_id: &str, status: GoalStatus) {
     c.alignment
         .set_goal_status(SetGoalStatusRequest {
             goal_id: goal_id.into(),
-            status: GoalStatus::Active.into(),
+            status: status.into(),
         })
         .await
         .expect("SetGoalStatus succeeds");
@@ -515,6 +520,7 @@ async fn a_routine_puts_itself_on_the_list_once_on_each_of_its_days() {
             routine_id: routine.id.clone(),
             title: "Spanish lesson".into(),
             weekdays: vec![6],
+            month_day: None,
         })
         .await
         .expect("EditRoutine succeeds")
@@ -543,4 +549,68 @@ async fn a_day_that_is_not_in_the_week_is_refused() {
     request.weekdays = vec![8];
     let status = c.alignment.create_routine(request).await.unwrap_err();
     assert_eq!(status.code(), Code::InvalidArgument);
+}
+
+#[tokio::test]
+async fn a_monthly_routine_comes_on_its_day_or_the_last_of_a_shorter_month() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (_, goal_id) = seed_goal(&mut c).await;
+    activate_goal(&mut c, &goal_id).await;
+    let mut request = create_request(&goal_id, "Pay rent");
+    request.month_day = Some(31);
+    let created = c.alignment.create_routine(request.clone()).await;
+    let routine = created.expect("CreateRoutine succeeds").into_inner();
+    let routine = routine.routine.unwrap();
+    assert_eq!(
+        (&routine.weekdays[..], routine.month_day),
+        (&[][..], Some(31))
+    );
+    // The same create again finds the day as it was stored.
+    let again = c.alignment.create_routine(request).await;
+    assert_eq!(again.unwrap().into_inner().routine, Some(routine.clone()));
+
+    assert!(plan(&mut c, "2027-02-27").await.is_empty());
+    assert_eq!(plan(&mut c, "2027-02-28").await.len(), 1);
+    assert!(plan(&mut c, "2027-02-28").await.is_empty());
+    assert!(plan(&mut c, "2027-03-30").await.is_empty());
+    assert_eq!(plan(&mut c, "2027-03-31").await.len(), 1);
+    // LifeOS was not opened on 30 April.
+    let late = plan(&mut c, "2027-05-02").await;
+    assert_eq!(late.len(), 1);
+    assert_eq!(late[0].do_date, "2027-04-30");
+    assert!(plan(&mut c, "2027-05-02").await.is_empty());
+
+    // While its Goal is over, its days are passed over.
+    set_goal(&mut c, &goal_id, GoalStatus::Completed).await;
+    assert!(plan(&mut c, "2027-06-02").await.is_empty());
+    activate_goal(&mut c, &goal_id).await;
+    assert!(plan(&mut c, "2027-06-02").await.is_empty());
+
+    // An edit without it leaves no day, as an edit without days of the week does.
+    let edit = EditRoutineRequest {
+        routine_id: routine.id,
+        title: "Pay rent".into(),
+        weekdays: vec![],
+        month_day: None,
+    };
+    let edited = c.alignment.edit_routine(edit).await.unwrap().into_inner();
+    assert_eq!(edited.routine.unwrap().month_day, None);
+    assert!(plan(&mut c, "2027-06-30").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_day_that_no_month_has_and_both_kinds_of_days_are_refused() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (_, goal_id) = seed_goal(&mut c).await;
+    for (weekdays, month_day) in [(vec![], 0), (vec![], 32), (vec![1], 1)] {
+        let mut request = create_request(&goal_id, "Pay rent");
+        (request.weekdays, request.month_day) = (weekdays, Some(month_day));
+        let status = c.alignment.create_routine(request).await.unwrap_err();
+        assert_eq!(status.code(), Code::InvalidArgument);
+        assert!(status.message().starts_with("month_day"), "{status:?}");
+    }
 }

@@ -5,7 +5,7 @@ import { dateOf, isoDate } from "./cli.ts";
 import { titleProblem, WEEKDAYS, type Goal, type Project, type Routine } from "./lifeos.ts";
 import { saveEdit, useCreate } from "./saving.ts";
 import { lifeos, screenTitle } from "./screen.tsx";
-import { label } from "./words.ts";
+import { label, monthDayText } from "./words.ts";
 
 /** Edits `goal`, or creates one. */
 export function GoalForm({
@@ -120,6 +120,8 @@ export function ProjectForm({
   );
 }
 
+const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
+
 /** Edits `routine`, or creates one for the Goal. Without a Goal, the form asks for it. */
 export function RoutineForm({
   goalId,
@@ -138,20 +140,38 @@ export function RoutineForm({
     ? goals.value.filter(({ status }) => status === "active" || status === "not-started")
     : undefined;
 
-  const { handleSubmit, itemProps } = useForm<{ title: string; goalId: string; days: string[] }>({
-    initialValues: { title: routine?.title ?? "", goalId, days: routine?.days ?? [] },
+  const { handleSubmit, itemProps } = useForm<{
+    title: string;
+    goalId: string;
+    monthDay: string;
+    days: string[];
+  }>({
+    initialValues: {
+      title: routine?.title ?? "",
+      goalId,
+      monthDay: routine?.month_day?.toString() ?? "",
+      days: routine?.days ?? [],
+    },
     validation: {
       title: titleProblem,
       goalId: (chosen) => (asksForGoal && !chosen ? "A Routine needs a Goal" : undefined),
     },
-    async onSubmit({ title, goalId: chosen, days }) {
+    async onSubmit({ title, goalId: chosen, monthDay, days }) {
       const fields = {
         title: title.trim(),
-        days: WEEKDAYS.filter((day) => days.includes(day)),
+        when: monthDay
+          ? { days: [], month_day: Number(monthDay) }
+          : { days: WEEKDAYS.filter((day) => days.includes(day)), month_day: null },
       };
       const saved = routine
-        ? await saveEdit(title, { title: routine.title, days: routine.days }, fields, (changes) =>
-            lifeos.editRoutine(routine.id, changes),
+        ? await saveEdit(
+            title,
+            {
+              title: routine.title,
+              when: { days: routine.days, month_day: routine.month_day },
+            },
+            fields,
+            (changes) => lifeos.editRoutine(routine.id, changes),
           )
         : await create(title, (id) => lifeos.addRoutine(id, goalId ?? chosen, fields));
       if (!saved) return;
@@ -184,15 +204,27 @@ export function RoutineForm({
       {choices?.length === 0 && (
         <Form.Description text="A Routine needs an open Goal. Create one in Goals and Projects." />
       )}
-      <Form.TagPicker
-        title="Days"
-        info="It comes on today's list by itself on these days. With none, you add it by hand."
-        {...itemProps.days}
+      <Form.Dropdown
+        title="Every Month"
+        info="It comes on today's list by itself on this day. A month without it has it on its last day."
+        {...itemProps.monthDay}
       >
-        {WEEKDAYS.map((day) => (
-          <Form.TagPicker.Item key={day} value={day} title={label(day)} />
+        <Form.Dropdown.Item value="" title="No, on days of the week" />
+        {MONTH_DAYS.map((day) => (
+          <Form.Dropdown.Item key={day} value={String(day)} title={monthDayText(day)} />
         ))}
-      </Form.TagPicker>
+      </Form.Dropdown>
+      {!itemProps.monthDay.value && (
+        <Form.TagPicker
+          title="Days"
+          info="It comes on today's list by itself on these days. With none, you add it by hand."
+          {...itemProps.days}
+        >
+          {WEEKDAYS.map((day) => (
+            <Form.TagPicker.Item key={day} value={day} title={label(day)} />
+          ))}
+        </Form.TagPicker>
+      )}
     </EditForm>
   );
 }

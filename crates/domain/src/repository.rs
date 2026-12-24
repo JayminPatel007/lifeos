@@ -389,10 +389,10 @@ pub trait RoutineRepository {
         routine: &Routine,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
-    /// Every Routine of an Active Goal.
-    fn list_of_active_goals(
+    /// Every Routine with the status of its Goal, in creation order.
+    fn list_with_goal_status(
         &self,
-    ) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<Vec<(Routine, GoalStatus)>, Self::Error>> + Send;
 
     /// The Routines of every Goal under `aspiration`.
     fn list_for_aspiration(

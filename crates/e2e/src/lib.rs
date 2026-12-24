@@ -522,6 +522,7 @@ impl AlignmentApi {
             goal_id: goal_id.to_owned(),
             title: title.to_owned(),
             weekdays: vec![],
+            month_day: None,
         };
         self.runtime
             .block_on(self.client.create_routine(request))

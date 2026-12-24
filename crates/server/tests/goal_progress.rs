@@ -327,6 +327,7 @@ async fn what_was_last_done_is_found_however_long_ago() {
         goal_id: goals(&mut alignment).await[0].id.clone(),
         title: "Morning run".into(),
         weekdays: vec![],
+        month_day: None,
     };
     alignment.create_routine(routine).await.unwrap();
     let run = Uuid::now_v7().to_string();

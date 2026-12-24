@@ -697,7 +697,7 @@ struct AspirationScreen: View {
                         routine.title,
                         [
                             "Routine", routineState(life.state(of: routine)),
-                            routine.days.isEmpty ? "added by hand" : routine.days.summary,
+                            routine.days.summary,
                         ].joined(separator: ", "),
                         [lastDone(life.lastDone(of: routine), life, named: false), life.timesDone(routine)],
                         [

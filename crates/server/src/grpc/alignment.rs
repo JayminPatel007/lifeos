@@ -1,7 +1,7 @@
 use domain::{
     Activity, AspirationDashboard, Decimal, Dropped, DroppedAction, GoalId, GoalStatus,
-    LifeAspirationId, PillarText, PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus,
-    RoutineId, RoutineStatus, Title, TrackerId, Weekdays,
+    LifeAspirationId, MonthDay, PillarText, PillarsAndPurpose, ProjectHealth, ProjectId,
+    ProjectStatus, RoutineDays, RoutineDaysError, RoutineId, RoutineStatus, Title, TrackerId,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -296,10 +296,10 @@ impl AlignmentService for Alignment {
         let id = parse_uuid("id", &req.id)?;
         let goal = parse_uuid("goal_id", &req.goal_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
-        let weekdays = Weekdays::from_iso(req.weekdays).map_err(|e| invalid("weekdays", e))?;
+        let days = routine_days(req.weekdays, req.month_day)?;
         let routine = self
             .zone
-            .create_routine(RoutineId::from(id), goal.into(), title, weekdays)
+            .create_routine(RoutineId::from(id), goal.into(), title, days)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateRoutineResponse {
@@ -314,10 +314,10 @@ impl AlignmentService for Alignment {
         let req = request.into_inner();
         let id = parse_uuid("routine_id", &req.routine_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
-        let weekdays = Weekdays::from_iso(req.weekdays).map_err(|e| invalid("weekdays", e))?;
+        let days = routine_days(req.weekdays, req.month_day)?;
         let routine = self
             .zone
-            .edit_routine(id.into(), title, weekdays)
+            .edit_routine(id.into(), title, days)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::EditRoutineResponse {
@@ -589,6 +589,16 @@ fn parse_routine_status(raw: i32) -> Result<RoutineStatus, Status> {
     })
 }
 
+fn routine_days(weekdays: Vec<u32>, month_day: Option<u32>) -> Result<RoutineDays, Status> {
+    RoutineDays::from_fields(weekdays, month_day).map_err(|e| {
+        let field = match e {
+            RoutineDaysError::Weekdays(_) => "weekdays",
+            RoutineDaysError::MonthDay(_) | RoutineDaysError::Both => "month_day",
+        };
+        invalid(field, e)
+    })
+}
+
 fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
     pb::Routine {
         id: Uuid::from(routine.id()).to_string(),
@@ -599,6 +609,7 @@ fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
             RoutineStatus::Paused => pb::RoutineStatus::Paused,
         }
         .into(),
-        weekdays: routine.weekdays().iso_numbers().collect(),
+        weekdays: routine.days().weekdays().iso_numbers().collect(),
+        month_day: routine.days().month_day().map(MonthDay::number),
     }
 }
