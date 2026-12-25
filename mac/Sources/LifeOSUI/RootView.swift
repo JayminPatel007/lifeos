@@ -86,7 +86,8 @@ public struct RootView: View {
         .covered(!store.panels.isEmpty)
         PanelLayer(store: store)
         if store.palette != nil { CommandPalette(store: store) }
-        if let hint = store.hint { ShortcutHintBar(hint: hint) }
+        // The palette is in the same place, and what is typed there comes first.
+        if let state = store.backupState, store.palette == nil { BackupStateBar(state: state) } else if let hint = store.hint { ShortcutHintBar(hint: hint) }
     }
 }
 

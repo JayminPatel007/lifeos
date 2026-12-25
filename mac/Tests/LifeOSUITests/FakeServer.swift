@@ -376,3 +376,36 @@ extension FakeServer: AlignmentRepository {
     func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) { change(routine, to: status) }
     func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }
 }
+
+/// Keeps backups in memory. A test answers the question of a restore for it.
+actor FakeBackups: BackupKeeper {
+    nonisolated let isThere: Bool
+    private var kept: [Backup]
+    private var problem: BackupRefusal?
+    /// How often it was asked for the list.
+    private(set) var looks = 0
+    private(set) var asked: [Backup.ID] = []
+    private let answer: Restored
+
+    init(_ kept: [Backup] = [], isThere: Bool = true, answer: Restored = .cancelled) {
+        (self.kept, self.isThere, self.answer) = (kept, isThere, answer)
+    }
+    func fail(_ reason: String) { problem = BackupRefusal(reason) }
+
+    func backups() async throws(BackupRefusal) -> [Backup] {
+        looks += 1
+        if let problem { throw problem }
+        return kept
+    }
+    func backUp() async throws(BackupRefusal) -> Backup {
+        if let problem { throw problem }
+        let backup = Backup(id: "20270128-091200-manual", day: Day(iso: "2027-01-28")!, time: TimeOfDay(hour: 9, minute: 12)!, reason: "manual")
+        kept.insert(backup, at: 0)
+        return backup
+    }
+    func restore(_ id: Backup.ID) async throws(BackupRefusal) -> Restored {
+        asked.append(id)
+        if let problem { throw problem }
+        return answer
+    }
+}

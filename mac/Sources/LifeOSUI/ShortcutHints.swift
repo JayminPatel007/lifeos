@@ -31,8 +31,27 @@ extension AppStore {
 struct ShortcutHintBar: View {
     @Environment(\.theme) private var theme
     let hint: ShortcutHint
+    var body: some View { Text(hint.text).type(13.5, 550).fixedSize().modifier(TopLine()) }
+}
+
+/// How a backup or a restore goes, in the place of the hints. Every screen has it, and it covers no **Undo**.
+struct BackupStateBar: View {
+    @Environment(\.theme) private var theme
+    let state: AppStore.BackupState
     var body: some View {
-        Text(hint.text).type(13.5, 550).fixedSize().padding(.horizontal, 14).frame(height: 34)
+        HStack(spacing: 7) {
+            if state.isProblem { Icon(glyph: .warning, size: 13.5) }
+            Text(state.text).type(13.5, 550).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(state.isProblem ? theme.error : theme.text).accessibilityElement(children: .combine)
+        .padding(.vertical, 8).modifier(TopLine()).padding(.horizontal, 24)
+    }
+}
+
+private struct TopLine: ViewModifier {
+    @Environment(\.theme) private var theme
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, 14).frame(minHeight: 34)
             .background(theme.panel, in: .rect(cornerRadius: 10))
             .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.text3, lineWidth: 1) }
             .frame(maxWidth: .infinity, alignment: .top).padding(.top, 56)

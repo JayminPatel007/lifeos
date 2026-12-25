@@ -89,6 +89,7 @@ public final class AppStore {
     private let saveTheme: (Theme) -> Void
     private let reminding: Reminding?
     private let saveExtensions: (Set<Extension>) -> Void
+    let backups: (any BackupKeeper)?
     /// Whether you get a reminder at the time of each Action.
     public private(set) var isReminding: Bool
     /// Reminders are on, and macOS does not show them.
@@ -135,6 +136,12 @@ public final class AppStore {
     private(set) var stepNumber = 0
     private(set) var notice: Notice?
     private var noticeTime: Task<Void, Never>?
+
+    /// How a backup or a restore goes. It is about all of LifeOS, so every screen shows it.
+    struct BackupState: Equatable { let text: String, isProblem: Bool }
+    private(set) var backupState: BackupState?
+    @ObservationIgnored private var backupStateTime: Task<Void, Never>?
+    @ObservationIgnored private var isBackingUp = false
 
     private(set) var theme: Theme
     /// The extensions that are on.
@@ -206,8 +213,11 @@ public final class AppStore {
     /// What is typed in the open palette. `nil` is closed, so no second flag can disagree with it.
     var palette: Palette?
     struct Palette {
+        let id = UUID()
         /// What a command asked for. `nil` while there is a command to choose.
         var question: Question?
+        /// The answers that a question looks up, once they are there.
+        var lookedUp: Result<[PaletteCommand], BackupRefusal>?
         var text = "" { didSet { if text != oldValue { (highlighted, isSubmitted) = (nil, false) } } }
         /// Return came, and nothing was there to run.
         var isSubmitted = false
@@ -259,11 +269,11 @@ public final class AppStore {
     public init(
         repository: any LifeOSRepository, theme: Theme = .dark, saveTheme: @escaping (Theme) -> Void = { _ in },
         extensions: Set<Extension> = [], saveExtensions: @escaping (Set<Extension>) -> Void = { _ in },
-        reminding: Reminding? = nil, clock: @escaping () -> Day
+        reminding: Reminding? = nil, backups: (any BackupKeeper)? = nil, clock: @escaping () -> Day
     ) {
         (self.repository, self.clock, self.theme, self.saveTheme) = (repository, clock, theme, saveTheme)
         (self.extensions, self.saveExtensions) = (extensions, saveExtensions)
-        (self.reminding, isReminding) = (reminding, reminding?.isOn ?? false)
+        (self.reminding, isReminding, self.backups) = (reminding, reminding?.isOn ?? false, backups)
         let now = clock()
         today = now
         place = .day(now)
@@ -774,6 +784,40 @@ public final class AppStore {
     func reload() async {
         conflict = nil
         await load(takingTheirs: true)
+    }
+
+    // MARK: Backups
+
+    func backUp() async {
+        guard let backups, !isBackingUp else { return }
+        isBackingUp = true
+        defer { isBackingUp = false }
+        // Most take about a second.
+        show(BackupState(text: "Backing up…", isProblem: false), for: nil)
+        do throws(BackupRefusal) {
+            show(BackupState(text: "Backed up at \(try await backups.backUp().time.text)", isProblem: false), for: .seconds(5))
+        } catch { show(BackupState(text: "Not backed up. \(error.reason)", isProblem: true), for: .seconds(10)) }
+    }
+    /// The menu bar program asks whether to go on, on top of this app. If so, it quits this app as ⌘Q does, which saves what is
+    /// typed, and opens it again. So only a restore that changed nothing has something to say here.
+    func restore(_ backup: Backup) async {
+        guard let backups else { return }
+        do throws(BackupRefusal) {
+            guard try await backups.restore(backup.id) == .back else { return }
+            // Only an app that is not the installed one gets here.
+            forgetSteps()
+            await load()
+        } catch { show(BackupState(text: "Not restored. \(error.reason)", isProblem: true), for: .seconds(10)) }
+    }
+    private func show(_ state: BackupState, for time: Duration?) {
+        backupState = state
+        backupStateTime?.cancel()
+        backupStateTime = time.map { time in
+            Task {
+                try? await Task.sleep(for: time)
+                if !Task.isCancelled { backupState = nil }
+            }
+        }
     }
 
     // MARK: Changing

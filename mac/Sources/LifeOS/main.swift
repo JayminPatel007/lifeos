@@ -13,12 +13,13 @@ enum Installed {
     static let reminds = Bundle.main.object(forInfoDictionaryKey: "LifeOSReminds") as? Bool ?? false
 }
 
-/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--extensions none|file] [--background] [--snapshot file.png] [--reminders file.txt] [--time-screens file]
+/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--extensions none|file] [--backups file.sock] [--background] [--snapshot file.png] [--reminders file.txt] [--time-screens file]
 ///
 /// `--today` fixes the date, `--background` never takes focus, and
 /// `--snapshot` writes the window's content on SIGUSR1, and scrolls on SIGUSR2.
 /// `--extensions` turns every extension off, or keeps which ones are on in a file.
 /// `--reminders` writes the reminders to a file in place of giving them.
+/// `--backups` names the socket of whoever is asked for backups, in place of the menu bar program. Whoever that is asks before a restore.
 /// `--time-screens` opens every screen a few times, adds how long each took to a file, and quits.
 /// Scenarios, scripts/perf.sh, and the user-test skill use these.
 struct Options {
@@ -29,7 +30,7 @@ struct Options {
     var background = false
     enum Extensions { case saved, none, file(URL) }
     var extensions = Extensions.saved
-    var snapshot: URL?, reminders: URL?, screenTimes: URL?
+    var snapshot: URL?, reminders: URL?, screenTimes: URL?, backups: URL?
     /// Another server, or another date, has other Actions than the ones to be reminded of.
     var isOrdinary = true
 
@@ -56,6 +57,7 @@ struct Options {
             case "--snapshot": snapshot = URL(fileURLWithPath: value)
             case "--time-screens": screenTimes = URL(fileURLWithPath: value)
             case "--reminders": reminders = URL(fileURLWithPath: value)
+            case "--backups": backups = URL(fileURLWithPath: value)
             default: return nil
             }
         }
@@ -179,7 +181,9 @@ let store = AppStore(
         themedWindow?.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
         if options.theme == nil { UserDefaults.standard.set(theme == .light ? "light" : "dark", forKey: "theme") }
     },
-    extensions: firstExtensions, saveExtensions: saveExtensions, reminding: reminding()
+    extensions: firstExtensions, saveExtensions: saveExtensions, reminding: reminding(),
+    // Development has no such file, and so no backups.
+    backups: GRPCBackups(socket: options.backups ?? BackupSocket.file(host: options.host, port: options.port))
 ) { fixedToday ?? localToday() }
 
 @MainActor final class CommandTarget: NSObject, NSMenuItemValidation {
