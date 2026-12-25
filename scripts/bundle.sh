@@ -56,7 +56,7 @@ cp "${CARGO_TARGET_DIR:-target}/release/lifeos" "$app/Contents/Helpers/"
 cp -R skills/lifeos "$app/Contents/Resources/skills/"
 cp "$bin/ServerMenu" "$menu/Contents/MacOS/"
 cp "${CARGO_TARGET_DIR:-target}/release/server" "$menu/Contents/MacOS/lifeos-server"
-cp compose.yaml "$menu/Contents/Resources/"
+cp compose.yaml scripts/backup.sh "$menu/Contents/Resources/"
 info "$menu/Contents/Info.plist" "$name Server" ServerMenu "$label" "<key>LSUIElement</key><true/>"
 
 # Signed for this Mac only. Another Mac would need a Developer ID.

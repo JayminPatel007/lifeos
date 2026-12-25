@@ -52,6 +52,22 @@ actor Host {
         hasStarted = false
     }
 
+    /// Saves the database to a new file while the server runs. Cancelling it ends the script, which then leaves no file.
+    func save(_ reason: Backup.Reason) async throws(Failure) {
+        do {
+            try await run(
+                installation.backupScript.path, "save", installation.backupFolder.path, reason.name,
+                environment: [
+                    "LIFEOS_COMPOSE_PROJECT": installation.composeProject,
+                    "LIFEOS_COMPOSE_FILE": installation.composeFile.path,
+                    "LIFEOS_DB_PORT": String(installation.databasePort),
+                ], endsWhenCancelled: true)
+        } catch {
+            if Task.isCancelled { throw Failure(reason: "it took too long. Check that Docker answers, then try again") }
+            throw await dockerRuns() ? error : Failure(reason: Supervision.dockerIsOff)
+        }
+    }
+
     private func startServer() throws(Failure) {
         do {
             let process = Process(), lifeline = Pipe(), log = try openLog()
@@ -71,7 +87,7 @@ actor Host {
     }
 
     private func dockerRuns() async -> Bool {
-        (try? await run("docker", "version", "--format", "{{.Server.Version}}")) != nil
+        (try? await run("docker", "version", "--format", "{{.Server.Version}}", endsWhenCancelled: true)) != nil
     }
 
     private func openLog() throws -> FileHandle {
@@ -90,7 +106,9 @@ actor Host {
     }
 
     /// Runs a command to its end. Its last line of output is the reason it failed.
-    private func run(_ command: String..., environment: [String: String] = [:]) async throws(Failure) {
+    private func run(
+        _ command: String..., environment: [String: String] = [:], endsWhenCancelled: Bool = false
+    ) async throws(Failure) {
         let process = Process(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = command
@@ -100,13 +118,19 @@ actor Host {
         let (ended, end) = AsyncStream.makeStream(of: Never.self)
         process.terminationHandler = { _ in end.finish() }
         do { try process.run() } catch { throw Failure(reason: error.localizedDescription) }
-        let text = await Task.detached {
+        let result = Task.detached {
             let data = output.fileHandleForReading.readDataToEndOfFile()
             for await _ in ended {}
             return String(decoding: data, as: UTF8.self)
-        }.value
+        }
+        let text = await withTaskCancellationHandler {
+            await result.value
+        } onCancel: {
+            if endsWhenCancelled { process.terminate() }
+        }
         guard process.terminationStatus == 0 else {
-            throw Failure(reason: text.split(separator: "\n").last.map(String.init) ?? "\(command[0]) failed")
+            let line = text.split(separator: "\n").last ?? "\(command[0]) failed"
+            throw Failure(reason: String(line.trimmingPrefix("error: ")))
         }
     }
 }
