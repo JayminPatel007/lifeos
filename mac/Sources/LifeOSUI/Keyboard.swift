@@ -49,8 +49,8 @@ extension AppStore {
         switch key {
         case 125: moveHighlight(1)
         case 126: moveHighlight(-1)
-        case 36, 76: if let highlighted { run(highlighted) }
-        case 53: closePalette()
+        case 36, 76: submitPalette()
+        case 53: leavePalette()
         // The field is all there is to type in.
         case 48: break
         default: return false

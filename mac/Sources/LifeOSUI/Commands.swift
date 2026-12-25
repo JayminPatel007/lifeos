@@ -23,15 +23,19 @@ public struct PaletteCommand: Identifiable {
         case endOfDay, weeklyReview, annualReview
         case today, week, duoCycle, year, trackers, overview, principles, topics, neuroBits, people, remembrance
         case focus, alignment, cycles, knowledge, aspiration(RecordID<LifeAspiration>), lastDuoCycle
+        case goToDate, newGoal, newProject, newInteraction
         case newAction, newRoutine, newDuoCycle, newTopic, newNeuroBit, newPerson
         case search, theme, zen, zoomIn, zoomOut, actualSize, reminders, extensions
         /// For the selected Actions.
-        case complete, star, openMenu, moveTo(Day), move, wait, drop
+        case complete, star, openMenu, moveTo(Day), moveToDate, move, prioritize, wait, drop
+        case moveBacklog
         /// Looks for what is typed in the palette.
         case searchFor
+        /// Answers the question that the palette asks, such as with the day or the ID of a Goal.
+        case answer(String)
     }
     /// The headings of the palette.
-    enum Group: String, CaseIterable { case selection = "Selected", reflect = "Reflect and review", goTo = "Go to", new = "New", app = "App" }
+    enum Group: String, CaseIterable { case selection = "Selected", backlog = "Backlog", reflect = "Reflect and review", goTo = "Go to", new = "New", app = "App" }
 
     public let id: ID
     let group: Group
@@ -50,11 +54,45 @@ public struct PaletteCommand: Identifiable {
     var saves = false
     /// It leaves the open screen and its forms as they are.
     var keepsScreen = false
-    /// What it changes, such as the title of the selected Action.
+    /// What it changes, such as the title of the selected Action, or what an answer belongs to.
     var subject = ""
-    let run: @MainActor () -> Void
+    /// At the right of its row when it has no shortcut, such as "3 planned".
+    var note = ""
+    enum Effect {
+        case run(@MainActor () -> Void)
+        /// Asks for one more thing, in the same field.
+        case ask(Question)
+    }
+    let effect: Effect
 
     public var menuTitle: String { itemTitle ?? title }
+    /// It changes Actions at once, without a form.
+    var changesActions: Bool { group == .selection || group == .backlog }
+}
+
+extension PaletteCommand {
+    init(
+        id: ID, group: Group, title: String, itemTitle: String? = nil, alsoFoundBy: [String] = [], shortcut: Shortcut? = nil,
+        applies: Bool = true, isListed: Bool = true, isOn: Bool = false, saves: Bool = false, keepsScreen: Bool = false,
+        subject: String = "", note: String = "", run: @escaping @MainActor () -> Void
+    ) {
+        self.init(
+            id: id, group: group, title: title, itemTitle: itemTitle, alsoFoundBy: alsoFoundBy, shortcut: shortcut, applies: applies,
+            isListed: isListed, isOn: isOn, saves: saves, keepsScreen: keepsScreen, subject: subject, note: note, effect: .run(run))
+    }
+}
+
+/// One more thing that a command has to know. Each answer is a row, and does what the command is for.
+struct Question {
+    /// Stands in the empty field, such as "Which Goal?".
+    let prompt: String
+    enum Answers {
+        /// All of them show, and typing leaves the ones that fit.
+        case choose(@MainActor () -> [PaletteCommand])
+        /// The days that the typed text can mean, the likely one first.
+        case date(@MainActor (String) throws(Day.Unreadable) -> [PaletteCommand])
+    }
+    let answers: Answers
 }
 
 extension AppStore.Zone {
@@ -71,7 +109,7 @@ extension AppStore.Zone {
 extension AppStore {
     /// Every command there is now, in the order of the palette. `window` is the one that zooms.
     private func commands(in window: ZoomWindow?) -> [PaletteCommand] {
-        forTheSelection + reviews + places + makers + forTheApp(in: window) + [
+        forTheSelection + [forTheBacklog] + reviews + places + makers + forTheApp(in: window) + [
             PaletteCommand(
                 id: .palette, group: .app, title: "Command Palette…",
                 shortcut: .init(key: "P", does: "opens the command palette"), isListed: false
@@ -124,6 +162,15 @@ extension AppStore {
             place(.people, "People", .people, ["contacts"]),
             place(.remembrance, "Remembrance", .remembrance(today.year), ["notables"]),
             zone(.focus, .focus, "1"), zone(.alignment, .alignment, "2"), zone(.cycles, .cycles, "3"), zone(.knowledge, .knowledge, "4"),
+            PaletteCommand(
+                id: .goToDate, group: .goTo, title: "Go to a date…", alsoFoundBy: ["day", "calendar"],
+                effect: .ask(Question(prompt: "Which date? Such as 18 July or last Friday", answers: .date { text throws(Day.Unreadable) in
+                    let days = try Day.toOpen(written: text, today: self.today)
+                    return days.map { day in
+                        // Two that differ by the year both say it.
+                        self.answer(day.iso, day.long(today: days.first { $0.year != day.year } ?? self.today)) { self.goTo(day) }
+                    }
+                }))),
         ] + aspirations.map { place(.aspiration($0.id), $0.title, .aspiration($0.id), ["life aspiration"]) }
             + [
                 PaletteCommand(
@@ -143,15 +190,41 @@ extension AppStore {
                 self.dialog = form
             }
         }
+        /// The answers are made again for every row that shows, so that a Goal that is gone goes away.
+        func asker(
+            _ id: PaletteCommand.ID, _ title: String, _ alsoFoundBy: [String], _ prompt: String,
+            _ answers: @escaping @autoclosure @MainActor () -> [PaletteCommand]
+        ) -> PaletteCommand {
+            PaletteCommand(
+                id: id, group: .new, title: title, alsoFoundBy: alsoFoundBy, applies: !answers().isEmpty, saves: true,
+                effect: .ask(Question(prompt: prompt, answers: .choose(answers))))
+        }
+        var alignment: Alignment? { life?.alignment }
+        var aspirations: [LifeAspiration] { alignment?.aspirations.filter(\.isActive) ?? [] }
         return [
             PaletteCommand(
                 id: .newAction, group: .new, title: "New Action", alsoFoundBy: ["add", "task", "todo"], shortcut: .init(key: "n", does: "starts a new Action"), saves: true
             ) { self.planAction() },
+            asker(.newGoal, "New Goal…", ["add"], "Which Life Aspiration?", aspirations.map { aspiration in
+                answer(aspiration.id.text, aspiration.title) {
+                    self.go(.aspiration(aspiration.id))
+                    self.dialog = .goal(aspiration, editing: nil)
+                }
+            }),
+            asker(.newProject, "New Project…", ["add"], "Which Goal?", (alignment?.goalsToChoose() ?? []).map { goal in
+                answer(goal.id.text, goal.title, subject: alignment?.aspiration(goal.aspiration)?.title ?? "") {
+                    self.go(.aspiration(goal.aspiration))
+                    self.dialog = .project(goal, editing: nil)
+                }
+            }),
             maker(.newRoutine, "Routine", ["habit"], on: .overview, .routine(nil, editing: nil)),
             maker(.newDuoCycle, "DuoCycle", ["plan"], on: .duoCycle, .duoCycle(editing: nil)),
             maker(.newTopic, "Topic", [], on: .topics, .topic(editing: nil, title: "")),
             maker(.newNeuroBit, "NeuroBit", ["note", "media"], on: .neuroBits, .neuroBit(editing: nil, topics: [], title: "")),
             maker(.newPerson, "person", ["contact"], on: .people, .person(editing: nil, name: "")),
+            asker(.newInteraction, "Log an interaction…", ["person", "people"], "With whom?", (self.life?.people ?? []).map { person in
+                answer(person.id.text, person.name) { self.logInteraction(with: person.id) }
+            }),
         ]
     }
 
@@ -236,9 +309,23 @@ extension AppStore {
             ) { _ = self.openMenuOfSelection() },
             move(to: today, "today"), move(to: tomorrow, "tomorrow"),
         ] + (monday == tomorrow ? [] : [move(to: monday, monday.long(today: today), ["next week"])]) + [
+            PaletteCommand(
+                id: .moveToDate, group: .selection, title: "Move to a date…", alsoFoundBy: ["reschedule", "postpone"],
+                applies: isOpen || canPlanSelected && canChange(.drop(on: today)), saves: true, subject: subject,
+                effect: .ask(dateToMove(action.map { [$0] } ?? several, subject))),
             command(
                 .move, "Move to…", [], ("Return", "moves the selected Actions"), applies: !several.isEmpty && canPlanSelected, isListed: false
             ) { self.askToMoveSelected() },
+            PaletteCommand(
+                id: .prioritize, group: .selection, title: "Set priority…", alsoFoundBy: ["urgent"], applies: isOpen, saves: true,
+                subject: subject,
+                effect: .ask(Question(prompt: "Which priority?", answers: .choose {
+                    Priority.allCases.filter { $0 != action?.priority }.map { priority in
+                        self.answer(priority.name, priority.name, subject: subject, saves: true) {
+                            if let action { Task { await self.apply(.prioritize(priority), to: action.id) } }
+                        }
+                    }
+                }))),
             command(.wait, isWaiting ? "Stop waiting" : "Mark waiting", ["blocked"], applies: isOpen) {
                 if let action { await self.apply(.wait(since: isWaiting ? nil : self.today), to: action.id) }
             },
@@ -249,6 +336,34 @@ extension AppStore {
         ]
     }
 
+    private var forTheBacklog: PaletteCommand {
+        let overdue = if case .day = place { plan?.sections.first { $0.kind == .backlog }?.actions ?? [] } else { [Action]() }
+        let subject = "\(overdue.count) overdue"
+        return PaletteCommand(
+            id: .moveBacklog, group: .backlog, title: "Move all in the Backlog…", alsoFoundBy: ["overdue", "reschedule"],
+            applies: !overdue.isEmpty, saves: true, subject: subject, effect: .ask(dateToMove(overdue, subject)))
+    }
+
+    private func answer(
+        _ id: String, _ title: String, subject: String = "", note: String = "", saves: Bool = false, run: @escaping @MainActor () -> Void
+    ) -> PaletteCommand {
+        PaletteCommand(id: .answer(id), group: .app, title: title, saves: saves, subject: subject, note: note, run: run)
+    }
+    /// Asks for the day to move `actions` to.
+    private func dateToMove(_ actions: [Action], _ subject: String) -> Question {
+        Question(prompt: "Which date? Such as Friday or 1 May", answers: .date { text throws(Day.Unreadable) in
+            let day = try Day(written: text, today: self.today)
+            let planned = day < self.today ? "" : self.life.map { "\($0.plannedCount(on: day)) planned" } ?? ""
+            return [
+                self.answer(day.iso, day.long(today: self.today), subject: subject, note: planned, saves: true) {
+                    Task {
+                        if actions.count == 1 { await self.move(actions[0], to: day) } else { await self.changeTogether(actions.map(\.id), .move(to: day)) }
+                    }
+                }
+            ]
+        })
+    }
+
     /// `nil` when what it is about has gone.
     public func command(_ id: PaletteCommand.ID, in window: ZoomWindow?) -> PaletteCommand? {
         commands(in: window).first { $0.id == id }
@@ -256,21 +371,30 @@ extension AppStore {
 
     /// Does what a menu item says, unless a form has to be answered first.
     public func perform(_ id: PaletteCommand.ID, in window: ZoomWindow?) {
-        guard let command = command(id, in: window), command.keepsScreen || mayLeaveForm() else { return }
-        command.run()
+        guard let command = command(id, in: window), command.keepsScreen || mayLeaveForm(),
+            case .run(let run) = command.effect
+        else { return }
+        run()
         didByHand(id)
     }
 
     // MARK: The palette
 
-    /// What the open palette lists: every command, or the ones that fit what is typed, best first.
+    /// What the open palette lists: every command, or the ones that fit what is typed, best first. After a question, its answers.
     var paletteCommands: [PaletteCommand] {
         guard let palette else { return [] }
+        if let question = palette.question {
+            switch question.answers {
+            case .choose(let answers):
+                return palette.isTyped ? CommandMatch.find(palette.text, in: answers(), title: \.title, alsoFoundBy: { [$0.subject] }) : answers()
+            case .date(let read): return palette.isTyped ? (try? read(palette.text)) ?? [] : []
+            }
+        }
         let all = commands(in: paletteKeyboard?.window).filter { $0.applies && $0.isListed }
         guard palette.isTyped else { return all }
         let found = CommandMatch.find(palette.text, in: all, title: \.title, alsoFoundBy: \.alsoFoundBy)
         // One that changes an Action comes after every other, so that Return on "today" opens it, and moves nothing.
-        return found.filter { $0.group != .selection } + found.filter { $0.group == .selection } + [
+        return found.filter { !$0.changesActions } + found.filter(\.changesActions) + [
             PaletteCommand(id: .searchFor, group: .app, title: "Search for “\(palette.text)”") {
                 self.startSearch()
                 self.search = palette.text
@@ -287,12 +411,32 @@ extension AppStore {
         let index = highlighted(in: commands).flatMap { now in commands.firstIndex { $0.id == now.id } }
         palette?.highlighted = commands[index.map { min(max($0 + step, 0), commands.count - 1) } ?? (step > 0 ? 0 : commands.count - 1)].id
     }
+    /// Says that nothing fits. Half a date is not a mistake until Return.
+    var paletteProblem: String? {
+        guard let palette, palette.isTyped, let question = palette.question else { return nil }
+        switch question.answers {
+        case .choose: return paletteCommands.isEmpty ? "Nothing found" : nil
+        case .date(let read):
+            guard palette.isSubmitted else { return nil }
+            do throws(Day.Unreadable) {
+                _ = try read(palette.text)
+                return nil
+            } catch { return error.reason }
+        }
+    }
+    func submitPalette() { if let highlighted { run(highlighted) } else { palette?.isSubmitted = true } }
+    /// Escape: from a question back to the commands, and from there out.
+    func leavePalette() { if palette?.question != nil { palette = Palette() } else { closePalette() } }
     func canRun(_ command: PaletteCommand) -> Bool { !command.saves || !isUnreachable }
     /// Closes the palette first, so that a command that asks for the keyboard gets it last.
     func run(_ command: PaletteCommand) {
         guard canRun(command) else { return }
-        closePalette()
-        command.run()
+        switch command.effect {
+        case .ask(let question): palette = Palette(question: question)
+        case .run(let run):
+            closePalette()
+            run()
+        }
         // Also after Return, because its own keys are fewer.
         teach(command.id)
     }

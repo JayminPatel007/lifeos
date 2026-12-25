@@ -50,6 +50,13 @@ extension AppStore {
             togglePalette(in: nil)
             draw()
             took("Command palette", asked.duration(to: clock.now))
+            if let newProject = command(.newProject, in: nil), newProject.applies {
+                await rest()
+                let asked = clock.now
+                run(newProject)
+                draw()
+                took("Choosing a Goal", asked.duration(to: clock.now))
+            }
             closePalette()
         }
     }

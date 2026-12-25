@@ -17,12 +17,15 @@ struct CommandPalette: View {
                     Icon(glyph: .search).foregroundStyle(theme.text3)
                     PlainField(
                         name: "Command Palette", text: Binding(get: { store.palette?.text ?? "" }, set: { store.palette?.text = $0 }),
-                        prompt: "Type a command"
+                        prompt: store.palette?.question?.prompt ?? "Type a command"
                     )
                     .type(15).focused($isFocused)
                 }
                 .padding(.horizontal, 16).frame(height: 48)
-                theme.line.frame(height: 1)
+                if !commands.isEmpty || store.paletteProblem != nil { theme.line.frame(height: 1) }
+                if let problem = store.paletteProblem {
+                    ErrorLine(problem).padding(.horizontal, 16).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                }
                 ScrollViewReader { reader in
                     ScrollView { list(commands, highlighted) }.frame(height: height(of: commands))
                         .onChange(of: highlighted?.id) { _, id in
@@ -40,23 +43,31 @@ struct CommandPalette: View {
             .padding(.top, 60)
         }
         .startsFocused(true, $isFocused)
+        .onChange(of: store.palette?.question?.prompt) { _, prompt in
+            AccessibilityNotification.Announcement(prompt ?? "Type a command").post()
+        }
     }
+
+    /// The best match is first, whatever its group. An answer has no group.
+    private var isPlain: Bool { store.palette?.isTyped == true || store.palette?.question != nil }
 
     /// As high as its rows, up to ten of them. The rest scrolls.
     private func height(of commands: [PaletteCommand]) -> CGFloat {
-        let headings = store.palette?.isTyped == true ? 0 : Set(commands.map(\.group)).count
+        guard !commands.isEmpty else { return 0 }
+        let headings = isPlain ? 0 : Set(commands.map(\.group)).count
         return min(CGFloat(commands.count) * Self.row + CGFloat(headings) * Self.heading, Self.mostRows * Self.row) + 12
     }
 
-    /// Under headings before anything is typed. After that the best match is first, whatever its group.
+    /// Under headings before anything is typed.
     private func list(_ commands: [PaletteCommand], _ highlighted: PaletteCommand?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if store.palette?.isTyped == true {
+            if isPlain {
                 ForEach(commands) { row($0, isOn: $0.id == highlighted?.id) }
             } else {
                 ForEach(PaletteCommand.Group.allCases.filter { group in commands.contains { $0.group == group } }, id: \.self) { group in
                     // The selection has its own name for a heading.
-                    Text(commands.first { $0.group == group && !$0.subject.isEmpty }?.subject ?? group.rawValue).lineLimit(1).type(12.5, 600).foregroundStyle(theme.text2).accessibilityAddTraits(.isHeader)
+                    Text(commands.first { $0.group == group && group == .selection }?.subject ?? group.rawValue).lineLimit(1)
+                        .type(12.5, 600).foregroundStyle(theme.text2).accessibilityAddTraits(.isHeader)
                         .padding(.horizontal, 10).padding(.top, 8).frame(height: Self.heading)
                     ForEach(commands.filter { $0.group == group }) { row($0, isOn: $0.id == highlighted?.id) }
                 }
@@ -74,9 +85,9 @@ struct CommandPalette: View {
                     if command.subject.isEmpty {
                         title.truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                     } else {
-                        title.fixedSize()
+                        title.truncationMode(.tail).layoutPriority(1)
                         // Before anything is typed, the heading says it.
-                        Text(store.palette?.isTyped == true ? command.subject : "").type(12.5).foregroundStyle(theme.text2)
+                        Text(isPlain || command.group == .backlog ? command.subject : "").type(12.5).foregroundStyle(theme.text2)
                             .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     Text(note(command)).type(12.5).foregroundStyle(theme.text2).fixedSize()
@@ -92,7 +103,7 @@ struct CommandPalette: View {
 
     /// What is at the right of a row.
     private func note(_ command: PaletteCommand) -> String {
-        store.canRun(command) ? command.shortcut?.text ?? "" : "Server unreachable"
+        store.canRun(command) ? command.shortcut?.text ?? command.note : "Server unreachable"
     }
     private func spoken(_ command: PaletteCommand) -> String {
         [command.title, spokenNote(command)].filter { !$0.isEmpty }.joined(separator: ", ")
