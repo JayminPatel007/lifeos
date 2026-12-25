@@ -11,7 +11,7 @@ struct DayScreen: View {
             DayHeader(store: store)
             if let snapshot = store.snapshot, let plan = store.plan {
                 Group {
-                    if plan.sections.isEmpty && plan.cards.isEmpty && plan.withoutGoal.isEmpty {
+                    if plan.sections.isEmpty && (store.isZen || plan.cards.isEmpty && plan.withoutGoal.isEmpty) {
                         empty
                     } else {
                         content(snapshot, plan)
@@ -27,7 +27,7 @@ struct DayScreen: View {
                         }
                     }
                 }
-                DayFooter(store: store, snapshot: snapshot)
+                if !store.isZen { DayFooter(store: store, snapshot: snapshot) }
             } else {
                 Unloaded(store: store, what: store.day == store.today ? "today’s Actions" : "this day’s Actions") { skeleton }
             }
@@ -71,14 +71,16 @@ struct DayScreen: View {
             ScrollViewReader { reader in
                 ScrollView(.vertical) {
                     ZStack(alignment: .topLeading) {
-                        CurveLayer(store: store, snapshot: snapshot, plan: plan, width: width)
+                        if !store.isZen { CurveLayer(store: store, snapshot: snapshot, plan: plan, width: width) }
                         HStack(alignment: .top, spacing: DayLayout.curveGap(width)) {
-                            list(snapshot, plan)
-                            cards(plan, snapshot.life)
+                            list(snapshot, plan).frame(maxWidth: store.isZen ? DayLayout.listWidth : .infinity)
+                            if !store.isZen { cards(plan, snapshot.life) }
                         }
                     }
-                    .frame(width: width, alignment: .topLeading)
-                    .frame(minHeight: window.size.height, alignment: .topLeading)
+                    // Without the cards, the last rows can still be scrolled clear of the notice.
+                    .padding(.bottom, store.isZen ? 52 : 0)
+                    .frame(width: width, alignment: store.isZen ? .top : .topLeading)
+                    .frame(minHeight: window.size.height, alignment: .top)
                     .padding(.horizontal, 24)
                 }
                 .scrollIndicators(.never)
