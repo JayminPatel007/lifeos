@@ -13,6 +13,7 @@ valid_version "$version"
 release="$support/releases/$version/$name.app"
 previous="$support/previous.app"
 compose_file="$release/$helper/Contents/Resources/compose.yaml"
+server="$helper/Contents/MacOS/lifeos-server"
 [[ -d $release ]] || die "there is no release $version in $support/releases"
 [[ -z $restore_from || -f $restore_from ]] || die "there is no backup $restore_from"
 docker version >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop, then run this again"
@@ -75,14 +76,14 @@ backup=
 undo() {
   trap - EXIT
   set +e
-  echo "error: $version did not start. See $logs" >&2
+  echo "error: $version is not installed. If no line above says why, see $logs" >&2
   stop_server
   if [[ ! -d $previous ]]; then
     rm -f "$agent"
     echo "nothing was installed before, so $name is stopped" >&2
     exit 1
   fi
-  [[ -z $backup ]] || backup_sh restore "$backup" || echo "error: the data was not restored. It is in $backup" >&2
+  [[ -z $backup ]] || backup_sh restore "$backup" "$previous/$server" || echo "error: the data was not restored. It is in $backup" >&2
   [[ ! -d $installed ]] || rm -r "$installed"
   mv "$previous" "$installed"
   old=$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")
@@ -101,7 +102,7 @@ if [[ -n $had_data ]]; then
   backup=$(backup_sh save "$support/backups" "before-$version")
   echo "backed up to $backup"
 fi
-[[ -z $restore_from ]] || backup_sh restore "$restore_from"
+[[ -z $restore_from ]] || backup_sh restore "$restore_from" "$release/$server"
 
 mkdir -p "$(dirname "$installed")"
 rm -rf "$installed.new"
