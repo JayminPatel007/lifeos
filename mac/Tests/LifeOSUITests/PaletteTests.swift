@@ -493,3 +493,11 @@ private func goal(_ title: String, _ aspiration: LifeAspiration, _ status: Goal.
     press(enter, in: store)
     #expect(store.palette != nil)
 }
+
+@MainActor @Test func theArrowsDoNothingWithoutRows() async {
+    let (store, _) = await openLife()
+    ask("go to a date", in: store)
+    press(down, in: store)
+    press(up, in: store)
+    #expect(store.palette?.question != nil && store.highlighted == nil)
+}

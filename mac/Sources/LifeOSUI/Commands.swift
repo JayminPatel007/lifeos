@@ -408,6 +408,7 @@ extension AppStore {
     }
     func moveHighlight(_ step: Int) {
         let commands = paletteCommands
+        guard !commands.isEmpty else { return }
         let index = highlighted(in: commands).flatMap { now in commands.firstIndex { $0.id == now.id } }
         palette?.highlighted = commands[index.map { min(max($0 + step, 0), commands.count - 1) } ?? (step > 0 ? 0 : commands.count - 1)].id
     }
