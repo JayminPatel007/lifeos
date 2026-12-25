@@ -158,7 +158,7 @@ struct DayScreen: View {
                 PlainButton(
                     [
                         card.goal.title, card.aspiration.title, card.status, "\(abs(card.daysToTarget)) \(card.daysText)",
-                        card.measure,
+                        card.due?.text, card.measure,
                     ].compactMap { $0 }.joined(separator: ", ")
                 ) { store.open(card.goal) } label: {
                     GoalCardView(card: card, isHot: card.id == hot, openDay: store.day, hasButton: hasButton)
@@ -609,7 +609,7 @@ private struct GoalCardView: View {
     var body: some View {
         GoalCardBox(
             small: card.aspiration.title, title: card.goal.title, status: card.status, hue: card.hue, isHot: isHot,
-            isDry: card.isDry, measure: card.measure, room: hasButton ? 78 : 0
+            isDry: card.isDry, due: card.due, measure: card.measure, room: hasButton ? 78 : 0
         ) {
             VStack(alignment: .trailing, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

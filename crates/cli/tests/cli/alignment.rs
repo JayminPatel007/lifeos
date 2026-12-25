@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::actions::create_topic;
-use crate::rig::{LifeOs, TODAY, lifeos};
+use crate::rig::{LifeOs, TODAY, YESTERDAY, lifeos};
 
 const LONG: &str = "To \"keep up\" with $(them), and it's `fine`.\n\n- 👩‍👩‍👧 – ñ\n\nAlways.";
 
@@ -93,6 +93,8 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                 "aspiration_id": health_id,
                 "topic_ids": [],
                 "tracker_id": null,
+            "number_to_reach": null,
+                "number_to_reach": null,
             },
         })
     );
@@ -124,6 +126,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
             "title": "Morning run",
             "status": "active",
             "days": ["mon", "fri"],
+            "month_day": null,
             "goal_id": goal_id,
         })
     );
@@ -158,6 +161,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                     "title": "Morning run",
                     "status": "active",
                     "days": ["mon", "fri"],
+                    "month_day": null,
                 }],
             }],
         })
@@ -231,6 +235,7 @@ async fn a_list_leaves_out_long_texts_and_names_each_parent() {
             "aspiration": { "id": health, "title": "Health" },
             "topic_ids": [],
             "tracker_id": null,
+            "number_to_reach": null,
         }])
     );
     let projects =
@@ -281,6 +286,43 @@ async fn a_list_leaves_out_long_texts_and_names_each_parent() {
 }
 
 #[tokio::test]
+async fn show_lists_every_action_of_a_project() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let base = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let add = |title: &str, date: &str| {
+        let added = life.json(&["action", "add", title, "--project", &base, "--do", date]);
+        id_of(&added, "action")
+    };
+    let (run, shoes, map) = (
+        add("Easy run", "+3d"),
+        add("Buy shoes", "today"),
+        add("Draw a map", "+1d"),
+    );
+    life.json(&["action", "add", "Of no Project"]);
+    life.json(&["action", "complete", &shoes]);
+    life.json(&["action", "drop", &map]);
+
+    let shown = life.json(&["project", "show", &base]);
+    assert_eq!(
+        titles(&shown["actions"]),
+        ["Buy shoes", "Draw a map", "Easy run"]
+    );
+    let states: Vec<_> = (0..3).map(|n| &shown["actions"][n]["state"]).collect();
+    assert_eq!(states, ["done", "dropped", "open"]);
+    let text = life.run(&["project", "show", &base]).stdout;
+    let last = format!(
+        "  {run}  {}  open     Easy run\n",
+        shown["actions"][2]["do_date"].as_str().unwrap()
+    );
+    assert!(
+        text.contains("\nActions:\n") && text.ends_with(&last),
+        "{text}"
+    );
+}
+
+#[tokio::test]
 async fn show_names_what_a_goal_links_to() {
     let life = LifeOs::start().await;
     let health = create_aspiration(&life, "Health");
@@ -310,6 +352,8 @@ async fn show_names_what_a_goal_links_to() {
             "aspiration": { "id": health, "title": "Health" },
             "topics": [{ "id": topic, "title": "Running" }],
             "tracker": { "id": tracker, "title": "Energy" },
+            "number_to_reach": null,
+            "latest_value": null,
             "projects": [{
                 "id": project,
                 "title": "Build a base",
@@ -330,8 +374,82 @@ async fn show_names_what_a_goal_links_to() {
     );
 }
 
+#[tokio::test]
+async fn show_says_how_close_a_goal_is_to_its_number() {
+    let life = LifeOs::start().await;
+    let work = create_aspiration(&life, "Work");
+    let goal = create_goal(&life, "Open to customers", &work, "2027-06-30");
+    let create = ["tracker", "create", "Beta users", "--kind", "number"];
+    let users = id_of(&life.json(&create), "tracker");
+    life.json(&["tracker", "record", &users, "8", "--on", YESTERDAY]);
+
+    let set = ["goal", "tracker", &goal, &users, "--reach", "20"];
+    assert_eq!(life.json(&set)["goal"]["number_to_reach"], "20");
+    let listed = life.json(&["goal", "list"]);
+    assert_eq!(listed["goals"][0]["number_to_reach"], "20");
+    let shown = life.json(&["goal", "show", &goal])["goal"].take();
+    assert_eq!(shown["number_to_reach"], "20");
+    assert_eq!(
+        shown["latest_value"],
+        json!({ "date": YESTERDAY, "value": "8" })
+    );
+    let text = life.run(&["goal", "show", &goal]).stdout;
+    let close = format!("Number to reach: 20\nLatest value: 8, on {YESTERDAY}\n");
+    assert!(text.contains(&close), "{text}");
+    let text = life.run(&set).stdout;
+    assert!(text.contains("now, up to 20."), "{text}");
+}
+
 /// A command without its thing and id, the field it changes, and the value after.
 type FieldChange<'a> = (&'a [&'a str], &'a str, Value);
+
+/// 11 January 2027 is a Monday and day 11.
+#[tokio::test]
+async fn a_monthly_routine_comes_on_its_day_and_says_so() {
+    let life = LifeOs::start().await;
+    let goal = create_goal(
+        &life,
+        "Save",
+        &create_aspiration(&life, "Money"),
+        "2027-06-30",
+    );
+    life.json(&["goal", "status", &goal, "active"]);
+    let add = |title: &str, day: &str| {
+        let create = ["routine", "create", title, "--goal", &goal];
+        life.json(&[&create as &[&str], &["--month-day", day]].concat())["routine"].take()
+    };
+
+    let rent = add("Pay rent", "11");
+    add("Close the books", "31");
+
+    assert_eq!(
+        (&rent["days"], &rent["month_day"]),
+        (&json!([]), &json!(11))
+    );
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Pay rent"]);
+    let list = life.run(&["routine", "list"]).stdout;
+    assert!(
+        list.contains("active  every month on day 31        Close the books"),
+        "{list}"
+    );
+    let id = rent["id"].as_str().unwrap();
+    let shown = life.run(&["routine", "show", id]).stdout;
+    assert!(shown.contains("\nComes every month on day 11\n"), "{shown}");
+
+    // The days of the week take the place of the day of the month, and back.
+    let edited = life.json(&["routine", "edit", id, "--days", "mon"]);
+    assert_eq!(edited["routine"]["days"], json!(["mon"]));
+    assert_eq!(edited["routine"]["month_day"], Value::Null);
+    let edited = life
+        .run(&["routine", "edit", id, "--month-day", "30"])
+        .stdout;
+    assert!(
+        edited.starts_with(
+            "Saved the Routine \"Pay rent\", every month on day 30, or its last day.\n"
+        ),
+        "{edited}"
+    );
+}
 
 /// Each change leaves every other field as it was.
 #[tokio::test]
@@ -410,6 +528,9 @@ async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
                     json!(["tue", "sun"]),
                 ),
                 (&["edit", "--no-days"], "days", json!([])),
+                (&["edit", "--month-day", "31"], "month_day", json!(31)),
+                (&["edit", "--title", "Pay rent"], "title", json!("Pay rent")),
+                (&["edit", "--no-days"], "month_day", Value::Null),
                 (&["resume"], "status", json!("active")),
             ],
         ),

@@ -14,16 +14,16 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | `lifeos goal create '<title>' --aspiration <id> --target <date>` | Adds a Goal, which is not started yet |
 | `lifeos goal edit <id>` | Changes only what you give of `--title`, `--target`, and `--aspiration` |
 | `lifeos goal status <id> <status>` | Sets `active`, `completed`, or `dropped`. `dropped` also drops its Projects that are not completed, and the open Actions of its Projects and Routines |
-| `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it. `--no-tracker` in place of the id clears it |
+| `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it. `--no-tracker` in place of the id clears it. `--reach <number>` sets the number to reach, and without it the Goal has none |
 | `lifeos project list` | Lists the Projects, also those that are not active. `--goal <id>` and `--status <status>` choose some |
-| `lifeos project show <id>` | Shows a Project and its Goal. `lifeos action list --project <id>` lists its Actions |
+| `lifeos project show <id>` | Shows a Project, its Goal, and in `actions` every Action it has had: open, done, and dropped, by Do Date |
 | `lifeos project create '<title>' --goal <id> --target <date>` | Adds a Project, which is planned and not active yet |
 | `lifeos project edit <id>` | Changes only what you give of `--title` and `--target` |
 | `lifeos project status <id> <status>` | Sets `active`, `on-hold`, `completed`, or `dropped`. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists every Routine |
 | `lifeos routine show <id>` | Shows a Routine and its Goal |
-| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. Without `--days`, it comes on none by itself |
-| `lifeos routine edit <id>` | Changes only what you give of `--title` and `--days`. `--no-days` clears the days |
+| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. `--month-day 1` in its place brings it every month on that day. Without either, it comes on none by itself |
+| `lifeos routine edit <id>` | Changes only what you give of `--title` and `--days` or `--month-day`. Each of the two replaces the other. `--no-days` clears both |
 | `lifeos routine pause <id>` | Stops it for now. `lifeos routine resume <id>` makes it active again |
 | `lifeos pillars show` | Shows the user's Purpose and Pillars |
 | `lifeos pillars edit --if-version <n>` | Changes only what you give of `--purpose '<text>'` and `--pillar '<text>'` |
@@ -62,18 +62,21 @@ Take each id from the answer before. Ask for a target if the user gave none.
     "created_on": "2027-01-04",
     "aspiration": { "id": "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", "title": "Health that lasts" },
     "topics": [],
-    "tracker": null,
+    "tracker": { "id": "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71", "title": "Longest run" },
+    "number_to_reach": "10",
+    "latest_value": { "date": "2027-01-27", "value": "6.5" },
     "projects": [
       { "id": "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", "title": "Build a base", "status": "active", "target": "2027-03-31" }
     ],
     "routines": [
-      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"] }
+      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"], "month_day": null }
     ]
   }
 }
 ```
 
-- `goal list` prints `goals`, by Life Aspiration and then by target, with `topic_ids` and `tracker_id`. `project list` prints `projects`, and `routine list` prints `routines`, each with its `goal`.
+- To say how close a Goal is, read `latest_value` out of `number_to_reach`, here 6.5 of 10. The value can be old, so say its `date`. Only a `number` Tracker can have a number to reach. Each of the three is `null` when the Goal has none.
+- `goal list` prints `goals`, by Life Aspiration and then by target, with `topic_ids`, `tracker_id`, and `number_to_reach`. `project list` prints `projects`, and `routine list` prints `routines`, each with its `goal`.
 - `aspiration show` has `needs_active_goal`, which is true when an active Life Aspiration has no active Goal. Each active Project in it has `open_actions`. With 0, the Project has no next Action.
 - A `create` or a change prints the `aspiration`, `goal`, `project`, or `routine`, with the ids of what it links to and no titles.
 - `pillars show` and `pillars edit` print `pillars_and_purpose`, with `purpose`, `pillars`, and `version`.
@@ -86,4 +89,6 @@ Take each id from the answer before. Ask for a target if the user gave none.
 - `lifeos` cannot change a Life Aspiration or make it inactive. Say so.
 - To rewrite the Purpose or the Pillars, read them with `pillars show`, show the user the new text, and save it with `--if-version` and that `version`.
 - A Routine brings Actions only while it and its Goal are both active.
+- A Routine comes on days of the week or on one day of the month, not both. A month without that day has it on its last day, so `--month-day 31` is the last day of every month. For "every 1st and 15th", make two Routines. It cannot come every two weeks or once a year. Say so.
+- A Routine with days of the week comes only on a day when the app is opened or `lifeos today` runs. One with a day of the month that was missed comes the next time, in the Backlog with its own date. A new Routine does not bring a day that has passed already, so offer to add this month's Action.
 - To find the Actions of a Project, use `lifeos action list` and keep those with its `project`.

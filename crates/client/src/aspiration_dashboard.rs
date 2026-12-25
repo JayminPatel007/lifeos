@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use domain::{
     ActionId, Activity, AspirationDashboard, Goal, GoalId, GoalSection, GoalStatus, LifeAspiration,
     LifeAspirationId, NotableItem, Priority, Project, ProjectHealth, ProjectId, ProjectStatus,
-    Routine, RoutineId, RoutineStatus, Title, Topic, TopicSet, Weekdays,
+    Routine, RoutineDays, RoutineId, RoutineStatus, Title, Topic, TopicSet,
 };
 use egui::accesskit::Role;
 use egui::{
@@ -634,7 +634,7 @@ impl Dashboard {
                             return;
                         };
                         let routine =
-                            Routine::create(RoutineId::new(), goal, title, Weekdays::NONE);
+                            Routine::create(RoutineId::new(), goal, title, RoutineDays::NONE);
                         self.saving_routines.push(routine.clone());
                         worker.send(Command::CreateRoutine(routine));
                     }

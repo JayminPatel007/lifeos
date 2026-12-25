@@ -171,6 +171,12 @@ pub trait ActionRepository {
     /// last, latest first. Of two completed on the same day, the one that was
     /// created last.
     fn last_done(&self) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
+
+    /// Every Action that links to `project`, whatever its state, by Do Date, then id.
+    fn of_project(
+        &self,
+        project: ProjectId,
+    ) -> impl Future<Output = Result<Vec<Action>, Self::Error>> + Send;
 }
 
 /// What happened when a Goal, Project or Routine was offered for storage.
@@ -235,10 +241,10 @@ pub trait GoalRepository {
     /// Returns `false` and changes nothing when the aspiration is not stored.
     fn save_details(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
-    /// Stores which Tracker measures `goal`. No other save writes it, and the
+    /// Stores what measures `goal`. No other save writes it, and the
     /// last save wins. Returns `false` and changes nothing when the Tracker is
     /// not stored.
-    fn save_tracker(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+    fn save_measure(&self, goal: &Goal) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
     fn list_for_aspiration(
         &self,
@@ -383,10 +389,10 @@ pub trait RoutineRepository {
         routine: &Routine,
     ) -> impl Future<Output = Result<(), Self::Error>> + Send;
 
-    /// Every Routine of an Active Goal.
-    fn list_of_active_goals(
+    /// Every Routine with the status of its Goal, in creation order.
+    fn list_with_goal_status(
         &self,
-    ) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<Vec<(Routine, GoalStatus)>, Self::Error>> + Send;
 
     /// The Routines of every Goal under `aspiration`.
     fn list_for_aspiration(
@@ -882,6 +888,12 @@ pub trait TrackerEntryRepository {
         tracker: TrackerId,
         on: NaiveDate,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// The latest value of each Tracker on `until` or before, by Tracker id.
+    fn latest(
+        &self,
+        until: NaiveDate,
+    ) -> impl Future<Output = Result<Vec<TrackerEntry>, Self::Error>> + Send;
 
     /// Every value on a day in `days`, archived Trackers' included, by day,
     /// then Tracker id.

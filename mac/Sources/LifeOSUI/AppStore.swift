@@ -98,6 +98,7 @@ public final class AppStore {
     private(set) var life: LifeData?
     private(set) var pillars: PillarsAndPurpose?
     private(set) var completedReviews: Set<Day> = []
+    private(set) var trackerWeeks: TrackerWeeks?
     private(set) var knowledge: KnowledgeData?
     private var daySnapshot: DaySnapshot?
     private var weekSnapshot: WeekSnapshot?
@@ -333,15 +334,17 @@ public final class AppStore {
         case .addAction(let project): planAction(for: project)
         case .activate(let project):
             Task {
-                await change(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                let refusal = await change(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
                     try await repository.set(.active, of: project.id)
                 }
+                if refusal == nil { say("“\(project.title)” is active", canUndo: false) }
             }
         case .resume(let routine):
             Task {
-                await change(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                let refusal = await change(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
                     try await repository.set(.active, of: routine.id)
                 }
+                if refusal == nil { say("“\(routine.title)” is active", canUndo: false) }
             }
         case .setDays(let routine):
             closePanels()
@@ -386,9 +389,7 @@ public final class AppStore {
         case .neuroBit(let bit): open(bit)
         case .person(let person), .interaction(_, let person, _): open(person)
         case .action(let action):
-            guard let life else { return }
-            open(life.day(listing: action))
-            select(action.id)
+            open(action)
         case .reflection(let day):
             open(day)
             isEndOfDayOpen = true
@@ -397,6 +398,17 @@ public final class AppStore {
             openReview()
         case .annualReview(let year): go(.annualReview(year))
         }
+    }
+
+    /// Opens the day whose list has an Action, with it selected.
+    func open(_ action: SearchResult.FoundAction) {
+        guard let life else { return }
+        open(life.day(listing: action))
+        select(action.id)
+    }
+    /// What the server has of a Project beyond `life`: the Actions done long ago.
+    func actions(in project: RecordID<Project>) async -> Result<[Action], ServerRefusal> {
+        do { return .success(try await repository.actions(in: project)) } catch { return .failure(error) }
     }
 
     /// Selects an Action, and gives its list the keyboard.
@@ -508,7 +520,7 @@ public final class AppStore {
             try await repository.planRoutines(today: today)
             let life = try await repository.life(today: today, week: week)
             var day: DaySnapshot?, weekly: (open: WeekSnapshot, reviewed: WeekSnapshot)?, yearly: YearSnapshot?
-            var known: KnowledgeData?, purpose: PillarsAndPurpose?, reviews: Set<Day>?
+            var known: KnowledgeData?, purpose: PillarsAndPurpose?, reviews: Set<Day>?, weeks: TrackerWeeks?
             switch place {
             case .day(let date): day = try await repository.day(date, in: life)
             case .week(let monday):
@@ -519,7 +531,8 @@ public final class AppStore {
             case .duoCycle: if let cycle = life.duoCycle { reviews = try await repository.completedReviews(in: cycle) }
             case .overview: purpose = try await repository.pillars()
             case .topics, .topic, .neuroBits, .people, .remembrance: known = try await repository.knowledge()
-            case .trackers, .aspiration: break
+            case .trackers: weeks = try await repository.trackerWeeks(TrackerWeeks.mondays(of: life.duoCycle, today: today))
+            case .aspiration: break
             }
             // A newer load, or another screen, has taken over.
             guard mine == generation else { return }
@@ -531,6 +544,7 @@ public final class AppStore {
             if let known { show(known) }
             if let purpose { pillars = purpose }
             if let reviews { completedReviews = reviews }
+            if let weeks { trackerWeeks = weeks }
             (isUnreachable, loadFailure, failedPings) = (false, nil, 0)
             if isSearching { look() }
         } catch {

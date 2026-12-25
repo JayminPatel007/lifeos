@@ -12,8 +12,8 @@ struct DayLayout {
     /// The row of the list that is at `y`, headings included.
     static func row(at y: CGFloat) -> Int { Int((y / rowHeight).rounded(.down)) }
     static let cardHeight: CGFloat = 78
-    /// What a card with a Tracker is higher.
-    static let measureHeight: CGFloat = 20
+    /// What a card is higher for each line under it: a Project that is due, and what its Tracker says.
+    static let lineHeight: CGFloat = 20
     static let shortCardHeight: CGFloat = 52
     static let cardSpacing: CGFloat = 10
     static let cardsTop: CGFloat = 2
@@ -27,7 +27,9 @@ struct DayLayout {
 
     let curves: [Curve]
 
-    static func height(of card: DayPlan.GoalCard) -> CGFloat { cardHeight + (card.measure == nil ? 0 : measureHeight) }
+    static func height(of card: DayPlan.GoalCard) -> CGFloat {
+        cardHeight + CGFloat([card.due?.text, card.measure].count { $0 != nil }) * lineHeight
+    }
 
     /// `width` is the content width. The Action list takes what is over 1152.
     init(plan: DayPlan, alignment: Alignment, entry: DailyEntry, selection: RecordID<Action>?, width: CGFloat) {

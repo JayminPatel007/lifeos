@@ -33,7 +33,28 @@ extension GRPCRepository {
         let days = RecentTrackers.days(until: day)
         let reply = try await cycles.summarizeTrackers(
             .with { ($0.from, $0.to) = (days.lowerBound.iso, days.upperBound.iso) }, options: Self.options)
-        return RecentTrackers(until: day, summaries: try reply.trackers.map(TrackerSummary.init))
+        return RecentTrackers(
+            until: day, summaries: try reply.trackers.map(TrackerSummary.init),
+            latest: try reply.latest.compactMap { entry in
+                try TrackedValue(entry.value).map {
+                    RecentTrackers.Latest(tracker: try RecordID(wire: entry.trackerID), day: try Day(wire: entry.on), value: $0)
+                }
+            })
+    }
+
+    public func trackerWeeks(_ mondays: [Day]) async throws(ServerRefusal) -> TrackerWeeks {
+        try await ask {
+            try await withThrowingTaskGroup(of: (Day, [TrackerSummary]).self) { [cycles] group in
+                for monday in mondays {
+                    group.addTask {
+                        let reply = try await cycles.summarizeTrackers(
+                            .with { ($0.from, $0.to) = (monday.iso, monday.adding(6).iso) }, options: Self.options)
+                        return (monday, try reply.trackers.map(TrackerSummary.init))
+                    }
+                }
+                return TrackerWeeks(try await group.reduce(into: [:]) { $0[$1.0] = $1.1 })
+            }
+        }
     }
 
     private typealias Actions = (all: [Action], openSuccess: Set<RecordID<Action>>, lastDone: [Action])
@@ -131,6 +152,13 @@ extension GRPCRepository {
             return try await KnowledgeData(
                 neuroBits: bits.neurobits.map(NeuroBit.init), people: people.people.map { try Person($0.person) },
                 interactions: interactions.interactions.map(Interaction.init))
+        }
+    }
+
+    public func actions(in project: RecordID<Project>) async throws(ServerRefusal) -> [Action] {
+        try await ask {
+            try await focus.listProjectActions(.with { $0.projectID = project.text }, options: Self.options)
+                .actions.map(Action.init)
         }
     }
 

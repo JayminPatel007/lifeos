@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { dateOf, isoDate } from "../src/cli.ts";
 import { changedFields } from "../src/fields.ts";
-import { timeProblem, valueText, type Tracker } from "../src/lifeos.ts";
+import { timeProblem, valueText, type RoutineDays, type Tracker } from "../src/lifeos.ts";
 import { daysText, label } from "../src/words.ts";
 
 test("a word of the CLI reads as a label", () => {
@@ -12,9 +12,12 @@ test("a word of the CLI reads as a label", () => {
 });
 
 test("a Routine says when it comes", () => {
-  assert.equal(daysText(["mon", "fri"]), "Mon Fri");
-  assert.equal(daysText(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]), "Every day");
-  assert.equal(daysText([]), "Added by hand");
+  const byWeek = (days: RoutineDays["days"]) => daysText({ days, month_day: null });
+  assert.equal(byWeek(["mon", "fri"]), "Mon Fri");
+  assert.equal(byWeek(["mon", "tue", "wed", "thu", "fri", "sat", "sun"]), "Every day");
+  assert.equal(byWeek([]), "Added by hand");
+  assert.equal(daysText({ days: [], month_day: 1 }), "Every month, day 1");
+  assert.equal(daysText({ days: [], month_day: 31 }), "Every month, last day");
 });
 
 test("a value reads as its kind says, and keeps its exact text", () => {

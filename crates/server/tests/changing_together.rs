@@ -90,6 +90,7 @@ impl Rig {
             goal_id: goal,
             title: title.into(),
             weekdays: vec![],
+            month_day: None,
         };
         self.alignment.create_routine(request).await.unwrap();
         let mut ids = Vec::new();

@@ -265,7 +265,7 @@ extension GRPCRepository {
                 }, options: Self.options)
         }
         if !goal.topics.isEmpty { try await setTopics(goal.topics, of: goal.id) }
-        if goal.tracker != nil { try await measure(goal.id, by: goal.tracker) }
+        if goal.tracker != nil { try await saveMeasure(of: goal) }
     }
 
     public func save(_ goal: Goal) async throws(ServerRefusal) {
@@ -277,15 +277,16 @@ extension GRPCRepository {
                 }, options: Self.options)
         }
         try await setTopics(goal.topics, of: goal.id)
-        try await measure(goal.id, by: goal.tracker)
+        try await saveMeasure(of: goal)
     }
 
-    private func measure(_ goal: RecordID<Goal>, by tracker: RecordID<Tracker>?) async throws(ServerRefusal) {
+    private func saveMeasure(of goal: Goal) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.setGoalTracker(
                 .with {
-                    $0.goalID = goal.text
-                    if let tracker { $0.trackerID = tracker.text }
+                    $0.goalID = goal.id.text
+                    if let tracker = goal.tracker { $0.trackerID = tracker.text }
+                    if let number = goal.numberToReach { $0.numberToReach = number }
                 }, options: Self.options)
         }
     }
@@ -313,7 +314,9 @@ extension GRPCRepository {
             _ = try await alignment.createRoutine(
                 .with {
                     ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title)
-                    $0.weekdays = routine.days.isoNumbers.map(UInt32.init)
+                    let days = routine.days.fields
+                    $0.weekdays = days.weekdays
+                    if let day = days.monthDay { $0.monthDay = day }
                 }, options: Self.options)
         }
     }
@@ -323,7 +326,9 @@ extension GRPCRepository {
             _ = try await alignment.editRoutine(
                 .with {
                     ($0.routineID, $0.title) = (routine.id.text, routine.title)
-                    $0.weekdays = routine.days.isoNumbers.map(UInt32.init)
+                    let days = routine.days.fields
+                    $0.weekdays = days.weekdays
+                    if let day = days.monthDay { $0.monthDay = day }
                 }, options: Self.options)
         }
     }

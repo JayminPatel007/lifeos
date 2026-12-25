@@ -125,13 +125,13 @@ impl TrackerRpcs {
         req: pb::SummarizeTrackersRequest,
     ) -> Result<pb::SummarizeTrackersResponse, Status> {
         let days = parse_days(&req.from, &req.to)?;
-        let summaries = self
-            .zone
-            .summaries(days)
-            .await
-            .map_err(|e| status(e, "id"))?;
+        let latest = self.zone.latest(*days.end()).await;
+        let latest = latest.map_err(|e| status(e, "id"))?;
+        let summaries = self.zone.summaries(days).await;
+        let summaries = summaries.map_err(|e| status(e, "id"))?;
         Ok(pb::SummarizeTrackersResponse {
             trackers: summaries.iter().map(summary_to_proto).collect(),
+            latest: latest.iter().map(entry_to_proto).collect(),
         })
     }
 }

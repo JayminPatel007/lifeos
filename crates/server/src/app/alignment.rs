@@ -1,10 +1,10 @@
 use chrono::NaiveDate;
 use domain::{
-    AspirationDashboard, BranchRepository, ChildInsert, DropError, Dropped, Goal, GoalError,
-    GoalId, GoalRepository, GoalStatus, LifeAspiration, LifeAspirationId, LifeAspirationRepository,
-    PillarText, PillarsAndPurpose, PillarsError, PillarsRepository, Project, ProjectError,
-    ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId, RoutineRepository,
-    RoutineStatus, Title, TrackerId, Weekdays,
+    AspirationDashboard, BranchRepository, ChildInsert, Decimal, DropError, Dropped, Goal,
+    GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalRepository, GoalStatus, LifeAspiration,
+    LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose, PillarsError,
+    PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository, ProjectStatus, Routine,
+    RoutineDays, RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId, TrackerRepository,
 };
 use uuid::Uuid;
 
@@ -13,13 +13,14 @@ use crate::app::focus::SAVE_ATTEMPTS;
 const KEPT_CHANGING: &str = "something kept changing while the drop was saved";
 
 /// The Alignment Zone use cases. Callers pass already-parsed domain values.
-pub struct AlignmentZone<A, G, P, L, R, B> {
+pub struct AlignmentZone<A, G, P, L, R, B, T> {
     aspirations: A,
     goals: G,
     projects: P,
     pillars: L,
     routines: R,
     branches: B,
+    trackers: T,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -39,6 +40,8 @@ pub enum AlignmentError {
     #[error(transparent)]
     Goal(#[from] GoalError),
     #[error(transparent)]
+    Measure(#[from] GoalMeasureError),
+    #[error(transparent)]
     Project(#[from] ProjectError),
     #[error(transparent)]
     Drop(#[from] DropError),
@@ -50,7 +53,7 @@ pub enum AlignmentError {
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<A, G, P, L, R, B> AlignmentZone<A, G, P, L, R, B>
+impl<A, G, P, L, R, B, T> AlignmentZone<A, G, P, L, R, B, T>
 where
     A: LifeAspirationRepository,
     G: GoalRepository,
@@ -58,6 +61,7 @@ where
     L: PillarsRepository,
     R: RoutineRepository,
     B: BranchRepository,
+    T: TrackerRepository,
 {
     pub fn new(
         aspirations: A,
@@ -66,6 +70,7 @@ where
         pillars: L,
         routines: R,
         branches: B,
+        trackers: T,
     ) -> Self {
         AlignmentZone {
             aspirations,
@@ -74,6 +79,7 @@ where
             pillars,
             routines,
             branches,
+            trackers,
         }
     }
 
@@ -176,11 +182,12 @@ where
         }
     }
 
-    /// Names the Tracker that measures the Goal, or none. The last write wins.
-    pub async fn set_goal_tracker(
+    /// Names the Tracker that measures the Goal with the number to reach, if
+    /// any, or none. The last write wins.
+    pub async fn set_goal_measure(
         &self,
         id: GoalId,
-        tracker: Option<TrackerId>,
+        measure: Option<(TrackerId, Option<Decimal>)>,
     ) -> Result<Goal, AlignmentError> {
         let mut goal = self
             .goals
@@ -188,10 +195,20 @@ where
             .await
             .map_err(storage)?
             .ok_or(AlignmentError::GoalNotFound(id))?;
-        goal.measure_by(tracker);
-        let is_stored = self.goals.save_tracker(&goal).await.map_err(storage)?;
-        match tracker {
-            Some(tracker) if !is_stored => Err(AlignmentError::TrackerNotFound(tracker)),
+        let measure = match measure {
+            Some((tracker, reach)) => {
+                let lineup = self.trackers.lineup().await.map_err(storage)?;
+                let tracker = lineup
+                    .get(tracker)
+                    .ok_or(AlignmentError::TrackerNotFound(tracker))?;
+                Some(GoalMeasure::new(tracker, reach)?)
+            }
+            None => None,
+        };
+        goal.measure_by(measure);
+        let is_stored = self.goals.save_measure(&goal).await.map_err(storage)?;
+        match measure {
+            Some(measure) if !is_stored => Err(AlignmentError::TrackerNotFound(measure.tracker())),
             _ => Ok(goal),
         }
     }
@@ -391,9 +408,9 @@ where
         id: RoutineId,
         goal: GoalId,
         title: Title,
-        weekdays: Weekdays,
+        days: RoutineDays,
     ) -> Result<Routine, AlignmentError> {
-        let routine = Routine::create(id, goal, title, weekdays);
+        let routine = Routine::create(id, goal, title, days);
         match self.routines.insert(&routine).await.map_err(storage)? {
             ChildInsert::Stored => Ok(routine),
             ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
@@ -411,7 +428,7 @@ where
         &self,
         id: RoutineId,
         title: Title,
-        weekdays: Weekdays,
+        days: RoutineDays,
     ) -> Result<Routine, AlignmentError> {
         let mut routine = self
             .routines
@@ -419,7 +436,7 @@ where
             .await
             .map_err(storage)?
             .ok_or(AlignmentError::RoutineNotFound(id))?;
-        routine.edit(title, weekdays);
+        routine.edit(title, days);
         self.routines
             .save_details(&routine)
             .await

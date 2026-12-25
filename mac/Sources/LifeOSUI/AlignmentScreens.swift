@@ -389,8 +389,8 @@ struct AspirationScreen: View {
                 guard !project.isOver else { continue }
                 let isLate = project.isActive && project.target < life.today
                 let end = calendar.x(max(project.target, life.today))
-                let planned = life.open(in: project).filter { $0.doDate >= life.today }
-                if project.isActive, life.open(in: project).isEmpty {
+                let work = life.work(in: project), planned = work.ahead.filter { $0.doDate >= life.today }
+                if project.isActive, work.isEmpty {
                     context.line(438, today, y: y, color)
                     var path = Path()
                     path.move(to: CGPoint(x: today + 8, y: y))
@@ -559,27 +559,32 @@ struct AspirationScreen: View {
                 let width = Fonts.width(date, 12.5)
                 // Left of its tick where the Goal's tick, or the edge, is too close.
                 let isLeft = (goalX > end && goalX - end < width + 10) || end + 5 + width > calendar.width
-                let open = life.open(in: project), planned = open.filter { $0.doDate >= life.today }
+                let work = life.work(in: project), rest = work.rest(isShort: true)
+                let planned = work.ahead.filter { $0.doDate >= life.today }
                 let start = planned.last.map { calendar.x($0.doDate) + 10 } ?? today + 14
                 let before = (isLeft ? end - width - 12 : end) - start - 8
                 // With no room before the tick, as when it is late, the date follows the next Action.
-                let follows = isLate || before < 70, text = isLate ? late(project.target, life.today) : date
+                let follows = isLate || before < 54 + Fonts.width(rest.more + rest.overdue, 12.5), text = isLate ? late(project.target, life.today) : date
                 let x = follows ? min(max(start, end + 8), calendar.width - Fonts.width(text, 12.5) - 144) : start
                 HStack(spacing: 0) {
                     if !project.isActive {
                         Text(project.status.name).foregroundStyle(theme.text3).patch(theme.panel)
-                    } else if open.isEmpty {
+                    } else if work.isEmpty {
                         HStack(spacing: 8) {
                             Text("No next Action").type(13.5).foregroundStyle(theme.attention)
                             TextButton(title: "Add one", name: "Add an Action to \(project.title)") {
                                 store.planAction(for: project)
                             }
                         }.fixedSize().patch(theme.panel)
-                    } else if let first = planned.first ?? open.first {
+                    } else if let first = work.next {
                         HStack(spacing: 4) {
                             Text(first.title.text).lineLimit(1).truncationMode(.tail)
                                 .foregroundStyle(first.isOverdue(on: life.today) ? theme.attention : theme.text)
-                            if open.count > 1 { Text("+\(open.count - 1)").foregroundStyle(theme.text3).fixedSize() }
+                            if !(rest.more + rest.overdue).isEmpty {
+                                MenuButton(name: "\(rest.more)\(rest.overdue), show the Actions of \(project.title)") { store.show(.actions(project.id), under: $0) } label: {
+                                    RestOfWork(work: work, isShort: true).frame(height: 24).contentShape(.rect)
+                                }
+                            }
                         }
                         .help(first.title.text).patch(theme.panel)
                     }
@@ -678,7 +683,13 @@ struct AspirationScreen: View {
                                 }
                             }
                         }, id: project.id.uuid
-                    ) { more(.project(project.id), project.title, topicsOf: nil) }
+                    ) {
+                        MenuButton(name: "Actions of \(project.title)") { store.show(.actions(project.id), under: $0) } label: {
+                            Text("Actions").type(12.5, 600).padding(.horizontal, 10).frame(height: 28)
+                                .background(theme.raised, in: .rect(cornerRadius: 6))
+                        }
+                        more(.project(project.id), project.title, topicsOf: nil)
+                    }
                 }
             case .routine(let id):
                 if let routine = life.alignment.routines.first(where: { $0.id == id }) {
@@ -686,9 +697,9 @@ struct AspirationScreen: View {
                         routine.title,
                         [
                             "Routine", routineState(life.state(of: routine)),
-                            routine.days.isEmpty ? "added by hand" : routine.days.summary,
+                            routine.days.summary,
                         ].joined(separator: ", "),
-                        [lastDone(life.lastDone(of: routine), life, named: false)],
+                        [lastDone(life.lastDone(of: routine), life, named: false), life.timesDone(routine)],
                         [
                             Verb(title: "Edit") {
                                 guard let goal = life.alignment.goal(routine.goal) else { return }
@@ -751,7 +762,8 @@ struct AspirationScreen: View {
         HStack(spacing: 6) {
             if store.saving.contains(id) { Text("Saving…").foregroundStyle(theme.text2) } else {
                 ForEach(verbs, id: \.title) { verb in
-                    TextButton(title: verb.title, size: .footer, name: "\(verb.title), \(title)", action: verb.run)
+                    TextButton(title: verb.title, size: .footer, name: "\(verb.title), \(title)", mostWidth: 180, action: verb.run)
+                        .help(Fonts.width(verb.title, 12.5, 600) > 180 ? verb.title : "")
                 }
             }
             more()

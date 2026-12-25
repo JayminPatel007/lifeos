@@ -1,6 +1,8 @@
 use chrono::NaiveDate;
 
-use crate::{Action, ActionId, ActionLink, GoalId, Priority, RoutineId, Title, Weekdays};
+use crate::{
+    Action, ActionId, ActionLink, GoalId, GoalStatus, Priority, RoutineDays, RoutineId, Title,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RoutineStatus {
@@ -21,14 +23,14 @@ pub struct Routine {
     goal: GoalId,
     title: Title,
     status: RoutineStatus,
-    weekdays: Weekdays,
-    /// The last day the Routine put itself on the list.
+    days: RoutineDays,
+    /// The last day that is done with: it came, or it was passed over.
     planned_through: Option<NaiveDate>,
 }
 
 impl Routine {
-    pub fn create(id: RoutineId, goal: GoalId, title: Title, weekdays: Weekdays) -> Self {
-        Self::restore(id, goal, title, RoutineStatus::Active, weekdays, None)
+    pub fn create(id: RoutineId, goal: GoalId, title: Title, days: RoutineDays) -> Self {
+        Self::restore(id, goal, title, RoutineStatus::Active, days, None)
     }
 
     pub fn restore(
@@ -36,7 +38,7 @@ impl Routine {
         goal: GoalId,
         title: Title,
         status: RoutineStatus,
-        weekdays: Weekdays,
+        days: RoutineDays,
         planned_through: Option<NaiveDate>,
     ) -> Self {
         Self {
@@ -44,7 +46,7 @@ impl Routine {
             goal,
             title,
             status,
-            weekdays,
+            days,
             planned_through,
         }
     }
@@ -67,8 +69,8 @@ impl Routine {
 
     /// The days it puts itself on the day's list. With none, each Action is
     /// added by hand.
-    pub fn weekdays(&self) -> Weekdays {
-        self.weekdays
+    pub fn days(&self) -> RoutineDays {
+        self.days
     }
 
     pub fn planned_through(&self) -> Option<NaiveDate> {
@@ -82,25 +84,36 @@ impl Routine {
         self.id == other.id
             && self.goal == other.goal
             && self.title == other.title
-            && self.weekdays == other.weekdays
+            && self.days == other.days
     }
 
     /// Changes what the coming Actions are called and the days they come on.
     /// Actions that are already on a list stay as they are.
-    pub fn edit(&mut self, title: Title, weekdays: Weekdays) {
+    pub fn edit(&mut self, title: Title, days: RoutineDays) {
         self.title = title;
-        self.weekdays = weekdays;
+        self.days = days;
     }
 
     /// The Action to put on the list of `today`, once per day: moving that
-    /// Action to another day, or dropping it, does not bring it back. A day that passed
-    /// without a call is skipped, so missed days never pile up.
-    pub fn plan(&mut self, id: ActionId, today: NaiveDate) -> Option<Action> {
-        let is_planned = self.planned_through.is_some_and(|day| day >= today);
-        if is_planned || !self.weekdays.include(today) {
+    /// Action to another day, or dropping it, does not bring it back. A day of
+    /// the month that passed without a call is caught up with, on its own
+    /// date. A day of the week is skipped, so missed ones never pile up.
+    ///
+    /// Call it for every Routine, also one that brings nothing because it is
+    /// Paused or `goal` is not Active. The days until then are passed over, and
+    /// do not come once it is Active again.
+    pub fn plan(&mut self, id: ActionId, goal: GoalStatus, today: NaiveDate) -> Option<Action> {
+        if self.planned_through.is_some_and(|day| day >= today) {
             return None;
         }
-        let action = self.action_for(id, today, Priority::P2).ok()?;
+        // Today stays open, for an edit or a start that makes it come today.
+        let yesterday = today.pred_opt()?;
+        let planned = self.planned_through.replace(yesterday).unwrap_or(yesterday);
+        if goal != GoalStatus::Active {
+            return None;
+        }
+        let day = self.days.due(planned, today)?;
+        let action = self.action_for(id, day, Priority::P2).ok()?;
         self.planned_through = Some(today);
         Some(action)
     }

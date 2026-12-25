@@ -1,6 +1,6 @@
 use chrono::NaiveDate;
 
-use crate::{GoalId, LifeAspirationId, Title, TopicSet, TrackerId};
+use crate::{Decimal, GoalId, LifeAspirationId, Title, TopicSet, Tracker, TrackerId, TrackerKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GoalStatus {
@@ -44,6 +44,52 @@ pub enum GoalError {
     NeverDropped(GoalStatus),
 }
 
+/// What measures a Goal: a Tracker, and perhaps the number it has to reach,
+/// such as 20 of the Tracker "Beta users". Its latest value counts toward it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GoalMeasure {
+    tracker: TrackerId,
+    reach: Option<Decimal>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum GoalMeasureError {
+    #[error("only a Number Tracker can have a number to reach")]
+    NotANumber,
+    #[error("this Tracker allows {allowed} decimal places")]
+    TooManyDecimals { allowed: u8 },
+}
+
+impl GoalMeasure {
+    /// A Tracker never changes its kind, so this holds for good.
+    pub fn new(tracker: &Tracker, reach: Option<Decimal>) -> Result<Self, GoalMeasureError> {
+        match (tracker.kind(), reach) {
+            (TrackerKind::Number { decimals, .. }, Some(reach))
+                if reach.places() > decimals.get() =>
+            {
+                Err(GoalMeasureError::TooManyDecimals {
+                    allowed: decimals.get(),
+                })
+            }
+            (TrackerKind::Scale | TrackerKind::YesNo, Some(_)) => Err(GoalMeasureError::NotANumber),
+            _ => Ok(Self::restore(tracker.id(), reach)),
+        }
+    }
+
+    /// For storage, which holds only what `new` made.
+    pub fn restore(tracker: TrackerId, reach: Option<Decimal>) -> Self {
+        Self { tracker, reach }
+    }
+
+    pub fn tracker(&self) -> TrackerId {
+        self.tracker
+    }
+
+    pub fn reach(&self) -> Option<Decimal> {
+        self.reach
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Goal {
     id: GoalId,
@@ -53,7 +99,7 @@ pub struct Goal {
     status: GoalStatus,
     topics: TopicSet,
     created_on: NaiveDate,
-    tracker: Option<TrackerId>,
+    measure: Option<GoalMeasure>,
 }
 
 impl Goal {
@@ -86,7 +132,7 @@ impl Goal {
         status: GoalStatus,
         topics: TopicSet,
         created_on: NaiveDate,
-        tracker: Option<TrackerId>,
+        measure: Option<GoalMeasure>,
     ) -> Self {
         Self {
             id,
@@ -96,7 +142,7 @@ impl Goal {
             status,
             topics,
             created_on,
-            tracker,
+            measure,
         }
     }
 
@@ -128,9 +174,9 @@ impl Goal {
         self.created_on
     }
 
-    /// The Tracker that measures the Goal, if it names one.
-    pub fn tracker(&self) -> Option<TrackerId> {
-        self.tracker
+    /// What measures the Goal, if it names a Tracker.
+    pub fn measure(&self) -> Option<GoalMeasure> {
+        self.measure
     }
 
     /// True when `other` carries the id, aspiration, title and target that
@@ -181,8 +227,8 @@ impl Goal {
         self.topics = topics;
     }
 
-    /// Names the Tracker that measures the Goal, or none, whatever the status.
-    pub fn measure_by(&mut self, tracker: Option<TrackerId>) {
-        self.tracker = tracker;
+    /// Names what measures the Goal, or nothing, whatever the status.
+    pub fn measure_by(&mut self, measure: Option<GoalMeasure>) {
+        self.measure = measure;
     }
 }

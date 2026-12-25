@@ -23,7 +23,7 @@ extension Scenario {
         let app = try open()
         func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
         let sleep = "Sleep 7.5 hours on average", lasts = "Health that lasts"
-        let average = "Sleep 7.0 h on average in the last 4 weeks"
+        let average = "Sleep 7.0 h, average of 19 days in the last 4 weeks"
 
         print("the cards of a day")
         try app.see("\(sleep), \(lasts), Nothing today, last done Wed, 62 days to target, \(average)")
@@ -36,7 +36,7 @@ extension Scenario {
         try app.see("\(sleep), \(lasts), Nothing this day, 61 days to target, \(average)")
         try app.press("Back to today")
         try app.press("Day before")
-        try app.see("\(sleep), \(lasts), 1 done, 63 days to target, Sleep 6.9 h on average in the 4 weeks to 27 Jan")
+        try app.see("\(sleep), \(lasts), 1 done, 63 days to target, Sleep 6.9 h, average of 18 days in the 4 weeks to 27 Jan")
         try shoot(app, "goals-past-day")
         try app.press("Back to today")
 
@@ -64,8 +64,11 @@ extension Scenario {
         try shoot(app, "goals-page")
         try app.press("Routine Morning run")
         try app.see("Last done today")
+        try app.see("Done once in the last 4 weeks")
+        try shoot(app, "goals-routine-times")
         try app.press("Routine Strength session")
         try app.see("Nothing done yet")
+        try check(!app.isShowing("Done once in the last 4 weeks"), "no count for a Routine that was never done")
         try app.press("A home people visit, 2 to fix")
         try app.press("Project Build a shelf")
         try app.see("Last done Sat 12 Sep, Buy the planks")
@@ -93,7 +96,7 @@ extension Scenario {
         try shoot(app, "goals-form")
         try app.press("Create")
         try app.see("Goal, Not started, target 31 Aug")
-        try app.see("Energy 3.3 of 5 on average in the last 4 weeks")
+        try app.see("Energy 3.3 of 5, average of 19 days in the last 4 weeks")
         try app.press("Add a Project or Routine to Speak Spanish with Lucia")
         try app.press("New Routine")
         try app.type("Spanish lesson", into: "Title")
@@ -143,6 +146,72 @@ extension Scenario {
         try app.see("25–31 January")
         let week = goals.compactMap { goal in app.names().firstIndex { $0.contains(goal) } }
         try check(week.count == 4 && week == week.sorted(), "Week to have that order")
+
+        print("one count of what is left to do")
+        let beta = "Open Fieldnote to customers"
+        try app.press("DuoCycle")
+        try app.see("Nothing planned after 29 Jan")
+        try app.see("and 2 more, 1 overdue")
+        try shoot(app, "goals-duocycle-count")
+        try app.press("Alignment Zone")
+        try app.press("Work I would show my kids")
+        let count = "+2, 1 overdue, show the Actions of Open the beta"
+        try app.see(count)
+        try shoot(app, "goals-project-count")
+
+        print("the Actions of a Project")
+        try app.press(count)
+        try app.see("To do")
+        try app.see("Done")
+        try shoot(app, "goals-project-actions")
+        try app.press("Show Finish the pricing page draft")
+        try app.see("End of day")
+        try app.press("Alignment Zone")
+        try app.press("Work I would show my kids")
+        try app.press("Week")
+
+        print("a Goal that counts toward a number")
+        let users = Tracker(name: "Beta users", kind: .number(unit: "", decimals: 0))
+        try await repository.define(users)
+        try await repository.record(.number("8"), for: users.id, on: today.adding(-2), today: today)
+        try app.press("Alignment Zone")
+        try app.press("Work I would show my kids")
+        try app.press("Edit, \(beta)")
+        try app.press("Tracker")
+        try app.press("Beta users")
+        try app.type("2.5", into: "Number to reach")
+        try app.see("Whole numbers only")
+        try app.type("20", into: "Number to reach")
+        try shoot(app, "goals-number-form")
+        try app.press("Save")
+        try app.see("Beta users, 8 of 20 on 26 Jan")
+        try await stored("the number to reach") { try await goal(beta)?.numberToReach == "20" }
+        try app.press("DuoCycle")
+        try app.see("8 of 20 on 26 Jan")
+        try shoot(app, "goals-number-duocycle")
+
+        print("a Project that is due in two days")
+        let savings = try await goal("Six months of savings")!
+        let tax = Project(id: RecordID(), goal: savings.id, title: "File the tax return", target: today.adding(2), status: .planned)
+        try await repository.create(tax)
+        try await repository.set(.active, of: tax.id)
+        try app.press("Day")
+        try app.see("Six months of savings, Money without worry, 3 today, 306 days to target, File the tax return, 2 days left")
+        try app.see("\(beta), Work I would show my kids, 2 today, 1 overdue, 120 days to target, Beta users, 8 of 20 on 26 Jan")
+        try shoot(app, "goals-project-due")
+        try await repository.set(.completed, of: tax.id)
+        try app.press("Week")
+
+        print("a week with a Goal that is over")
+        try app.see("\(beta), 7 done")
+        try app.press("Alignment Zone")
+        try app.press("Work I would show my kids")
+        try app.press("Complete, \(beta)")
+        try await stored("the Goal as completed") { try await goal(beta)?.status == .completed }
+        try app.press("Week")
+        try app.see("\(beta), Completed, 7 done")
+        try app.see("Finish the pricing page draft, planned for Thursday, 28 January")
+        try shoot(app, "goals-week-completed")
 
         print("Pillars that look like what they are")
         try app.press("Alignment Zone")

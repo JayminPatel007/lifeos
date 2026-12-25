@@ -21,6 +21,9 @@ service AlignmentService {
   rpc EditGoal(EditGoalRequest) returns (EditGoalResponse);
   // Names the Tracker that measures a Goal, whatever its status, or names
   // none when `tracker_id` is unset. An archived Tracker can be named too.
+  // Each call replaces the number to reach, and an unset one clears it.
+  // INVALID_ARGUMENT for a number without a Tracker, of a Tracker that is not
+  // a Number, or with more decimal places than the Tracker's values have.
   // Repeating it succeeds and changes nothing. NOT_FOUND when the Goal or
   // the Tracker is not stored.
   rpc SetGoalTracker(SetGoalTrackerRequest) returns (SetGoalTrackerResponse);
@@ -131,6 +134,9 @@ message Goal {
   string created_on = 7;
   // The Tracker that measures the Goal. Unset for none.
   optional string tracker_id = 8;
+  // What the Tracker's latest value counts toward, as exact decimal text such
+  // as "20". Unset for none.
+  optional string number_to_reach = 9;
 }
 
 message Project {
@@ -180,6 +186,7 @@ message EditGoalResponse {
 message SetGoalTrackerRequest {
   string goal_id = 1;
   optional string tracker_id = 2;
+  optional string number_to_reach = 3;
 }
 
 message SetGoalTrackerResponse {
@@ -362,8 +369,12 @@ message Routine {
   string title = 3;
   RoutineStatus status = 4;
   // The days of the week it puts itself on the day's list, 1 for Monday to
-  // 7 for Sunday, in order. With none, each Action is added by hand.
+  // 7 for Sunday, in order. With none, and no `month_day`, each Action is
+  // added by hand.
   repeated uint32 weekdays = 5;
+  // The day of every month it does so instead, 1 to 31. In a month without
+  // that day, it is the last one, so 31 is the last day of every month.
+  optional uint32 month_day = 6;
 }
 
 message CreateRoutineRequest {
@@ -372,6 +383,8 @@ message CreateRoutineRequest {
   string title = 3;
   // As in Routine, in any order.
   repeated uint32 weekdays = 4;
+  // As in Routine. INVALID_ARGUMENT together with `weekdays`.
+  optional uint32 month_day = 5;
 }
 
 message CreateRoutineResponse {
@@ -383,6 +396,9 @@ message EditRoutineRequest {
   string title = 2;
   // As in Routine, in any order.
   repeated uint32 weekdays = 3;
+  // As in Routine. INVALID_ARGUMENT together with `weekdays`. When both are
+  // unset, the Routine comes on no day by itself.
+  optional uint32 month_day = 4;
 }
 
 message EditRoutineResponse {

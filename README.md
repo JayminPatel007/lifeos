@@ -145,12 +145,12 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet |
 | `lifeos goal edit <id> --target 2027-07-31` | Changes a Goal's title, target, or Life Aspiration |
 | `lifeos goal status <id> active` | Starts, completes, drops, or reopens a Goal. `dropped` also drops its Projects that are not completed, and its open Actions |
-| `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it, or none with `--no-tracker` |
-| `lifeos project list` | Lists the Projects of every status, or some with `--goal` and `--status`. `show <id>` has one |
+| `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it, or none with `--no-tracker`. `--reach 20` sets the number to reach |
+| `lifeos project list` | Lists the Projects of every status, or some with `--goal` and `--status`. `show <id>` has one, with every Action it has had |
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
 | `lifeos project status <id> active` | Starts, holds, completes, drops, or reopens a Project. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists the Routines. `show <id>` has one |
-| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `edit <id>` changes its title or days |
+| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead. `edit <id>` changes its title or days |
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
 | `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |
 | `lifeos day show` | Shows a day's success Actions and its reflection |

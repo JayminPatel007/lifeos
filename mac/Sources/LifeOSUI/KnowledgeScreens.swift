@@ -575,10 +575,12 @@ private struct ListRow<Trailing: View>: View {
 }
 
 /// An Action under what it is about, 32 high.
-private struct ActionLine: View {
+struct ActionLine: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let action: Action
+    /// What a click on its title does, if anything.
+    var open: (() -> Void)?
     var body: some View {
         HStack(spacing: 11) {
             if action.isDone {
@@ -588,13 +590,16 @@ private struct ActionLine: View {
                     name: "Complete \(action.title.text)", isOn: false, isSaving: store.saving.contains(action.id.uuid)
                 ) { Task { await store.toggleDone(action) } }.disabled(store.isUnreachable)
             }
-            Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
-                .foregroundStyle(action.isDone ? theme.text2 : theme.text).lineLimit(1).truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if let open { PlainButton("Show \(action.title.text)", action: open) { title }.help(action.title.text) } else { title }
             let day = action.completedOn ?? action.doDate
             Text(action.isWaiting ? "Waiting" : day == store.today && !action.isDone ? "Today" : day.short(today: store.today)).type(12.5)
                 .foregroundStyle(action.isOverdue(on: store.today) ? theme.attention : theme.text2)
         }.frame(height: 32)
+    }
+    private var title: some View {
+        Text(action.title.text).type(13.5, action.isDone ? 400 : 500)
+            .foregroundStyle(action.isDone ? theme.text2 : theme.text).lineLimit(1).truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
     }
 }
 

@@ -62,6 +62,7 @@ public struct Tracker: Identifiable, Equatable, Sendable {
             .map { "Another Tracker is named \($0.name)." }
     }
 
+    public var isNumber: Bool { if case .number = kind { true } else { false } }
     public var kindName: String {
         switch kind {
         case .number: "Number"
@@ -151,25 +152,86 @@ public struct TrackerSummary: Equatable, Sendable {
 /// Whole weeks, so that each weekday counts the same.
 public struct RecentTrackers: Equatable, Sendable {
     public static let weeks = 4
+    /// The last value of a Tracker, however long ago.
+    public struct Latest: Equatable, Sendable {
+        public let tracker: RecordID<Tracker>
+        public let day: Day
+        public let value: TrackedValue
+        public init(tracker: RecordID<Tracker>, day: Day, value: TrackedValue) {
+            (self.tracker, self.day, self.value) = (tracker, day, value)
+        }
+    }
     public let until: Day
     private let summaries: [TrackerSummary]
-    public init(until: Day, summaries: [TrackerSummary]) { (self.until, self.summaries) = (until, summaries) }
+    /// By `until`.
+    private let latest: [Latest]
+    public init(until: Day, summaries: [TrackerSummary], latest: [Latest] = []) {
+        (self.until, self.summaries, self.latest) = (until, summaries, latest)
+    }
 
     public static func days(until day: Day) -> ClosedRange<Day> { day.adding(1 - weeks * 7)...day }
 
-    /// "Sleep 7.0 h on average in the last 4 weeks", "Energy 3.3 of 5 on average in …",
-    /// or "Ran 12 of 20 days in …"
+    /// "8 of 20", with the day unless it is `until`, such as "8 of 20 on 12 Jan". Before the first value, "20 to reach".
+    func progress(of tracker: Tracker, to reach: String, today: Day) -> String {
+        guard let last = latest.first(where: { $0.tracker == tracker.id }), case .number(let number) = last.value else {
+            return "\(tracker.text(ofNumber: reach)) to reach"
+        }
+        let when = last.day == until ? "" : " on \(last.day.short(today: today))"
+        return "\(tracker.padded(number)) of \(tracker.text(ofNumber: reach))\(when)"
+    }
+
+    /// "Sleep 7.0 h, average of 25 days in the last 4 weeks", "Energy 3.3 of 5, average of …",
+    /// or "Ran 12 of 20 days in …". The days say how much the figure tells.
     func text(for tracker: Tracker, today: Day) -> String {
         let period = until == today ? "in the last \(Self.weeks) weeks" : "in the \(Self.weeks) weeks to \(until.short(today: today))"
         let name = tracker.isArchived ? "\(tracker.name), archived," : tracker.name
         guard let summary = summaries.first(where: { $0.tracker == tracker.id }), summary.daysRecorded > 0 else {
             return "\(tracker.name), \(tracker.isArchived ? "archived, " : "")nothing recorded \(period)"
         }
-        let figure = summary.text(for: tracker)
+        let figure = summary.text(for: tracker), count = summary.daysRecorded, days = count == 1 ? "day" : "days"
+        let from = count == 1 ? "from 1 day" : "average of \(count) days"
         return switch tracker.kind {
-        case .number: "\(name) \(figure) on average \(period)"
-        case .scale: "\(name) \(figure) of 5 on average \(period)"
-        case .yesNo: "\(name) \(figure) day\(summary.daysRecorded == 1 ? "" : "s") \(period)"
+        case .number: "\(name) \(figure), \(from) \(period)"
+        case .scale: "\(name) \(figure) of 5, \(from) \(period)"
+        case .yesNo: "\(name) \(figure) \(days) \(period)"
         }
+    }
+}
+
+/// Every Tracker week by week: is it getting better?
+public struct TrackerWeeks: Equatable, Sendable {
+    public struct Row: Identifiable, Equatable, Sendable {
+        public var id: RecordID<Tracker> { tracker.id }
+        public let tracker: Tracker
+        /// One per week, such as "6.9", "3.0", or "3 of 5". Empty for a week with no value.
+        public let figures: [String]
+        /// "Sleep, week of 4 Jan 6.9 h, …"
+        public let words: String
+    }
+    public let mondays: [Day]
+    private let summaries: [Day: [TrackerSummary]]
+    public init(_ summaries: [Day: [TrackerSummary]]) { (mondays, self.summaries) = (summaries.keys.sorted(), summaries) }
+
+    /// The weeks of the DuoCycle that have begun, or the last eight without one.
+    public static func mondays(of cycle: DuoCycle?, today: Day) -> [Day] {
+        guard let cycle else { return (0..<DuoCycle.weeks).reversed().map { today.monday.adding($0 * -7) } }
+        return cycle.weekStarts.filter { $0 <= today }
+    }
+
+    /// The Trackers with a value in one of the weeks, in the order of `trackers`.
+    public func rows(_ trackers: [Tracker]) -> [Row] {
+        trackers.compactMap { tracker in
+            let weeks = mondays.map { monday in summaries[monday]?.first { $0.tracker == tracker.id && $0.daysRecorded > 0 } }
+            guard weeks.contains(where: { $0 != nil }) else { return nil }
+            let words = zip(mondays, weeks).compactMap { monday, week in week.map { "week of \(monday.short) \($0.text(for: tracker))" } }
+            return Row(
+                tracker: tracker, figures: weeks.map { $0.map { Self.figure($0, tracker) } ?? "" },
+                words: ([tracker.name] + words).joined(separator: ", "))
+        }
+    }
+    /// Without the unit, and with as many decimal places in every week.
+    private static func figure(_ week: TrackerSummary, _ tracker: Tracker) -> String {
+        guard let average = week.average else { return week.text(for: tracker) }
+        return tracker.kind == .scale && !average.contains(".") ? "\(average).0" : tracker.padded(average)
     }
 }

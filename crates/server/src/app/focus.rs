@@ -114,17 +114,24 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         }
     }
 
-    /// Puts each Routine that comes today on today's list, once, and returns
+    /// Puts each Routine that is due by today on the list, once, and returns
     /// the Actions it stored. An Action the Routine already has today counts.
     pub async fn plan_routines(&self, today: NaiveDate) -> Result<Vec<Action>, FocusError> {
         let mut planned = Vec::new();
-        for mut routine in self
+        for (mut routine, goal) in self
             .routines
-            .list_of_active_goals()
+            .list_with_goal_status()
             .await
             .map_err(storage)?
         {
-            let Some(action) = routine.plan(ActionId::new(), today) else {
+            let before = routine.planned_through();
+            let Some(action) = routine.plan(ActionId::new(), goal, today) else {
+                if routine.planned_through() != before {
+                    self.routines
+                        .save_planned_through(&routine)
+                        .await
+                        .map_err(storage)?;
+                }
                 continue;
             };
             match self.actions.insert(&action).await.map_err(storage)? {
@@ -429,6 +436,14 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         let last_done = self.actions.last_done().await.map_err(storage)?;
         Ok((actions, open_success, last_done))
     }
+
+    /// Every Action of `project`, by Do Date.
+    pub async fn list_project_actions(
+        &self,
+        project: ProjectId,
+    ) -> Result<Vec<Action>, FocusError> {
+        self.actions.of_project(project).await.map_err(storage)
+    }
 }
 
 /// The error for a write that named a Project or Routine that is not stored.
@@ -613,6 +628,10 @@ mod tests {
         async fn last_done(&self) -> Result<Vec<Action>, Infallible> {
             unreachable!("a change never lists Actions")
         }
+
+        async fn of_project(&self, _: ProjectId) -> Result<Vec<Action>, Infallible> {
+            unreachable!("a change never lists Actions")
+        }
     }
 
     /// The changes under test never touch a Routine.
@@ -641,7 +660,9 @@ mod tests {
             unreachable!()
         }
 
-        async fn list_of_active_goals(&self) -> Result<Vec<Routine>, Infallible> {
+        async fn list_with_goal_status(
+            &self,
+        ) -> Result<Vec<(Routine, domain::GoalStatus)>, Infallible> {
             unreachable!()
         }
 

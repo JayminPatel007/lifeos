@@ -387,6 +387,18 @@ impl ActionRepository for PgActions {
         rows.into_iter().map(parse_row).collect()
     }
 
+    async fn of_project(&self, project: ProjectId) -> Result<Vec<Action>, DbError> {
+        let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            action_columns!(),
+            " FROM actions a WHERE a.project_id = $1 ORDER BY a.do_date, a.id"
+        ))
+        .bind(Uuid::from(project))
+        .fetch_all(&self.pool)
+        .await?;
+        rows.into_iter().map(parse_row).collect()
+    }
+
     /// Starts from the Topic's links, through their index on `topic_id`.
     async fn on_topic(
         &self,

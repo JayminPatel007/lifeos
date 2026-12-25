@@ -10,7 +10,8 @@ use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::{
     AddInteractionRequest, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest,
     CreateGoalRequest, CreatePersonRequest, CreateProjectRequest, CreateRoutineRequest,
-    ListActionsRequest, ListAlignmentRequest, ListInteractionsRequest, Priority,
+    DropActionRequest, ListActionsRequest, ListAlignmentRequest, ListInteractionsRequest,
+    ListProjectActionsRequest, Priority,
 };
 use tonic::Code;
 use uuid::Uuid;
@@ -86,6 +87,78 @@ async fn list_actions_has_every_open_action_and_those_done_in_the_range() {
 }
 
 #[tokio::test]
+async fn list_project_actions_has_every_action_of_one_project() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let address = format!("http://{}", server.addr);
+    let mut focus = FocusServiceClient::connect(address.clone()).await.unwrap();
+    let mut alignment = AlignmentServiceClient::connect(address).await.unwrap();
+    let (aspiration_id, goal_id, project, other) = (id(), id(), id(), id());
+    let aspiration = CreateAspirationRequest {
+        id: aspiration_id.clone(),
+        title: "Health".into(),
+        why: String::new(),
+    };
+    alignment.create_aspiration(aspiration).await.unwrap();
+    let goal = CreateGoalRequest {
+        id: goal_id.clone(),
+        aspiration_id,
+        title: "Run".into(),
+        target: "2027-06-30".into(),
+        created_on: "2027-01-04".into(),
+    };
+    alignment.create_goal(goal).await.unwrap();
+    for project in [&project, &other] {
+        let project = CreateProjectRequest {
+            id: project.clone(),
+            goal_id: goal_id.clone(),
+            title: "Build a base".into(),
+            target: "2027-03-31".into(),
+        };
+        alignment.create_project(project).await.unwrap();
+    }
+    for (title, day, of) in [
+        ("open", "2027-02-01", Some(&project)),
+        ("done long ago", "2020-01-05", Some(&project)),
+        ("dropped", "2027-01-20", Some(&project)),
+        ("of another", "2027-01-06", Some(&other)),
+        ("of none", "2027-01-07", None),
+    ] {
+        let action = id();
+        let request = CreateActionRequest {
+            id: action.clone(),
+            title: title.into(),
+            do_date: day.into(),
+            priority: Priority::P1.into(),
+            project_id: of.cloned(),
+            ..CreateActionRequest::default()
+        };
+        focus.create_action(request).await.unwrap();
+        let on = day.to_owned();
+        if title.starts_with("done") {
+            let request = CompleteActionRequest { id: action, on };
+            focus.complete_action(request).await.unwrap();
+        } else if title == "dropped" {
+            let request = DropActionRequest { id: action, on };
+            focus.drop_action(request).await.unwrap();
+        }
+    }
+    let mut titles = Vec::new();
+    for project_id in [project, id()] {
+        let request = ListProjectActionsRequest { project_id };
+        let reply = focus.list_project_actions(request).await.unwrap();
+        let actions = reply.into_inner().actions;
+        titles.push(actions.into_iter().map(|a| a.title).collect::<Vec<_>>());
+    }
+    assert_eq!(titles, [vec!["done long ago", "dropped", "open"], vec![]]);
+    let request = ListProjectActionsRequest {
+        project_id: "x".into(),
+    };
+    let refused = focus.list_project_actions(request).await.unwrap_err();
+    assert_eq!(refused.code(), Code::InvalidArgument);
+}
+
+#[tokio::test]
 async fn list_alignment_has_every_aspiration_and_what_is_under_it() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
@@ -127,6 +200,7 @@ async fn list_alignment_has_every_aspiration_and_what_is_under_it() {
                 goal_id,
                 title: format!("{aspiration} routine"),
                 weekdays: vec![],
+                month_day: None,
             })
             .await
             .expect("CreateRoutine succeeds");

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use clap::{Args, Subcommand, ValueEnum};
-use domain::{GoalId, LifeAspirationId, Title, TrackerId};
+use domain::{Decimal, GoalId, LifeAspirationId, Title, TrackerId};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
@@ -14,6 +14,7 @@ use crate::date::{Day, parse_coming_day};
 use crate::dropped::DroppedView;
 use crate::error::Error;
 use crate::project::ProjectView;
+use crate::rollup::value_text;
 use crate::routine::RoutineView;
 use crate::server::Server;
 use crate::text::OneLine;
@@ -64,6 +65,8 @@ pub enum GoalCommand {
         status: GoalStatus,
     },
     /// Name the Tracker that measures a Goal, or none
+    ///
+    /// Without --reach, a number to reach that it had is cleared.
     Tracker {
         /// The id of the Goal
         #[arg(value_parser = parse_id::<GoalId>)]
@@ -75,6 +78,10 @@ pub enum GoalCommand {
         /// Measure it with none
         #[arg(long)]
         no_tracker: bool,
+        /// The number to reach, such as 20. Only for a Number Tracker, whose latest value counts toward it
+        #[arg(long, value_name = "NUMBER", value_parser = Decimal::parse)]
+        #[arg(allow_negative_numbers = true, conflicts_with = "no_tracker")]
+        reach: Option<Decimal>,
     },
     /// Change the Topics that a Goal links to
     Topics {
@@ -154,7 +161,7 @@ impl GoalCommand {
         let mut alignment = server.alignment();
         match self {
             GoalCommand::List { aspiration, status } => list(server, aspiration, status).await,
-            GoalCommand::Show { id } => show(server, id).await,
+            GoalCommand::Show { id } => show(server, id, today).await,
             GoalCommand::Create(new) => {
                 let id = new.id.unwrap_or_else(GoalId::new);
                 let request = pb::CreateGoalRequest {
@@ -209,15 +216,19 @@ impl GoalCommand {
                     format!("The Goal \"{title}\" is {} now{with}.", word(goal.status))
                 })
             }
-            GoalCommand::Tracker { id, tracker, .. } => {
+            GoalCommand::Tracker {
+                id, tracker, reach, ..
+            } => {
                 let request = pb::SetGoalTrackerRequest {
                     goal_id: Uuid::from(id).to_string(),
                     tracker_id: tracker.map(|id| Uuid::from(id).to_string()),
+                    number_to_reach: reach.map(|reach| reach.to_string()),
                 };
                 let reply = server.call(alignment.set_goal_tracker(request)).await?;
+                let to = reach.map_or(String::new(), |reach| format!(", up to {reach}"));
                 changed(reply.goal, None, |_, title| match tracker {
                     Some(id) => format!(
-                        "The Tracker {} measures the Goal \"{title}\" now.",
+                        "The Tracker {} measures the Goal \"{title}\" now{to}.",
                         Uuid::from(id)
                     ),
                     None => format!("No Tracker measures the Goal \"{title}\" now."),
@@ -267,6 +278,7 @@ async fn list(
                 },
                 topic_ids: goal.topic_ids.clone(),
                 tracker_id: goal.tracker_id.clone(),
+                number_to_reach: goal.number_to_reach.clone(),
             });
         }
     }
@@ -282,14 +294,29 @@ async fn list(
 
 /// The Topics and the Trackers are read last. None is ever deleted, so they
 /// have each one that the Goal names.
-async fn show(server: &Server, id: GoalId) -> Result<Answer, Error> {
+async fn show(server: &Server, id: GoalId, today: NaiveDate) -> Result<Answer, Error> {
     let all = alignment::read(server).await?;
     let goal = alignment::find(NAMES, id, all.goals, |goal| &goal.id)?;
-    let (mut knowledge, mut cycles) = (server.knowledge(), server.cycles());
-    let (topics, trackers) = tokio::try_join!(
+    let (mut knowledge, mut cycles, mut values) =
+        (server.knowledge(), server.cycles(), server.cycles());
+    let summarize = pb::SummarizeTrackersRequest {
+        from: today.to_string(),
+        to: today.to_string(),
+    };
+    let (topics, trackers, values) = tokio::try_join!(
         server.call(knowledge.list_topics(pb::ListTopicsRequest {})),
         server.call(cycles.list_trackers(pb::ListTrackersRequest {})),
+        server.call(values.summarize_trackers(summarize)),
     )?;
+    let latest_value = (values.latest.into_iter())
+        .find(|entry| goal.tracker_id.as_ref() == Some(&entry.tracker_id))
+        .map(|entry| {
+            Ok::<_, Error>(LatestValue {
+                date: entry.on,
+                value: value_text(entry.value)?,
+            })
+        })
+        .transpose()?;
     let aspirations: HashMap<_, _> = (all.aspirations.into_iter())
         .map(|aspiration| (aspiration.id, aspiration.title))
         .collect();
@@ -308,6 +335,8 @@ async fn show(server: &Server, id: GoalId) -> Result<Answer, Error> {
                 .map(|id| titled(id, &topics))
                 .collect::<Result<_, _>>()?,
             tracker: linked(goal.tracker_id.as_ref(), &trackers)?,
+            number_to_reach: goal.number_to_reach.clone(),
+            latest_value,
             projects: (all.projects.iter())
                 .filter(|project| project.goal_id == goal.id)
                 .map(ProjectView::new)
@@ -341,6 +370,7 @@ fn changed(
             aspiration_id: goal.aspiration_id,
             topic_ids: goal.topic_ids,
             tracker_id: goal.tracker_id,
+            number_to_reach: goal.number_to_reach,
         },
         dropped,
     }
@@ -370,6 +400,7 @@ struct ListedGoal {
     aspiration: Titled,
     topic_ids: Vec<String>,
     tracker_id: Option<String>,
+    number_to_reach: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -384,8 +415,17 @@ struct ShownGoal {
     aspiration: Titled,
     topics: Vec<Titled>,
     tracker: Option<Titled>,
+    number_to_reach: Option<String>,
+    /// What the Tracker said last, however long ago.
+    latest_value: Option<LatestValue>,
     projects: Vec<ProjectView>,
     routines: Vec<RoutineView>,
+}
+
+#[derive(Debug, Serialize)]
+struct LatestValue {
+    date: String,
+    value: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -406,6 +446,7 @@ struct ChangedGoal {
     aspiration_id: String,
     topic_ids: Vec<String>,
     tracker_id: Option<String>,
+    number_to_reach: Option<String>,
 }
 
 impl GoalView {
@@ -451,6 +492,8 @@ impl View for ShownView {
             aspiration,
             topics,
             tracker,
+            number_to_reach,
+            latest_value,
             projects,
             routines,
         } = &self.goal;
@@ -468,6 +511,12 @@ impl View for ShownView {
             .chain(topics.iter().map(|topic| ("Topic", topic)));
         for (kind, link) in links {
             text += &format!("{kind}: {}  {}\n", link.id, OneLine(&link.title));
+        }
+        if let Some(number) = number_to_reach {
+            text += &format!("Number to reach: {number}\n");
+        }
+        if let Some(LatestValue { date, value }) = latest_value {
+            text += &format!("Latest value: {value}, on {date}\n");
         }
         text += &format!("\nProjects ({})\n", projects.len());
         for project in projects {

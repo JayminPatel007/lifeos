@@ -425,6 +425,7 @@ struct TrackersScreen: View {
                 TwoColumns {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
+                            if let weeks = store.trackerWeeks { WeekTable(life: life, weeks: weeks, rows: weeks.rows(active + archived)) }
                             Heading("Active", active.count).padding(.bottom, 8)
                             if active.isEmpty {
                                 Text("No Trackers yet. Add the first at the right.").foregroundStyle(theme.text3)
@@ -448,6 +449,48 @@ struct TrackersScreen: View {
             }
         } else {
             Unloaded(store: store, what: "your Trackers") { BlockSkeleton() }
+        }
+    }
+
+    /// Each Tracker over each week, the average or the yes days.
+    private struct WeekTable: View {
+        @Environment(\.theme) private var theme
+        let life: LifeData
+        let weeks: TrackerWeeks
+        let rows: [TrackerWeeks.Row]
+        var body: some View {
+            if !rows.isEmpty {
+                Heading(life.duoCycle == nil ? "The last eight weeks" : "This DuoCycle", "average of each week").padding(.bottom, 4)
+                line("") { index in
+                    let monday = weeks.mondays[index], isNow = monday == life.today.monday
+                    Text(monday.short).type(12.5, isNow ? 650 : 400).foregroundStyle(isNow ? theme.text : theme.text2)
+                }.accessibilityHidden(true)
+                ForEach(rows) { row in
+                    line(row.tracker.name, unit: unit(row.tracker)) { Text(row.figures[$0]) }
+                        .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                        .accessibilityElement(children: .ignore).accessibilityLabel(row.words)
+                }
+                Color.clear.frame(height: 26)
+            }
+        }
+        private func unit(_ tracker: Tracker) -> String {
+            switch tracker.kind {
+            case .number(let unit, _): unit
+            case .scale: "of 5"
+            case .yesNo: "days"
+            }
+        }
+        private func line(_ name: String, unit: String = "", @ViewBuilder _ cell: @escaping (Int) -> some View) -> some View {
+            HStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(name).type(13.5, 600).lineLimit(1).truncationMode(.tail).help(name)
+                    Text(unit).foregroundStyle(theme.text3).fixedSize()
+                }.frame(width: 170, alignment: .leading)
+                ForEach(0..<DuoCycle.weeks, id: \.self) { index in
+                    Group { if index < weeks.mondays.count { cell(index) } else { Color.clear } }
+                        .monospacedDigit().lineLimit(1).frame(maxWidth: .infinity, alignment: .trailing)
+                }
+            }.frame(height: 32)
         }
     }
 

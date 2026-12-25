@@ -17,7 +17,8 @@ use proto::lifeos::v1::{
     AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest, CreateRoutineRequest,
     DropActionRequest, EditGoalRequest, Goal, GoalStatus, ListActionsRequest, ListAlignmentRequest,
     ListTrackersRequest, ListValuesRequest, NumberKind, Priority, ScaleKind, SetGoalStatusRequest,
-    SetGoalTrackerRequest, SummarizeTrackersRequest, TrackerSummary, YesNoKind,
+    SetGoalTrackerRequest, SummarizeTrackersRequest, TrackedValue, TrackerEntry, TrackerSummary,
+    YesNoKind,
 };
 use sqlx::migrate::Migrate;
 use sqlx::{Connection, PgConnection};
@@ -55,9 +56,19 @@ async fn measure(
     goal: &str,
     tracker: Option<&str>,
 ) -> Result<Goal, Status> {
+    reach(alignment, goal, tracker, None).await
+}
+
+async fn reach(
+    alignment: &mut Alignment,
+    goal: &str,
+    tracker: Option<&str>,
+    number: Option<&str>,
+) -> Result<Goal, Status> {
     let request = SetGoalTrackerRequest {
         goal_id: goal.into(),
         tracker_id: tracker.map(Into::into),
+        number_to_reach: number.map(Into::into),
     };
     let reply = alignment.set_goal_tracker(request).await?;
     Ok(reply.into_inner().goal.unwrap())
@@ -137,6 +148,80 @@ async fn a_goal_keeps_the_tracker_it_names_until_it_names_none() {
     let cleared = measure(&mut alignment, &goal.id, None).await.unwrap();
     assert_eq!(cleared.tracker_id, None);
     assert_eq!(goals(&mut alignment).await[0].tracker_id, None);
+}
+
+#[tokio::test]
+async fn a_goal_keeps_the_number_to_reach_with_its_tracker() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let (mut alignment, mut cycles, _) = connect(&server).await;
+    create_projects(server.addr, &["Plan"]).await;
+    let goal = goals(&mut alignment).await.remove(0).id;
+    let sleep = define_tracker(&mut cycles, "Sleep", hours()).await.id;
+    let energy = define_tracker(&mut cycles, "Energy", Kind::Scale(ScaleKind {}))
+        .await
+        .id;
+
+    let set = reach(&mut alignment, &goal, Some(&sleep), Some("7.50")).await;
+    assert_eq!(set.unwrap().number_to_reach.as_deref(), Some("7.5"));
+    for (tracker, number) in [
+        (Some(&energy), "4"),
+        (Some(&sleep), "7.55"),
+        (Some(&sleep), "many"),
+        (None, "20"),
+    ] {
+        let tracker = tracker.map(String::as_str);
+        let refused = reach(&mut alignment, &goal, tracker, Some(number)).await;
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument, "{refused:?}");
+        assert!(refused.message().starts_with("number_to_reach: "));
+    }
+    let kept = goals(&mut alignment).await.remove(0);
+    assert_eq!(
+        (kept.tracker_id.as_ref(), kept.number_to_reach.as_deref()),
+        (Some(&sleep), Some("7.5")),
+        "a refused change changes nothing"
+    );
+    let cleared = measure(&mut alignment, &goal, Some(&sleep)).await.unwrap();
+    assert_eq!(cleared.number_to_reach, None);
+}
+
+#[tokio::test]
+async fn the_latest_value_of_a_tracker_is_found_however_long_ago() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let (_, mut cycles, _) = connect(&server).await;
+    let users = define_tracker(&mut cycles, "Beta users", hours()).await;
+    define_tracker(&mut cycles, "Energy", Kind::Scale(ScaleKind {})).await;
+    for (day, number) in [
+        ("2025-03-01", "5"),
+        ("2025-03-02", "8"),
+        ("2027-01-29", "9"),
+    ] {
+        record_value(&mut cycles, &users, day, Value::Number(number.into())).await;
+    }
+    archive_tracker(&mut cycles, &users).await;
+    for (to, latest) in [
+        ("2025-02-28", None),
+        ("2027-01-28", Some(("2025-03-02", "8"))),
+        ("2027-01-29", Some(("2027-01-29", "9"))),
+    ] {
+        let request = SummarizeTrackersRequest {
+            from: to.into(),
+            to: to.into(),
+        };
+        let reply = cycles.summarize_trackers(request).await.unwrap();
+        let expected: Vec<_> = (latest.into_iter())
+            .map(|(on, number)| TrackerEntry {
+                tracker_id: users.id.clone(),
+                on: on.into(),
+                value: Some(TrackedValue {
+                    value: Some(Value::Number(number.into())),
+                }),
+            })
+            .collect();
+        assert_eq!(reply.into_inner().latest, expected, "until {to}");
+    }
 }
 
 #[tokio::test]
@@ -242,6 +327,7 @@ async fn what_was_last_done_is_found_however_long_ago() {
         goal_id: goals(&mut alignment).await[0].id.clone(),
         title: "Morning run".into(),
         weekdays: vec![],
+        month_day: None,
     };
     alignment.create_routine(routine).await.unwrap();
     let run = Uuid::now_v7().to_string();

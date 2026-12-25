@@ -1,7 +1,7 @@
 use domain::{
-    Activity, AspirationDashboard, Dropped, DroppedAction, GoalId, GoalStatus, LifeAspirationId,
-    PillarText, PillarsAndPurpose, ProjectHealth, ProjectId, ProjectStatus, RoutineId,
-    RoutineStatus, Title, TrackerId, Weekdays,
+    Activity, AspirationDashboard, Decimal, Dropped, DroppedAction, GoalId, GoalStatus,
+    LifeAspirationId, MonthDay, PillarText, PillarsAndPurpose, ProjectHealth, ProjectId,
+    ProjectStatus, RoutineDays, RoutineDaysError, RoutineId, RoutineStatus, Title, TrackerId,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -12,8 +12,17 @@ use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::alignment::{AlignmentError, AlignmentZone};
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 use crate::db::branches::PgBranches;
+use crate::db::trackers::PgTrackers;
 
-type Zone = AlignmentZone<PgAspirations, PgGoals, PgProjects, PgPillars, PgRoutines, PgBranches>;
+type Zone = AlignmentZone<
+    PgAspirations,
+    PgGoals,
+    PgProjects,
+    PgPillars,
+    PgRoutines,
+    PgBranches,
+    PgTrackers,
+>;
 
 pub struct Alignment {
     zone: Zone,
@@ -95,13 +104,20 @@ impl AlignmentService for Alignment {
     ) -> Result<Response<pb::SetGoalTrackerResponse>, Status> {
         let req = request.into_inner();
         let id = parse_uuid("goal_id", &req.goal_id)?;
-        let tracker = req
-            .tracker_id
-            .map(|tracker| parse_uuid("tracker_id", &tracker))
+        let reach = (req.number_to_reach)
+            .map(|reach| Decimal::parse(&reach).map_err(|e| invalid("number_to_reach", e)))
             .transpose()?;
+        let measure = match (req.tracker_id, reach) {
+            (None, None) => None,
+            (None, Some(_)) => return Err(invalid("number_to_reach", "it needs a Tracker")),
+            (Some(tracker), reach) => {
+                let tracker = TrackerId::from(parse_uuid("tracker_id", &tracker)?);
+                Some((tracker, reach))
+            }
+        };
         let goal = self
             .zone
-            .set_goal_tracker(id.into(), tracker.map(TrackerId::from))
+            .set_goal_measure(id.into(), measure)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::SetGoalTrackerResponse {
@@ -280,10 +296,10 @@ impl AlignmentService for Alignment {
         let id = parse_uuid("id", &req.id)?;
         let goal = parse_uuid("goal_id", &req.goal_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
-        let weekdays = Weekdays::from_iso(req.weekdays).map_err(|e| invalid("weekdays", e))?;
+        let days = routine_days(req.weekdays, req.month_day)?;
         let routine = self
             .zone
-            .create_routine(RoutineId::from(id), goal.into(), title, weekdays)
+            .create_routine(RoutineId::from(id), goal.into(), title, days)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateRoutineResponse {
@@ -298,10 +314,10 @@ impl AlignmentService for Alignment {
         let req = request.into_inner();
         let id = parse_uuid("routine_id", &req.routine_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
-        let weekdays = Weekdays::from_iso(req.weekdays).map_err(|e| invalid("weekdays", e))?;
+        let days = routine_days(req.weekdays, req.month_day)?;
         let routine = self
             .zone
-            .edit_routine(id.into(), title, weekdays)
+            .edit_routine(id.into(), title, days)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::EditRoutineResponse {
@@ -368,6 +384,7 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::Goal(_) | AlignmentError::Project(_) | AlignmentError::Drop(_) => {
             Status::failed_precondition(e.to_string())
         }
+        AlignmentError::Measure(_) => invalid("number_to_reach", e),
         AlignmentError::Pillars(_) => invalid("pillars", e),
         AlignmentError::StalePillars(_) => Status::aborted(format!("expected_version: {e}")),
         AlignmentError::Storage(_) => {
@@ -485,6 +502,7 @@ fn aspiration_to_proto(aspiration: &domain::LifeAspiration) -> pb::LifeAspiratio
 }
 
 pub(super) fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
+    let measure = goal.measure();
     pb::Goal {
         id: Uuid::from(goal.id()).to_string(),
         aspiration_id: Uuid::from(goal.aspiration()).to_string(),
@@ -493,7 +511,8 @@ pub(super) fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
         status: goal_status_to_proto(goal.status()).into(),
         topic_ids: topic_ids(goal.topics()),
         created_on: format_date(goal.created_on()),
-        tracker_id: goal.tracker().map(|id| Uuid::from(id).to_string()),
+        tracker_id: measure.map(|measure| Uuid::from(measure.tracker()).to_string()),
+        number_to_reach: measure.and_then(|measure| Some(measure.reach()?.to_string())),
     }
 }
 
@@ -570,6 +589,16 @@ fn parse_routine_status(raw: i32) -> Result<RoutineStatus, Status> {
     })
 }
 
+fn routine_days(weekdays: Vec<u32>, month_day: Option<u32>) -> Result<RoutineDays, Status> {
+    RoutineDays::from_fields(weekdays, month_day).map_err(|e| {
+        let field = match e {
+            RoutineDaysError::Weekdays(_) => "weekdays",
+            RoutineDaysError::MonthDay(_) | RoutineDaysError::Both => "month_day",
+        };
+        invalid(field, e)
+    })
+}
+
 fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
     pb::Routine {
         id: Uuid::from(routine.id()).to_string(),
@@ -580,6 +609,7 @@ fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
             RoutineStatus::Paused => pb::RoutineStatus::Paused,
         }
         .into(),
-        weekdays: routine.weekdays().iso_numbers().collect(),
+        weekdays: routine.days().weekdays().iso_numbers().collect(),
+        month_day: routine.days().month_day().map(MonthDay::number),
     }
 }

@@ -21,11 +21,13 @@ export {
 } from "./calls/actions.ts";
 export {
   GOAL_CHANGES,
+  measure,
   PROJECT_CHANGES,
   WEEKDAYS,
   type Goal,
   type Project,
   type Routine,
+  type RoutineDays,
   type ShownGoal,
 } from "./calls/alignment.ts";
 export type * from "./calls/cycles.ts";

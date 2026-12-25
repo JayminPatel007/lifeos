@@ -367,6 +367,7 @@ async fn a_routine_can_be_added_again_on_the_day_its_action_was_dropped() {
             goal_id,
             title: "Morning run".into(),
             weekdays: vec![],
+            month_day: None,
         })
         .await
         .unwrap();

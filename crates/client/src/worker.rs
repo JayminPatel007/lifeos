@@ -9,16 +9,16 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionDetails, ActionId, ActionLink, ActionState, Activity, AnnualReflection,
     AnnualReview, AspirationDashboard, DailyEntry, DayRollup, Decimal, Decimals, DuoCycle,
-    DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus, Interaction,
-    InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit,
-    NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable, NotableEntry, NotableId,
-    NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
-    PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Rating,
-    ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
-    TimeOfDay, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
-    TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind, TrackerLineup, TrackerName,
-    TrackerSummary, TrackerTally, TrackerYear, Unit, Url, WeekRollup, WeekStart, Weekdays,
-    WeeklyReview, Year,
+    DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalMeasure, GoalSection, GoalStatus,
+    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage,
+    MediaState, MonthDay, NeuroBit, NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary,
+    Notable, NotableEntry, NotableId, NotableItem, NotableKind, NotableNote, Person, PersonId,
+    PersonName, PersonPage, PillarText, PillarsAndPurpose, Priority, Project, ProjectHealth,
+    ProjectId, ProjectStatus, Rating, ReflectionText, ReviewStep, Routine, RoutineDays, RoutineId,
+    RoutineStatus, ScaleValue, StarredAction, TimeOfDay, Timing, Title, Topic, TopicId,
+    TopicLinkCounts, TopicPage, TopicSet, TopicTitle, TrackedValue, Tracker, TrackerEntry,
+    TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerSummary, TrackerTally, TrackerYear,
+    Unit, Url, WeekRollup, WeekStart, WeeklyReview, Year,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
@@ -504,7 +504,8 @@ fn run(
                     id: Uuid::from(routine.id()).to_string(),
                     goal_id: Uuid::from(routine.goal()).to_string(),
                     title: routine.title().as_str().to_owned(),
-                    weekdays: routine.weekdays().iso_numbers().collect(),
+                    weekdays: routine.days().weekdays().iso_numbers().collect(),
+                    month_day: routine.days().month_day().map(MonthDay::number),
                 };
                 let result = runtime.block_on(alignment.create_routine(request));
                 Reply::RoutineCreated(routine.id(), result.map(drop).map_err(user_message))
@@ -1813,7 +1814,7 @@ fn parse_goal(goal: pb::Goal) -> Result<Goal, String> {
             .as_deref()
             .map(parse_uuid)
             .transpose()?
-            .map(TrackerId::from),
+            .map(|tracker| GoalMeasure::restore(tracker.into(), None)),
     ))
 }
 
@@ -1850,7 +1851,7 @@ fn parse_routine(routine: pb::Routine) -> Result<Routine, String> {
         GoalId::from(parse_uuid(&routine.goal_id)?),
         parse_title(&routine.title)?,
         status,
-        Weekdays::from_iso(routine.weekdays).map_err(|e| e.to_string())?,
+        RoutineDays::from_fields(routine.weekdays, routine.month_day).map_err(|e| e.to_string())?,
         // The server plans. This client only shows.
         None,
     ))

@@ -223,27 +223,30 @@ private struct GoalForm: View {
     let aspiration: LifeAspiration
     let editing: Goal?
     private struct Draft: Equatable {
-        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, tracker: RecordID<Tracker>?
+        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, tracker: RecordID<Tracker>?, number: String
         var id: RecordID<Goal>
     }
     private var draft: Draft {
         Draft(
             title: editing?.title ?? "", target: editing?.target.iso ?? "", topics: editing?.topics ?? [],
-            aspiration: aspiration, tracker: editing?.tracker, id: editing?.id ?? RecordID())
+            aspiration: aspiration, tracker: editing?.tracker, number: editing?.numberToReach ?? "", id: editing?.id ?? RecordID())
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
             let title = try? Title(draft.title), target = try? Day(written: draft.target, today: store.today)
+            let tracker = store.life?.trackers.first { $0.id == draft.tracker }, number = tracker?.isNumber == true ? trimmed(draft.number) : ""
+            let wrongNumber = number.isEmpty ? nil : tracker?.problem(withNumber: number)
             DialogBox(
                 store: store, title: editing == nil ? "New Goal" : "Edit Goal", verb: editing == nil ? "Create" : "Save",
-                canSave: title != nil && target != nil,
+                canSave: title != nil && target != nil && wrongNumber == nil,
                 missing: stillNeeds(title: title, target: target)
             ) {
                 guard let title, let target else { return nil }
                 let goal = Goal(
                     id: draft.id, aspiration: draft.aspiration.id, title: title.text, target: target,
                     status: editing?.status ?? .notStarted, topics: draft.topics,
-                    createdOn: editing?.createdOn ?? store.today, tracker: draft.tracker)
+                    createdOn: editing?.createdOn ?? store.today, tracker: draft.tracker,
+                    numberToReach: number.isEmpty ? nil : number)
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(goal) } else { try await repository.save(goal) }
                 }
@@ -271,6 +274,13 @@ private struct GoalForm: View {
                     text: $draft.target, submit: submit)
                 TopicsRow(store: store, topics: $draft.topics)
                 TrackerRow(store: store, tracker: $draft.tracker)
+                if let tracker, tracker.isNumber {
+                    FormRow(label: "To reach", hint: "Optional. The latest value counts toward it, as “8 of 20”.", error: wrongNumber) {
+                        Field(
+                            name: "Number to reach", text: $draft.number, isInvalid: wrongNumber != nil, submit: submit
+                        ).frame(width: 140)
+                    }
+                }
             }
         }
     }
@@ -348,9 +358,18 @@ private struct RoutineForm: View {
     let store: AppStore
     let goal: Goal
     let editing: Routine?
-    private struct Draft: Equatable { var title: String, days: Weekdays, id: RecordID<Routine> }
+    /// It keeps what is chosen of either kind of days, so that looking at the other loses nothing.
+    private struct Draft: Equatable {
+        var title: String, isMonthly = false, weekdays = Weekdays(), monthDay = MonthDay.all[0], id: RecordID<Routine>
+        var days: RoutineDays { isMonthly ? .monthly(monthDay) : .weekly(weekdays) }
+    }
     private var draft: Draft {
-        Draft(title: editing?.title ?? "", days: editing?.days ?? Weekdays(), id: editing?.id ?? RecordID())
+        var draft = Draft(title: editing?.title ?? "", id: editing?.id ?? RecordID())
+        switch editing?.days ?? .none {
+        case .weekly(let days): draft.weekdays = days
+        case .monthly(let day): (draft.isMonthly, draft.monthDay) = (true, day)
+        }
+        return draft
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
@@ -378,24 +397,47 @@ private struct RoutineForm: View {
                         ? "Choose the days it comes on your list by itself. With none, you add it with “Add today”."
                         : "It comes on your list by itself: \(draft.days.summary)."
                 ) {
-                    HStack(spacing: 6) {
-                        ForEach(Weekdays.names.indices, id: \.self) { index in
-                            let isOn = draft.days.includes(weekday: index)
-                            PlainButton(Weekdays.names[index]) { draft.days.toggle(weekday: index) } label: {
-                                Text(Weekdays.names[index].prefix(3)).type(13, isOn ? 600 : 400)
-                                    .foregroundStyle(isOn ? theme.onAccent : theme.text2).frame(width: 46, height: 28)
-                                    .background {
-                                        RoundedRectangle(cornerRadius: 6).fill(isOn ? theme.accent : .clear)
-                                            .strokeBorder(isOn ? .clear : theme.text3, lineWidth: 1)
-                                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        SegmentedControl(
+                            segments: [(false, "Days of the week"), (true, "Every month")], chosen: draft.isMonthly, size: .form
+                        ) { draft.isMonthly = $0 }
+                        if draft.isMonthly {
+                            // Seven in a row, as in a calendar.
+                            LazyVGrid(columns: Array(repeating: GridItem(.fixed(46), spacing: 6), count: 7), alignment: .leading, spacing: 6) {
+                                ForEach(MonthDay.all, id: \.number) { day in
+                                    toggle("Day \(day.number)", "\(day.number)", isOn: day == draft.monthDay) { draft.monthDay = day }
+                                }
                             }
-                            .accessibilityAddTraits(isOn ? .isSelected : [])
+                        } else {
+                            weekdays($draft.weekdays)
                         }
                     }
-                    .frame(height: 36)
                 }
             }
         }
+    }
+
+    private func weekdays(_ days: Binding<Weekdays>) -> some View {
+        HStack(spacing: 6) {
+            ForEach(Weekdays.names.indices, id: \.self) { index in
+                let name = Weekdays.names[index]
+                toggle(name, String(name.prefix(3)), isOn: days.wrappedValue.includes(weekday: index)) {
+                    days.wrappedValue.toggle(weekday: index)
+                }
+            }
+        }
+        .frame(height: 36)
+    }
+    private func toggle(_ name: String, _ title: String, isOn: Bool, _ action: @escaping () -> Void) -> some View {
+        PlainButton(name, action: action) {
+            Text(title).type(13, isOn ? 600 : 400)
+                .foregroundStyle(isOn ? theme.onAccent : theme.text2).frame(width: 46, height: 28)
+                .background {
+                    RoundedRectangle(cornerRadius: 6).fill(isOn ? theme.accent : .clear)
+                        .strokeBorder(isOn ? .clear : theme.text3, lineWidth: 1)
+                }
+        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

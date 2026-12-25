@@ -106,6 +106,8 @@ struct TextButton: View {
     var name: String?
     /// Takes all the width there is.
     var fills = false
+    /// Cuts a longer title.
+    var mostWidth: CGFloat = .infinity
     let action: () -> Void
 
     private var height: CGFloat {
@@ -124,7 +126,11 @@ struct TextButton: View {
             Button(action: action) {
                 HStack(spacing: 6) {
                     if let glyph { Icon(glyph: glyph, size: 12.5) }
-                    Text(title).type(12.5, 600)
+                    if Fonts.width(title, 12.5, 600) > mostWidth {
+                        Text(title).type(12.5, 600).lineLimit(1).truncationMode(.tail).frame(width: mostWidth, alignment: .leading)
+                    } else {
+                        Text(title).type(12.5, 600)
+                    }
                 }
                 .fixedSize()
                 // One that is off looks the same whether or not it is primary, and can still be read.
@@ -659,7 +665,9 @@ struct GoalCardBox<Trailing: View>: View {
     let hue: Hue?
     var isHot = false
     var isDry = false
-    /// What the Goal's Tracker says, in a line of its own under the rest.
+    /// The Project that is due, in a line of its own under the rest.
+    var due: ProjectDue?
+    /// What the Goal's Tracker says, in the last line.
     var measure: String?
     /// What the first line leaves free at its end, for a button over the card.
     var room: CGFloat = 0
@@ -675,6 +683,10 @@ struct GoalCardBox<Trailing: View>: View {
                 }
                 .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                 trailing
+            }
+            if let due {
+                Text(due.text).type(13.5).foregroundStyle(due.isLate ? theme.attention : theme.text)
+                    .lineLimit(1).truncationMode(.middle).frame(height: 18).help(due.text)
             }
             if let measure {
                 Text(measure).type(13.5).lineLimit(1).truncationMode(.tail).frame(height: 18).help(measure)

@@ -6,6 +6,12 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- A Routine can come every month, such as on day 1. In a month without that day it comes on the last one. If you did not open LifeOS on that day, it is in the Backlog when you next do. `lifeos routine create` and `edit` take `--month-day`, and Raycast has it too. ([#236])
+- A Routine says how often it was done, such as “Done 9 times in the last 4 weeks”, beside the day it was last done. ([#234])
+- A Goal’s card in **Day** names its Project that is due within a week, such as “File the tax return, 2 days left”, also when the Goal itself has months to go. ([#227])
+- **Trackers** shows each Tracker week by week over this DuoCycle, so that you can see whether sleep is getting better. Click a Tracker’s name in **Week** to get there. ([#196])
+- A Goal can have a number to reach, which the latest value of its Tracker counts toward: “Beta users, 8 of 20”. Its card, its Life Aspiration’s screen, **DuoCycle**, and Raycast show it. In `lifeos`, it is `goal tracker --reach 20`. ([#202])
+- A Project lists its Actions, open and done: click “+2, 1 overdue” in the calendar, or **Actions** in the footer. A click on one opens its day. `lifeos project show` lists them too. ([#190])
 - The title of **Day** and of **Week** opens **Go to**, where you type a date, such as “18 July”, “last Friday”, or “July 2025”. A date without a year is the last one that there was, and the next one is offered under it. [docs/dates.md](docs/dates.md#in-go-to) says how each is read. ([#232])
 - **Move to** and **Move all…** say how full each day already is, such as “14 planned” under **Tomorrow**, and beside a date that you type. The Actions that your Routines will bring on that day are in it. ([#235])
 - **End of day** says how many Actions are still open, with **Move all…** to move them to another day from there. **Undo ⌘Z** brings all of them back. ([#189])
@@ -28,6 +34,8 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- The button for the next step of a Goal names the Project or the Routine that it starts, such as **Activate Darken the bedroom**. On a Goal’s card, where that does not fit, a message says it. ([#200])
+- A Goal’s measure says how many days it is from, such as “Sleep 7.0 h, average of 4 days in the last 4 weeks”. ([#195])
 - **Week** comes back to the week that you left, until the next day. **Back to this week** is under the title, and a week of another year says the year. ([#232])
 - Every Action in the Backlog has a star that brings it to today, not only the ones that were success Actions of their day. Those are still first, in yellow. An Action of another day that you did today cannot be starred, and its star says why. ([#188])
 - **Move all…** of the Backlog moves all or nothing, so a lost connection no longer leaves half of it behind. An Action whose Routine has one on that day already stays, as before. ([#183])
@@ -36,6 +44,8 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- A Life Aspiration’s screen and **DuoCycle** count what is left to do in the same way, and name what is overdue: “and 2 more, 1 overdue”. Before, **DuoCycle** left out the overdue one, and what is planned after its eight weeks. ([#192])
+- **Week** keeps the Actions of a Goal that you completed or dropped, in a row that says “Completed, 7 done”. Before, the row went, and took what you did that week with it. A Goal that is not started has a row too in a week with Actions for it. ([#228])
 - When you complete an Action of a coming day, the app says “Done today. It is in today’s list.” Before, it said “Done on today” and did not say where the Action went. ([#180])
 - When you drop a Goal, its Projects that are not completed and its open Actions are dropped with it, and leave your day. Before, they stayed, and nothing said so. The app says how many went, and one **Undo ⌘Z** brings all of it back. `lifeos goal status <id> dropped` does the same, and names what went. ([#223])
 - A title or time typed in the Action menu is saved when you then move the Action, change something else, or close the menu. Before, only Return saved it, and a typed time was lost. ([#179])
@@ -308,17 +318,27 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#187]: https://github.com/JayminPatel007/lifeos/issues/187
 [#188]: https://github.com/JayminPatel007/lifeos/issues/188
 [#189]: https://github.com/JayminPatel007/lifeos/issues/189
+[#190]: https://github.com/JayminPatel007/lifeos/issues/190
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
+[#192]: https://github.com/JayminPatel007/lifeos/issues/192
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
+[#195]: https://github.com/JayminPatel007/lifeos/issues/195
+[#196]: https://github.com/JayminPatel007/lifeos/issues/196
+[#200]: https://github.com/JayminPatel007/lifeos/issues/200
+[#202]: https://github.com/JayminPatel007/lifeos/issues/202
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
 [#210]: https://github.com/JayminPatel007/lifeos/issues/210
 [#217]: https://github.com/JayminPatel007/lifeos/issues/217
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224
+[#227]: https://github.com/JayminPatel007/lifeos/issues/227
+[#228]: https://github.com/JayminPatel007/lifeos/issues/228
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
 [#231]: https://github.com/JayminPatel007/lifeos/issues/231
 [#232]: https://github.com/JayminPatel007/lifeos/issues/232
+[#234]: https://github.com/JayminPatel007/lifeos/issues/234
 [#235]: https://github.com/JayminPatel007/lifeos/issues/235
+[#236]: https://github.com/JayminPatel007/lifeos/issues/236
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237

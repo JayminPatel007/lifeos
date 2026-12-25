@@ -2,6 +2,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use chrono::NaiveDate;
+use domain::ProjectId;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
@@ -9,12 +10,14 @@ use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
 use proto::lifeos::v1::search_service_client::SearchServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use proto::lifeos::v1::{
-    ListActionsRequest, ListActionsResponse, ListActiveProjectsRequest, ListFocusRequest,
-    ListFocusResponse, PingRequest, PingResponse, PlanRoutinesRequest, Project,
+    Action, ListActionsRequest, ListActionsResponse, ListActiveProjectsRequest, ListFocusRequest,
+    ListFocusResponse, ListProjectActionsRequest, PingRequest, PingResponse, PlanRoutinesRequest,
+    Project,
 };
 use tokio::time::timeout;
 use tonic::transport::{Channel, Endpoint};
 use tonic::{Response, Status};
+use uuid::Uuid;
 
 use crate::error::Error;
 use crate::target::Target;
@@ -73,6 +76,17 @@ impl Server {
             to: to.to_string(),
         }))
         .await
+    }
+
+    /// Every Action of a Project, by Do Date.
+    pub async fn project_actions(&self, project: ProjectId) -> Result<Vec<Action>, Error> {
+        let request = ListProjectActionsRequest {
+            project_id: Uuid::from(project).to_string(),
+        };
+        let reply = self
+            .call(self.focus().list_project_actions(request))
+            .await?;
+        Ok(reply.actions)
     }
 
     pub async fn list_active_projects(&self) -> Result<Vec<Project>, Error> {
