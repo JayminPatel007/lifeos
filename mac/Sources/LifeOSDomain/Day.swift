@@ -151,7 +151,7 @@ public struct Day: Hashable, Comparable, Sendable {
         return "\(day)\(ending)"
     }
     /// "thu" to "thursday", as 0 for Monday to 6 for Sunday.
-    private static func weekday(_ word: String) -> Int? {
+    static func weekday(_ word: String) -> Int? {
         word.count >= 3 ? weekdays.firstIndex { $0.lowercased().hasPrefix(word) } : nil
     }
     /// "jul" to "july", as 1 to 12.
@@ -161,7 +161,7 @@ public struct Day: Hashable, Comparable, Sendable {
     }
     private static func yearNumber(_ word: String) -> Int? { word.count == 4 ? Int(word) : nil }
     /// "1" or "1st"
-    private static func dayNumber(_ word: String) -> Int? {
+    static func dayNumber(_ word: String) -> Int? {
         let digits = word.prefix { $0.isNumber }
         guard ["", "st", "nd", "rd", "th"].contains(word.dropFirst(digits.count)), digits.count <= 2 else { return nil }
         return Int(digits)

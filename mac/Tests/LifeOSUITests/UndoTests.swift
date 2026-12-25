@@ -268,14 +268,28 @@ private func alignment() -> Alignment {
     #expect(store.notice?.text == "Undone")
 }
 
-@MainActor @Test func aRoutineThatOpensWithATitleIsNotLostToEscape() async {
-    let store = await open(FakeServer(today: thursday, alignment: alignment()))
-    store.dialog = .routine(nil, editing: nil, title: "Water the plants", days: .weekly(Weekdays(iso: [7])))
+@MainActor @Test func aTitleThatRepeatsStaysInNewActionUntilItsRoutineIsThere() async throws {
+    let store = await open(FakeServer(today: thursday, alignment: alignment())), typed = "Water the plants every sunday"
+    store.draftTitle = typed
+    let written = try #require(store.writtenAction.routine)
+
+    store.makeRoutine(written)
+    // Nothing would be lost, so nothing asks.
+    #expect(store.closeTopmost())
+    #expect(store.dialog == nil && store.draftTitle == typed)
+
+    store.makeRoutine(written)
+    store.formChanged(store.dialogNumber, isTyped: true)
     #expect(store.closeTopmost())
     #expect(store.isAskingToDiscard && store.dialog != nil)
-    store.dialog = .routine(nil, editing: nil)
-    #expect(store.closeTopmost())
-    #expect(store.dialog == nil)
+
+    guard case .routine(nil, nil, "Water the plants", let days, let created?) = store.dialog else {
+        Issue.record("New Routine did not open filled in, without a Goal")
+        return
+    }
+    #expect(days == .weekly(Weekdays(iso: [7])))
+    created(Routine(id: RecordID(), goal: nil, title: "Water the plants", status: .active, days: days, createdOn: thursday))
+    #expect(store.draftTitle.isEmpty && store.notice?.text == "Routine added, Sun")
 }
 
 @MainActor @Test func undoWaitsForADropThatStillSaves() async throws {

@@ -136,6 +136,45 @@ extension Scenario {
             try await added("Drop by friday").map { $0.doDate == today && $0.deadline == nil } == true
         }
 
+        print("a title of New Action that repeats")
+        func routine(_ title: String) async throws -> Routine? { try await life().alignment.routines.first { $0.title == title } }
+        let make = "Make it a Routine", plants = "Feed the ferns every sunday"
+        try app.type("Feed the ferns every 2 weeks", into: "New Action")
+        try check(!app.isShowing(make), "no Routine to be offered for days that it cannot have")
+        try app.type(plants, into: "New Action")
+        try app.see(make)
+        try shoot(app, "new-action-repeats")
+        try app.press(make)
+        try app.see("New Routine")
+        try app.wait("the title to be filled in") { try app.text(in: "Title") == "Feed the ferns" }
+        try check(try app.isSelected("Sunday") && !app.isSelected("Monday"), "Sunday and no other day to be chosen")
+        try app.see("No Goal")
+        try shoot(app, "new-action-routine")
+        try app.press("Cancel")
+        try app.gone("New Routine")
+        try check(try app.text(in: "New Action") == plants, "the text to stay after Cancel")
+        try app.press(make)
+        try app.press("Create")
+        try app.see("Routine added, Sun")
+        try await stored("the Routine") {
+            try await routine("Feed the ferns").map { $0.goal == nil && $0.days == .weekly(Weekdays(iso: [7])) } == true
+        }
+        try app.wait("New Action to be empty, with the cursor") { try app.text(in: "New Action") == "" && app.isFocused("New Action") }
+        try shoot(app, "new-action-routine-added")
+        try app.type("Pay rent every month on the 28th", into: "New Action")
+        try app.press(make)
+        try app.see("It comes on your list by itself: every month on day 28.")
+        try app.press("Create")
+        try app.see("Pay rent, P2")
+        try app.enter("Pay rent every 1st", into: "New Action")
+        try await stored("a plain Action on Return") { try await added("Pay rent every 1st")?.doDate == today }
+        try app.type("Stretch every day 7 am", into: "New Action")
+        try app.see(make)
+        try app.see("07:00, keep it in the title")
+        try shoot(app, "new-action-repeats-at-a-time")
+        try app.enter("Stretch every day 7 am", into: "New Action")
+        try await stored("the time of a plain Action") { try await added("Stretch every day")?.time?.text == "07:00" }
+
         print("the Action menu")
         func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
         let call = "Call Mum about the March visit", callDad = "Call Dad about the March visit"

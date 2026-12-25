@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- When the title of a new Action ends with how often, such as “Pay rent every 1st” or “Water the plants every Sunday”, New Action offers **Make it a Routine**. That opens **New Routine** with the title and the days filled in. Return still adds one Action. [How LifeOS reads a date or a time](docs/dates.md#something-that-repeats) says which days it knows. ([#256])
 - New Action reads “by” and a day at the end of the title as the deadline, such as “File the tax return by 31 Jan”. The field shows it before you press Return, and a click on it keeps the words. A day to do it can be before that, as in “Call Sam Friday by 31 Jan”. [How LifeOS reads a date or a time](docs/dates.md#a-deadline) has the rule. ([#260])
 - **Move to** and every other field for a coming date read “in 3 weeks”, “in 10 days”, and “in a week”, and so does `lifeos`, as in `--to 'in 3 weeks'`. In the title of a new Action the words stay, because “Finish the course in 3 weeks” may say how long it takes. ([#261])
 - A Routine can do without a Goal, such as “Take the bins out” every Tuesday. Leave **Goal** empty in **New Routine**, or `--goal` out of `lifeos routine create`. It comes on its days like any other, and its Actions are upkeep. **Upkeep** in the **Overview** of the Alignment Zone lists these Routines, to add, edit, pause, and drop them. ([#257])
@@ -402,6 +403,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#249]: https://github.com/JayminPatel007/lifeos/issues/249
 [#253]: https://github.com/JayminPatel007/lifeos/issues/253
 [#254]: https://github.com/JayminPatel007/lifeos/issues/254
+[#256]: https://github.com/JayminPatel007/lifeos/issues/256
 [#257]: https://github.com/JayminPatel007/lifeos/issues/257
 [#258]: https://github.com/JayminPatel007/lifeos/issues/258
 [#259]: https://github.com/JayminPatel007/lifeos/issues/259

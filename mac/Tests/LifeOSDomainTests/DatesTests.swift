@@ -41,7 +41,8 @@ private func documented(_ prefix: String) throws -> [[String]] {
     }
 }
 @Test func theEndOfATitleIsReadAsTheDocsSay() throws {
-    let rows = try documented("| \"")
+    // Those of a Routine have three cells.
+    let rows = try documented("| \"").filter { $0.count > 3 }
     #expect(rows.count > 40)
     let thursday = Day(iso: "2027-01-28")!
     for cells in rows {
@@ -50,6 +51,23 @@ private func documented(_ prefix: String) throws -> [[String]] {
         let deadline = cells.count > 4 ? cells[4] : "none"
         #expect(shown == [String(cells[1].dropFirst().dropLast()), cells[2], cells[3], deadline], "\(cells)")
     }
+}
+@Test func aTitleThatRepeatsIsReadAsTheDocsSay() throws {
+    let rows = try documented("| \"").filter { $0.count == 3 }
+    #expect(rows.count > 40)
+    for cells in rows {
+        let typed = String(cells[0].dropFirst().dropLast()), read = WrittenAction(typed, today: Day(iso: "2027-01-28")!)
+        let shown = [read.routine.map { "\"\($0.title)\"" } ?? "none", read.routine?.days.summary ?? "none"]
+        #expect(shown == Array(cells.dropFirst()), "\(cells)")
+        // Return adds it with its days in the title.
+        if read.routine != nil {
+            #expect(read.day == nil && read.deadline == nil && (read.time != nil || read.title == typed), "\(cells)")
+        }
+    }
+}
+@Test func wordsThatAreKeptAskForNoRoutine() {
+    let read = WrittenAction("Listen to every day", keeping: "Listen to every day", today: Day(iso: "2027-01-28")!)
+    #expect(read.routine == nil && read.title == "Listen to every day")
 }
 @Test func wordsThatAreKeptStayInTheTitle() {
     let thursday = Day(iso: "2027-01-28")!

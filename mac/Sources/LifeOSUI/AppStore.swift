@@ -768,11 +768,24 @@ public final class AppStore {
             // Its Action has no row yet, so the header says it.
             refuse(refusal.message, typedIn: .newAction)
         } else {
-            (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil)
+            clearNewAction()
             // Nothing is deleted. The Action goes where every dropped one goes.
             remember(.action(.init(action: action, back: [.drop(on: today)])))
             // It has no row on the open day.
             if doDate != day { say("Added to \(name(of: doDate))", canUndo: true) }
+        }
+    }
+
+    private func clearNewAction() { (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil) }
+    /// Opens New Routine with what New Action says. That stays typed until the Routine is there.
+    func makeRoutine(_ written: WrittenRoutine) {
+        closePanels()
+        dialog = .routine(nil, editing: nil, title: written.title, days: written.days) { [weak self] routine in
+            guard let self else { return }
+            clearNewAction()
+            keyRequest = .newAction
+            // It may have no row on the open day.
+            say("Routine added, \(routine.days.summary)", canUndo: false)
         }
     }
 

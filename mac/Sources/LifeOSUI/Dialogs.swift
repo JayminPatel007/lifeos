@@ -6,8 +6,9 @@ enum Dialog {
     case goal(LifeAspiration, editing: Goal?)
     /// `choose` links something to a new one, which is then active at once.
     case project(Goal, editing: Project?, choose: (@MainActor (RecordID<Project>) -> Void)? = nil)
-    /// A new one starts with the Goal, the title and the days, if any.
-    case routine(Goal?, editing: Routine?, title: String = "", days: RoutineDays = .none)
+    /// A new one starts with the Goal, the title and the days, if any. `created` gets it once it is stored.
+    case routine(
+        Goal?, editing: Routine?, title: String = "", days: RoutineDays = .none, created: (@MainActor (Routine) -> Void)? = nil)
     /// A new one starts on `start`, or after the last one there is.
     case duoCycle(editing: DuoCycle?, start: Day? = nil)
     case purpose(PillarsAndPurpose)
@@ -19,7 +20,7 @@ enum Dialog {
     /// Opens with a title that was typed in the field before it.
     var startsTyped: Bool {
         switch self {
-        case .topic(nil, let title), .neuroBit(nil, _, let title), .person(nil, let title), .routine(_, nil, let title, _): !title.isEmpty
+        case .topic(nil, let title), .neuroBit(nil, _, let title), .person(nil, let title): !title.isEmpty
         default: false
         }
     }
@@ -37,8 +38,8 @@ struct DialogLayer: View {
                 switch dialog {
                 case .goal(let aspiration, let goal): GoalForm(store: store, aspiration: aspiration, editing: goal)
                 case .project(let goal, let project, let choose): ProjectForm(store: store, goal: goal, editing: project, choose: choose)
-                case .routine(let goal, let routine, let title, let days):
-                    RoutineForm(store: store, goal: goal, editing: routine, title: title, days: days)
+                case .routine(let goal, let routine, let title, let days, let created):
+                    RoutineForm(store: store, goal: goal, editing: routine, title: title, days: days, created: created)
                 case .duoCycle(let cycle, let start): DuoCycleForm(store: store, editing: cycle, start: start)
                 case .purpose(let stored): PurposeForm(store: store, stored: stored)
                 case .topic(let topic, let title): TopicForm(store: store, editing: topic, title: title)
@@ -403,6 +404,7 @@ private struct RoutineForm: View {
     let editing: Routine?
     let title: String
     let days: RoutineDays
+    let created: (@MainActor (Routine) -> Void)?
     /// It keeps what is chosen of either kind of days, so that looking at the other loses nothing.
     private struct Draft: Equatable {
         var title, start: String, goal: Goal?, isMonthly = false, weekdays = Weekdays(), monthDay = MonthDay.all[0], id: RecordID<Routine>
@@ -428,9 +430,14 @@ private struct RoutineForm: View {
                 let routine = Routine(
                     id: draft.id, goal: draft.goal?.id, title: title.text, status: editing?.status ?? .active, days: draft.days,
                     startsOn: start, createdOn: editing?.createdOn ?? store.today)
-                return await store.change { (repository, _) async throws(ServerRefusal) in
+                let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(routine) } else { try await repository.save(routine) }
                 }
+                if refusal == nil, let created {
+                    store.dialog = nil
+                    created(routine)
+                }
+                return refusal
             } content: { submit in
                 if editing != nil, let goal { Under(hue: store.life?.alignment.hue(of: goal), title: goal.title) }
                 FormRow(label: "Title", error: Title.problem(with: draft.title)) {

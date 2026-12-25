@@ -106,7 +106,7 @@ On 2027-01-28, a Thursday:
 
 ## In a new Action
 
-The New Action field of the app takes a day, a time, and a deadline out of the title, and shows them in the field before Return adds the Action. A click on them keeps the words in the title. The `lifeos` command does not read titles. It has `--do`, `--time`, and `--deadline`.
+The New Action field of the app takes a day, a time, and a deadline out of the title, and shows them in the field before Return adds the Action. A click on them keeps the words in the title. For a title that repeats, it offers [a Routine](#something-that-repeats). The `lifeos` command does not read titles. It has `--do`, `--time`, and `--deadline`.
 
 A word that is taken by mistake changes what you wrote, and a day that is left in the title is easy to see. So only this is read:
 
@@ -116,7 +116,7 @@ A word that is taken by mistake changes what you wrote, and a day that is left i
 
 The words stay in the title when:
 
-- The word before them needs them, such as "until", "for", "every", "this", "the", or "in", or there is only a dash between.
+- The word before them needs them, such as "until", "for", "every", "this", "the", or "in", or they belong to "every other" or "every 2nd", or there is only a dash between.
 - It counts from today, such as "in 3 weeks". "Finish the course in 3 weeks" says how long the course may take, and "Call the dentist in 3 weeks" says when, and only you know which. **Move to** and the other date fields read it.
 - There are two days or two times, as in a list or a range.
 - It is one word with a capital after another word with a capital, as in "Freaky Friday". The first word of the title does not count, and an "on" before the day or a time after it makes it a day.
@@ -154,6 +154,14 @@ On 2027-01-28, a Thursday:
 | "Buy a USA Today" | "Buy a USA Today" | none | none |
 | "Watch “Dinner on Friday”" | "Watch “Dinner on Friday”" | none | none |
 | "Water the plants every monday" | "Water the plants every monday" | none | none |
+| "Stretch every day 7 am" | "Stretch every day" | none | 07:00 |
+| "Stand-up every weekday at 9:30" | "Stand-up every weekday" | none | 09:30 |
+| "Stand-up at 9:30 every weekday" | "Stand-up every weekday" | none | 09:30 |
+| "Pay rent every 1st 9am" | "Pay rent every 1st" | none | 09:00 |
+| "Run every wed fri 6pm" | "Run every wed fri" | none | 18:00 |
+| "Mow the lawn every other friday" | "Mow the lawn every other friday" | none | none |
+| "Mow the lawn every 2nd friday 9am" | "Mow the lawn every 2nd friday 9am" | none | none |
+| "Call every client friday" | "Call every client" | 2027-01-29 | none |
 | "Finish the course in 3 weeks" | "Finish the course in 3 weeks" | none | none |
 | "Call the dentist in a week 3pm" | "Call the dentist in a week" | none | 15:00 |
 | "Write the plan for tomorrow" | "Write the plan for tomorrow" | none | none |
@@ -222,6 +230,74 @@ On 2027-01-28, a Thursday:
 | "by friday" | "by friday" | none | none | none |
 
 "Drop by friday" can mean a visit, and is still taken as a deadline. The field shows it, and a click puts it back.
+
+### Something that repeats
+
+An Action is done once, and a Routine is what repeats. So "every" and its days are not read as a day of the Action. When a title ends with them, the field has **Make it a Routine**, which opens New Routine with the title and the days filled in. Until you create that, the title stays in New Action. Return adds an Action with those words in its title, because they may only be its name.
+
+It is offered for days that a Routine can have:
+
+- One or more weekdays, "every day", or "every weekday", which is Monday to Friday.
+- A day of the month with its ending, as in "every 1st", "every 1st of the month", and "every month on the 1st". A bare number could count anything.
+
+A time may be there too. Return adds the Action at that time, as for any other title, and the field shows it. A Routine has no time, so it stays in the title of the Routine, where you see it.
+
+Nothing is offered for any other "every", because a Routine would come on wrong days or lose a word: every 2 weeks, every other Friday, a year, a morning, a range, or an end. It is also not offered when "every" is there twice, when nothing would be left, or when what is left needs more words. `lifeos routine create` has `--days` and `--month-day`.
+
+| Typed | Title of the Routine | Days |
+| --- | --- | --- |
+| "Water the plants every sunday" | "Water the plants" | Sun |
+| "Water the plants Every Sunday" | "Water the plants" | Sun |
+| "Water the plants, every sunday" | "Water the plants" | Sun |
+| "Do the laundry every wed" | "Do the laundry" | Wed |
+| "Run every monday and thursday" | "Run" | Mon, Thu |
+| "Run every mon, wed, and fri" | "Run" | Mon, Wed, Fri |
+| "Run every fri wed mon" | "Run" | Mon, Wed, Fri |
+| "Run every tue/thu" | "Run" | Tue, Thu |
+| "Stretch every day" | "Stretch" | every day |
+| "Clear the inbox every weekday" | "Clear the inbox" | Monday to Friday |
+| "Pay rent every 1st" | "Pay rent" | every month on day 1 |
+| "Pay rent every 1st of the month" | "Pay rent" | every month on day 1 |
+| "Pay rent every month on the 1st" | "Pay rent" | every month on day 1 |
+| "Pay rent every month on 15th" | "Pay rent" | every month on day 15 |
+| "Send the invoices every 31st" | "Send the invoices" | every month on its last day |
+| "Stand-up every weekday at 9:30" | "Stand-up at 9:30" | Monday to Friday |
+| "Stand-up at 9:30 every weekday" | "Stand-up at 9:30" | Monday to Friday |
+| "Stretch every day 7 am" | "Stretch 7 am" | every day |
+| "Turn the heating on every friday" | "Turn the heating on" | Fri |
+| "Review every friday" | "Review" | Fri |
+| "Mow the lawn every 2 weeks" | none | none |
+| "Mow the lawn every other friday" | none | none |
+| "Mow the lawn every second friday" | none | none |
+| "Mow the lawn every 2nd friday" | none | none |
+| "Mow the lawn every 3rd day" | none | none |
+| "Mow the lawn every 1st monday of the month" | none | none |
+| "Mow the lawn every monday in may" | none | none |
+| "Mow the lawn every monday until 1 May" | none | none |
+| "Mow the lawn every monday by friday" | none | none |
+| "Mow the lawn every monday or friday" | none | none |
+| "Mow the lawn every monday to friday" | none | none |
+| "Mow the lawn every mon-fri" | none | none |
+| "Mow the lawn every mon - fri" | none | none |
+| "Mow the lawn every monday and" | none | none |
+| "Mow the lawn every monday, every friday" | none | none |
+| "Mow the lawn every monday 9am and friday" | none | none |
+| "Mow the lawn every week" | none | none |
+| "Mow the lawn every weekend" | none | none |
+| "Mow the lawn every month" | none | none |
+| "Mow the lawn on the 1st of every month" | none | none |
+| "Meditate every morning" | none | none |
+| "Pay the premium every year" | none | none |
+| "Pay the premium every 1 May" | none | none |
+| "Pay the premium every 32nd" | none | none |
+| "Pay the premium every 5" | none | none |
+| "Stretch every day at 9" | none | none |
+| "Prepare for every monday" | none | none |
+| "Run almost every day" | none | none |
+| "Water every plant every sunday" | none | none |
+| "Read “Alone Every Day”" | none | none |
+| "Join the every day club" | none | none |
+| "every sunday" | none | none |
 
 ## Times
 

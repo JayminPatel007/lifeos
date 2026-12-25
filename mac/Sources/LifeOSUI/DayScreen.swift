@@ -369,9 +369,15 @@ private struct DayHeader: View {
         .disabled(store.isUnreachable)
     }
 
-    /// The day, the time, and the deadline that adding would take out of the title.
+    /// The day, the time, and the deadline that adding would take out of the title, or the Routine that it asks for.
     @ViewBuilder private var whenRead: some View {
         let written = store.writtenAction, today = store.today
+        if let routine = written.routine {
+            draftTag(
+                "Make it a Routine", .routine, "Opens New Routine with “\(routine.title)”, \(routine.days.summary). Return adds one Action.",
+                name: "Make it a Routine", hasCross: false
+            ) { store.makeRoutine(routine) }
+        }
         let name = { (day: Day) in "\(day.weekdayShort) \(day.short(today: today))" }
         let day = written.day.map { $0 == today ? "Today" : name($0) }
         let parts = [day, written.time?.text, written.deadline.map { "by \(name($0))" }].compactMap { $0 }
@@ -385,16 +391,16 @@ private struct DayHeader: View {
         }
     }
 
-    /// Something that the new Action will have, with an × to leave it out.
+    /// Something that the new Action will have, with an × to leave it out, or that it could be.
     private func draftTag(
         _ title: String, _ glyph: Icon.Glyph, _ help: String, maxWidth: CGFloat = 190, name: String? = nil,
-        leaveOut: @escaping () -> Void
+        hasCross: Bool = true, action: @escaping () -> Void
     ) -> some View {
-        PlainButton(name ?? "Leave out \(title)", action: leaveOut) {
+        PlainButton(name ?? "Leave out \(title)", action: action) {
             HStack(spacing: 6) {
                 Icon(glyph: glyph)
                 Text(title).type(12.5, 550).lineLimit(1).truncationMode(.tail)
-                Icon(glyph: .close, size: 11).foregroundStyle(theme.text2)
+                if hasCross { Icon(glyph: .close, size: 11).foregroundStyle(theme.text2) }
             }
             .padding(.horizontal, 8).frame(maxWidth: maxWidth).frame(height: 24)
             .background(theme.panel, in: .rect(cornerRadius: 5))
