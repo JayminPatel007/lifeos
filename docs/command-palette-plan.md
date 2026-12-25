@@ -1,6 +1,8 @@
-# Plan: a command palette
+# Plan: a command palette, zen mode, and extensions
 
 Press ⇧⌘P in the Mac app, type a few letters, and press Return to run a command. ⇧⌘P is the shortcut of the Command Palette in VS Code on a Mac. The palette runs what the app can already do, so the server, the contract, and the database do not change.
+
+Two more things come with it. **Zen mode** hides what is around your work. **Extensions** are parts of the app that you can switch on and off. The first one, **Shortcut hints**, shows the shortcut when you do something without it.
 
 Nothing here is built yet. When it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
 
@@ -22,7 +24,7 @@ Nothing here is built yet. When it is, [`design.md`](design.md) takes over the r
 
 ## The commands
 
-There are 46, and one more for each active Life Aspiration. The last column is the PR that adds the command.
+There are 48, and one more for each active Life Aspiration. The last column is the PR that adds the command.
 
 ### Reflect and review
 
@@ -43,7 +45,7 @@ There are 46, and one more for each active Life Aspiration. The last column is t
 | Go to Focus Zone ⌘1, Alignment Zone ⌘2, Cycles ⌘3, Knowledge ⌘4 | | 1 |
 | Go to *Health that lasts*, one for each active Life Aspiration | life aspiration | 1 |
 | Open the last DuoCycle, once one is over | review | 1 |
-| Go to a date… | day, calendar | 3 |
+| Go to a date… | day, calendar | 5 |
 
 ### New
 
@@ -51,9 +53,9 @@ There are 46, and one more for each active Life Aspiration. The last column is t
 | --- | --- | --- |
 | New Action ⌘N | add, task, todo | 1 |
 | New Routine, DuoCycle, Topic, NeuroBit, person | add, habit, plan, note, media, contact | 1 |
-| New Goal…, which asks for its Life Aspiration | add | 3 |
-| New Project…, which asks for its Goal | add | 3 |
-| Log an interaction…, which asks for the Person | person, people | 3 |
+| New Goal…, which asks for its Life Aspiration | add | 5 |
+| New Project…, which asks for its Goal | add | 5 |
+| Log an interaction…, which asks for the Person | person, people | 5 |
 
 Each opens the screen that has its button today, and then the form. So what you made is in front of you when the form closes.
 
@@ -65,20 +67,22 @@ Each opens the screen that has its button today, and then the form. So what you 
 | Switch to light, or Switch to dark ⇧⌘L | theme, mode, appearance | 1 |
 | Zoom in ⌘+, Zoom out ⌘−, Actual size ⌘0 | larger, smaller, reset | 1 |
 | Turn reminders on, or off | notifications | 1 |
+| Turn zen mode on, or off | focus, distraction, quiet | 2 |
+| Extensions… | plugins, shortcut hints, settings | 3 |
 
 ### The selected Action
 
 | Command | Also found by | For several | PR |
 | --- | --- | --- | --- |
-| Complete, or Reopen (Space) | done, finish | Complete only | 2 |
-| Star, or Remove the star | success | No | 2 |
-| Open the menu (Return) | edit, rename, note | No | 2 |
-| Move to today, to tomorrow, to Monday 1 Feb | reschedule, postpone, next week | Yes | 2 |
-| Mark waiting, or Stop waiting | blocked | No | 2 |
-| Drop (Delete) | delete, remove, cancel | Yes | 2 |
-| Move to a date… | reschedule, postpone | Yes | 3 |
-| Set priority… | urgent | No | 3 |
-| Move all in the Backlog…, with no selection needed | overdue, reschedule | Yes | 3 |
+| Complete, or Reopen (Space) | done, finish | Complete only | 4 |
+| Star, or Remove the star | success | No | 4 |
+| Open the menu (Return) | edit, rename, note | No | 4 |
+| Move to today, to tomorrow, to Monday 1 Feb | reschedule, postpone, next week | Yes | 4 |
+| Mark waiting, or Stop waiting | blocked | No | 4 |
+| Drop (Delete) | delete, remove, cancel | Yes | 4 |
+| Move to a date… | reschedule, postpone | Yes | 5 |
+| Set priority… | urgent | No | 5 |
+| Move all in the Backlog…, with no selection needed | overdue, reschedule | Yes | 5 |
 
 These follow the rules of Day. On a past day, only **Complete** and **Reopen** show. ⌘Z takes each one back.
 
@@ -93,14 +97,59 @@ These follow the rules of Day. On a past day, only **Complete** and **Reopen** s
 | Log a Tracker value | **Open End of day** has all of them in one place |
 | Recently used commands first | VS Code has this. Use the palette for some weeks first. Two or three letters may be enough |
 
+## Zen mode
+
+Run **Turn zen mode on** from the palette, or choose **Zen Mode** in the View menu.
+
+| Screen | What goes away |
+| --- | --- |
+| Every screen | The navigation bar and the time strip |
+| Day, as well | The Goal cards, the curves, and the footer with the Trackers and the reflection. The list moves to the middle, 650 wide |
+
+- **What stays.** Day keeps its date, New Action, and every section of the list, so that no overdue Action is hidden without a word. **Undo**, the bar for several Actions, and "Server unreachable" still show.
+- **Getting around.** The palette and every shortcut work. **Open End of day** still opens its panel.
+- **Leaving.** Escape leaves it, once nothing else is open or selected. So does **Turn zen mode off**.
+- **Not remembered.** The app always starts without it, so it never opens with its navigation missing.
+- **No full screen.** VS Code goes full screen too. Here the green button of the window does that, and zen mode leaves the window alone.
+- **No shortcut.** VS Code uses ⌘K and then Z. LifeOS has no shortcuts of two steps, and "zen" in the palette is short.
+
+## Extensions
+
+**Extensions…** in the palette, and in the app menu, opens a form with one row for each: its name, one sentence, and a switch. A switch works at once, and LifeOS remembers it.
+
+**They come with LifeOS.** You cannot install one from somebody else. Loading other people's code would need a stable interface, a way to limit what it reads, and care for both in every release. LifeOS holds private texts, so that is a decision of its own. For your own scripts, there are `lifeos` and Raycast.
+
+**What makes one.** It adds to the app, the app is whole without it, and it keeps no data of its own. A list in the code has them all, so a second one is one more entry and its own view.
+
+### Shortcut hints
+
+After you do something with the mouse that has a shortcut, a line at the top center says so for four seconds. An example is "Next time: ⌘4 opens Knowledge". It takes no clicks and no keyboard, and it is clear of **Undo**.
+
+| You click | The hint |
+| --- | --- |
+| Focus Zone, Alignment Zone, Cycles, or Knowledge | ⌘1 to ⌘4 |
+| Into New Action | ⌘N |
+| Into the search field | ⌘F |
+| The checkbox of an Action in Day | Space, for the selected Action |
+| ⋯ on a row | Return, for the selected Action |
+| **Drop** in the menu of an Action | Delete, for the selected Action |
+| **Move to…**, **Complete**, or **Drop** with several selected | Return, Space, or Delete |
+| An item of the Go or View menu that has a shortcut | That shortcut |
+| A palette command that has a shortcut | That shortcut, also when you ran it with Return |
+
+- **On at first.** Someone who needs the hints does not know to look for them.
+- **Not too often.** The same shortcut shows at most once in ten minutes. Otherwise, ticking off ten Actions shows the same line ten times.
+- **Only for the same thing.** **Add an Action** on a Project has no hint, because ⌘N does not choose the Project. **Undo ⌘Z** has none either, because the button already says it.
+- **Not for VoiceOver.** A press that comes from VoiceOver shows no hint.
+
 ## Decisions
 
-**Match whole words from their start, and then initials.** Every typed word has to start a word of the title or of "Also found by". If nothing matches, initials do, so "na" finds New Action. Case and accents do not matter. A throwaway script ran 38 queries on 48 commands: the 46, and two Life Aspirations.
+**Match whole words from their start, and then initials.** Every typed word has to start a word of the title or of "Also found by". If nothing matches, initials do, so "na" finds New Action. Case and accents do not matter. A throwaway script ran 41 queries on 50 commands: the 48, and two Life Aspirations.
 
 | Matcher | Wanted command first |
 | --- | ---: |
-| Words, and then initials | 38 of 38 |
-| Loose letters in order, close to what VS Code does | 27 of 38 |
+| Words, and then initials | 41 of 41 |
+| Loose letters in order, close to what VS Code does | 28 of 41 |
 
 The loose matcher looked at titles only. The author wrote the queries, the words, and the order together, so this shows that the rule can work. It does not measure real use.
 
@@ -115,7 +164,7 @@ The loose matcher looked at titles only. The author wrote the queries, the words
 struct PaletteCommand: Identifiable {
 	enum Effect {
 		case run(@MainActor (AppStore, ZoomWindow?) -> Void)
-		/// PR 3. Asks for one more thing, in the same field.
+		/// PR 5. Asks for one more thing, in the same field.
 		case ask(Question)
 	}
 	let id: ID, group: Group, title: String, alsoFoundBy: [String]
@@ -132,11 +181,13 @@ struct Palette { var text = "", highlighted: PaletteCommand.ID?, step = Step.com
 
 `store.paletteCommands` builds the list from what is open and selected. The matcher is a pure function in `LifeOSDomain`, and its tests need no window.
 
+**A button says for itself what it teaches.** In a test window, the action of a clicked button saw `NSApp.currentEvent` as a mouse event. A menu shortcut and a key in the event monitor both came as a key event. After an `await`, the click was still the current event. So the button asks during its own action, and `AppStore` does not guess later. The test did not cover a click on a menu item, or a press from VoiceOver. A press from VoiceOver may still find an old click there, so the button also checks how old the event is. PR 3 checks both.
+
 **Look.** It is 560 wide and starts 60 from the top. Rows are 36 high, and ten show before it scrolls. It uses the fill, edge, and radius of a menu (`design.md`, section 8), with no scrim. That is about 470 high, so it fits the smallest window of 960 × 600.
 
 ## Order
 
-PR 1, then PR 2, then PR 3. Each starts from `main` after the one before it has merged, because all three edit `Commands.swift` and `AppStore.swift`. Each changes how the app is used, so each waits for the owner's review before it merges.
+PR 1, PR 2, PR 3, PR 4, PR 5. Zen mode and the extensions need only the palette, so they come before the commands for Actions. Each PR starts from `main` after the one before it has merged, because all of them edit `Commands.swift` and `AppStore.swift`. Each changes how the app is used, so each waits for the owner's review before it merges.
 
 ## PR 1. The palette, and the commands that need no selection
 
@@ -163,7 +214,7 @@ PR 1, then PR 2, then PR 3. Each starts from `main` after the one before it has 
 
 **Verify**
 
-- [ ] Unit: the 38 queries as a table, the order of ties, what shows while the server is away, and that each menu item and its command have the same key.
+- [ ] Unit: the queries for the PR 1 commands as a table, the order of ties, what shows while the server is away, and that each menu item and its command have the same key.
 - [ ] Live: a new scenario, `scripts/mac-e2e.sh palette`, passes with these steps.
   - [ ] ⇧⌘P opens the palette from all four zones, and "week" with Return opens Week.
   - [ ] Type "Buy" in New Action, press ⇧⌘P and Escape, and type " milk". The field holds "Buy milk".
@@ -176,15 +227,72 @@ PR 1, then PR 2, then PR 3. Each starts from `main` after the one before it has 
 - [ ] VoiceOver says the highlighted command when it changes.
 - [ ] Perf: measure `main` first. Time "Command palette" in `ScreenTour`, from asking for it until it is drawn. `main` has no such figure, so the limit is fixed: it fails above 50 ms. Search took 24 ms in 1.6.0. It also fails if `scripts/perf.sh compare` says that launch, Day, or memory got worse.
 
-## PR 2. Commands for the selected Actions
+## PR 2. Zen mode
 
 **Depends on:** PR 1.
+
+**Files:** `Commands.swift`, `AppStore.swift`, `RootView.swift`, `DayScreen.swift`, `DayLayout.swift`, `LifeOS/main.swift`, `LifeOSUITests/ZenTests.swift`, `AppScenario/Palette.swift`, `README.md`, `CHANGELOG.md`, `docs/design.md`.
+
+**Build**
+
+- [ ] Add `isZen` to `AppStore`, and the command. Make it the last thing that `closeTopmost()` closes.
+- [ ] Leave out the navigation bar and the time strip in `RootView`.
+- [ ] Leave out the cards, the curves, and the footer in Day, and center the list.
+- [ ] Save the reflection and a typed Tracker number when the footer goes away, as on every other way out.
+
+**You see:** ⇧⌘P, "zen", Return, and only the day's list is left. Escape brings everything back.
+
+**Verify**
+
+- [ ] Unit: Escape closes a menu, then the selection, then zen mode. A new launch starts without it.
+- [ ] Live: in the `palette` scenario, type a reflection and turn zen mode on. The server stores the text.
+- [ ] Live: in zen mode, add an Action, complete it, take it back with ⌘Z, open Week with the palette, and come back to Day.
+- [ ] Live: screenshots of Day and Week in dark, in light, and in the smallest window. The owner looks at these before the merge, because nobody has drawn this yet.
+- [ ] Perf: measure Day on `main` first. In zen mode, Day may take no longer than Day does there, because it draws less.
+
+## PR 3. Extensions, and Shortcut hints
+
+**Depends on:** PR 2, for the order only.
+
+**Files**
+
+- New in `mac/Sources/LifeOSUI`: `Extensions.swift`, `ShortcutHints.swift`
+- Changed: `AppStore.swift`, `Commands.swift`, `Dialogs.swift`, `RootView.swift`, `DayScreen.swift`, `Panels.swift`, `KnowledgeScreens.swift`, `LifeOS/main.swift`, `AppDriving/AppDriver.swift`
+- New tests: `LifeOSUITests/ExtensionTests.swift`, `AppScenario/Extensions.swift`
+- `scripts/mac-e2e.sh`, `mac/README.md`, `README.md`, `CHANGELOG.md`, `GLOSSARY.md`, `docs/design.md`
+
+**Build**
+
+- [ ] Add `enum Extension: String, CaseIterable` with its name, its sentence, and whether it is on at first.
+- [ ] Give `AppStore` the ones that are on, and a closure that saves them, as it has for the theme.
+- [ ] Add `--extensions` to the app, so that a scenario names its own and your choice stays. The other scenarios run with none.
+- [ ] Add the **Extensions** form.
+- [ ] Add `store.didByHand(_:)`. Each button in the table calls it in its own action, with its command. It does nothing if a key did it, if the last click is older than a second, if the extension is off, or if the hint showed in the last ten minutes.
+- [ ] Take the shortcut from the table of commands, so that a hint cannot name a wrong key. Space, Return, and Delete join that table.
+- [ ] Add a real mouse click to `AppDriver`. Its `press` goes through Accessibility, which is no click.
+
+**You see:** click **Knowledge**, and "Next time: ⌘4 opens Knowledge" shows. Press ⌘4, and nothing shows.
+
+**Verify**
+
+- [ ] Unit: each row of the hint table, no hint for a key, none within ten minutes and one after it, and none while the extension is off.
+- [ ] Live: a new scenario, `scripts/mac-e2e.sh extensions`, passes with these steps.
+  - [ ] Click a zone, a checkbox, and an item of the View menu. Each shows its hint.
+  - [ ] Do the same with the keys. No hint shows.
+  - [ ] Press a zone through Accessibility, as VoiceOver does. No hint shows.
+  - [ ] Turn **Shortcut hints** off and click again. No hint shows, also after a restart.
+  - [ ] Drop an Action with the mouse. The hint and **Undo ⌘Z** both show, and neither covers the other.
+- [ ] Perf: measure `main` first. `scripts/perf.sh compare` says that no screen got worse with the extension on.
+
+## PR 4. Commands for the selected Actions
+
+**Depends on:** PR 3.
 
 **Files:** `Commands.swift`, `CommandPalette.swift`, `AppStore.swift`, `PaletteTests.swift`, `AppScenario/Palette.swift`, `CHANGELOG.md`, `docs/design.md`.
 
 **Build**
 
-- [ ] Add the commands of PR 2 from the table. They call `toggleDone`, `toggleStar`, `move`, `apply`, `changeTogether`, and `openMenuOfSelection`, which exist.
+- [ ] Add the commands of PR 4 from the table. They call `toggleDone`, `toggleStar`, `move`, `apply`, `changeTogether`, and `openMenuOfSelection`, which exist.
 - [ ] Show the title of the Action, or "3 selected", at the right of each row, so that you know what will change.
 - [ ] Keep `hasMenu` and `canPlanSelected` as the only rules for what applies.
 
@@ -198,18 +306,18 @@ PR 1, then PR 2, then PR 3. Each starts from `main` after the one before it has 
 - [ ] Live: the `editing` and `past-days` scenarios still pass.
 - [ ] Perf: the same figure and the same 50 ms limit, on the day with 200 more Actions.
 
-## PR 3. Commands that ask for one more thing
+## PR 5. Commands that ask for one more thing
 
-**Depends on:** PR 2.
+**Depends on:** PR 4.
 
-**Files:** the files of PR 2, and `KnowledgeScreens.swift` for the cursor in a new interaction.
+**Files:** the files of PR 4, and `KnowledgeScreens.swift` for the cursor in a new interaction.
 
 **Build**
 
 - [ ] Add `Question`: a list to choose from, or a date to type. The field empties, and its prompt says what is asked, such as "Which Goal?".
 - [ ] Make Escape go back to the commands, and close the palette the second time.
 - [ ] Read dates with what the app has: `Day.toOpen(written:today:)` for **Go to a date…**, and `Day(written:today:)` for moving. Show how the text was read before Return.
-- [ ] Add the commands of PR 3 from the tables.
+- [ ] Add the commands of PR 5 from the tables.
 
 **You see:** ⇧⌘P, "new proj", Return, "10K", Return opens New Project for that Goal.
 
@@ -223,4 +331,6 @@ PR 1, then PR 2, then PR 3. Each starts from `main` after the one before it has 
 ## Not proven yet
 
 - Restoring the keyboard in the app itself. The test was a small window with SwiftUI fields.
+- How zen mode looks. PR 2 brings the first pictures of it.
+- That ten minutes is the right pause between two hints.
 - That these are the words you would type. Write down the ones that miss, and add them to "Also found by".
