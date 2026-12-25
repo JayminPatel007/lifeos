@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{Days, NaiveDate};
 use common::{ServerProcess, TestDatabase};
+use perf::{Latency, Part, assert_within, record};
 use prost::Message;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
@@ -253,58 +254,25 @@ async fn list_notables_p95_over_500_notables_is_within_budget() {
          {all_bytes} bytes; {CALLS} calls after {WARMUP} warmup",
         PER_KIND * 5
     );
-    let busy = Summary::of(busy);
-    let all = Summary::of(all);
+    record(Part::Server, "Notables of a year", &busy);
+    record(Part::Server, "All Notables", &all);
+    let busy = Latency::of(&busy);
+    let all = Latency::of(&all);
     println!("  ListNotables({BUSY_YEAR}):        {busy}");
     println!("  ListNotables(all):         {all}");
     println!(
         "  ListNotables({QUIET_YEAR}), empty: {}",
-        Summary::of(quiet)
+        Latency::of(&quiet)
     );
-    println!("  Ping (SELECT 1):           {}", Summary::of(ping));
+    println!("  Ping (SELECT 1):           {}", Latency::of(&ping));
     println!("  plan of the year query:");
     for (line,) in plan {
         println!("    {line}");
     }
-    assert!(
-        busy.p95 <= P95_BUDGET,
-        "ListNotables({BUSY_YEAR}) p95 {:?} is over the {P95_BUDGET:?} budget",
-        busy.p95
+    assert_within(
+        P95_BUDGET,
+        busy.p95,
+        &format!("ListNotables({BUSY_YEAR}) p95"),
     );
-    assert!(
-        all.p95 <= P95_BUDGET,
-        "ListNotables(all) p95 {:?} is over the {P95_BUDGET:?} budget",
-        all.p95
-    );
-}
-
-struct Summary {
-    p50: Duration,
-    p95: Duration,
-    max: Duration,
-}
-
-impl Summary {
-    fn of(mut samples: Vec<Duration>) -> Self {
-        samples.sort();
-        let at = |pct: usize| samples[(samples.len() * pct).div_ceil(100) - 1];
-        Summary {
-            p50: at(50),
-            p95: at(95),
-            max: at(100),
-        }
-    }
-}
-
-impl std::fmt::Display for Summary {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let ms = |d: Duration| d.as_secs_f64() * 1e3;
-        write!(
-            f,
-            "p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
-            ms(self.p50),
-            ms(self.p95),
-            ms(self.max)
-        )
-    }
+    assert_within(P95_BUDGET, all.p95, "ListNotables(all) p95");
 }

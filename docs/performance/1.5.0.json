@@ -1,0 +1,252 @@
+{
+  "about": {
+    "date": "2026-12-25",
+    "mac": "Apple M4 Pro",
+    "macos": "27.0.1",
+    "new": {
+      "commit": "854156a",
+      "name": "1.5.0"
+    },
+    "old": {
+      "commit": "3e11cda",
+      "name": "1.4.1"
+    },
+    "rounds": 3
+  },
+  "rows": [
+    {
+      "name": "All Notables",
+      "new": {
+        "median": 2.1796875,
+        "p95": 2.881875
+      },
+      "old": {
+        "median": 2.1746665,
+        "p95": 2.860667
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "All Topics",
+      "new": {
+        "median": 1.5865,
+        "p95": 1.732375
+      },
+      "old": {
+        "median": 1.6712289999999999,
+        "p95": 1.843458
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Annual review",
+      "new": {
+        "median": 5.3379165,
+        "p95": 6.402749999999999
+      },
+      "old": {
+        "median": 5.1861875,
+        "p95": 6.137875
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Day, 520 Actions",
+      "new": {
+        "median": 2.2763545,
+        "p95": 2.422125
+      },
+      "old": {
+        "median": 2.139854,
+        "p95": 2.3495
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Day, 520 Actions, half with a Project",
+      "new": {
+        "median": 2.4666664999999997,
+        "p95": 2.6610829999999996
+      },
+      "old": {
+        "median": 2.244708,
+        "p95": 2.579416
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Life Aspiration, 20 Goals",
+      "new": {
+        "median": 1.419625,
+        "p95": 1.577166
+      },
+      "old": {
+        "median": 1.410812,
+        "p95": 1.612084
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Notables of a year",
+      "new": {
+        "median": 1.370042,
+        "p95": 1.660292
+      },
+      "old": {
+        "median": 1.386542,
+        "p95": 1.685792
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Search ten months, \"e\"",
+      "new": {
+        "median": 7.7101245,
+        "p95": 9.5095
+      },
+      "old": null,
+      "part": "server",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Search ten months, \"no such\"",
+      "new": {
+        "median": 6.8954165,
+        "p95": 9.673
+      },
+      "old": null,
+      "part": "server",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Search ten months, \"zurich\"",
+      "new": {
+        "median": 6.5492495,
+        "p95": 8.425
+      },
+      "old": null,
+      "part": "server",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Search ten years, \"e\"",
+      "new": {
+        "median": 51.960770499999995,
+        "p95": 54.466375
+      },
+      "old": null,
+      "part": "server",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Search ten years, \"no such\"",
+      "new": {
+        "median": 48.966187500000004,
+        "p95": 56.224
+      },
+      "old": null,
+      "part": "server",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Search ten years, \"zurich\"",
+      "new": {
+        "median": 48.393375,
+        "p95": 53.835083
+      },
+      "old": null,
+      "part": "server",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Topic with 2,000 links around it",
+      "new": {
+        "median": 1.993396,
+        "p95": 2.298375
+      },
+      "old": {
+        "median": 1.9652919999999998,
+        "p95": 2.152833
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Weekly review",
+      "new": {
+        "median": 1.4998749999999998,
+        "p95": 1.931833
+      },
+      "old": {
+        "median": 1.4831045,
+        "p95": 1.891083
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "lifeos --version",
+      "new": {
+        "median": 4.1399165,
+        "p95": 4.864584
+      },
+      "old": {
+        "median": 3.9281455000000003,
+        "p95": 4.713667
+      },
+      "part": "cli",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "lifeos status",
+      "new": {
+        "median": 4.9479995,
+        "p95": 5.6661660000000005
+      },
+      "old": {
+        "median": 4.892479,
+        "p95": 5.488625
+      },
+      "part": "cli",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "lifeos today",
+      "new": {
+        "median": 9.1202085,
+        "p95": 10.531542
+      },
+      "old": {
+        "median": 8.264686999999999,
+        "p95": 9.313375
+      },
+      "part": "cli",
+      "unit": "ms",
+      "verdict": "same"
+    }
+  ]
+}

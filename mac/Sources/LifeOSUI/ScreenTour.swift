@@ -1,0 +1,51 @@
+import LifeOSDomain
+
+/// Opens every screen by itself, to time it.
+extension AppStore {
+    public struct NotLoaded: Error, CustomStringConvertible {
+        public let description: String
+    }
+
+    /// `draw` puts on the window what the store holds by then. Each time is from asking for a
+    /// screen until its fresh data is drawn. `rest` lets the work of the screen before end.
+    public func tour(
+        rounds: Int, rest: () async -> Void, draw: () -> Void, took: (String, Duration) -> Void
+    ) async throws(NotLoaded) {
+        let clock = ContinuousClock()
+        for _ in 0..<rounds {
+            for (name, place) in stops {
+                // From a screen that has nothing in common with any of them.
+                go(.remembrance(today.year))
+                await opening?.value
+                draw()
+                await rest()
+                let start = clock.now
+                go(place)
+                await opening?.value
+                draw()
+                took(name, start.duration(to: clock.now))
+                if let loadFailure { throw NotLoaded(description: "could not open \(name): \(loadFailure)") }
+            }
+            go(.topics)
+            await opening?.value
+            draw()
+            await rest()
+            let start = clock.now
+            search = "e"
+            await looking?.value
+            draw()
+            took("Search", start.duration(to: clock.now))
+            if let searchFailure { throw NotLoaded(description: "could not search: \(searchFailure)") }
+            search = ""
+        }
+    }
+
+    private var stops: [(String, Place)] {
+        var stops: [(String, Place)] = [
+            ("Day", .day(today)), ("Week", .week(today.monday)), ("DuoCycle", .duoCycle), ("Year", .year(today.year)),
+            ("Trackers", .trackers), ("Alignment Zone", .overview), ("Topics", .topics), ("NeuroBits", .neuroBits), ("People", .people),
+        ]
+        if let aspiration = life?.alignment.goals.first?.aspiration { stops.append(("Life Aspiration", .aspiration(aspiration))) }
+        return stops
+    }
+}

@@ -8,6 +8,7 @@
 
 use std::time::{Duration, Instant};
 
+use perf::{Part, assert_within, record};
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{CompleteActionRequest, Priority};
 
@@ -69,7 +70,10 @@ async fn today_is_within_budget() {
     println!("  lifeos --version:     {}", summary(&mut version));
     println!("  lifeos status --json: {}", summary(&mut status));
     println!("  lifeos today --json:  {}", summary(&mut today));
-    assert!(median(&today) <= MEDIAN_BUDGET);
+    record(Part::Cli, "lifeos --version", &version);
+    record(Part::Cli, "lifeos status", &status);
+    record(Part::Cli, "lifeos today", &today);
+    assert_within(MEDIAN_BUDGET, median(&today), "lifeos today, median");
 }
 
 async fn seed(life: &LifeOs) {

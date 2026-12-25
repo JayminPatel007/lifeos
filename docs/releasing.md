@@ -57,13 +57,25 @@ A rehearsal makes no links and removes none. [`scripts/links.sh`](../scripts/lin
    LIFEOS_INSTANCE=rehearsal scripts/uninstall.sh
    ```
 
-3. Release. Give each release a new version:
+3. See whether something got slower than in the last release, and fix what matters to you:
+
+   ```sh
+   scripts/perf.sh compare
+   ```
+
+4. Release. Give each release a new version:
 
    ```sh
    scripts/release.sh 1.2.0
    ```
 
-This takes GitHub's `main` into a checkout of its own in `~/Library/Caches/LifeOS`, so uncommitted work is neither released nor touched. It runs the tests, builds the app, pushes the tag `v1.2.0`, and installs it. If a test fails, nothing is tagged or installed. If LifeOS is open, it waits for you to quit it.
+5. Write the performance report of the release, and commit it. [performance/README.md](performance/README.md) says how to read it:
+
+   ```sh
+   scripts/perf.sh report 1.2.0
+   ```
+
+`release.sh` takes GitHub's `main` into a checkout of its own in `~/Library/Caches/LifeOS`, so uncommitted work is neither released nor touched. It runs the tests, builds the app, pushes the tag `v1.2.0`, and installs it. If a test fails, nothing is tagged or installed. If LifeOS is open, it waits for you to quit it.
 
 Before it installs, it backs up the prod database to `~/Library/Application Support/LifeOS/backups`. If the new server is not healthy within a minute, the old app and the backup come back.
 
