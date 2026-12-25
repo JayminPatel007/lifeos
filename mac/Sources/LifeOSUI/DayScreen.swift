@@ -278,15 +278,24 @@ private struct SelectionBar: View {
             if store.canPlanSelected {
                 Placed { frame in
                     let move = { if open > 0 { store.show(.move(ids), under: frame()) } }
-                    TextButton(title: "Move\(part(open)) to…", name: name("Move", open), action: move)
+                    TextButton(title: "Move\(part(open)) to…", name: name("Move", open)) {
+                        move()
+                        store.didByHand(.move)
+                    }
                         .answers(.moveSelected, of: store, move)
                 }
                 .help("Return").disabled(open == 0)
             }
-            TextButton(title: "Complete\(part(done))", name: name("Complete", done)) { Task { await store.completeSelected() } }
+            TextButton(title: "Complete\(part(done))", name: name("Complete", done)) {
+                Task { await store.completeSelected() }
+                store.didByHand(.complete)
+            }
                 .help("Space").disabled(done == 0)
             if store.canPlanSelected {
-                TextButton(title: "Drop\(part(open))", name: name("Drop", open)) { Task { await store.dropSelected() } }
+                TextButton(title: "Drop\(part(open))", name: name("Drop", open)) {
+                    Task { await store.dropSelected() }
+                    store.didByHand(.drop)
+                }
                     .help("Delete").disabled(open == 0)
             }
         }
@@ -371,6 +380,7 @@ private struct DayHeader: View {
         .padding(.horizontal, 12).frame(minWidth: 200, maxWidth: .infinity).frame(height: 36)
         .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
         .answers(.newAction, of: store) { isTyping = true }
+        .onChange(of: isTyping) { if isTyping { store.didClickInto(.newAction) } }
         .disabled(store.isUnreachable)
     }
 
@@ -436,7 +446,10 @@ private struct ActionRow: View {
                     Checkbox(
                         name: "Complete \(action.title.text)", isOn: isDone,
                         isSaving: store.saving.contains(action.id.uuid)
-                    ) { Task { await store.toggleDone(action) } }
+                    ) {
+                        Task { await store.toggleDone(action) }
+                        store.didByHand(.complete)
+                    }
                     .disabled(store.isUnreachable || action.isExpected).opacity(action.isExpected ? 0.45 : 1)
                 }
                 star
@@ -592,7 +605,10 @@ private struct ActionRow: View {
     private var menu: some View {
         Placed { frame in
             let open = { openMenu(under: frame()) }
-            PlainButton("More for \(action.title.text)", action: open) {
+            PlainButton("More for \(action.title.text)") {
+                open()
+                store.didByHand(.openMenu)
+            } label: {
                 Icon(glyph: .dots, size: 16).foregroundStyle(theme.text)
                     .frame(width: 24, height: 22).background(theme.panel, in: .rect(cornerRadius: 5))
             }

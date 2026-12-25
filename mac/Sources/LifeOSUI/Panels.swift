@@ -528,7 +528,10 @@ private struct ActionMenu: View {
                     }
                 }
                 NotableMenuItems(store: store, item: .action(action.id), title: action.title.text)
-                if action.isOpen { MenuRow(store: store, glyph: .close, title: "Drop") { change(.drop(on: store.today)) } }
+                if action.isOpen { MenuRow(store: store, glyph: .close, title: "Drop") {
+                    change(.drop(on: store.today))
+                    store.didByHand(.drop)
+                } }
             }
         }
         .padding(14).frame(width: 300, alignment: .leading)

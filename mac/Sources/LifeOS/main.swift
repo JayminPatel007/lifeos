@@ -13,10 +13,11 @@ enum Installed {
     static let reminds = Bundle.main.object(forInfoDictionaryKey: "LifeOSReminds") as? Bool ?? false
 }
 
-/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--background] [--snapshot file.png] [--reminders file.txt] [--time-screens file]
+/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--extensions none|file] [--background] [--snapshot file.png] [--reminders file.txt] [--time-screens file]
 ///
 /// `--today` fixes the date, `--background` never takes focus, and
 /// `--snapshot` writes the window's content on SIGUSR1, and scrolls on SIGUSR2.
+/// `--extensions` turns every extension off, or keeps which ones are on in a file.
 /// `--reminders` writes the reminders to a file in place of giving them.
 /// `--time-screens` opens every screen a few times, adds how long each took to a file, and quits.
 /// Scenarios, scripts/perf.sh, and the user-test skill use these.
@@ -26,6 +27,8 @@ struct Options {
     var theme: Theme?
     var zoom: Zoom?
     var background = false
+    enum Extensions { case saved, none, file(URL) }
+    var extensions = Extensions.saved
     var snapshot: URL?, reminders: URL?, screenTimes: URL?
     /// Another server, or another date, has other Actions than the ones to be reminded of.
     var isOrdinary = true
@@ -49,6 +52,7 @@ struct Options {
             case "--zoom":
                 guard let percent = Int(value) else { return nil }
                 zoom = Zoom(percent: percent)
+            case "--extensions": extensions = value == "none" ? .none : .file(URL(fileURLWithPath: value))
             case "--snapshot": snapshot = URL(fileURLWithPath: value)
             case "--time-screens": screenTimes = URL(fileURLWithPath: value)
             case "--reminders": reminders = URL(fileURLWithPath: value)
@@ -139,6 +143,21 @@ do { repository = try GRPCRepository(host: options.host, port: options.port) } c
 let fixedToday = options.today
 /// The theme that was chosen last. Scenarios name theirs, and it is not kept.
 let savedTheme: Theme = UserDefaults.standard.string(forKey: "theme") == "light" ? .light : .dark
+/// The extensions that are on, and where to keep a change to them.
+let (firstExtensions, saveExtensions): (Set<Extension>, (Set<Extension>) -> Void) =
+    switch options.extensions {
+    case .saved:
+        (
+            Extension.on(from: UserDefaults.standard.dictionary(forKey: "extensions") as? [String: Bool] ?? [:]),
+            { UserDefaults.standard.set(Extension.choices(for: $0), forKey: "extensions") }
+        )
+    case .none: ([], { _ in })
+    case .file(let file):
+        (
+            Extension.on(from: NSDictionary(contentsOf: file) as? [String: Bool] ?? [:]),
+            { try? (Extension.choices(for: $0) as NSDictionary).write(to: file) }
+        )
+    }
 weak var themedWindow: NSWindow?
 @MainActor func reminding() -> Reminding? {
     // A scenario starts without them, at midnight, and its choice is not kept.
@@ -156,7 +175,7 @@ let store = AppStore(
         themedWindow?.appearance = NSAppearance(named: theme == .light ? .aqua : .darkAqua)
         if options.theme == nil { UserDefaults.standard.set(theme == .light ? "light" : "dark", forKey: "theme") }
     },
-    reminding: reminding()
+    extensions: firstExtensions, saveExtensions: saveExtensions, reminding: reminding()
 ) { fixedToday ?? localToday() }
 
 @MainActor final class CommandTarget: NSObject, NSMenuItemValidation {
@@ -195,6 +214,10 @@ if store.canRemind {
     (item.target, item.representedObject) = (commands, id)
     return item
 }
+let extensionsItem = addItem(for: .extensions, to: appMenu)
+appMenu.removeItem(extensionsItem)
+appMenu.insertItem(extensionsItem, at: 0)
+if !store.canRemind { appMenu.insertItem(.separator(), at: 1) }
 let goMenu = NSMenu(title: "Go")
 for id in [PaletteCommand.ID.focus, .alignment, .cycles, .knowledge, .search, .newAction] { addItem(for: id, to: goMenu) }
 let viewMenu = NSMenu(title: "View")
@@ -277,6 +300,18 @@ if let url = options.snapshot {
         MainActor.assumeIsolated {
             let numbers = (try? String(contentsOf: url.appendingPathExtension("scroll"), encoding: .utf8))?
                 .split(separator: " ").compactMap { Double($0) } ?? []
+            // Posted from outside, a window at the back gets no click either. Two numbers are where to click.
+            if numbers.count == 2 {
+                for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
+                    guard let click = NSEvent.mouseEvent(
+                        with: type, location: NSPoint(x: numbers[0], y: numbers[1]), modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                        clickCount: 1, pressure: pressure)
+                    else { return }
+                    app.postEvent(click, atStart: false)
+                }
+                return
+            }
             guard numbers.count == 4, let view = window.contentView else { return }
             let point = NSPoint(x: numbers[0], y: view.isFlipped ? view.bounds.height - numbers[1] : numbers[1])
             @MainActor func inner(_ next: NSView) -> NSScrollView? {
