@@ -12,12 +12,16 @@ version=$1 restore_from=${2:-}
 valid_version "$version"
 release="$support/releases/$version/$name.app"
 previous="$support/previous.app"
+compose_file="$release/$helper/Contents/Resources/compose.yaml"
+server="$helper/Contents/MacOS/lifeos-server"
 [[ -d $release ]] || die "there is no release $version in $support/releases"
 [[ -z $restore_from || -f $restore_from ]] || die "there is no backup $restore_from"
 docker version >/dev/null 2>&1 || die "Docker is not running. Start Docker Desktop, then run this again"
 
-compose() { LIFEOS_DB_PORT=$db_port docker compose -p "$project" -f "$release/$helper/Contents/Resources/compose.yaml" "$@"; }
-sql() { compose exec -T postgres psql -q -v ON_ERROR_STOP=1 -U lifeos -d postgres -c "$1"; }
+compose() { LIFEOS_DB_PORT=$db_port docker compose -p "$project" -f "$compose_file" "$@"; }
+backup_sh() {
+  LIFEOS_COMPOSE_PROJECT=$project LIFEOS_COMPOSE_FILE=$compose_file LIFEOS_DB_PORT=$db_port "$(dirname "$0")/backup.sh" "$@"
+}
 
 stop_server() {
   launchctl bootout "gui/$UID/$label" 2>/dev/null || true
@@ -61,15 +65,6 @@ healthy() {
   return 1
 }
 
-# Loads a dump beside the live database, then swaps the two, so a bad dump changes nothing.
-restore() {
-  sql "DROP DATABASE IF EXISTS lifeos_restored WITH (FORCE)" &&
-    sql "CREATE DATABASE lifeos_restored" &&
-    compose exec -T postgres pg_restore --exit-on-error -U lifeos -d lifeos_restored <"$1" &&
-    sql "DROP DATABASE IF EXISTS lifeos WITH (FORCE)" &&
-    sql "ALTER DATABASE lifeos_restored RENAME TO lifeos"
-}
-
 while pgrep -qf "^$installed/Contents/MacOS/LifeOS"; do
   echo "quit $name to continue"
   sleep 2
@@ -81,14 +76,14 @@ backup=
 undo() {
   trap - EXIT
   set +e
-  echo "error: $version did not start. See $logs" >&2
+  echo "error: $version is not installed. If no line above says why, see $logs" >&2
   stop_server
   if [[ ! -d $previous ]]; then
     rm -f "$agent"
     echo "nothing was installed before, so $name is stopped" >&2
     exit 1
   fi
-  [[ -z $backup ]] || restore "$backup" || echo "error: the data was not restored. It is in $backup" >&2
+  [[ -z $backup ]] || backup_sh restore "$backup" "$previous/$server" || echo "error: the data was not restored. It is in $backup" >&2
   [[ ! -d $installed ]] || rm -r "$installed"
   mv "$previous" "$installed"
   old=$(plutil -extract CFBundleShortVersionString raw "$installed/Contents/Info.plist")
@@ -104,14 +99,10 @@ trap undo EXIT
 
 compose up -d --wait
 if [[ -n $had_data ]]; then
-  mkdir -p "$support/backups"
-  file="$support/backups/$(date +%Y%m%d-%H%M%S)-before-$version.dump"
-  compose exec -T postgres pg_dump -Fc -U lifeos lifeos >"$file.part"
-  mv "$file.part" "$file"
-  backup=$file
+  backup=$(backup_sh save "$support/backups" "before-$version")
   echo "backed up to $backup"
 fi
-[[ -z $restore_from ]] || restore "$restore_from"
+[[ -z $restore_from ]] || backup_sh restore "$restore_from" "$release/$server"
 
 mkdir -p "$(dirname "$installed")"
 rm -rf "$installed.new"

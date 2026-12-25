@@ -275,6 +275,12 @@ cargo build -p server
 cargo test -p cli
 ```
 
+The test of backups starts a Postgres of its own and removes it at the end:
+
+```sh
+scripts/backup-test.sh
+```
+
 The Mac scenarios drive the real app against the real server and save screenshots to `artifacts/e2e/mac/`. Your terminal needs Accessibility permission, in System Settings > Privacy & Security, and the screen must be unlocked. [mac/README.md](mac/README.md) lists the scenarios.
 
 ```sh
@@ -312,6 +318,8 @@ raycast/            the Raycast extension, which runs lifeos
 skills/lifeos/      the skill that tells AI agents how to use lifeos
 scripts/dev.sh      runs the development app
 scripts/release.sh  releases main as the installed app
+scripts/backup.sh   saves the database to a file, and restores one. deploy.sh runs it
+scripts/backup-test.sh  tests backup.sh
 scripts/perf.sh     measures two builds in turns, before and after a release
 scripts/mac-e2e.sh  runs the Mac scenarios
 scripts/user-test.sh  lets agents use the app, for the /user-test skill
