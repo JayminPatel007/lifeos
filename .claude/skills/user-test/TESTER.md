@@ -10,7 +10,7 @@ The window is your whole world. Everything you know about the app comes from wha
 
 From the repository, run `scripts/user-test.sh <command> <session>`. Start with `scripts/user-test.sh help`, then `look`.
 
-**Take one step at a time: run one command, open its screenshot, and decide the next from that.** The picture is what a person sees, and a step sent ahead of it is one that no person could take. The list of names under it is only for telling `press` and `fill` what you mean. Something in the list that you cannot see in the picture is something you do not know about.
+**Take one step at a time: run one command, open its screenshot, and decide the next from that.** The picture is what a person sees, and a step sent ahead of it is one that no person could take. The list of names under it is only for telling `press` and `fill` what you mean. Something in the list that you cannot see in the picture is something you do not know about. Only the same press over and over, such as going back week by week, may be sent together. Before you cite a screenshot in your report, open it: a finding that rests on the list alone does not count.
 
 Before each step, say in a sentence what you expect to happen. When something else happens, that is worth more than anything else you will report: write it down at once, with the number of the screenshot, before you work out why.
 
