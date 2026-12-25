@@ -90,6 +90,43 @@ extension Scenario {
         app.key(36)
         try await stored("the Action") { try await life().actions.contains { $0.title.text == "Post the parcel to Omar" } }
 
+        print("the Action menu")
+        func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
+        let call = "Call Mum about the March visit", callDad = "Call Dad about the March visit"
+        try app.press("\(call), P2")
+        try app.press("More for \(call)")
+        try app.type(callDad, into: "Title of \(call)")
+        try app.type("3:30 pm", into: "Time of \(call)")
+        try app.press("Tomorrow")
+        try app.see("Moved to tomorrow")
+        try await stored("the title, the time, and the day") {
+            let action = try await action(callDad)
+            return action?.time?.text == "15:30" && action?.doDate == today.adding(1)
+        }
+        try app.press("Undo")
+        try await stored("it as due today again, with its new title") { try await action(callDad)?.doDate == today }
+        try app.see("\(callDad), at 15:30, P2")
+        try shoot(app, "action-menu-saved")
+        try app.press("More for \(callDad)")
+        try app.type(call, into: "Title of \(callDad)")
+        try app.press("Cooking")
+        try await stored("the title with a Topic") { try await action(call)?.topics.count == 1 }
+        try app.type("", into: "Time of \(call)")
+        app.key(53)
+        try app.gone("Move to")
+        try await stored("no time on Escape") { try await action(call).map { $0.time == nil } == true }
+        try app.press("More for \(call)")
+        try app.type("half three", into: "Time of \(call)")
+        app.key(53)
+        try app.gone("Move to")
+        try app.press("More for \(call)")
+        try app.see("Such as 15:30 or 3:30 pm.")
+        try check(try app.text(in: "Time of \(call)") == "half three", "a time that cannot be saved to stay")
+        try shoot(app, "action-menu-kept")
+        try app.type("", into: "Time of \(call)")
+        app.key(53)
+        try app.gone("Move to")
+
         print("an error from the server goes with its text")
         try app.press("End of day")
         try app.press("Edit Trackers")
@@ -261,6 +298,13 @@ extension Scenario {
         try app.closeWindow()
         try app.waitUntilQuit()
         try await reflection("Typed, then closed.", "on closing the window")
+        app = try open()
+        try app.press("\(call), P2")
+        try app.press("More for \(call)")
+        try app.type(callDad, into: "Title of \(call)")
+        app.key(12, .maskCommand)
+        try app.waitUntilQuit()
+        try await stored("the title on quitting") { try await action(callDad) != nil }
         app = try open()
         try app.type("Buy milk", into: "New Action")
         app.key(12, .maskCommand)

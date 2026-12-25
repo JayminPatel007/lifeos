@@ -34,7 +34,8 @@ struct Panel: Identifiable {
     let id = UUID()
     let content: Content
     let anchor: CGRect
-    var isActionMenu: Bool { if case .action = content { true } else { false } }
+    /// The Action whose menu it is.
+    var action: RecordID<Action>? { if case .action(let id) = content { id } else { nil } }
 }
 
 /// Every open menu, each over a layer that closes it.
@@ -44,7 +45,7 @@ struct PanelLayer: View {
         ForEach(store.panels) { panel in
             ZStack(alignment: .topLeading) {
                 Color.clear.contentShape(.rect).onTapGesture { store.closePanel() }.accessibilityHidden(true)
-                Under(anchor: panel.anchor, isCentered: panel.isActionMenu) { PanelBox { PanelContent(store: store, content: panel.content) } }
+                Under(anchor: panel.anchor, isCentered: panel.action != nil) { PanelBox { PanelContent(store: store, content: panel.content) } }
             }
         }
     }
@@ -234,7 +235,7 @@ private struct ActionMenu: View {
     let store: AppStore
     let life: LifeData
     let action: Action
-    private struct TimeDraft { var text: String, isSubmitted = false, saved: String? = nil }
+    private struct TimeState { var isSubmitted: Bool, saved: String? = nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -273,48 +274,40 @@ private struct ActionMenu: View {
 
     private func change(_ change: ActionChange) { Task { await store.apply(change, to: action.id) } }
 
-    /// Return saves it, and the menu stays open.
-    private var title: some View {
-        Kept(
-            store: store, name: "Title of \(action.title.text)", id: action.id.text, initial: action.title.text,
-            isTyped: { $0 != action.title.text }
-        ) { text, finish in
-            let problem = Title.problem(with: text.wrappedValue), written = try? Title(text.wrappedValue)
-            Field(
-                name: "Title of \(action.title.text)", text: text, prompt: action.title.text, isInvalid: problem != nil,
-                height: 30, startsFocused: action.isDone
-            ) {
-                guard let written else { return }
-                Task { finish(await store.apply(.rename(written), to: action.id)) }
-            }
-            if let problem { ErrorLine(problem) } else if let written, written != action.title {
-                Text("Press Return to save.").type(12.5).foregroundStyle(theme.text2)
-            }
+    /// Return saves it, and the menu stays open. So does any other change, and closing the menu.
+    @ViewBuilder private var title: some View {
+        let text = store.titleText(of: action)
+        let problem = Title.problem(with: text), written = try? Title(text)
+        Field(
+            name: "Title of \(action.title.text)", text: Binding(get: { text }, set: { store.typeTitle($0, of: action) }),
+            prompt: action.title.text, isInvalid: problem != nil, height: 30, startsFocused: action.isDone
+        ) { Task { await store.saveTyped(in: action.id) } }
+        if let problem { ErrorLine(problem) } else if let written, written != action.title {
+            Text("Press Return to save.").type(12.5).foregroundStyle(theme.text2)
         }
     }
 
-    /// Return saves it, an empty field clears it, and the menu stays open for the date.
+    /// Saves as the title does. An empty field clears it.
     private var time: some View {
-        Local(TimeDraft(text: action.time?.text ?? "")) { $draft in
-            let written = TimeOfDay(written: draft.text)
-            let isEmpty = draft.text.allSatisfy(\.isWhitespace)
-            let isWrong = draft.isSubmitted && !isEmpty && written == nil
+        // Text that is still here from the last time the menu was open could not be saved.
+        Local(TimeState(isSubmitted: !ActionDraft.isTime(store.timeText(of: action)))) { $state in
+            let text = store.timeText(of: action), written = TimeOfDay(written: text)
+            let isWrong = state.isSubmitted && !ActionDraft.isTime(text)
             VStack(alignment: .leading, spacing: 9) {
                 PanelHeading(title: "Time")
                 Field(
-                    name: "Time of \(action.title.text)", text: $draft.text, prompt: "None. Such as 15:30 or 3:30 pm",
-                    isInvalid: isWrong, height: 30, status: draft.saved == draft.text ? "Saved" : nil
+                    name: "Time of \(action.title.text)",
+                    text: Binding(get: { text }, set: { store.typeTime($0, of: action) }),
+                    prompt: "None. Such as 15:30 or 3:30 pm", isInvalid: isWrong, height: 30,
+                    status: state.saved == text ? "Saved" : nil
                 ) {
-                    guard isEmpty || written != nil else { return draft.isSubmitted = true }
-                    let text = draft.text
-                    Task { if await store.apply(.setTime(written), to: action.id) == nil { draft.saved = text } }
+                    guard ActionDraft.isTime(text) else { return state.isSubmitted = true }
+                    Task { if await store.saveTyped(in: action.id) == nil { state.saved = written?.text ?? "" } }
                 }
                 if isWrong { ErrorLine("Such as 15:30 or 3:30 pm.") } else if let written, written != action.time {
                     Text("\(written.halfDayText). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
                 }
             }
-            // ⌘Z can change it under the field.
-            .onChange(of: action.time) { if written != action.time { draft = TimeDraft(text: action.time?.text ?? "") } }
         }
     }
 

@@ -536,9 +536,9 @@ After a step the button shows the next one. **Add an Action** opens Day with New
 
 The picture is from before **Title**, **Priority**, and **Drop**.
 
-- **Title:** Return saves it. Until then, "Press Return to save." is under the field, and the text is still there after the menu closes.
+- **Title:** Return saves it, and so does any other change in the menu, closing it, and quitting. Until then, "Press Return to save." is under the field. A title that is too long stays in the field with its error, also after the menu closes. A field left empty goes back to the title.
 - **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads "today" and "tomorrow". On Return, a date it cannot read says "Such as 1 May 2027 or 2027-05-01." under the field. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
-- **Time:** a time of day, such as "15:30" or "3:30 pm". Return saves it, with "Saved" at the right in the field, and an empty field clears it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
+- **Time:** a time of day, such as "15:30" or "3:30 pm". It saves in the same ways as the title. Return says "Saved" at the right in the field, and an empty field clears the time. Text that is not a time is still there when the menu opens again, with "Such as 15:30 or 3:30 pm." under it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action. There are no reminders.
 - **Priority:** a select of all eight.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog.
@@ -834,6 +834,7 @@ For what you half remember. The build plan had left search out. There is no pict
 
 **Typed text.** Nothing typed is lost without a word.
 
+- The title and time in the Action menu save with any other change there, when the menu closes, and on quitting. ⌘Z takes them back. If the save fails, the text stays in the menu.
 - The reflection, the weekly notes, the annual review, and Tracker numbers save on every way out: leaving the field, another screen, the end of the day, and quitting. If the save fails, the text stays with its day, week, or year. When the server was away, the app saves it once it is back.
 - Text that only a button or Enter saves, such as a new Topic or an interaction, is still there after a visit to another screen.
 - Quitting, or closing the window, saves first. If something is left that cannot be saved, such as an open form, a message lists it: "Some text is not saved", with **Go back** and **Quit without saving**.
