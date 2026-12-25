@@ -2,7 +2,7 @@
 
 LifeOS backs itself up once a day, and whenever you choose **Back Up Now** in its menu bar icon. **Restore** in the same menu brings a backup back. Before it does, it backs up what you have now, so you can always change your mind. The `lifeos` command, Raycast, and the command palette can do both too.
 
-PR 1 to PR 3 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
+PR 1 to PR 4 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
 
 ## What you have today
 
@@ -376,28 +376,29 @@ These runs had a step slowed down to 1.5 or 3 s, so that the stop came in the mi
 
 **Files**
 
-- Changed in `mac`: `Sources/ServerMenu/{main,Host}.swift`, `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
+- New in `mac`: `Sources/ServerMenu/Copying.swift`
+- Changed in `mac`: `Sources/ServerMenu/{main,Host,Installation}.swift`, `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
 - `docs/releasing.md`, `README.md`, `CHANGELOG.md`
 
 **Build**
 
 - [x] First, with a throwaway app: choose a folder in iCloud Drive, write to it, sign the app again as a new release would, and write again. macOS may ask for permission after every release, because the app is signed for this Mac only. If it does, try an external disk and a folder in your home folder, and bring the result to the owner before building the rest.
-- [ ] **Also Copy Backups To…** asks for a folder, and says that the files are not encrypted by LifeOS. Choosing it again shows the folder, with **Change** and **Stop Copying**.
-- [ ] After each backup, and once an hour, copy each backup that the folder lacks. Write to a temporary name first, and then rename.
-- [ ] If the folder is away, such as a disk that is not connected, the menu says "Not copied since Mon 21 Dec". The backup on this Mac still counts as made.
-- [ ] Never delete anything in that folder.
+- [x] **Also Copy Backups To…** asks for a folder, and says that the files are not encrypted by LifeOS. Choosing it again shows the folder, with **Change** and **Stop Copying**.
+- [x] After each backup, and once an hour, copy each backup that the folder lacks. Write to a temporary name first, and then rename.
+- [x] If the folder is away, such as a disk that is not connected, the menu says "Not copied since Mon 21 Dec". The backup on this Mac still counts as made.
+- [x] Never delete anything in that folder.
 
 **You see:** choose a folder in iCloud Drive, and your backups are there.
 
 **Verify**
 
-- [ ] Unit: which files are missing in the folder, with none, some, and all there, and with a half-written one.
-- [ ] Live, in LifeOS Rehearsal, with a small disk image as the other disk:
-  - [ ] Choose it, and every backup is copied, with the same checksums.
-  - [ ] Eject it and back up. The menu says so. Attach it again, and the missing one is copied within the hour, or at the next backup.
-  - [ ] Restore from the copy with **Choose a File…**.
-  - [ ] Install another Rehearsal release. The copies go on without a question from macOS.
-- [ ] Perf: copying 365 backups of 60 KB to an empty folder. `cp` of the same files is the baseline. It fails if the server is not healthy at any look meanwhile.
+- [x] Unit: which files are missing in the folder, with none, some, and all there, and with a half-written one.
+- [x] Live, in LifeOS Rehearsal, with a small disk image as the other disk:
+  - [x] Choose it, and every backup is copied, with the same checksums.
+  - [x] Eject it and back up. The menu says so. Attach it again, and the missing one is copied within the hour, or at the next backup.
+  - [x] Restore from the copy with **Choose a File…**.
+  - [x] Install another Rehearsal release. The copies go on without a question from macOS.
+- [x] Perf: copying 365 backups of 60 KB to an empty folder. `cp` of the same files is the baseline. It fails if the server is not healthy at any look meanwhile.
 
 **What macOS asks**
 
@@ -414,6 +415,39 @@ Found on 2026-12-26 with macOS 27.0.1. A throwaway app, built and signed like Li
 - A child process of the app has the same permission.
 - exFAT, which many external disks use, cannot rename a file only if the new name is free. `renamex_np` with `RENAME_EXCL` fails there with "Operation not supported".
 - Not tried: a real external disk, a network disk, and a restart of the Mac.
+
+**What turned out differently**
+
+- A process of its own makes the copies: `ServerMenu --copy-backups <folder>`. A process that writes to a disk that hangs cannot end, not even with SIGKILL, until the disk answers. The menu bar program would then be stuck too, and a new release could not stop it.
+- After 5 minutes without an end, the menu says that the folder does not answer. The next try to that folder starts only when the last one has ended, so at most one hangs.
+- The menu has one more line while a folder is chosen: "Second copy: today, 09:12". It says how new the newest copy is. When newer backups have no copy, it becomes "Not copied since Mon 21 Dec, 09:12", with the reason under it. The program remembers the name of that backup, because the folder may be away when it starts.
+- Every new backup starts a copy within about 2 seconds, also the one made before a restore. Copying stops when a restore is asked for, and goes on after it.
+- The panel refuses the folder that the backups are in, because nothing would ever be copied there.
+- The newest backup is copied first. A copy that was stopped leaves a `.part` file, and the next try writes over it.
+- The warning triangle does not show when copies fail, because an external disk is often away.
+
+**Measured** on 2026-12-26 on an APFS disk image, with 365 backups of 60 KB:
+
+| | Runs | Median | Slowest run |
+| --- | ---: | ---: | ---: |
+| `cp`, before the change | 5 | 0.089 s | 0.140 s |
+| `cp`, in turns with the copy | 5 | 0.091 s | 0.097 s |
+| The copy | 5 | 0.102 s | 0.105 s |
+
+The server was healthy at all 110 looks while 18 such copies ran one after another. A look took 17 ms with and without them. In LifeOS Rehearsal, a new backup and 365 older ones were all in the folder 1.96 s after **Back Up Now**, and the server was healthy at all 100 looks.
+
+For these checks the hour was 20 s and the 5 minutes were 8 s. A disk was made to hang by pausing the process behind its disk image:
+
+| While the disk hangs | Observed |
+| --- | --- |
+| Reading the menu | 0.08 to 0.12 s |
+| **Back Up Now** | 0.50 s |
+| **Restart Server**, to a healthy server | 0.93 s |
+| **Restore**, to a healthy server | 1.86 and 1.94 s |
+| **Stop Server and Quit** | Gone after 0.16 s, and the next start is healthy after 0.84 s |
+| Copies that hang, over 50 s | One |
+
+The missing copies were made after the disk answered again, with the same checksums. exFAT, a full disk, a half-written file, and a file with the name of a backup were tried too. The last one stayed as it was.
 
 ## PR 5. `lifeos backup`
 
