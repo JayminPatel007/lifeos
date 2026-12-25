@@ -10,7 +10,7 @@ disable-model-invocation: true
 Arguments: `$ARGUMENTS`. They start with who to send, and anything after that is the **focus**:
 
 - **Names** of personas, such as `planner returner`: send those.
-- **A group**: `everyday` sends `daily-user`, `planner`, and `weekly-reviewer`, for rough edges. `ideas` sends `switcher`, `practitioner`, and `delegator`, for what is missing. `method` sends `long-hauler`, `overcommitted`, and `returner`, for whether LifeOS helps over months.
+- **A group**: `everyday` sends `daily-user`, `planner`, and `weekly-reviewer`, for rough edges. `ideas` sends `switcher`, `knowledge-keeper`, and `delegator`, for what is missing. `method` sends `long-hauler`, `overcommitted`, and `returner`, for whether LifeOS helps over months.
 - **`recheck <issue>`**: see [Recheck](#recheck).
 - **A number**: send that many, from the first persona on.
 - **None of these**: send the first 3.
