@@ -2,7 +2,7 @@
 
 LifeOS backs itself up once a day, and whenever you choose **Back Up Now** in its menu bar icon. **Restore** in the same menu brings a backup back. Before it does, it backs up what you have now, so you can always change your mind. The `lifeos` command, Raycast, and the command palette can do both too.
 
-PR 1 and PR 2 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
+PR 1 to PR 3 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
 
 ## What you have today
 
@@ -133,7 +133,7 @@ It exits with 0 when it is done, 1 when it failed, and 2 when it was called wron
 | What if something is still connected? | The rename waits 5 seconds and fails | Ends the other connections first |
 | What if the restore is killed while it loads? | The live data is untouched, and the next run can remove what was left | Starts each run by dropping `lifeos_restored` and `lifeos_replaced` |
 | Can a backup run while the server does? | Yes | Does not stop the server for a backup |
-| Does `lifeos undo` do harm after a restore? | No. See PR 1 for a dropped Goal and a removed DuoCycle | Leaves the undo files alone |
+| Does `lifeos undo` do harm after a restore? | It can. It adds a removed DuoCycle that was made after the backup | Deletes the undo file of that server after a restore from the menu bar program. See PR 3 |
 
 **How long it takes.** Measured in that container on this Mac:
 
@@ -142,7 +142,7 @@ It exits with 0 when it is done, 1 when it failed, and 2 when it was called wron
 | An empty LifeOS, 60 KB | 0.10 s | 0.12 s |
 | 100,000 Actions with notes, 5.6 MB | 0.51 s | 0.51 s |
 
-So the wait in a restore will mostly be the app and the server stopping and starting. That is inferred, and PR 3 measures it.
+PR 3 measured a whole restore in LifeOS Rehearsal: 2.65 s until the server is healthy, of which **Restart Server** alone takes 0.9 s.
 
 **What is due comes from the folder.** No setting remembers when the last backup ran. The program looks at the names of the files, so a crash, a restart, or a new release cannot confuse it. The rule is a pure function in `ServerSupervision`, tested without files or a clock:
 
@@ -312,33 +312,63 @@ In LifeOS Rehearsal, the daily backup was there 1 second after the install said 
 **Files**
 
 - New in `mac`: `Sources/ServerMenu/Restore.swift`
-- Changed in `mac`: `Sources/ServerMenu/{main,Host}.swift`, `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
+- Changed in `mac`: `Sources/ServerMenu/{main,Host,Installation}.swift`, `Sources/LifeOS/main.swift`, `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
+- Changed: `scripts/{backup,backup-test}.sh`
 - `docs/releasing.md`, `README.md`, `CHANGELOG.md`
 
 **Build**
 
-- [ ] Add the **Restore** list, **Choose a File…**, and the question, with **Cancel** as the default.
-- [ ] Close the app the normal way, so that it saves, and wait until it is gone. Find it by its path, so a Rehearsal never closes prod. Stop the restore after 60 seconds if it is still open, and say so.
-- [ ] End the watching, stop the server, save as `before-restore`, and run `backup.sh restore`. If saving fails, do not restore.
-- [ ] Whatever happened, start the watching again. Open the app again if it was open.
-- [ ] While it runs, the menu says "Restoring…", and **Restart Server**, **Back Up Now**, and **Restore** are off.
-- [ ] Say at the end what happened: "LifeOS is back to Fri 26 Dec, 09:12", or the reason it is not.
-- [ ] Add "Move to another Mac" to `releasing.md`: install a release there, then **Choose a File…**.
+- [x] Add the **Restore** list, **Choose a File…**, and the question, with **Cancel** as the default.
+- [x] Close the app the normal way, so that it saves, and wait until it is gone. Find it by its path, so a Rehearsal never closes prod. Stop the restore after 60 seconds if it is still open, and say so.
+- [x] End the watching, stop the server, save as `before-restore`, and run `backup.sh restore`. If saving fails, do not restore.
+- [x] Whatever happened, start the watching again. Open the app again if it was open.
+- [x] While it runs, the menu says "Restoring…", and **Restart Server**, **Back Up Now**, and **Restore** are off.
+- [x] Say at the end what happened: "LifeOS is back to Fri 26 Dec, 09:12", or the reason it is not.
+- [x] Add "Move to another Mac" to `releasing.md`: install a release there, then **Choose a File…**.
 
 **You see:** choose yesterday's backup, and LifeOS opens a few seconds later as it was yesterday. Choose the `before-restore` one, and it is as it was today.
 
 **Verify**
 
-- [ ] Unit: the order and the words of the list, and which ten it has.
-- [ ] Live, in LifeOS Rehearsal:
-  - [ ] Add "A", back up, add "B", and restore. The app opens with "A" and without "B". Restore the `before-restore` backup, and both are there.
-  - [ ] Type half a reflection, and restore without leaving the field. The `before-restore` backup has that text.
-  - [ ] Choose a text file. LifeOS says what is wrong, and runs with its data.
-  - [ ] Choose **Go back** when the app asks about unsaved text. Nothing changes.
-  - [ ] Kill the menu bar program during the load. launchd starts it again, and the data is whole.
-  - [ ] Restore with the app closed. It stays closed.
-  - [ ] Prod's server answers during all of this, and it is the same process as before.
-- [ ] Perf: the time from **Restore** to a healthy server, with 100,000 Actions, five runs. **Restart Server** on `main` is the baseline, measured first. It fails above 10 s, or above the baseline plus 5 s.
+- [x] Unit: the order and the words of the list, and which ten it has.
+- [x] Live, in LifeOS Rehearsal:
+  - [x] Add "A", back up, add "B", and restore. The app opens with "A" and without "B". Restore the `before-restore` backup, and both are there.
+  - [x] Type half a reflection, and restore without leaving the field. The `before-restore` backup has that text.
+  - [x] Choose a text file. LifeOS says what is wrong, and runs with its data.
+  - [x] Choose **Go back** when the app asks about unsaved text. Nothing changes.
+  - [x] Kill the menu bar program during the load. launchd starts it again, and the data is whole.
+  - [x] Restore with the app closed. It stays closed.
+  - [x] Prod's server answers during all of this, and it is the same process as before.
+- [x] Perf: the time from **Restore** to a healthy server, with 100,000 Actions, five runs. **Restart Server** on `main` is the baseline, measured first. It fails above 10 s, or above the baseline plus 5 s.
+
+**What turned out differently**
+
+- After a restore, the menu bar program deletes the file that `lifeos undo` keeps for its server. So a DuoCycle that you removed after the backup cannot come back into the restored data. If the file cannot be deleted, the restore still counts as done.
+- `ServerMenu.restore(_ file: URL)` is the one function for a restore. It asks the question and returns `back(before:)`, `cancelled`, or `failed`. The menu shows the result. PR 5 calls the same function. It finishes when the caller goes away, and it refuses to start while a backup or another restore runs.
+- No answer for 5 minutes is **Cancel** already in this PR. The daily backup waits while the question is open, so a forgotten question would have stopped the backups.
+- macOS does not tell who asked an app to quit that the user chose **Go back**. Asking the app with an Apple Event would, but needs a permission. So the app now posts a notification, `LifeOSStaysOpen`, and the restore stops at once. Without it, the restore would have waited out the 60 seconds, and gone on if you quit the app in that time.
+- After a second, the restore brings the app to the front, because it most likely asks something.
+- When the menu bar program was killed, `backup.sh` went on, and swapped the data 3 seconds after launchd had started the server again. Now it looks before the swap whether its caller is still there, and gives up if not.
+- **Stop Server and Quit** and SIGTERM end a restore at once, and the data is as it was. During the swap, `backup.sh` ignores the request to stop, and Docker does not get it, because it runs in a process group of its own. So the swap ends, and the program knows it. The program ends itself after 4 seconds whatever happens, because launchd kills it after 5.
+- **Restart Server** is part of the watching now. Before, two clicks left two loops watching the server, and one of them could have started it during a restore.
+- A backup from another year has the year in its name in the list.
+
+**Measured** on 2026-12-26 in LifeOS Rehearsal, with 100,000 Actions and a backup of 5.4 MB, from the click to a new server that is healthy:
+
+| | Runs | Median | Slowest run |
+| --- | ---: | ---: | ---: |
+| **Restart Server** on `main` | 5 | 0.96 s | 1.04 s |
+| **Restart Server** | 5 | 0.89 s | 0.90 s |
+| **Restore** | 5 | 2.65 s | 2.70 s |
+
+The limit is 5.96 s. With the app open, it showed Day again after 5.3 to 5.5 s, in three runs. About 2 s of that is the pause until the program looks at the new server.
+
+These runs had a step slowed down to 1.5 or 3 s, so that the stop came in the middle of it. The server was healthy 0.8 to 0.9 s after each new start:
+
+| Stopped by | While it saves or loads | In the swap |
+| --- | --- | --- |
+| **Stop Server and Quit**, SIGTERM, `launchctl bootout` | Gone after 0.05 to 0.13 s, the data as before | Gone after 1.6 to 1.8 s, at the end of the swap, with the restored data |
+| SIGKILL while it loads | launchd started it again, the data as before | |
 
 ## PR 4. A second copy somewhere else
 
@@ -386,11 +416,11 @@ In LifeOS Rehearsal, the daily backup was there 1 second after the install said 
 - [ ] Add the service to the menu bar program, with the same functions that the menu uses. Remove a socket file that a crash left before listening.
 - [ ] Refuse a second backup or restore while one runs, with "LifeOS is restoring a backup".
 - [ ] Finish a restore that was confirmed, also when the caller goes away.
-- [ ] Take **Cancel** for the answer after 5 minutes without one.
+- [x] Take **Cancel** for the answer after 5 minutes without one. PR 3 did it.
 - [ ] Add `create`, `list`, and `restore`, with `--json`. `restore` takes the start of an id, as other commands do, and `--file`.
 - [ ] `create` waits up to 1 minute and `restore` up to 10, because every other call stops after 2 seconds. Before it waits, `restore` says on stderr "Answer the question on your screen", but not with `--json`.
 - [ ] Exit with 4 and the code `cancelled` after **Cancel**, and with 3 when the menu bar program is not running.
-- [ ] After a restore, `lifeos undo` says that there is nothing it can take back. A `create` leaves the last change as it was.
+- [ ] After a restore, `lifeos undo` says that there is nothing it can take back. PR 3 deletes its file, so `restore` must not write a new one. A `create` leaves the last change as it was.
 - [ ] Tell agents in the skill to restore only when the user asks for it, and that the user has to answer on screen.
 - [ ] Write the ADR.
 
@@ -462,12 +492,10 @@ In LifeOS Rehearsal, the daily backup was there 1 second after the install said 
 
 ## Not proven yet
 
-- Whether a script can press the items of a menu bar icon. PR 2 finds out first.
 - Whether macOS asks again for access to the second folder after each release. PR 4 finds out first.
 - That the Swift and the Rust gRPC libraries talk over a socket file in a path with a space. PR 5 finds out first.
 - Whether Raycast lets `lifeos` wait for minutes. PR 7 checks it.
-- How long a restore takes from click to open app. PR 3 measures it.
-- That `lifeos undo` is harmless after a restore for what it covers besides `action complete`, a dropped Goal, and a removed DuoCycle. Only those three were tried.
+- That `lifeos undo` is harmless after a restore with `scripts/deploy.sh`, which leaves the undo file. Only `action complete`, a dropped Goal, and a removed DuoCycle were tried.
 
 ## Until then
 

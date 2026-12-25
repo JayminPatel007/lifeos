@@ -23,7 +23,7 @@ The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in
 
 ## Use it every day
 
-`scripts/release.sh 1.0.0` builds `LifeOS.app` from GitHub's `main`, installs it in `~/Applications`, and starts its server at every login, with an icon in the menu bar. It has its own database, apart from development. [docs/releasing.md](docs/releasing.md) covers the daily backups, releases, and going back.
+`scripts/release.sh 1.0.0` builds `LifeOS.app` from GitHub's `main`, installs it in `~/Applications`, and starts its server at every login, with an icon in the menu bar. It has its own database, apart from development. [docs/releasing.md](docs/releasing.md) covers the daily backups, restoring one, releases, and moving to another Mac.
 
 ## Develop
 
@@ -212,7 +212,7 @@ A date is `today`, `tomorrow`, `+2d`, `'in 3 weeks'`, or `YYYY-MM-DD`. A day to 
 
 An `<id>` can be the start of one, of at least 4 characters, when only one thing of that kind has it: `lifeos action complete 0198b1c2`. When several do, the error lists them, and nothing changes. What was added within the same minute starts with the same 8 characters, so type a few more for it.
 
-`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, `routine drop`, `aspiration status`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
+`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, `routine drop`, `aspiration status`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. After you restore a backup, there is nothing to take back. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
 
 `lifeos action add --help` lists the priorities.
 
