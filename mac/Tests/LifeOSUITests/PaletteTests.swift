@@ -111,11 +111,11 @@ func theBestMatchIsHighlighted(_ typed: String, _ title: String) async {
     #expect(store.palette != nil && store.place == .day(thursday) && store.keyRequest == nil)
     #expect(await server.actions.first?.isOpen == true)
     press(down, in: store)
-    #expect(store.highlighted?.title == "Open End of day")
+    #expect(store.highlighted?.title == "Complete", "those of the selected Action come first")
     press(down, in: store)
     press(down, in: store)
     press(up, in: store)
-    #expect(store.highlighted?.title == "Open the weekly review")
+    #expect(store.highlighted?.title == "Star")
 }
 
 @MainActor @Test func theHighlightStaysOnTheListAndGoesBackToTheBestMatch() async {
@@ -254,4 +254,95 @@ func aNewRecordOpensItsFormOnTheScreenThatHasIt(_ typed: String, _ place: AppSto
     let (store, _) = await openPalette(typing: "dentist")
     press(enter, in: store)
     #expect(store.place.zone == .knowledge && store.search == "dentist" && store.palette == nil)
+}
+
+// MARK: The selected Actions
+
+/// The titles of the commands that change an Action.
+@MainActor private func offered(_ action: Action, on day: Day = thursday, _ actions: [Action]? = nil) async -> [String] {
+    let (store, _) = await openPalette(actions: actions ?? [action])
+    store.closePalette()
+    if day != store.day {
+        store.go(.day(day))
+        await store.opening?.value
+    }
+    store.selection = action.id
+    store.perform(.palette, in: nil)
+    return store.paletteCommands.filter { $0.group == .selection }.map(\.title)
+}
+
+@MainActor @Test func theCommandsForAnActionFollowTheRulesOfDay() async throws {
+    let monday = "Move to Monday, 1 February"
+    let open = Action(title: try Title("Dentist"), doDate: thursday, priority: .p2)
+    #expect(await offered(open) == ["Complete", "Star", "Open the menu", "Move to tomorrow", monday, "Mark waiting", "Drop"])
+    let late = Action(title: try Title("Dentist"), doDate: thursday.adding(-1), priority: .p2)
+    #expect(await offered(late) == ["Complete", "Star", "Open the menu", "Move to today", "Move to tomorrow", monday, "Mark waiting", "Drop"])
+    let done = Action(title: try Title("Dentist"), doDate: thursday, priority: .p2, completedOn: thursday)
+    #expect(await offered(done) == ["Reopen", "Star", "Open the menu"])
+    let dropped = Action(title: try Title("Dentist"), doDate: thursday, priority: .p2, droppedOn: thursday)
+    #expect(await offered(dropped).first == "Restore")
+    #expect(await !offered(dropped).contains("Drop"))
+    let past = thursday.adding(-1)
+    #expect(await offered(late, on: past) == ["Complete"])
+    let wasDone = Action(title: try Title("Dentist"), doDate: past, priority: .p2, completedOn: past)
+    #expect(await offered(wasDone, on: past) == ["Reopen"])
+}
+
+@MainActor @Test func whatARoutineWillBringHasNoCommands() async throws {
+    let routine = Routine(
+        id: RecordID(), goal: nil, title: "Take the bins out", status: .active, days: .weekly(Weekdays(iso: [2, 5])), startsOn: nil,
+        createdOn: thursday.adding(-30))
+    let friday = thursday.adding(1)
+    let server = FakeServer(today: thursday, alignment: Alignment(aspirations: [], goals: [], projects: [], routines: [routine]))
+    let store = AppStore(repository: server) { thursday }
+    store.go(.day(friday))
+    await store.opening?.value
+    let expected = try #require(store.plan?.actions.first { $0.isExpected })
+    store.selection = expected.id
+    store.perform(.palette, in: nil)
+    #expect(!store.paletteCommands.contains { $0.group == .selection })
+}
+
+@MainActor @Test func nothingSelectedHasNoCommandsAndSeveralHaveTheirOwn() async throws {
+    let a = Action(title: try Title("A"), doDate: thursday, priority: .p1), b = Action(title: try Title("B"), doDate: thursday, priority: .p2)
+    let (store, server) = await openPalette(actions: [a, b])
+    #expect(!store.paletteCommands.contains { $0.group == .selection })
+    store.closePalette()
+    store.select(a.id)
+    store.extendSelection(to: b.id)
+    store.perform(.palette, in: nil)
+    let commands = store.paletteCommands.filter { $0.group == .selection }
+    #expect(commands.map(\.title) == ["Complete", "Move to tomorrow", "Move to Monday, 1 February", "Drop"])
+    #expect(Set(commands.map(\.subject)) == ["2 selected"])
+    store.palette?.text = "tom"
+    press(enter, in: store)
+    for _ in 0..<2_000 where await server.actions.contains(where: { $0.doDate == thursday }) { try await Task.sleep(for: .milliseconds(1)) }
+    #expect(await server.actions.map(\.doDate) == [thursday.adding(1), thursday.adding(1)])
+}
+
+@MainActor @Test(arguments: [
+    ("today", "Go to today"), ("tom", "Move to tomorrow"), ("star", "Star"), ("done", "Complete"), ("delete", "Drop"),
+    ("next week", "Move to Monday, 1 February"), ("rename", "Open the menu"), ("blocked", "Mark waiting"), ("note", "Open the weekly review"),
+    ("new", "New Action"),
+])
+func aChangeToAnActionComesAfterEveryOtherMatch(_ typed: String, _ title: String) async throws {
+    let late = Action(title: try Title("Dentist"), doDate: thursday.adding(-1), priority: .p2)
+    let (store, _) = await openPalette(actions: [late])
+    store.closePalette()
+    store.selection = late.id
+    store.perform(.palette, in: nil)
+    store.palette?.text = typed
+    #expect(store.highlighted?.title == title)
+}
+
+@MainActor @Test func aCommandForAnActionShowsAsOffWhileTheServerIsAway() async throws {
+    let dentist = Action(title: try Title("Dentist"), doDate: thursday, priority: .p2)
+    let (store, server) = await openPalette(actions: [dentist])
+    store.closePalette()
+    store.selection = dentist.id
+    await server.set(isAway: true)
+    for _ in 1...3 { await store.tick() }
+    store.perform(.palette, in: nil)
+    let commands = store.paletteCommands.filter { $0.group == .selection }
+    #expect(commands.count == 7 && commands.allSatisfy { !store.canRun($0) })
 }

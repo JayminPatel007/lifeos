@@ -42,6 +42,9 @@ extension AppStore {
             go(.day(today))
             await opening?.value
             draw()
+            // With the commands for an Action too.
+            selection = plan?.actions.first?.id
+            draw()
             await rest()
             let asked = clock.now
             togglePalette(in: nil)

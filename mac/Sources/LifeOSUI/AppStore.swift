@@ -525,7 +525,8 @@ public final class AppStore {
         return true
     }
     /// An Action of a past day, a dropped one, and a Routine that is still to come can only be read.
-    func hasMenu(_ action: Action) -> Bool { day >= today && !isUnreachable && !action.isExpected && !action.isDropped }
+    func hasMenu(_ action: Action) -> Bool { !isUnreachable && canPlan(action) }
+    func canPlan(_ action: Action) -> Bool { canPlanSelected && !action.isExpected && !action.isDropped }
     /// A past day is a record, so there several can only be completed.
     var canPlanSelected: Bool { day >= today }
     func askToMoveSelected() { keyRequest = .moveSelected }
