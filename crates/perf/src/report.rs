@@ -130,7 +130,7 @@ fn changes(comparison: &Comparison) -> String {
             })
             .collect();
         if !names.is_empty() {
-            let _ = writeln!(out, "- {label}: {}", names.join(", "));
+            let _ = writeln!(out, "- {label}: {}", names.join("; "));
         }
     }
     if out.is_empty() {
