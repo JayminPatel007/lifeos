@@ -16,7 +16,7 @@ public struct PaletteCommand: Identifiable {
         case today, week, duoCycle, year, trackers, overview, principles, topics, neuroBits, people, remembrance
         case focus, alignment, cycles, knowledge, aspiration(RecordID<LifeAspiration>), lastDuoCycle
         case newAction, newRoutine, newDuoCycle, newTopic, newNeuroBit, newPerson
-        case search, theme, zoomIn, zoomOut, actualSize, reminders
+        case search, theme, zen, zoomIn, zoomOut, actualSize, reminders
         /// Looks for what is typed in the palette.
         case searchFor
     }
@@ -32,6 +32,8 @@ public struct PaletteCommand: Identifiable {
     public var shortcut: Shortcut?
     /// Whether it has something to act on.
     public var applies = true
+    /// Its menu item has a check mark.
+    public var isOn = false
     /// Off while the server is away.
     var saves = false
     /// It leaves the open screen and its forms as they are.
@@ -133,6 +135,10 @@ extension AppStore {
                 id: .theme, group: .app, title: "Switch to \(theme.isDark ? "light" : "dark")", itemTitle: "Switch Light and Dark",
                 alsoFoundBy: ["theme", "mode", "appearance"], shortcut: .init(key: "L"), keepsScreen: true
             ) { self.switchTheme() },
+            PaletteCommand(
+                id: .zen, group: .app, title: "Turn zen mode \(isZen ? "off" : "on")", itemTitle: "Zen Mode",
+                alsoFoundBy: ["focus", "distraction", "quiet"], isOn: isZen, keepsScreen: true
+            ) { self.isZen.toggle() },
             PaletteCommand(
                 id: .zoomIn, group: .app, title: "Zoom in", itemTitle: "Zoom In", alsoFoundBy: ["larger"], shortcut: .init(key: "+"),
                 applies: canZoomIn, keepsScreen: true

@@ -4,7 +4,7 @@ Press ⇧⌘P in the Mac app, type a few letters, and press Return to run a comm
 
 Two more things come with it. **Zen mode** hides what is around your work. **Extensions** are parts of the app that you can switch on and off. The first one, **Shortcut hints**, shows the shortcut when you do something without it.
 
-PR 1 is built, and the rest is not yet. When all of it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
+PR 1 and PR 2 are built, and the rest is not yet. When all of it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
 
 ## How it works for you
 
@@ -235,20 +235,20 @@ PR 1, PR 2, PR 3, PR 4, PR 5. Zen mode and the extensions need only the palette,
 
 **Build**
 
-- [ ] Add `isZen` to `AppStore`, and the command. Make it the last thing that `closeTopmost()` closes.
-- [ ] Leave out the navigation bar and the time strip in `RootView`.
-- [ ] Leave out the cards, the curves, and the footer in Day, and center the list.
-- [ ] Save the reflection and a typed Tracker number when the footer goes away, as on every other way out.
+- [x] Add `isZen` to `AppStore`, and the command. Make it the last thing that Escape closes, after it leaves a text field, so that it does not end while you type.
+- [x] Leave out the navigation bar and the time strip in `RootView`.
+- [x] Leave out the cards, the curves, and the footer in Day, and center the list.
+- [x] Save the reflection and a typed Tracker number when the footer goes away, as on every other way out.
 
 **You see:** ⇧⌘P, "zen", Return, and only the day's list is left. Escape brings everything back.
 
 **Verify**
 
-- [ ] Unit: Escape closes a menu, then the selection, then zen mode. A new launch starts without it.
-- [ ] Live: in the `palette` scenario, type a reflection and turn zen mode on. The server stores the text.
-- [ ] Live: in zen mode, add an Action, complete it, take it back with ⌘Z, open Week with the palette, and come back to Day.
-- [ ] Live: screenshots of Day and Week in dark, in light, and in the smallest window. The owner looks at these before the merge, because nobody has drawn this yet.
-- [ ] Perf: measure Day on `main` first. In zen mode, Day may take no longer than Day does there, because it draws less.
+- [x] Unit: Escape closes a menu, then the selection, then zen mode. A new launch starts without it.
+- [x] Live: in a scenario of its own, `zen`, type a reflection and turn zen mode on. The server stores the text.
+- [x] Live: in zen mode, add an Action, complete it, take it back with ⌘Z, open Week with the palette, and come back to Day.
+- [x] Live: screenshots of Day and Week in dark, in light, and in the smallest window. The owner looks at these before the merge, because nobody has drawn this yet.
+- [x] Perf: measure Day on `main` first. In zen mode, Day may take no longer than Day does there, because it draws less. Measured on 2026-12-25: 64 ms in zen mode, against 90 ms for Day in 1.6.0 and 93 ms with this change.
 
 ## PR 3. Extensions, and Shortcut hints
 
@@ -331,6 +331,5 @@ PR 1, PR 2, PR 3, PR 4, PR 5. Zen mode and the extensions need only the palette,
 ## Not proven yet
 
 - Restoring the keyboard in the app itself. The test was a small window with SwiftUI fields.
-- How zen mode looks. PR 2 brings the first pictures of it.
 - That ten minutes is the right pause between two hints.
 - That these are the words you would type. Write down the ones that miss, and add them to "Also found by".

@@ -23,8 +23,11 @@ extension AppStore {
         switch event.keyCode {
         case 53:
             if closeTopmost() { return true }
+            // Out of the field first, so that zen mode does not end while you type.
             if isTyping { return window?.makeFirstResponder(nil) ?? false }
-            return false
+            guard isZen else { return false }
+            isZen = false
+            return true
         case 48 where !isInField:
             // The list has the keyboard still, but is under a menu. Tab starts in the menu.
             if isScreenCovered, responder is ListStop.KeyView { window?.makeFirstResponder(nil) }

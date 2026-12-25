@@ -191,6 +191,11 @@ public final class AppStore {
     }
     var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveOpenText() } } }
     private(set) var isReviewOpen = false
+    /// Only the work shows, without what is around it. It is not remembered, so the app never opens with its navigation missing.
+    var isZen = false {
+        // The footer of Day goes away with what is typed in it.
+        didSet { if isZen, !oldValue { saveOpenText() } }
+    }
     /// What is typed in the open palette. `nil` is closed, so no second flag can disagree with it.
     var palette: Palette?
     struct Palette {

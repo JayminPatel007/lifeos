@@ -168,7 +168,10 @@ let store = AppStore(
         case #selector(toggleReminders(_:)):
             item.state = store.isReminding ? .on : .off
             return true
-        case #selector(run(_:)): return id(of: item).flatMap { store.command($0, in: window) }?.applies ?? false
+        case #selector(run(_:)):
+            guard let command = id(of: item).flatMap({ store.command($0, in: window) }) else { return false }
+            item.state = command.isOn ? .on : .off
+            return command.applies
         default: return true
         }
     }
@@ -203,6 +206,7 @@ let unshifted = addItem(for: .zoomIn, to: viewMenu)
 (unshifted.keyEquivalent, unshifted.isHidden, unshifted.allowsKeyEquivalentWhenHidden) = ("=", true, true)
 viewMenu.addItem(.separator())
 addItem(for: .theme, to: viewMenu)
+addItem(for: .zen, to: viewMenu)
 for submenu in [viewMenu, goMenu] {
     let item = NSMenuItem()
     item.submenu = submenu

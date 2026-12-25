@@ -3,7 +3,7 @@ import Foundation
 import LifeOSDomain
 import LifeOSServer
 
-// AppScenario <dark|light|changes|editing|details|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|palette|first-use> <server binary> <app binary> <database URL> <screenshot directory>
+// AppScenario <dark|light|changes|editing|details|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|palette|zen|first-use> <server binary> <app binary> <database URL> <screenshot directory>
 // Run it with scripts/mac-e2e.sh, which also makes the databases.
 // The scenario "speed" is only for scripts/perf.sh.
 let arguments = CommandLine.arguments
@@ -73,6 +73,7 @@ do {
     case "crowded": try await scenario.crowded()
     case "zoom": try await scenario.zoom()
     case "palette": try await scenario.palette()
+    case "zen": try await scenario.zen()
     case "first-use": try await scenario.firstUse()
     case "speed": try await scenario.speed(times: scenario.shots.appending(path: "app.jsonl"))
     default: throw Failure("there is no scenario “\(arguments[1])”")

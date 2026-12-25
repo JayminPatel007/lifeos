@@ -83,7 +83,7 @@ The app needs no `DATABASE_URL`. Only the server talks to Postgres.
 
 | Keys | Do |
 | --- | --- |
-| `⇧⌘P` | Open the command palette, to run any command by a few letters of its name |
+| `⇧⌘P` | Open the command palette, to run any command by a few letters of its name. “zen” hides all but your work |
 | `⌘1` to `⌘4` | Open Focus Zone, Alignment Zone, Cycles, or Knowledge |
 | `⌘N` | Add an Action |
 | `⌘F` | Search |

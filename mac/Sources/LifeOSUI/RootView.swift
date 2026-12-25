@@ -16,8 +16,8 @@ public struct RootView: View {
         let theme = store.theme
         ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                NavigationBar(store: store)
-                if hasStrip { TimeStrip(store: store) }
+                if !store.isZen { NavigationBar(store: store) }
+                if hasStrip, !store.isZen { TimeStrip(store: store) }
                 if store.isUnreachable { MessageBar(kind: .offline) }
                 if let conflict = store.conflict, store.dialog == nil {
                     MessageBar(kind: .changed(conflict) { Task { await store.reload() } })
@@ -76,7 +76,7 @@ public struct RootView: View {
                 ReviewDrawer(store: store, week: week).transition(.move(edge: .trailing))
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.top, 48).clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.top, store.isZen ? 0 : 48).clipped()
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.isReviewOpen)
         .covered(store.dialog != nil || !store.panels.isEmpty || store.palette != nil)
         ZStack {
