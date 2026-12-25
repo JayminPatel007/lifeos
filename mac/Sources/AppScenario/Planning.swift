@@ -111,13 +111,15 @@ extension Scenario {
         try app.type("Compare three races", into: "Next Action")
         try app.type("wednesday", into: "Do Date")
         try app.see("Wednesday, 3 February")
+        try app.type("Compare three races by 5 feb", into: "Next Action")
+        try app.see("Wednesday, 3 February, by Friday, 5 February")
         try shoot(app, "planning-review-add")
         try app.press("Add the Action")
         try app.see("“Compare three races” is added to Wednesday, 3 February.")
         try app.see("Nothing left to fix.")
         try shoot(app, "planning-review-added")
         try await stored("the next Action of the Project") {
-            try await action("Compare three races")?.doDate == nextMonday.adding(2)
+            try await action("Compare three races").map { $0.doDate == nextMonday.adding(2) && $0.deadline == nextMonday.adding(4) } == true
         }
         app.key(53)
         try app.see("What you did, 19")
@@ -179,7 +181,8 @@ extension Scenario {
         try await date("Christmas with Ana’s parents", "2027-12-24")
         try app.press("Focus Zone")
         try app.press("Year")
-        try app.see("Fixed dates, 5 to come")
+        try app.see("Fixed dates, 6 to come")
+        try app.see("Compare three races, due 5 Feb")
         try app.see("File the taxes, due 30 Jun")
         try shoot(app, "planning-year-dates")
         try app.press("Mum arrives, 12 Mar; Mum flies home, 16 Mar")

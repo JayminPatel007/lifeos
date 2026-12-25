@@ -106,23 +106,24 @@ On 2027-01-28, a Thursday:
 
 ## In a new Action
 
-The New Action field of the app takes a day and a time out of the title, and shows them in the field before Return adds the Action. A click on them keeps the words in the title. The `lifeos` command does not read titles. It has `--do` and `--time`.
+The New Action field of the app takes a day, a time, and a deadline out of the title, and shows them in the field before Return adds the Action. A click on them keeps the words in the title. The `lifeos` command does not read titles. It has `--do`, `--time`, and `--deadline`.
 
 A word that is taken by mistake changes what you wrote, and a day that is left in the title is easy to see. So only this is read:
 
 - **At the end of the title**, a day, a time, or both in either order, written as on this page. An "on" before the day and an "at" before the time go with them.
 - **Before the end**, one time after "at", unless the end has a day or a time.
+- **At the very end**, after those, "by" and a day, which is the deadline. [A deadline](#a-deadline) has more on it.
 
 The words stay in the title when:
 
-- The word before them needs them, such as "by", "until", "for", "every", "this", "the", or "in", or there is only a dash between.
+- The word before them needs them, such as "until", "for", "every", "this", "the", or "in", or there is only a dash between.
 - It counts from today, such as "in 3 weeks". "Finish the course in 3 weeks" says how long the course may take, and "Call the dentist in 3 weeks" says when, and only you know which. **Move to** and the other date fields read it.
 - There are two days or two times, as in a list or a range.
 - It is one word with a capital after another word with a capital, as in "Freaky Friday". The first word of the title does not count, and an "on" before the day or a time after it makes it a day.
 - They are in quotes.
 - The day has passed, or its month does not have it.
 - Nothing else would be left, or only "Plan", "Prepare", or "Review".
-- It is `sat`, `sun`, or `wed`, which are words of their own. After "on" they are days.
+- It is `sat`, `sun`, or `wed`, which are words of their own. After "on" or "by" they are days.
 
 On 2027-01-28, a Thursday:
 
@@ -152,7 +153,6 @@ On 2027-01-28, a Thursday:
 | "Watch Freaky Friday" | "Watch Freaky Friday" | none | none |
 | "Buy a USA Today" | "Buy a USA Today" | none | none |
 | "Watch “Dinner on Friday”" | "Watch “Dinner on Friday”" | none | none |
-| "Send the draft by friday" | "Send the draft by friday" | none | none |
 | "Water the plants every monday" | "Water the plants every monday" | none | none |
 | "Finish the course in 3 weeks" | "Finish the course in 3 weeks" | none | none |
 | "Call the dentist in a week 3pm" | "Call the dentist in a week" | none | 15:00 |
@@ -174,6 +174,54 @@ On 2027-01-28, a Thursday:
 | "Compare the logs at 9:00 and at 10:00 again" | "Compare the logs at 9:00 and at 10:00 again" | none | none |
 
 A name that looks like a day or a time, such as "Read John 3:16", is still taken. The field shows it, and a click puts it back.
+
+### A deadline
+
+"by" and a day at the end of a title is the last day on which doing it still counts. It says nothing about when you plan to do it. So the Do Date is the day that is written before "by", or else the open day, as for any other Action. When that is after the deadline, the row shows the deadline at once.
+
+What is before "by" is then read as a title of its own. When a day in it has to stay, the deadline is still read.
+
+All the words stay in the title when:
+
+- Something follows the deadline, such as a time or a priority. A deadline is a whole day, so "by friday 5pm" cannot be kept as you wrote it. A priority is never read from a title, because it is chosen beside it. "p1" is a word like any other, so "by 31 jan p1" does not end with a day.
+- The day has passed, or its month does not have it.
+- It counts from today, or it is in quotes, as with a day to plan for.
+- Nothing would be left, or what is left needs more words, such as "Write it before or".
+
+On 2027-01-28, a Thursday:
+
+| Typed | Title | Day | Time | Deadline |
+| --- | --- | --- | --- | --- |
+| "File the tax return by 31 jan" | "File the tax return" | none | none | 2027-01-31 |
+| "Send the draft by friday" | "Send the draft" | none | none | 2027-01-29 |
+| "Send the draft By Friday" | "Send the draft" | none | none | 2027-01-29 |
+| "Send the draft by next friday" | "Send the draft" | none | none | 2027-02-05 |
+| "Send the draft by today" | "Send the draft" | none | none | 2027-01-28 |
+| "Send the draft by sun" | "Send the draft" | none | none | 2027-01-31 |
+| "Renew the lease by Sat, 1 May 2027" | "Renew the lease" | none | none | 2027-05-01 |
+| "Call Sam friday by 31 jan" | "Call Sam" | 2027-01-29 | none | 2027-01-31 |
+| "Call Sam friday 3pm by 31 jan" | "Call Sam" | 2027-01-29 | 15:00 | 2027-01-31 |
+| "Call Sam at 3pm by friday" | "Call Sam" | none | 15:00 | 2027-01-29 |
+| "Call Sam on monday by friday" | "Call Sam" | 2027-02-01 | none | 2027-01-29 |
+| "Hand the form in by friday" | "Hand the form in" | none | none | 2027-01-29 |
+| "Plan by friday" | "Plan" | none | none | 2027-01-29 |
+| "Write the plan for tomorrow by friday" | "Write the plan for tomorrow" | none | none | 2027-01-29 |
+| "Book the hall thursday or friday by monday" | "Book the hall thursday or friday" | none | none | 2027-02-01 |
+| "Read the book by Sam by friday" | "Read the book by Sam" | none | none | 2027-01-29 |
+| "File the tax return by 31 jan p1" | "File the tax return by 31 jan p1" | none | none | none |
+| "Send the draft by friday 5pm" | "Send the draft by friday 5pm" | none | none | none |
+| "Send the draft by 5pm" | "Send the draft by 5pm" | none | none | none |
+| "Call Sam by 31 jan friday" | "Call Sam by 31 jan friday" | none | none | none |
+| "Send the draft by friday or monday" | "Send the draft by friday or monday" | none | none | none |
+| "Send the draft before or by friday" | "Send the draft before or by friday" | none | none | none |
+| "Send the draft by 2027-01-27" | "Send the draft by 2027-01-27" | none | none | none |
+| "Pay the bill by 31 Feb" | "Pay the bill by 31 Feb" | none | none | none |
+| "Finish the course by march" | "Finish the course by march" | none | none | none |
+| "Finish the course by in 3 weeks" | "Finish the course by in 3 weeks" | none | none | none |
+| "Watch “Home by Friday”" | "Watch “Home by Friday”" | none | none | none |
+| "by friday" | "by friday" | none | none | none |
+
+"Drop by friday" can mean a visit, and is still taken as a deadline. The field shows it, and a click puts it back.
 
 ## Times
 

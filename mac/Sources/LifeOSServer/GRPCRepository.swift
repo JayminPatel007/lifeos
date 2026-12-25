@@ -95,6 +95,7 @@ extension GRPCRepository {
                     if let bit = action.neuroBit { $0.neurobitID = bit.text }
                     if let person = action.person { $0.personID = person.text }
                     if let time = action.time { $0.time = time.text }
+                    if let deadline = action.deadline { $0.deadline = deadline.iso }
                 }, options: Self.options)
         }
     }

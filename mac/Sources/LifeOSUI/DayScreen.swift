@@ -369,15 +369,17 @@ private struct DayHeader: View {
         .disabled(store.isUnreachable)
     }
 
-    /// The day and the time that adding would take out of the title.
+    /// The day, the time, and the deadline that adding would take out of the title.
     @ViewBuilder private var whenRead: some View {
         let written = store.writtenAction, today = store.today
-        let day = written.day.map { $0 == today ? "Today" : "\($0.weekdayShort) \($0.short(today: today))" }
-        let parts = [day, written.time?.text].compactMap { $0 }
+        let name = { (day: Day) in "\(day.weekdayShort) \(day.short(today: today))" }
+        let day = written.day.map { $0 == today ? "Today" : name($0) }
+        let parts = [day, written.time?.text, written.deadline.map { "by \(name($0))" }].compactMap { $0 }
         if !parts.isEmpty {
             let when = parts.joined(separator: ", ")
+            let meaning = written.deadline == nil ? "for \(when)" : "\(when), which is its deadline"
             draftTag(
-                when, .clock, "It is added as “\(written.title)”, for \(when). Click to keep the words in the title.",
+                when, .clock, "It is added as “\(written.title)”, \(meaning). Click to keep the words in the title.", maxWidth: 280,
                 name: "\(when), keep it in the title"
             ) { store.keepTitle() }
         }
@@ -385,7 +387,8 @@ private struct DayHeader: View {
 
     /// Something that the new Action will have, with an × to leave it out.
     private func draftTag(
-        _ title: String, _ glyph: Icon.Glyph, _ help: String, name: String? = nil, leaveOut: @escaping () -> Void
+        _ title: String, _ glyph: Icon.Glyph, _ help: String, maxWidth: CGFloat = 190, name: String? = nil,
+        leaveOut: @escaping () -> Void
     ) -> some View {
         PlainButton(name ?? "Leave out \(title)", action: leaveOut) {
             HStack(spacing: 6) {
@@ -393,7 +396,7 @@ private struct DayHeader: View {
                 Text(title).type(12.5, 550).lineLimit(1).truncationMode(.tail)
                 Icon(glyph: .close, size: 11).foregroundStyle(theme.text2)
             }
-            .padding(.horizontal, 8).frame(maxWidth: 190).frame(height: 24)
+            .padding(.horizontal, 8).frame(maxWidth: maxWidth).frame(height: 24)
             .background(theme.panel, in: .rect(cornerRadius: 5))
         }
         .fixedSize().help(help)

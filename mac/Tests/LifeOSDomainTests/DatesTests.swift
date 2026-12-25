@@ -46,16 +46,20 @@ private func documented(_ prefix: String) throws -> [[String]] {
     let thursday = Day(iso: "2027-01-28")!
     for cells in rows {
         let read = WrittenAction(String(cells[0].dropFirst().dropLast()), today: thursday)
-        let shown = [read.title, read.day?.iso ?? "none", read.time?.text ?? "none"]
-        #expect(shown == [String(cells[1].dropFirst().dropLast()), cells[2], cells[3]], "\(cells)")
+        let shown = [read.title, read.day?.iso ?? "none", read.time?.text ?? "none", read.deadline?.iso ?? "none"]
+        let deadline = cells.count > 4 ? cells[4] : "none"
+        #expect(shown == [String(cells[1].dropFirst().dropLast()), cells[2], cells[3], deadline], "\(cells)")
     }
 }
 @Test func wordsThatAreKeptStayInTheTitle() {
     let thursday = Day(iso: "2027-01-28")!
     func read(_ text: String, keeping kept: String) -> [String?] {
         let read = WrittenAction(text, keeping: kept, today: thursday)
-        return [read.title, read.day?.iso, read.time?.text]
+        return [read.title, read.day?.iso, read.time?.text] + (read.deadline.map { [$0.iso] } ?? [])
     }
+    #expect(read("Send it friday by monday", keeping: "Send it friday by monday") == ["Send it friday by monday", nil, nil])
+    #expect(read("Send it friday by monday", keeping: "Send it friday") == ["Send it friday", nil, nil, "2027-02-01"])
+    #expect(read("Send it by monday", keeping: "Send it by") == ["Send it by monday", nil, nil])
     #expect(read("Watch it friday", keeping: "Watch it friday") == ["Watch it friday", nil, nil])
     #expect(read("Watch it friday tomorrow", keeping: "Watch it friday") == ["Watch it friday", "2027-01-29", nil])
     #expect(read("Watch it friday", keeping: "Watch it fri") == ["Watch it friday", nil, nil])

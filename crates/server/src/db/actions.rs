@@ -119,8 +119,8 @@ impl ActionRepository for PgActions {
         let result = sqlx::query(
             "INSERT INTO actions \
              (id, title, do_date, priority, project_id, routine_id, neurobit_id, person_id, \
-              do_time) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
+              do_time, deadline) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
@@ -131,6 +131,7 @@ impl ActionRepository for PgActions {
         .bind(action.neurobit().map(Uuid::from))
         .bind(action.person().map(Uuid::from))
         .bind(action.time().map(TimeOfDay::time))
+        .bind(action.deadline())
         .execute(&self.pool)
         .await;
         Ok(match written(result, action)? {

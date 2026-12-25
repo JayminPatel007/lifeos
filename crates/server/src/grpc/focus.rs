@@ -49,8 +49,10 @@ impl FocusService for Focus {
         let neurobit = parse_neurobit(req.neurobit_id.as_deref())?;
         let person = parse_person(req.person_id.as_deref())?;
         let time = parse_time(req.time.as_deref())?;
+        let deadline = parse_optional_date("deadline", req.deadline.as_deref())?;
         let mut action = Action::create(id, title, do_date, priority, link);
         action.set_time(time);
+        action.set_deadline(deadline);
         action.use_neurobit(neurobit);
         action.set_person(person);
         let action = self.zone.create_action(action).await.map_err(status)?;

@@ -111,6 +111,31 @@ extension Scenario {
             try await life().actions.contains { $0.title.text == "Hear the talk monday" && $0.doDate == today }
         }
 
+        print("a deadline in the title of New Action")
+        func added(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
+        try app.type("File the tax return by 31 jan", into: "New Action")
+        try app.see("by Sun 31 Jan, keep it in the title")
+        try shoot(app, "new-action-deadline")
+        app.key(36)
+        try await stored("the deadline, for today") {
+            try await added("File the tax return").map { $0.doDate == today && $0.deadline == today.adding(3) } == true
+        }
+        try app.see("File the tax return, P2, Due 31 Jan")
+        try app.type("Call Sam friday 3pm by 31 jan", into: "New Action")
+        try app.see("Fri 29 Jan, 15:00, by Sun 31 Jan, keep it in the title")
+        try shoot(app, "new-action-day-and-deadline")
+        app.key(36)
+        try await stored("the day beside the deadline") {
+            try await added("Call Sam").map { $0.doDate == today.adding(1) && $0.deadline == today.adding(3) } == true
+        }
+        try app.type("Drop by friday", into: "New Action")
+        try app.press("by Fri 29 Jan, keep it in the title")
+        try app.gone("by Fri 29 Jan, keep it in the title")
+        try app.enter("Drop by friday", into: "New Action")
+        try await stored("the title with its words") {
+            try await added("Drop by friday").map { $0.doDate == today && $0.deadline == nil } == true
+        }
+
         print("the Action menu")
         func action(_ title: String) async throws -> Action? { try await life().actions.first { $0.title.text == title } }
         let call = "Call Mum about the March visit", callDad = "Call Dad about the March visit"

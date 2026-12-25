@@ -192,6 +192,8 @@ message CreateActionRequest {
   optional string person_id = 7;
   // "15:30". Unset for none.
   optional string time = 8;
+  // The last day on which doing it still counts. Unset for none.
+  optional string deadline = 9;
 }
 
 message CreateActionResponse {

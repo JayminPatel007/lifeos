@@ -196,7 +196,7 @@ public final class AppStore {
     private var keptTitle = ""
     /// What adding would make of the title.
     var writtenAction: WrittenAction { WrittenAction(draftTitle, keeping: keptTitle, today: today) }
-    /// Leaves the day and the time that were read in the title.
+    /// Leaves the day, the time, and the deadline that were read in the title.
     func keepTitle() { keptTitle = draftTitle }
     var draftPriority = Priority.p2 { didSet { newActionChanged() } }
     var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
@@ -757,6 +757,7 @@ public final class AppStore {
         forgetTyping()
         var details = Action.Details()
         details.person = draftPerson
+        details.deadline = written.deadline
         let action = Action(
             title: title, doDate: doDate, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
             neuroBit: draftNeuroBit, time: written.time, details: details)
@@ -776,8 +777,10 @@ public final class AppStore {
     }
 
     /// Adds the next Action of `project` from the weekly review, which stays open.
-    func addAction(_ title: Title, on day: Day, at time: TimeOfDay?, to project: Project) async -> ServerRefusal? {
-        let action = Action(title: title, doDate: day, priority: .p2, link: .project(project.id), time: time)
+    func addAction(_ title: Title, on day: Day, at time: TimeOfDay?, by deadline: Day?, to project: Project) async -> ServerRefusal? {
+        var details = Action.Details()
+        details.deadline = deadline
+        let action = Action(title: title, doDate: day, priority: .p2, link: .project(project.id), time: time, details: details)
         return await change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.create(action) }
     }
 

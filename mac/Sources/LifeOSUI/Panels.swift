@@ -806,7 +806,7 @@ private struct NextAction: View {
             let add = {
                 guard let day, let title, !store.isUnreachable else { return }
                 Task {
-                    let refusal = await store.addAction(title, on: day, at: written.time, to: project)
+                    let refusal = await store.addAction(title, on: day, at: written.time, by: written.deadline, to: project)
                     finish(refusal)
                     if refusal == nil { added("“\(title.text)” is added to \(day.long(today: store.today)).") }
                 }
@@ -835,7 +835,8 @@ private struct NextAction: View {
                     } else {
                         switch reading {
                         case .success(let day):
-                            Text([day.long(today: store.today), written.time?.text].compactMap { $0 }.joined(separator: ", "))
+                            let deadline = written.deadline.map { "by \($0.long(today: store.today))" }
+                            Text([day.long(today: store.today), written.time?.text, deadline].compactMap { $0 }.joined(separator: ", "))
                                 .foregroundStyle(day < store.today ? theme.attention : theme.text2)
                         case .failure(let why): ErrorLine(why.reason)
                         }
