@@ -282,6 +282,8 @@ extension FakeServer: KnowledgeRepository {
 extension FakeServer: AlignmentRepository {
     func pillars() async throws(ServerRefusal) -> PillarsAndPurpose { PillarsAndPurpose() }
     func save(_ pillars: PillarsAndPurpose) async throws(ServerRefusal) { throw refusal }
+    func guidingPrinciples() async throws(ServerRefusal) -> GuidingPrinciples { GuidingPrinciples() }
+    func save(_ principles: GuidingPrinciples) async throws(ServerRefusal) { throw refusal }
     func create(_ aspiration: LifeAspiration) async throws(ServerRefusal) { throw refusal }
     func set(isActive: Bool, of aspiration: RecordID<LifeAspiration>) async throws(ServerRefusal) {
         alignment = Alignment(

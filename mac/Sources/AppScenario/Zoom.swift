@@ -110,6 +110,16 @@ extension Scenario {
         for _ in 0..<2 { try app.press("Add Pillar") }
         try look("purpose")
         try app.press("Cancel")
+        try app.press("Guiding Principles")
+        try app.press("Write your Guiding Principles")
+        try app.type(
+            Array(repeating: "Tell the truth, early and kindly, also when it costs something.", count: 30).joined(separator: "\n\n"),
+            into: "Guiding Principles", role: "AXTextArea")
+        try look("principles-edit")
+        try app.press("Save")
+        try app.see("Edit Guiding Principles")
+        try look("principles")
+        try app.press("Back to Overview")
         try app.press("Health that lasts, 2 to fix")
         try app.press("Goal Run a 10K under 60 minutes, Active")
         try app.see("Goal, Active, target 30 Jun")

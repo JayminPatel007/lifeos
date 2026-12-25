@@ -383,6 +383,38 @@ extension Scenario {
         try app.press("Save")
         try await stored("the Pillar") { try await repository.pillars().pillars.last == "Curiosity" }
 
+        print("Guiding Principles")
+        let page = "Tell the truth, early and kindly.\n\nHealth first:\n- Sleep before work.\n- Move every day."
+        let area = "AXTextArea", principles = "Guiding Principles"
+        try app.press(principles)
+        try app.see("What do you live by?")
+        try app.press("Write your Guiding Principles")
+        try app.type(page, into: principles, role: area)
+        app.key(53)
+        try app.press("Keep editing")
+        try app.press("Save")
+        try app.see(page)
+        try await stored("the page with its paragraphs") { try await repository.guidingPrinciples().text == page }
+        try shoot(app, "principles")
+        try app.press("Back to Overview")
+        try app.press("Focus Zone")
+        try app.press(principles)
+        try app.see(page)
+        try app.press("Edit Guiding Principles")
+        try shoot(app, "principles-edit")
+        let written = try await repository.guidingPrinciples()
+        try await repository.save(GuidingPrinciples(text: "From elsewhere.", version: written.version))
+        try app.type(page + "\n\nMine.", into: principles, role: area)
+        try app.press("Save")
+        try app.see("Someone else changed this page, so the change was not saved.")
+        try check(try app.text(in: principles, role: area).hasSuffix("Mine."), "what was typed to be there still")
+        try app.press("Cancel")
+        try app.press("Reload")
+        try app.see("From elsewhere.")
+        try app.press("Back to Day")
+        try app.press("Alignment Zone")
+        try app.see("Life Aspirations, 4")
+
         print("Year")
         try app.press("Year")
         try app.see("3 of 3, priorities achieved, in 1 DuoCycle")

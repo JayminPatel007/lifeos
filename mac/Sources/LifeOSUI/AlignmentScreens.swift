@@ -144,13 +144,14 @@ struct OverviewScreen: View {
                 TextButton(title: "Write your Purpose", size: .page, isPrimary: true) { store.dialog = .purpose(pillars) }
                     .padding(.bottom, 16)
             }
-            if !pillars.pillars.isEmpty {
-                HStack(spacing: 20) {
+            HStack(spacing: 20) {
+                if !pillars.pillars.isEmpty {
                     Text("Pillars").foregroundStyle(theme.text2)
                     ForEach(pillars.pillars, id: \.self) { Text($0).type(14, 600).lineLimit(1) }
                 }
-                .frame(height: 30)
+                TextButton(title: "Guiding Principles") { store.go(.principles()) }
             }
+            .frame(height: 30)
         }
     }
 
@@ -274,6 +275,51 @@ struct OverviewScreen: View {
                     if let failure = store.failure, store.dialog == nil { ErrorLine(failure.message) }
                 }
                 .padding(.top, 14).overlay(alignment: .top) { theme.line.frame(height: 1) }
+            }
+        }
+    }
+}
+
+// MARK: Guiding Principles
+
+/// One page to read. `docs/design.md` section 9.5.
+struct PrinciplesScreen: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let isFromDay: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                IconButton(name: isFromDay ? "Back to Day" : "Back to Overview", glyph: .left) {
+                    store.go(isFromDay ? .day(store.today) : .overview)
+                }
+                Text("Guiding Principles").type(20, 650).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let page = store.principles, !page.isEmpty {
+                    TextButton(title: "Edit", size: .page, name: "Edit Guiding Principles") { store.dialog = .principles(page) }
+                        .disabled(store.isUnreachable)
+                }
+            }
+            .modifier(HeaderBar())
+            if let page = store.principles {
+                if page.isEmpty {
+                    EmptyScreen(title: "What do you live by?", text: "Write a page to read in the morning.") {
+                        TextButton(title: "Write your Guiding Principles", size: .page, isPrimary: true) {
+                            store.dialog = .principles(page)
+                        }
+                        .disabled(store.isUnreachable)
+                    }
+                } else {
+                    ScrollingContent { _ in
+                        Text(page.text).type(16).lineSpacing(7).textSelection(.enabled)
+                            .frame(maxWidth: 660, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity).padding(.vertical, 32)
+                    }
+                    .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                }
+            } else {
+                Unloaded(store: store, what: "your Guiding Principles") { BlockSkeleton() }
             }
         }
     }

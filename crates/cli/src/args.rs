@@ -20,6 +20,7 @@ use crate::neurobit::NeurobitCommand;
 use crate::notable::NotableCommand;
 use crate::person::PersonCommand;
 use crate::pillars::PillarsCommand;
+use crate::principles::PrinciplesCommand;
 use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
 use crate::search::{Kind, parse_query};
@@ -139,6 +140,9 @@ pub enum Command {
     /// Show or change your Pillars and Purpose
     #[command(subcommand)]
     Pillars(PillarsCommand),
+    /// Show or write your Guiding Principles, the page of what you live by
+    #[command(subcommand)]
+    Principles(PrinciplesCommand),
     /// Read a day's entry, star its success Actions, or write its reflection
     #[command(subcommand)]
     Day(DayCommand),

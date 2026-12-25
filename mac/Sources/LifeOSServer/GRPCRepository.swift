@@ -421,6 +421,20 @@ extension GRPCRepository {
                 }, options: Self.options)
         }
     }
+
+    public func guidingPrinciples() async throws(ServerRefusal) -> GuidingPrinciples {
+        try await ask {
+            let stored = try await alignment.getGuidingPrinciples(.init(), options: Self.options).guidingPrinciples
+            return GuidingPrinciples(text: stored.text, version: stored.version)
+        }
+    }
+
+    public func save(_ principles: GuidingPrinciples) async throws(ServerRefusal) {
+        try await ask(about: "page") {
+            _ = try await alignment.setGuidingPrinciples(
+                .with { ($0.text, $0.expectedVersion) = (principles.text, principles.version) }, options: Self.options)
+        }
+    }
 }
 
 // MARK: Days, reviews, and DuoCycles

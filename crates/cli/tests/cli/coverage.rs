@@ -122,6 +122,11 @@ const CALLS: &[(&str, Use)] = &[
     ),
     ("GetPillars", By(&["pillars edit", "pillars show"])),
     ("SetPillars", By(&["pillars edit"])),
+    (
+        "GetGuidingPrinciples",
+        By(&["principles edit", "principles show"]),
+    ),
+    ("SetGuidingPrinciples", By(&["principles edit"])),
     ("CreateRoutine", By(&["routine create"])),
     ("EditRoutine", By(&["routine edit"])),
     ("SetRoutineStatus", By(&["routine pause", "routine resume"])),

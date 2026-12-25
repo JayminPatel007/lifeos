@@ -5,12 +5,12 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionGroup, ActionId, AnnualReview, Branch, DailyEntry, Dropped, DuoCycle, DuoCycleId,
-    DuoCycleReview, Goal, GoalId, GoalStatus, IdKind, IdMatch, IdStart, Interaction, InteractionId,
-    LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable,
-    NotableEntry, NotableId, NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose,
-    Project, ProjectId, ProjectStatus, RecordedEntry, Routine, RoutineId, RoutineStatus,
-    SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup,
-    WeekStart, WeeklyReview, Year,
+    DuoCycleReview, Goal, GoalId, GoalStatus, GuidingPrinciples, IdKind, IdMatch, IdStart,
+    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
+    NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind, OpenActionCounts, Person,
+    PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus, RecordedEntry, Routine,
+    RoutineId, RoutineStatus, SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry,
+    TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -974,4 +974,20 @@ pub trait SearchRepository {
         start: IdStart,
         limit: usize,
     ) -> impl Future<Output = Result<Vec<IdMatch>, Self::Error>> + Send;
+}
+
+/// Loads and stores the one page of Guiding Principles.
+pub trait GuidingPrinciplesRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored page. Before the first save it is empty, at version 0.
+    fn get(&self) -> impl Future<Output = Result<GuidingPrinciples, Self::Error>> + Send;
+
+    /// Stores `page` if the stored version is still `loaded`. Returns `false`
+    /// and changes nothing when another save got there first.
+    fn save(
+        &self,
+        page: &GuidingPrinciples,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }

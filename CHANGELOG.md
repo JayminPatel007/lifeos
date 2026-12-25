@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- Your **Guiding Principles** have a page of their own: one long text to read in the morning, set for reading, with **Edit**. It opens from **Overview**, beside the Pillars, and from **Day** with the compass in its header. It keeps your line breaks and paragraphs. `lifeos principles show` reads it, and `lifeos principles edit` writes it. ([#270])
 - A DuoCycle that is over has a review: one text beside its priorities, with **Complete** and **Reopen**. The annual review shows it with that DuoCycle, and search finds it. `lifeos duo-cycle review` has `show`, `edit`, `complete`, and `reopen`, and Raycast opens the ones that a search finds. ([#268])
 - Trackers goes back to the weeks of your earlier DuoCycles, with **Earlier DuoCycle** and **Later DuoCycle** over its table. ([#262])
 - The annual review lists the Goals that you dropped that year, under “Goals dropped”. LifeOS now keeps the day you drop a Goal. A Goal that you dropped before this version is in the year of its target. `lifeos annual-review show` has them too, as `goals_dropped` with `--json`. ([#263])
@@ -425,3 +426,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#263]: https://github.com/JayminPatel007/lifeos/issues/263
 [#268]: https://github.com/JayminPatel007/lifeos/issues/268
 [#269]: https://github.com/JayminPatel007/lifeos/issues/269
+[#270]: https://github.com/JayminPatel007/lifeos/issues/270

@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package lifeos.v1;
 
-// The Alignment Zone: Pillars and Purpose, Life Aspirations, their Goals,
-// and each Goal's Projects and Routines.
+// The Alignment Zone: Pillars and Purpose, Guiding Principles, Life
+// Aspirations, their Goals, and each Goal's Projects and Routines.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-06-30".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -86,6 +86,12 @@ service AlignmentService {
   // A save that changes something adds 1 to the version. A save equal to
   // the stored set succeeds, changes nothing, and keeps the version.
   rpc SetPillars(SetPillarsRequest) returns (SetPillarsResponse);
+  // The app's one page of Guiding Principles. A new install has an empty text
+  // and version 0.
+  rpc GetGuidingPrinciples(GetGuidingPrinciplesRequest) returns (GetGuidingPrinciplesResponse);
+  // Replaces the text. ABORTED when expected_version is not the stored version,
+  // and nothing changes. The version counts as it does for SetPillars.
+  rpc SetGuidingPrinciples(SetGuidingPrinciplesRequest) returns (SetGuidingPrinciplesResponse);
   // Stores an Active Routine, for a Goal or for none. NOT_FOUND when it names a
   // Goal that is not stored.
   rpc CreateRoutine(CreateRoutineRequest) returns (CreateRoutineResponse);
@@ -409,6 +415,30 @@ message SetPillarsRequest {
 
 message SetPillarsResponse {
   PillarsAndPurpose pillars_and_purpose = 1;
+}
+
+message GuidingPrinciples {
+  // Plain text, with its line breaks.
+  string text = 1;
+  // The version to send as expected_version on the next save.
+  int64 version = 2;
+}
+
+message GetGuidingPrinciplesRequest {}
+
+message GetGuidingPrinciplesResponse {
+  GuidingPrinciples guiding_principles = 1;
+}
+
+message SetGuidingPrinciplesRequest {
+  // At most 20,000 characters. The server trims it. It may be empty.
+  string text = 1;
+  // The version you read.
+  int64 expected_version = 2;
+}
+
+message SetGuidingPrinciplesResponse {
+  GuidingPrinciples guiding_principles = 1;
 }
 
 // The server rejects UNSPECIFIED.

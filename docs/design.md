@@ -192,6 +192,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 | Link | link | `e2e2` |
 | Error, offline | warning | `e4e0` |
 | Changed elsewhere | info | `e2ce` |
+| Guiding Principles (icon only) | compass | `e1c8` |
 | Archived | archive | `e00c` |
 
 Icons are 16 in rows and 12 to 13 in chips and buttons.
@@ -495,7 +496,7 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 
 The picture is from before **Today** came above **Backlog**.
 
-**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January", which opens **Go to** below. On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
+**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January", which opens **Go to** below. On today, a compass follows, an icon button that opens the Guiding Principles (section 9.5), because the morning starts here. On any other day, **Back to today** is in its place. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
 
 **Go to.** The title of Day and of Week has a caret, and opens a panel 300 wide with a date field, where the cursor starts. In Day it goes to that day, and in Week to its week. The field is mostly for looking back. So "18 July" is the last one that there was, and the next one is under it, each in full: "Saturday, 18 July 2026", "Sunday, 18 July 2027". A click opens either, and Return the first. `docs/dates.md` says how each text is read. What is not a date says so on Return, as in **Move to**.
 
@@ -698,12 +699,14 @@ The left column has Highlights, Lessons, and Next year's focus. Above them, "Foc
 The first tab. It has no time strip.
 
 - **Purpose** at 26, at most 900 wide. **Edit** opens it.
-- **Pillars** in one line, 30 high, as plain text at weight 600, because they cannot be pressed. **Edit** opens them with the Purpose.
+- **Pillars** in one line, 30 high, as plain text at weight 600, because they cannot be pressed. **Edit** opens them with the Purpose. **Guiding Principles** after them opens the page below, and is there without a Pillar too.
 - **Life Aspirations**, 58 high each: title, why it matters, active Goals, and "2 to fix", "Nothing left out", or "Inactive". "2 to fix" is the count on its tab, and opens the list of them. An active one with no active Goal has that to fix, so "Inactive" is only for one that you made inactive.
 - **New Life Aspiration**, with a title and why it matters. Enter creates it.
 - **Upkeep**, with "Routines that serve no Goal, such as “Take the bins out” every Tuesday." under its heading. It is here because no Life Aspiration has these Routines, and their Actions are in the Upkeep row of Week. Each has a row of 58: the repeat icon, the title, its days, when it was last done, then what it does today or **Add today**, as in the tree (section 9.6), and **Edit**, **Pause** or **Resume**, and **Drop**. Dropped ones are last. **New Routine** under them opens the form with no Goal chosen. **Undo ⌘Z** of a drop is here too. The section is also there with no Life Aspiration, because a chore needs none.
 
 **Editing Purpose and Pillars.** A 560 wide dialog titled "Purpose and Pillars". A three-line text area for the Purpose, then one field per Pillar with an × at its right, and **Add Pillar**, which is hidden at six. The hint is "Two to six work best." Buttons are **Cancel** and **Save**. Errors go under the Pillar: "A Pillar is required", "Already a Pillar", "Longer than 60 characters".
+
+**Guiding Principles.** A page of its own, with no time strip and no tabs. Its header is 54 high, with a back button, the title, and **Edit** at the right. The back button leads to Day when Day opened the page, and to Overview otherwise. A look from Day does not change where **Alignment Zone** leads next. The text is set for reading: 16, with 7 between the lines, at most 660 wide, in the middle. It is plain text that keeps its line breaks and paragraphs, and it can be selected. **Edit** opens a 720 wide dialog with one text area of 16 to 22 lines, which then scrolls. Nothing reminds you to read it. When someone else changed the page, **Save** says so and keeps what was typed. Empty, it asks "What do you live by?", with **Write your Guiding Principles**.
 
 **Empty.** "What is your life for?" in place of the Purpose, with **Write your Purpose**. With no aspirations: "Your Goals go under Life Aspirations, so start with one.", and a sentence that says what each of the two is.
 
@@ -1019,7 +1022,7 @@ These were decided to complete this document. The owner has not reviewed them on
 
 - **Screens and forms drawn after the last review:** Alignment overview, Action menu, End of day panel, weekly review drawer, DuoCycle form, no DuoCycle, Trackers, annual review, New NeuroBit, New Goal, Mark notable, the empty, loading, failed, and offline states, and the two component boards.
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Open review** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
-- **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
+- **Described but never drawn:** the Purpose and Pillars, Guiding Principles, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
 - **Rules without a source:** the keyboard shortcuts, the steps and limits of zoom, the 960 × 600 minimum window and what gives way in it, the look of the seven days on a Goal card, that a disabled button is not a paler one, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, that an Action keeps its NeuroBit when dropped, what search looks in and its order, and "show N, then more" limits.
 

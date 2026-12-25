@@ -1,8 +1,9 @@
 use chrono::NaiveDate;
 use domain::{
     Activity, AspirationDashboard, Decimal, Dropped, DroppedAction, GoalError, GoalId, GoalStatus,
-    LifeAspirationId, MonthDay, PillarText, PillarsAndPurpose, ProjectHealth, ProjectId,
-    ProjectStatus, RoutineDays, RoutineDaysError, RoutineId, RoutineStatus, Title, TrackerId,
+    GuidingPrinciples, LifeAspirationId, MonthDay, PillarText, PillarsAndPurpose, ProjectHealth,
+    ProjectId, ProjectStatus, RoutineDays, RoutineDaysError, RoutineId, RoutineStatus, Title,
+    TrackerId,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -11,8 +12,10 @@ use uuid::Uuid;
 
 use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::alignment::{AlignmentError, AlignmentZone};
+use crate::app::guiding_principles::{GuidingPrinciplesPage, PageError};
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 use crate::db::branches::PgBranches;
+use crate::db::guiding_principles::PgGuidingPrinciples;
 use crate::db::trackers::PgTrackers;
 
 type Zone = AlignmentZone<
@@ -27,11 +30,12 @@ type Zone = AlignmentZone<
 
 pub struct Alignment {
     zone: Zone,
+    principles: GuidingPrinciplesPage<PgGuidingPrinciples>,
 }
 
 impl Alignment {
-    pub fn new(zone: Zone) -> Self {
-        Alignment { zone }
+    pub fn new(zone: Zone, principles: GuidingPrinciplesPage<PgGuidingPrinciples>) -> Self {
+        Alignment { zone, principles }
     }
 }
 
@@ -325,6 +329,31 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn get_guiding_principles(
+        &self,
+        _request: Request<pb::GetGuidingPrinciplesRequest>,
+    ) -> Result<Response<pb::GetGuidingPrinciplesResponse>, Status> {
+        let page = self.principles.read().await.map_err(page_status)?;
+        Ok(Response::new(pb::GetGuidingPrinciplesResponse {
+            guiding_principles: Some(page_to_proto(&page)),
+        }))
+    }
+
+    async fn set_guiding_principles(
+        &self,
+        request: Request<pb::SetGuidingPrinciplesRequest>,
+    ) -> Result<Response<pb::SetGuidingPrinciplesResponse>, Status> {
+        let req = request.into_inner();
+        let page = self
+            .principles
+            .rewrite(&req.text, req.expected_version)
+            .await
+            .map_err(page_status)?;
+        Ok(Response::new(pb::SetGuidingPrinciplesResponse {
+            guiding_principles: Some(page_to_proto(&page)),
+        }))
+    }
+
     async fn create_routine(
         &self,
         request: Request<pb::CreateRoutineRequest>,
@@ -442,6 +471,17 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::Pillars(_) => invalid("pillars", e),
         AlignmentError::StalePillars(_) => Status::aborted(format!("expected_version: {e}")),
         AlignmentError::Storage(_) => {
+            eprintln!("error: {e}");
+            Status::internal("internal error")
+        }
+    }
+}
+
+fn page_status(e: PageError) -> Status {
+    match e {
+        PageError::Text(_) => invalid("text", e),
+        PageError::Stale(_) => Status::aborted(format!("expected_version: {e}")),
+        PageError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")
         }
@@ -652,6 +692,13 @@ fn pillars_to_proto(set: &PillarsAndPurpose) -> pb::PillarsAndPurpose {
             .collect(),
         version: set.version(),
         needs_more_pillars: set.needs_more_pillars(),
+    }
+}
+
+fn page_to_proto(page: &GuidingPrinciples) -> pb::GuidingPrinciples {
+    pb::GuidingPrinciples {
+        text: page.text().to_owned(),
+        version: page.version(),
     }
 }
 

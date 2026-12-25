@@ -16,13 +16,15 @@ public final class AppStore {
         /// Over a DuoCycle that is over, or `nil` for the present.
         case trackers(RecordID<DuoCycle>? = nil)
         case overview, aspiration(RecordID<LifeAspiration>)
+        /// From Day, the way back leads to Day.
+        case principles(isFromDay: Bool = false)
         case topics, topic(RecordID<Topic>), neuroBits, people, remembrance(Int)
 
         var zone: Zone {
             switch self {
             case .day: .focus
             case .week, .duoCycle, .year, .annualReview, .trackers: .cycles
-            case .overview, .aspiration: .alignment
+            case .overview, .aspiration, .principles: .alignment
             case .topics, .topic, .neuroBits, .people, .remembrance: .knowledge
             }
         }
@@ -107,6 +109,7 @@ public final class AppStore {
 
     private(set) var life: LifeData?
     private(set) var pillars: PillarsAndPurpose?
+    private(set) var principles: GuidingPrinciples?
     private(set) var completedReviews: Set<Day> = []
     private(set) var trackerWeeks: TrackerWeeks?
     private(set) var knowledge: KnowledgeData?
@@ -260,7 +263,8 @@ public final class AppStore {
         saveOpenText()
         // Undo works where its effect can be seen.
         if case .day = place { notice = nil } else { forgetSteps() }
-        lastPlace[self.place.zone] = self.place
+        // A look at the principles from Day does not move the Alignment Zone from where it was left.
+        if self.place != .principles(isFromDay: true) { lastPlace[self.place.zone] = self.place }
         if case .week(let monday) = self.place { lastWeek = monday }
         self.place = place
         (selection, node, failure, conflict, loadFailure, unmarked, keyRequest) = (nil, nil, nil, nil, nil, nil, nil)
@@ -555,7 +559,8 @@ public final class AppStore {
             try await repository.planRoutines(today: today)
             let life = try await repository.life(today: today, week: week)
             var day: DaySnapshot?, weekly: (open: WeekSnapshot, reviewed: WeekSnapshot)?, yearly: YearSnapshot?
-            var known: KnowledgeData?, purpose: PillarsAndPurpose?, reviews: Set<Day>?, weeks: TrackerWeeks?
+            var known: KnowledgeData?, purpose: PillarsAndPurpose?, page: GuidingPrinciples?
+            var reviews: Set<Day>?, weeks: TrackerWeeks?
             switch place {
             case .day(let date): day = try await repository.day(date, in: life)
             case .week(let monday):
@@ -565,6 +570,7 @@ public final class AppStore {
             case .year(let year), .annualReview(let year): yearly = try await repository.year(year, in: life)
             case .duoCycle: if let cycle = life.duoCycle { reviews = try await repository.completedReviews(in: cycle) }
             case .overview: purpose = try await repository.pillars()
+            case .principles: page = try await repository.guidingPrinciples()
             case .topics, .topic, .neuroBits, .people, .remembrance: known = try await repository.knowledge()
             case .trackers(let past):
                 let cycle = life.pastDuoCycles.first { $0.id == past } ?? life.duoCycle
@@ -583,6 +589,7 @@ public final class AppStore {
             if let yearly { show(yearly, takingTheirs) }
             if let known { show(known) }
             if let purpose { pillars = purpose }
+            if let page { principles = page }
             if let reviews { completedReviews = reviews }
             if let weeks { trackerWeeks = weeks }
             (isUnreachable, loadFailure, failedPings) = (false, nil, 0)

@@ -153,6 +153,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
 | `lifeos routine drop <id>` | Drops a Routine and its open Actions, and keeps what was done |
 | `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |
+| `lifeos principles show` | Shows your Guiding Principles. `edit --text` or `--text-file` replaces the page, and `--append` adds to it |
 | `lifeos day show` | Shows a day's success Actions and its reflection |
 | `lifeos day star <action-id>` | Stars a success Action of the day. `unstar` takes the star away |
 | `lifeos day reflect --reflection "Slept well."` | Writes the day's reflection |

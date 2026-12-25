@@ -12,6 +12,7 @@ enum Dialog {
     /// A new one starts on `start`, or after the last one there is.
     case duoCycle(editing: DuoCycle?, start: Day? = nil)
     case purpose(PillarsAndPurpose)
+    case principles(GuidingPrinciples)
     case topic(editing: Topic?, title: String)
     case neuroBit(editing: NeuroBit?, topics: [RecordID<Topic>], title: String)
     case person(editing: Person?, name: String)
@@ -42,6 +43,7 @@ struct DialogLayer: View {
                     RoutineForm(store: store, goal: goal, editing: routine, title: title, days: days, created: created)
                 case .duoCycle(let cycle, let start): DuoCycleForm(store: store, editing: cycle, start: start)
                 case .purpose(let stored): PurposeForm(store: store, stored: stored)
+                case .principles(let stored): PrinciplesForm(store: store, stored: stored)
                 case .topic(let topic, let title): TopicForm(store: store, editing: topic, title: title)
                 case .neuroBit(let bit, let topics, let title):
                     NeuroBitForm(store: store, editing: bit, topics: topics, title: title)
@@ -553,6 +555,25 @@ private struct PurposeForm: View {
                         TextButton(title: "Add Pillar", size: .footer) { draft.pillars.append("") }
                     }
                 }
+            }
+        }
+    }
+}
+
+private struct PrinciplesForm: View {
+    let store: AppStore
+    let stored: GuidingPrinciples
+    var body: some View {
+        FormDraft(store, stored.text) { $text in
+            DialogBox(store: store, title: "Guiding Principles", width: 720, verb: "Save", canSave: true) {
+                let new = GuidingPrinciples(text: trimmed(text), version: stored.version)
+                return await store.change { (repository, _) async throws(ServerRefusal) in
+                    try await repository.save(new)
+                }
+            } content: { _ in
+                TextArea(
+                    name: "Guiding Principles", text: $text, prompt: "What do you live by?", lines: 16, mostLines: 22,
+                    startsFocused: true)
             }
         }
     }

@@ -310,7 +310,10 @@ private struct DayHeader: View {
             IconButton(name: "Day before", glyph: .left) { store.open(store.day.adding(-1)) }
             GoToButton(store: store, title: store.day.long(today: store.today), size: 20).fixedSize()
             IconButton(name: "Day after", glyph: .right) { store.open(store.day.adding(1)) }
-            if store.day != store.today {
+            if store.day == store.today {
+                IconButton(name: "Guiding Principles", glyph: .compass) { store.go(.principles(isFromDay: true)) }
+                    .help("Guiding Principles")
+            } else {
                 TextButton(title: "Back to today") { store.open(store.today) }
             }
             if store.day < store.today { Spacer(minLength: 0) } else { newAction.padding(.leading, 14) }

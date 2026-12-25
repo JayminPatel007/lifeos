@@ -79,6 +79,8 @@ pub const COMMANDS: &[&[&str]] = &[
     &["routine", "add-today", ID],
     &["pillars", "show"],
     &["pillars", "edit", "--pillar", "Health"],
+    &["principles", "show"],
+    &["principles", "edit", "--text", "- Tell the truth"],
     &["day", "show"],
     &["day", "star", ID],
     &["day", "unstar", ID],
@@ -328,6 +330,15 @@ fn a_wrong_argument_says_what_to_type() {
         ),
         (
             &["pillars", "edit", "--purpose-file", "-"],
+            "stdin is empty",
+        ),
+        (&["principles", "edit"], "--text"),
+        (
+            &["principles", "edit", "--text", "a", "--text-file", "b"],
+            "--text-file",
+        ),
+        (
+            &["principles", "edit", "--text-file", "-"],
             "stdin is empty",
         ),
         (&["day", "reflect"], "--reflection"),

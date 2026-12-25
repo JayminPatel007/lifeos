@@ -1,4 +1,4 @@
-# Pillars, Life Aspirations, Goals, Projects, and Routines
+# Pillars, Guiding Principles, Life Aspirations, Goals, Projects, and Routines
 
 Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for all of them.
 
@@ -29,10 +29,13 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Routine can als
 | `lifeos routine drop <id>` | Drops it, with its open Actions. What was done stays done, and `resume` brings back the Routine alone |
 | `lifeos pillars show` | Shows the user's Purpose and Pillars |
 | `lifeos pillars edit --if-version <n>` | Changes only what you give of `--purpose '<text>'` and `--pillar '<text>'` |
+| `lifeos principles show` | Shows the user's Guiding Principles, one page of what they live by |
+| `lifeos principles edit --if-version <n> --text '<text>'` | Replaces the page |
+| `lifeos principles edit --append --text '<text>'` | Adds a paragraph to it |
 
 - A target is the day to reach a Goal or finish a Project by.
 - `--pillar` can be repeated, up to 6 times. Together they replace every Pillar, so give also those that stay. `--no-pillars` removes them all.
-- For a text of several lines, use `--why-file <path>` or `--purpose-file <path>`, where `-` is stdin. `--append` adds a paragraph to the Purpose.
+- For a text of several lines, use `--why-file <path>`, `--purpose-file <path>`, or `--text-file <path>` for the Guiding Principles, where `-` is stdin. `--append` adds a paragraph to the Purpose or to that page.
 
 | | Starts as | Can become |
 | --- | --- | --- |
@@ -85,6 +88,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
 - `aspiration show` has `needs_active_goal`, which is true when an active Life Aspiration has no active Goal. Each active Project in it has `open_actions`. With 0, the Project has no next Action.
 - A `create` or a change prints the `aspiration`, `goal`, `project`, or `routine`, with the ids of what it links to and no titles.
 - `pillars show` and `pillars edit` print `pillars_and_purpose`, with `purpose`, `pillars`, and `version`.
+- `principles show` and `principles edit` print `guiding_principles`, with `text` and `version`. The page has a version of its own.
 
 ## Rules
 
@@ -93,6 +97,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
 - LifeOS cannot delete a Goal, and nothing else on this page either. Say so. For a Goal, offer to drop it, which deletes nothing. For a Project, offer to drop it, or to put it on hold if the user may come back to it. For a Routine, offer to drop it, or to pause it if the user may come back to it.
 - `lifeos` cannot change the title or the `why` of a Life Aspiration. Say so.
 - When the user lets go of a Life Aspiration for now, or does not want to be asked for a Goal in it, offer to make it `inactive`. Its Goals, Projects, and Routines keep their status, and its open Actions stay on their days. Its Routines bring nothing new, and no review counts what is missing in it. `active` brings all of that back.
+- The Guiding Principles are private. Read them only when the user asks about them, and rewrite them as the Purpose, with `principles show` first.
 - To rewrite the Purpose or the Pillars, read them with `pillars show`, show the user the new text, and save it with `--if-version` and that `version`.
 - A Routine brings Actions only while it, its Goal, and its Life Aspiration are all active, and none before the `starts_on` of either. One without a Goal waits only for itself. The Goal of a Routine cannot change. Say so, and offer to make a new Routine and drop the old one.
 - A Goal with a `starts_on` becomes active the first time the app is opened, or `lifeos today` runs, on that day or later. Until then `goal list` says `not-started`. Setting `active` by hand starts it now and clears the day.

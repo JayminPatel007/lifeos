@@ -1183,6 +1183,61 @@ async fn pillars_and_purpose_leave_each_other() {
 }
 
 #[tokio::test]
+async fn the_guiding_principles_keep_their_paragraphs() {
+    let life = LifeOs::start().await;
+    let show = |life: &LifeOs| life.json(&["principles", "show"])["guiding_principles"].take();
+    assert_eq!(
+        life.json(&["principles", "show"]),
+        json!({ "schema_version": 1, "guiding_principles": { "text": "", "version": 0 } })
+    );
+    assert_eq!(
+        life.run(&["principles", "show"]).stdout,
+        "No Guiding Principles.\n"
+    );
+
+    for (edit, stdin, text) in [
+        (&["--text-file", "-"] as &[&str], LONG, LONG),
+        (
+            &["--text", "- Tell the truth\n- Kindly"],
+            "",
+            "- Tell the truth\n- Kindly",
+        ),
+        (
+            &["--append", "--text", "Rest."],
+            "",
+            "- Tell the truth\n- Kindly\n\nRest.",
+        ),
+    ] {
+        let run = life.run_with_stdin(&[&["principles", "edit", "--json"], edit].concat(), stdin);
+
+        assert_eq!(run.exit, 0, "{run:?}");
+        let mut saved: Value = serde_json::from_str(&run.stdout).unwrap();
+        let saved = saved["guiding_principles"].take();
+        assert_eq!(saved["text"], text, "{edit:?}");
+        assert_eq!(show(&life), saved);
+    }
+    assert_eq!(
+        life.run(&["principles", "show"]).stdout,
+        "- Tell the truth\n- Kindly\n\nRest.\n"
+    );
+
+    let newer = show(&life);
+    for fields in [
+        &["--text", "Mine"] as &[&str],
+        &["--text", "Mine", "--append"],
+    ] {
+        let edit = ["principles", "edit", "--if-version", "1", "--json"];
+        let run = life.run(&[&edit, fields].concat());
+        assert_eq!(run.exit, 4, "{run:?}");
+        assert_eq!(run.error()["code"], "stale");
+        assert_eq!(show(&life), newer);
+    }
+    let version = newer["version"].to_string();
+    let edit = ["principles", "edit", "--text", "", "--if-version", &version];
+    assert_eq!(life.run(&edit).stdout, "Saved.\n\nNo Guiding Principles.\n");
+}
+
+#[tokio::test]
 async fn old_pillars_are_stale_and_change_nothing() {
     let life = LifeOs::start().await;
     let edit = ["pillars", "edit"];

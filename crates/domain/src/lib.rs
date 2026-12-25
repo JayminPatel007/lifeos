@@ -10,6 +10,7 @@ mod duo_cycle_review;
 mod focus;
 mod goal;
 mod group;
+mod guiding_principles;
 mod ids;
 mod interaction;
 mod neurobit;
@@ -45,6 +46,7 @@ pub use duo_cycle_review::{DuoCycleReview, DuoCycleReviewError};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalMeasure, GoalMeasureError, GoalStatus};
 pub use group::{ActionBefore, ActionGroup, GroupError, SharedChange, Was};
+pub use guiding_principles::{GuidingPrinciples, GuidingPrinciplesError};
 pub use ids::{
     ActionId, DuoCycleId, GoalId, IdKind, IdStart, InteractionId, LifeAspirationId, NeuroBitId,
     NoIdStart, NotableId, PersonId, ProjectId, RoutineId, TopicId, TrackerId,
@@ -61,11 +63,11 @@ pub use project::{Project, ProjectError, ProjectHealth, ProjectStatus};
 pub use repository::{
     ActionInsert, ActionRepository, ActionUpdate, AnnualReviewRepository, BranchRepository,
     ChildInsert, DailyEntryRepository, DailyEntrySave, DuoCycleInsert, DuoCycleRepository,
-    DuoCycleReviewRepository, DuoCycleSave, GoalRepository, GroupSave, InteractionInsert,
-    InteractionRepository, InteractionUpdate, LifeAspirationRepository, NeuroBitInsert,
-    NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository, PersonInsert,
-    PersonRepository, PersonSave, PillarsRepository, ProjectRepository, RoutineRepository,
-    SearchRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
+    DuoCycleReviewRepository, DuoCycleSave, GoalRepository, GroupSave, GuidingPrinciplesRepository,
+    InteractionInsert, InteractionRepository, InteractionUpdate, LifeAspirationRepository,
+    NeuroBitInsert, NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository,
+    PersonInsert, PersonRepository, PersonSave, PillarsRepository, ProjectRepository,
+    RoutineRepository, SearchRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
     TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};

@@ -36,6 +36,7 @@ use crate::app::annual_reviews::AnnualReviews;
 use crate::app::cycles::CyclesZone;
 use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
+use crate::app::guiding_principles::GuidingPrinciplesPage;
 use crate::app::knowledge::Topics;
 use crate::app::neurobits::NeuroBits;
 use crate::app::notables::Notables;
@@ -51,6 +52,7 @@ use crate::db::branches::PgBranches;
 use crate::db::cycles::PgDailyEntries;
 use crate::db::duo_cycle_reviews::PgDuoCycleReviews;
 use crate::db::duo_cycles::PgDuoCycles;
+use crate::db::guiding_principles::PgGuidingPrinciples;
 use crate::db::knowledge::PgTopics;
 use crate::db::neurobits::PgNeuroBits;
 use crate::db::notables::PgNotables;
@@ -90,6 +92,7 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgBranches::new(pool.clone()),
                 PgTrackers::new(pool.clone()),
             ),
+            GuidingPrinciplesPage::new(PgGuidingPrinciples::new(pool.clone())),
         )))
         .add_service(CycleServiceServer::new(cycles::Cycles::new(
             CyclesZone::new(

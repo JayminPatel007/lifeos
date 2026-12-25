@@ -72,6 +72,8 @@ public protocol AlignmentRepository: Sendable {
     func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal)
     func pillars() async throws(ServerRefusal) -> PillarsAndPurpose
     func save(_ pillars: PillarsAndPurpose) async throws(ServerRefusal)
+    func guidingPrinciples() async throws(ServerRefusal) -> GuidingPrinciples
+    func save(_ principles: GuidingPrinciples) async throws(ServerRefusal)
 }
 
 /// Saves of a versioned record fail with `changedElsewhere` when the stored
