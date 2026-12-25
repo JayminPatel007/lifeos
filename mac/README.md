@@ -44,6 +44,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `crowded` | More of everything than the design draws, and that all of it can still be reached |
 | `zoom` | The keys that change the size, and that nothing is cut off at the largest size in the smallest window, on every screen and in its menus and forms |
 | `palette` | The command palette: it opens from every zone and over **End of day**, runs commands, asks before it leaves a form, and gives the keyboard back with its cursor |
+| `palette-actions` | The commands of the palette for one selected Action and for several, and taking back each with ⌘Z |
 | `zen` | Zen mode: what it hides, that the reflection is saved when its field goes, a day lived in it, and the way out |
 | `extensions` | Shortcut hints: after a click of the mouse, and not after a key or a press by VoiceOver. Also switching them off, and that they stay off after a restart |
 | `first-use` | Empty screens, and building a life from nothing |

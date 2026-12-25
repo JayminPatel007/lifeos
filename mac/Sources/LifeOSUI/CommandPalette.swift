@@ -44,7 +44,7 @@ struct CommandPalette: View {
 
     /// As high as its rows, up to ten of them. The rest scrolls.
     private func height(of commands: [PaletteCommand]) -> CGFloat {
-        let headings = store.palette?.isTyped == true ? 0 : PaletteCommand.Group.allCases.count
+        let headings = store.palette?.isTyped == true ? 0 : Set(commands.map(\.group)).count
         return min(CGFloat(commands.count) * Self.row + CGFloat(headings) * Self.heading, Self.mostRows * Self.row) + 12
     }
 
@@ -54,8 +54,9 @@ struct CommandPalette: View {
             if store.palette?.isTyped == true {
                 ForEach(commands) { row($0, isOn: $0.id == highlighted?.id) }
             } else {
-                ForEach(PaletteCommand.Group.allCases, id: \.self) { group in
-                    Text(group.rawValue).type(12.5, 600).foregroundStyle(theme.text2).accessibilityAddTraits(.isHeader)
+                ForEach(PaletteCommand.Group.allCases.filter { group in commands.contains { $0.group == group } }, id: \.self) { group in
+                    // The selection has its own name for a heading.
+                    Text(commands.first { $0.group == group && !$0.subject.isEmpty }?.subject ?? group.rawValue).lineLimit(1).type(12.5, 600).foregroundStyle(theme.text2).accessibilityAddTraits(.isHeader)
                         .padding(.horizontal, 10).padding(.top, 8).frame(height: Self.heading)
                     ForEach(commands.filter { $0.group == group }) { row($0, isOn: $0.id == highlighted?.id) }
                 }
@@ -69,15 +70,22 @@ struct CommandPalette: View {
         return Hovering { hovering in
             PlainButton(command.title, drawsOff: true) { store.run(command) } label: {
                 HStack(spacing: 12) {
-                    Text(command.title).type(13.5, isOn ? 600 : 400).foregroundStyle(canRun ? theme.text : theme.text2)
-                        .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                    let title = Text(command.title).type(13.5, isOn ? 600 : 400).foregroundStyle(canRun ? theme.text : theme.text2).lineLimit(1)
+                    if command.subject.isEmpty {
+                        title.truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        title.fixedSize()
+                        // Before anything is typed, the heading says it.
+                        Text(store.palette?.isTyped == true ? command.subject : "").type(12.5).foregroundStyle(theme.text2)
+                            .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                     Text(note(command)).type(12.5).foregroundStyle(theme.text2).fixedSize()
                 }
                 .padding(.horizontal, 10).frame(height: Self.row)
                 .background(isOn ? theme.raisedHover : hovering && canRun ? theme.raised : .clear, in: .rect(cornerRadius: 6))
             }
             .disabled(!canRun)
-            .accessibilityValue(note(command)).accessibilityAddTraits(isOn ? .isSelected : [])
+            .accessibilityValue(spokenNote(command)).accessibilityAddTraits(isOn ? .isSelected : [])
         }
         .id(command.id)
     }
@@ -87,6 +95,9 @@ struct CommandPalette: View {
         store.canRun(command) ? command.shortcut?.text ?? "" : "Server unreachable"
     }
     private func spoken(_ command: PaletteCommand) -> String {
-        [command.title, note(command)].filter { !$0.isEmpty }.joined(separator: ", ")
+        [command.title, spokenNote(command)].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+    private func spokenNote(_ command: PaletteCommand) -> String {
+        [command.subject, note(command)].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

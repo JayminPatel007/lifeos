@@ -25,13 +25,13 @@ public struct PaletteCommand: Identifiable {
         case focus, alignment, cycles, knowledge, aspiration(RecordID<LifeAspiration>), lastDuoCycle
         case newAction, newRoutine, newDuoCycle, newTopic, newNeuroBit, newPerson
         case search, theme, zen, zoomIn, zoomOut, actualSize, reminders, extensions
-        /// What the keys of the list do to the selected Actions.
-        case complete, openMenu, move, drop
+        /// For the selected Actions.
+        case complete, star, openMenu, moveTo(Day), move, wait, drop
         /// Looks for what is typed in the palette.
         case searchFor
     }
     /// The headings of the palette.
-    enum Group: String, CaseIterable { case reflect = "Reflect and review", goTo = "Go to", new = "New", app = "App" }
+    enum Group: String, CaseIterable { case selection = "Selected", reflect = "Reflect and review", goTo = "Go to", new = "New", app = "App" }
 
     public let id: ID
     let group: Group
@@ -50,6 +50,8 @@ public struct PaletteCommand: Identifiable {
     var saves = false
     /// It leaves the open screen and its forms as they are.
     var keepsScreen = false
+    /// What it changes, such as the title of the selected Action.
+    var subject = ""
     let run: @MainActor () -> Void
 
     public var menuTitle: String { itemTitle ?? title }
@@ -69,7 +71,7 @@ extension AppStore.Zone {
 extension AppStore {
     /// Every command there is now, in the order of the palette. `window` is the one that zooms.
     private func commands(in window: ZoomWindow?) -> [PaletteCommand] {
-        reviews + places + makers + forTheApp(in: window) + forTheSelection + [
+        forTheSelection + reviews + places + makers + forTheApp(in: window) + [
             PaletteCommand(
                 id: .palette, group: .app, title: "Command Palette…",
                 shortcut: .init(key: "P", does: "opens the command palette"), isListed: false
@@ -190,30 +192,60 @@ extension AppStore {
         ]
     }
 
+    /// These follow the rules of Day: a past day can only be corrected, and what a Routine will bring can only be read.
     private var forTheSelection: [PaletteCommand] {
-        let isSeveral = selected?.isSeveral == true, action = plan?.actions.first { $0.id == selection }
-        func key(_ name: String, _ does: String) -> Shortcut { Shortcut(key: name, does: does, hasCommand: false) }
+        let several = severalSelected, action = several.isEmpty ? plan?.actions.first { $0.id == selection } : nil
+        let subject = action?.title.text ?? "\(several.count) selected", done = min(day, today)
+        let isOver = action.map { $0.isDropped || $0.isDone(by: done) } == true
+        /// Can be changed, and is still to do.
+        let isOpen = action.map { canPlan($0) && $0.isOpen } == true
+        func canChange(_ change: SharedChange) -> Bool { life?.split(several.map(\.id), by: change).go.isEmpty == false }
+        func command(
+            _ id: PaletteCommand.ID, _ title: String, _ alsoFoundBy: [String], _ key: (name: String, does: String)? = nil,
+            applies: Bool, isListed: Bool = true, run: @escaping @MainActor () async -> Void
+        ) -> PaletteCommand {
+            PaletteCommand(
+                id: id, group: .selection, title: title, alsoFoundBy: alsoFoundBy,
+                shortcut: key.map { Shortcut(key: $0.name, does: $0.does, hasCommand: false) }, applies: applies, isListed: isListed,
+                saves: true, subject: subject
+            ) { Task { await run() } }
+        }
+        func move(to day: Day, _ name: String, _ alsoFoundBy: [String] = []) -> PaletteCommand {
+            command(
+                .moveTo(day), "Move to \(name)", ["reschedule", "postpone"] + alsoFoundBy,
+                applies: isOpen && action?.doDate != day || canPlanSelected && canChange(.move(to: day))
+            ) {
+                if let action { await self.move(action, to: day) } else { await self.changeTogether(several.map(\.id), .move(to: day)) }
+            }
+        }
+        let star = action.flatMap { snapshot?.star(of: $0) }, isStarred = star == .free(isOn: true)
+        let canStar = if case .comesToday = star { true } else { isStarred || star == .free(isOn: false) }
+        let isWaiting = action?.isWaiting == true, monday = today.monday.adding(7), tomorrow = today.adding(1)
         return [
-            PaletteCommand(
-                id: .complete, group: .app, title: "Complete", shortcut: key("Space", "completes the selected Action"),
-                applies: action != nil, isListed: false, saves: true
-            ) {
-                Task { if isSeveral { await self.completeSelected() } else if let action { await self.toggleDone(action) } }
+            command(
+                .complete, action?.isDropped == true ? "Restore" : isOver ? "Reopen" : "Complete", isOver ? ["undo"] : ["done", "finish"],
+                ("Space", "completes the selected Action"),
+                applies: action.map { !$0.isExpected } ?? canChange(.complete(on: done))
+            ) { if let action { await self.toggleDone(action) } else { await self.completeSelected() } },
+            command(.star, isStarred ? "Remove the star" : "Star", ["success"], applies: canStar) {
+                if let action { await self.toggleStar(action) }
             },
-            PaletteCommand(
-                id: .openMenu, group: .app, title: "Open the menu", shortcut: key("Return", "opens the menu of the selected Action"),
-                applies: action.map(hasMenu) == true, isListed: false, saves: true
+            command(
+                .openMenu, "Open the menu", ["edit", "rename", "note"], ("Return", "opens the menu of the selected Action"),
+                applies: action.map(canPlan) == true
             ) { _ = self.openMenuOfSelection() },
-            PaletteCommand(
-                id: .move, group: .app, title: "Move to…", shortcut: key("Return", "moves the selected Actions"),
-                applies: isSeveral && canPlanSelected, isListed: false, saves: true
+            move(to: today, "today"), move(to: tomorrow, "tomorrow"),
+        ] + (monday == tomorrow ? [] : [move(to: monday, monday.long(today: today), ["next week"])]) + [
+            command(
+                .move, "Move to…", [], ("Return", "moves the selected Actions"), applies: !several.isEmpty && canPlanSelected, isListed: false
             ) { self.askToMoveSelected() },
-            PaletteCommand(
-                id: .drop, group: .app, title: "Drop", shortcut: key("Delete", "drops the selected Action"),
-                applies: action.map(hasMenu) == true, isListed: false, saves: true
-            ) {
-                Task { if isSeveral { await self.dropSelected() } else if let action { await self.apply(.drop(on: self.today), to: action.id) } }
+            command(.wait, isWaiting ? "Stop waiting" : "Mark waiting", ["blocked"], applies: isOpen) {
+                if let action { await self.apply(.wait(since: isWaiting ? nil : self.today), to: action.id) }
             },
+            command(
+                .drop, "Drop", ["delete", "remove", "cancel"], ("Delete", "drops the selected Action"),
+                applies: isOpen || canPlanSelected && canChange(.drop(on: today))
+            ) { if let action { await self.apply(.drop(on: self.today), to: action.id) } else { await self.dropSelected() } },
         ]
     }
 
@@ -236,7 +268,9 @@ extension AppStore {
         guard let palette else { return [] }
         let all = commands(in: paletteKeyboard?.window).filter { $0.applies && $0.isListed }
         guard palette.isTyped else { return all }
-        return CommandMatch.find(palette.text, in: all, title: \.title, alsoFoundBy: \.alsoFoundBy) + [
+        let found = CommandMatch.find(palette.text, in: all, title: \.title, alsoFoundBy: \.alsoFoundBy)
+        // One that changes an Action comes after every other, so that Return on "today" opens it, and moves nothing.
+        return found.filter { $0.group != .selection } + found.filter { $0.group == .selection } + [
             PaletteCommand(id: .searchFor, group: .app, title: "Search for “\(palette.text)”") {
                 self.startSearch()
                 self.search = palette.text
