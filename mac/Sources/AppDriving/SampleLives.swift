@@ -6,7 +6,8 @@ package enum SampleLife: String, CaseIterable {
     case month, crowded, long
 
     package func fill(_ server: GRPCRepository, today: Day) async throws {
-        try await seed(server, today: today)
+        // Old enough in the long life for a neglected Routine to look like one.
+        try await seed(server, today: today, routinesSince: self == .long ? historyStart : nil)
         switch self {
         case .month: break
         case .crowded: try await crowd(server, today: today)
@@ -80,8 +81,10 @@ private func crowd(_ server: GRPCRepository, today: Day) async throws {
     ] { _ = try await add(title, .p2, today.adding(1), nil, to: server) }
 }
 
+private let historyStart = Day(iso: "2026-03-30")!
+
 private func addHistory(to server: GRPCRepository, today: Day) async throws {
-    let first = Day(iso: "2026-03-30")!, sampleLifeStart = Day(iso: "2027-01-04")!
+    let first = historyStart, sampleLifeStart = Day(iso: "2027-01-04")!
     let days = first.days(until: sampleLifeStart)
     let summerBreak = first.days(until: Day(iso: "2026-07-20")!) / 7..<first.days(until: Day(iso: "2026-09-14")!) / 7
     func day(_ week: Int, _ weekday: Int = 0) -> Day { first.adding(week * 7 + weekday) }

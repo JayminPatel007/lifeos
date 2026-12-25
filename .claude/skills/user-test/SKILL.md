@@ -1,7 +1,7 @@
 ---
 name: user-test
 description: Send subagents to use LifeOS as real people would, then file GitHub issues for the bugs and usability problems they run into, and shortlist the missing features for the user to pick from.
-argument-hint: "[testers, 1-5, default 3 | persona names | everyday, ideas, or method] [focus] | recheck <issue>"
+argument-hint: "[testers, 1-5, default 3 | persona names | all | everyday, ideas, or method] [focus] | recheck <issue>"
 disable-model-invocation: true
 ---
 
@@ -10,14 +10,15 @@ disable-model-invocation: true
 Arguments: `$ARGUMENTS`. They start with who to send, and anything after that is the **focus**:
 
 - **Names** of personas, such as `planner returner`: send those.
-- **A group**: `everyday` sends `daily-user`, `planner`, and `weekly-reviewer`, for rough edges. `ideas` sends `switcher`, `practitioner`, and `delegator`, for what is missing. `method` sends `long-hauler`, `overcommitted`, and `returner`, for whether LifeOS helps over months.
+- **A group**: `everyday` sends `daily-user`, `planner`, and `weekly-reviewer`, for rough edges. `ideas` sends `switcher`, `knowledge-keeper`, and `delegator`, for what is missing. `method` sends `long-hauler`, `overcommitted`, and `returner`, for whether LifeOS helps over months.
 - **`recheck <issue>`**: see [Recheck](#recheck).
-- **A number**: send that many, from the first persona on.
-- **None of these**: send the first 3.
+- **`all`**: send everyone, in runs of 5, one run after another. Do steps 1 to 4 for each run, and close it before you open the next. Do step 5 once, for all of them.
+- **A number**: send that many, those who have waited longest. A persona's last run is the newest `artifacts/user-test/<run>/` with a folder of its name. Those with none come first, and the lower number breaks a tie.
+- **None of these**: the same, with 3.
 
 A focus is something to get done. When it asks for features or ideas instead, testers go looking for gaps that no one fell into. Rewrite it as a task for each persona, such as "plan the week you come back from holiday", and tell the user what you made of it. When the focus is something that annoyed the user in their own app, give the testers the situation and not the complaint, and put what they find about it first in the report. It is the only evidence here from a real person.
 
-Send 5 at most, because each runs an app, a server, and a database on this Mac. If more are asked for, send the first 5 and say so in the report.
+Send 5 at once at most, because each runs an app, a server, and a database on this Mac. If more are asked for without `all`, send the first 5 and say so in the report.
 
 You are the **moderator**. Testers know only what the window shows them; you know the code and the docs. They report what happened to them, and you decide what is an issue. The user has chosen to have bugs and usability problems filed without being asked first, in a public repository. Features wait for the user to pick them.
 
@@ -59,6 +60,7 @@ Drop what comes from the **driver** and not the app:
 - `reopen`, `next-day`, and `skip` start in the theme that the session began with, whatever the tester switched to.
 - Tab skips buttons unless Keyboard navigation is on in System Settings. `defaults read -g AppleKeyboardUIMode` fails or prints 0 when it is off.
 - In a terminal session, the driver adds `--server` and `--today`, refuses those two and `--prod` and `--dev`, gives no input, and mixes errors into the output. Pipes and other programs are not possible. The `delegator`'s session takes `--prod` and leaves it out, so that `skills/lifeos` works as written.
+- In the sample lives of a month, every Routine was created on the first day of the session. So “Nothing done yet”, and no warning about a neglected one, come from the sample and not the app.
 - A name that `look` lists strangely is an accessibility finding only when a VoiceOver user would be misled by it.
 
 Then compare each with the existing issues, by cause and not by title: `gh issue list --state all --limit 1000 --json number,title,state,stateReason,labels,body`. Open or closed, a match means the finding is already present, and it is dropped. The exception is a bug whose issue was closed as completed and that you have just reproduced: file it, with a link to the old one.
@@ -75,7 +77,7 @@ File every bug and usability problem that is left, one issue for each. There is 
 
 1. Publish the screenshots that the issues need, all at once: `scripts/user-test.sh publish <run> <name>/<number>...`. It prints an address for each.
 2. Create the labels that are missing: `user-test` ("Found by a simulated user") and `usability` ("It works, but people get stuck or misled").
-3. Create each issue with `gh issue create --body-file`, with the label `user-test` and one of `bug`, `usability`, or `enhancement`. Add `accessibility` where it applies.
+3. Create each issue with `gh issue create --body-file`, with the label `user-test` and one of `bug`, `usability`, or `enhancement`. Add `accessibility` where it applies. Create them one at a time, because GitHub slows down bursts. Check each with `gh issue view`: `gh issue list` can lag by minutes.
 
 Titles say what a person runs into, in the words of `GLOSSARY.md`: "An Action added on a past day vanishes from the list", not "Fix Day list".
 
@@ -110,8 +112,9 @@ For each, write:
 - **The workaround**, and what it cost
 - **The smallest version** that would have helped
 - **The case against it**: what it adds to the app, what it goes against in the design, or who would never use it
+- **Your advice**: file or decline, and what decides it. Advise to decline when the case against is the stronger one. The user has accepted every feature on the first two shortlists, so a list that only says “file” leaves the judging to nobody
 
-Done when each has all four, and the ones below the cut have a line each.
+Done when each has all five, and the ones below the cut have a line each.
 
 ## 6. Close and report
 
@@ -121,6 +124,7 @@ Run `scripts/user-test.sh close <run>`, also when an earlier step failed. Then r
 - the issues filed, by kind, each with its link
 - the shortlist, numbered, and the ones below the cut
 - what was dropped, and why
+- one `/user-test recheck <issue>` to run next: the closed `user-test` issue whose fix matters most to the user and has not been rechecked, if there is one
 
 End by asking which numbers to file, and why the others are declined.
 

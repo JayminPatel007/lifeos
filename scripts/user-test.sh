@@ -227,7 +227,7 @@ publish() { # <name>/<number>...
     git read-tree "$parent"
   fi
   for shot in "$@"; do
-    [[ $shot =~ ^[a-z0-9-]+/[0-9]{3}$ ]] || die "name a screenshot as <name>/<number>, such as newcomer/007"
+    [[ $shot =~ ^[a-z0-9-]+/[0-9]{3}$ ]] || die "name a screenshot as <name>/<number>, such as daily-user/007"
     file="$dir/${shot%/*}/shots/${shot#*/}.png"
     [[ -f $file ]] || die "there is no $file"
     paths+=("$session/${shot/\//-}.png")
