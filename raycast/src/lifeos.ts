@@ -2,6 +2,7 @@
 
 import { actionCalls } from "./calls/actions.ts";
 import { alignmentCalls } from "./calls/alignment.ts";
+import { backupCalls } from "./calls/backups.ts";
 import { cycleCalls } from "./calls/cycles.ts";
 import { dayCalls } from "./calls/days.ts";
 import { knowledgeCalls } from "./calls/knowledge.ts";
@@ -30,6 +31,7 @@ export {
   type RoutineDays,
   type ShownGoal,
 } from "./calls/alignment.ts";
+export type { Backup } from "./calls/backups.ts";
 export type * from "./calls/cycles.ts";
 export { MEDIA_STAGES, NEUROBIT_KINDS } from "./calls/knowledge.ts";
 export type * from "./calls/knowledge.ts";
@@ -44,6 +46,7 @@ export function lifeOsAt(cli: Cli) {
     ...alignmentCalls(run),
     ...dayCalls(run),
     ...cycleCalls(run),
+    ...backupCalls(run),
     ...knowledgeCalls(run),
     ...trackerCalls(run),
   };

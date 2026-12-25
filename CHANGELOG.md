@@ -16,6 +16,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - **Also Copy Backups To…** in the menu bar icon keeps a second copy of every backup in a folder that you choose, such as one in iCloud Drive or on another disk, so that a failed disk does not take your data and the backups together. The menu says how new the copies are, and why when they are behind. LifeOS does not encrypt the files. [A second copy](docs/releasing.md#a-second-copy) has the details.
 - **`lifeos backup`** does the same from the command line: `create` makes a backup, `list` lists them, and `restore <id>` goes back to one. A restore always asks you on the screen first, also when an AI agent runs it, and no flag skips that. [From the command line](docs/releasing.md#from-the-command-line) has the details.
 - The command palette has **Back up now** and **Restore a backup…**, which lists your backups. Type “yesterday” or “fri” to find one. LifeOS asks before it goes back, as from the menu bar icon.
+- Raycast has **Back Up Now**, and **Restore Backup** with a list of the backups. LifeOS asks on the screen before it restores one, as always. Install the Raycast extension again to get them.
 
 ### Changed
 

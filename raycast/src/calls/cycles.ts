@@ -128,7 +128,7 @@ export function cycleCalls(run: Run) {
       return run(
         notes,
         ["weekly-review", "edit", "--week", week, "--if-version", String(version), ...args],
-        stdin,
+        { stdin },
       );
     },
     annualReview: (year: string) => run(annualReview, ["annual-review", "show", year]),

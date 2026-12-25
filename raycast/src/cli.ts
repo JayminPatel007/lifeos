@@ -8,7 +8,7 @@ import { homedir } from "node:os";
 import { z } from "zod";
 
 const SCHEMA_VERSION = 1;
-/** The slowest command gives up by itself after 4.5 s. */
+/** Every command that does not wait for the user or a backup gives up by itself after 4.5 s. */
 const TIMEOUT_MS = 10_000;
 const errorDocument = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
@@ -20,6 +20,8 @@ export type LifeOsError = { message: string } & (
   | { kind: "refused"; code: "not_found" | "conflict" | "invalid" | "refused" }
   /** It changed after it was read, and nothing was saved. */
   | { kind: "stale" }
+  /** The user said no on the screen, or nobody answered there. Nothing changed. */
+  | { kind: "cancelled" }
   /** The program at the path does not speak this version of the CLI's JSON. */
   | { kind: "unreadable" }
   | { kind: "other" }
@@ -27,8 +29,24 @@ export type LifeOsError = { message: string } & (
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; error: LifeOsError };
 
-/** Runs `lifeos <args> --json`. `stdin` is for a long text, with `--<field>-file -`. */
-export type Run = <T>(document: z.ZodType<T>, args: string[], stdin?: string) => Promise<Answer<T>>;
+export interface RunOptions {
+  /** A long text, with `--<field>-file -`. */
+  stdin?: string;
+  /** For a command that takes longer than the others. It has to be more than its own limit. */
+  timeout?: number;
+  /**
+   * Ends `lifeos` when Raycast unloads the command. Raycast itself leaves it
+   * running, and LifeOS then takes it for someone who still waits.
+   */
+  endsWithCommand?: boolean;
+}
+
+/** Runs `lifeos <args> --json`. */
+export type Run = <T>(
+  document: z.ZodType<T>,
+  args: string[],
+  options?: RunOptions,
+) => Promise<Answer<T>>;
 
 /** `server` holds the flags that choose the server, such as `--dev`. */
 export interface Cli {
@@ -37,9 +55,9 @@ export interface Cli {
   timeout?: number;
 }
 
-export function runnerOf({ path, server, timeout = TIMEOUT_MS }: Cli): Run {
+export function runnerOf({ path, server, timeout: usual = TIMEOUT_MS }: Cli): Run {
   const file = path.replace(/^~(?=\/|$)/, homedir());
-  return (document, args, stdin) =>
+  return (document, args, { stdin, timeout = usual, endsWithCommand = false } = {}) =>
     new Promise((resolve) => {
       const child = execFile(
         file,
@@ -52,6 +70,11 @@ export function runnerOf({ path, server, timeout = TIMEOUT_MS }: Cli): Run {
               : readDocument(document, stdout),
           ),
       );
+      if (endsWithCommand) {
+        const end = () => child.kill();
+        process.once("exit", end);
+        child.once("exit", () => process.off("exit", end));
+      }
       // A program that ends before it reads its stdin says why by its exit.
       child.stdin?.on("error", () => {});
       child.stdin?.end(stdin);
@@ -137,6 +160,8 @@ function failure(error: ExecFileException, stderr: string, file: string): LifeOs
       return { kind: "refused", code, message };
     case "stale":
       return { kind: "stale", message };
+    case "cancelled":
+      return { kind: "cancelled", message };
     default:
       return { kind: "other", message };
   }

@@ -12,6 +12,7 @@ export function failureState(
       return { title: "LifeOS is not running", subtitle: message };
     case "refused":
     case "stale":
+    case "cancelled":
     case "unreadable":
     case "other":
       return { title: cannot, subtitle: message };
