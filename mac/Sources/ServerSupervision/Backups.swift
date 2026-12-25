@@ -1,0 +1,99 @@
+import Foundation
+
+/// A file that `scripts/backup.sh` made. Its name says when and why, in the local time of this Mac.
+public struct Backup: Equatable, Sendable {
+    public enum Reason: Equatable, Sendable {
+        case daily, manual, beforeRestore, beforeRelease(String)
+
+        /// As `backup.sh` takes it, and as the name of the file has it.
+        public var name: String {
+            switch self {
+            case .daily: "daily"
+            case .manual: "manual"
+            case .beforeRestore: "before-restore"
+            case .beforeRelease(let version): "before-\(version)"
+            }
+        }
+
+        init?(name: String) {
+            let version = name.trimmingPrefix("before-")
+            switch name {
+            case "daily": self = .daily
+            case "manual": self = .manual
+            case "before-restore": self = .beforeRestore
+            case _ where version != name && version.first?.isNumber == true: self = .beforeRelease(String(version))
+            default: return nil
+            }
+        }
+    }
+
+    public let file: URL, madeAt: Date, reason: Reason
+
+    /// nil for a file that LifeOS did not name, and for one that is not finished.
+    /// `calendar` has to be Gregorian, as the names are.
+    public init?(file: URL, calendar: Calendar) {
+        let parts = file.lastPathComponent.split(separator: "-", maxSplits: 2)
+        guard parts.count == 3, parts[2].hasSuffix(".dump"), let reason = Reason(name: String(parts[2].dropLast(5))),
+            let day = Self.numbers(parts[0], widths: [4, 2, 2]), let clock = Self.numbers(parts[1], widths: [2, 2, 2]),
+            clock[0] < 24, clock[1] < 60, clock[2] < 60
+        else { return nil }
+        // Only the day is checked. After a flight, the hour can be one that the clocks skipped here.
+        var time = DateComponents(year: day[0], month: day[1], day: day[2])
+        guard time.isValidDate(in: calendar) else { return nil }
+        (time.hour, time.minute, time.second) = (clock[0], clock[1], clock[2])
+        guard let madeAt = calendar.date(from: time) else { return nil }
+        (self.file, self.madeAt, self.reason) = (file, madeAt, reason)
+    }
+
+    /// "20261226" is 2026, 12, and 26 with the widths 4, 2, and 2.
+    private static func numbers(_ text: Substring, widths: [Int]) -> [Int]? {
+        guard text.count == widths.reduce(0, +), text.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
+        var rest = text
+        return widths.map { width in
+            defer { rest = rest.dropFirst(width) }
+            return Int(rest.prefix(width))!
+        }
+    }
+
+    /// "today, 09:12", "yesterday, 09:12", or "Fri 18 Dec, 09:12"
+    public func age(now: Date, calendar: Calendar) -> String {
+        func text(_ format: Date.FormatString) -> String {
+            madeAt.formatted(
+                Date.VerbatimFormatStyle(
+                    format: format, locale: Locale(identifier: "en_US_POSIX"), timeZone: calendar.timeZone, calendar: calendar))
+        }
+        let time = text("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)")
+        if calendar.isDate(madeAt, inSameDayAs: now) { return "today, \(time)" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(madeAt, inSameDayAs: yesterday) {
+            return "yesterday, \(time)"
+        }
+        return "\(text("\(weekday: .abbreviated) \(day: .defaultDigits) \(month: .abbreviated)")), \(time)"
+    }
+}
+
+/// Decides when a daily backup is due, and when the lack of one needs the user.
+/// The files say what was made, so this only remembers the last try.
+public struct BackupSchedule: Sendable {
+    static let pause: TimeInterval = 60 * 60, patience: TimeInterval = 3 * 24 * 60 * 60
+
+    /// Why the last try failed. nil when it did not.
+    public private(set) var problem: String?
+    private var lastTry: Date?
+
+    public init() {}
+
+    /// True when today has no daily backup, and nothing was tried in the last hour. That pause holds after a
+    /// success too, so a folder that cannot be read, or a clock that jumps, never fills the disk.
+    public func isDue(now: Date, backups: [Backup], calendar: Calendar) -> Bool {
+        if let lastTry, (0..<Self.pause).contains(now.timeIntervalSince(lastTry)) { return false }
+        return !backups.contains { $0.reason == .daily && calendar.isDate($0.madeAt, inSameDayAs: now) }
+    }
+
+    public mutating func made(at now: Date) { (problem, lastTry) = (nil, now) }
+    public mutating func failed(_ reason: String, at now: Date) { (problem, lastTry) = (reason, now) }
+
+    /// True when backups fail, and the newest one is more than 3 days old.
+    public func needsAttention(now: Date, backups: [Backup]) -> Bool {
+        problem != nil && !backups.contains { now.timeIntervalSince($0.madeAt) <= Self.patience }
+    }
+}
