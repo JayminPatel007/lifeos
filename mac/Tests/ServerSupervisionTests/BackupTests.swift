@@ -29,6 +29,7 @@ private func backups(_ names: String...) -> [Backup] { names.map { backup($0)! }
         #expect(backup.reason == reason)
         #expect(backup.madeAt == time("2026-12-26T09:12:00+01:00"))
         #expect(name == "20261226-091200-\(reason.name).dump")
+        #expect(name == "\(backup.id).dump")
     }
 
     @Test(arguments: [

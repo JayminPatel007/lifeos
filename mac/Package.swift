@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v15)],
     dependencies: [
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.4.0"),
-        .package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.0.0"),
+        .package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.6.0"),
         .package(url: "https://github.com/grpc/grpc-swift-protobuf.git", from: "2.0.0"),
     ],
     targets: [
@@ -28,7 +28,13 @@ let package = Package(
         // What keeps an installed server running. No processes, no network.
         .target(name: "ServerSupervision"),
         // The menu bar icon that runs the server of an installed app.
-        .executableTarget(name: "ServerMenu", dependencies: ["ServerSupervision", "LifeOSServer"]),
+        .executableTarget(
+            name: "ServerMenu",
+            dependencies: [
+                "ServerSupervision", "LifeOSServer",
+                .product(name: "GRPCCore", package: "grpc-swift-2"),
+                .product(name: "GRPCNIOTransportHTTP2", package: "grpc-swift-nio-transport"),
+            ]),
         // Seeds a server, and drives the built app from outside.
         .target(name: "AppDriving", dependencies: ["LifeOSServer"]),
         // The end-to-end scenarios.
