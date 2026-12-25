@@ -2,7 +2,8 @@ import LifeOSDomain
 import LifeOSServer
 
 /// Fills an empty server with the life that the design was drawn with.
-package func seed(_ server: GRPCRepository, today: Day) async throws {
+/// Its Routines were created on `routinesSince`, or today.
+package func seed(_ server: GRPCRepository, today: Day, routinesSince: Day? = nil) async throws {
     let monday = today.monday, year = Day(year: today.year, month: 1, day: 1)!
     func date(_ text: String) -> Day { Day(iso: "2027-\(text)")! }
 
@@ -74,7 +75,7 @@ package func seed(_ server: GRPCRepository, today: Day) async throws {
     let move = try await project("Move savings", save, "02-28")
 
     func routine(_ title: String, _ goal: RecordID<Goal>, isActive: Bool = true) async throws -> RecordID<Routine> {
-        let new = Routine(id: RecordID(), goal: goal, title: title, status: .active, createdOn: today)
+        let new = Routine(id: RecordID(), goal: goal, title: title, status: .active, createdOn: routinesSince ?? today)
         try await server.create(new)
         if !isActive { try await server.set(Routine.Status.paused, of: new.id) }
         return new.id
