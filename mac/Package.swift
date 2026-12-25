@@ -38,7 +38,13 @@ let package = Package(
         // Seeds a server, and drives the built app from outside.
         .target(name: "AppDriving", dependencies: ["LifeOSServer"]),
         // The end-to-end scenarios.
-        .executableTarget(name: "AppScenario", dependencies: ["AppDriving", "LifeOSServer"]),
+        .executableTarget(
+            name: "AppScenario",
+            dependencies: [
+                "AppDriving", "LifeOSServer",
+                .product(name: "GRPCCore", package: "grpc-swift-2"),
+                .product(name: "GRPCNIOTransportHTTP2", package: "grpc-swift-nio-transport"),
+            ]),
         // One step at a time in an app that is already running, for scripts/user-test.sh.
         .executableTarget(name: "AppSession", dependencies: ["AppDriving", "LifeOSServer"]),
         .testTarget(name: "LifeOSDomainTests", dependencies: ["LifeOSDomain"]),

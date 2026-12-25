@@ -60,6 +60,9 @@ package final class AppDriver {
         try? FileManager.default.removeItem(at: snapshotFile)
     }
 
+    /// Asks it to quit from outside, as the menu bar program does before a restore.
+    package func askToQuit() { NSRunningApplication(processIdentifier: pid)?.terminate() }
+
     package func waitUntilQuit(seconds: Double = 10) throws {
         let deadline = Date().addingTimeInterval(seconds)
         while isRunning {
