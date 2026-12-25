@@ -20,7 +20,7 @@ It needs macOS 15 and the Command Line Tools. Xcode is optional: `@State` ships 
 swift run --package-path mac LifeOS
 ```
 
-The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last. `--zoom 150` opens it at 150%, from 100 to 200, and leaves the size you chose yourself as it is. This build gives no reminders. `--reminders file.txt` offers them and writes them to that file.
+The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last. `--zoom 150` opens it at 150%, from 100 to 200, and leaves the size you chose yourself as it is. `--extensions none` turns every extension off, and with a file in place of `none`, that file keeps which ones are on. Your own choice stays as it is. This build gives no reminders. `--reminders file.txt` offers them and writes them to that file.
 
 ```sh
 swift test --package-path mac    # the rules, and the contrast of the colors
@@ -45,6 +45,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `zoom` | The keys that change the size, and that nothing is cut off at the largest size in the smallest window, on every screen and in its menus and forms |
 | `palette` | The command palette: it opens from every zone and over **End of day**, runs commands, asks before it leaves a form, and gives the keyboard back with its cursor |
 | `zen` | Zen mode: what it hides, that the reflection is saved when its field goes, a day lived in it, and the way out |
+| `extensions` | Shortcut hints: after a click of the mouse, and not after a key or a press by VoiceOver. Also switching them off, and that they stay off after a restart |
 | `first-use` | Empty screens, and building a life from nothing |
 
 `speed` is not among them: [`scripts/perf.sh`](../docs/performance/README.md) runs it to time the app.
