@@ -36,6 +36,7 @@ use crate::app::annual_reviews::AnnualReviews;
 use crate::app::cycles::CyclesZone;
 use crate::app::duo_cycles::DuoCycles;
 use crate::app::focus::FocusZone;
+use crate::app::guiding_principles::GuidingPrinciplesPage;
 use crate::app::knowledge::Topics;
 use crate::app::neurobits::NeuroBits;
 use crate::app::notables::Notables;
@@ -49,7 +50,9 @@ use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRout
 use crate::db::annual_reviews::PgAnnualReviews;
 use crate::db::branches::PgBranches;
 use crate::db::cycles::PgDailyEntries;
+use crate::db::duo_cycle_reviews::PgDuoCycleReviews;
 use crate::db::duo_cycles::PgDuoCycles;
+use crate::db::guiding_principles::PgGuidingPrinciples;
 use crate::db::knowledge::PgTopics;
 use crate::db::neurobits::PgNeuroBits;
 use crate::db::notables::PgNotables;
@@ -74,6 +77,7 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
             ),
             Planning::new(
                 PgActions::new(pool.clone()),
+                PgAspirations::new(pool.clone()),
                 PgGoals::new(pool.clone()),
                 PgRoutines::new(pool.clone()),
             ),
@@ -88,13 +92,17 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgBranches::new(pool.clone()),
                 PgTrackers::new(pool.clone()),
             ),
+            GuidingPrinciplesPage::new(PgGuidingPrinciples::new(pool.clone())),
         )))
         .add_service(CycleServiceServer::new(cycles::Cycles::new(
             CyclesZone::new(
                 PgActions::new(pool.clone()),
                 PgDailyEntries::new(pool.clone()),
             ),
-            duo_cycles::DuoCycleRpcs::new(DuoCycles::new(PgDuoCycles::new(pool.clone()))),
+            duo_cycles::DuoCycleRpcs::new(DuoCycles::new(
+                PgDuoCycles::new(pool.clone()),
+                PgDuoCycleReviews::new(pool.clone()),
+            )),
             weekly_reviews::WeeklyReviewRpcs::new(WeeklyReviews::new(
                 PgWeeklyReviews::new(pool.clone()),
                 PgDailyEntries::new(pool.clone()),
@@ -111,6 +119,7 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
                 PgActions::new(pool.clone()),
                 PgGoals::new(pool.clone()),
                 PgDuoCycles::new(pool.clone()),
+                PgDuoCycleReviews::new(pool.clone()),
                 PgWeeklyReviews::new(pool.clone()),
                 PgNotables::new(pool.clone()),
                 PgTrackers::new(pool.clone()),

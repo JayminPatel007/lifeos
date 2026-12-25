@@ -119,8 +119,8 @@ impl ActionRepository for PgActions {
         let result = sqlx::query(
             "INSERT INTO actions \
              (id, title, do_date, priority, project_id, routine_id, neurobit_id, person_id, \
-              do_time) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
+              do_time, deadline) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
@@ -131,6 +131,7 @@ impl ActionRepository for PgActions {
         .bind(action.neurobit().map(Uuid::from))
         .bind(action.person().map(Uuid::from))
         .bind(action.time().map(TimeOfDay::time))
+        .bind(action.deadline())
         .execute(&self.pool)
         .await;
         Ok(match written(result, action)? {
@@ -431,6 +432,20 @@ pub async fn open_of_project(pool: &PgPool, project: ProjectId) -> Result<Vec<Ac
          AND a.completed_on IS NULL AND a.dropped_on IS NULL ORDER BY a.do_date, a.id"
     ))
     .bind(Uuid::from(project))
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(parse_row).collect()
+}
+
+/// The open Actions that link to `routine`, by Do Date.
+pub async fn open_of_routine(pool: &PgPool, routine: RoutineId) -> Result<Vec<Action>, DbError> {
+    let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        action_columns!(),
+        " FROM actions a WHERE a.routine_id = $1 \
+         AND a.completed_on IS NULL AND a.dropped_on IS NULL ORDER BY a.do_date, a.id"
+    ))
+    .bind(Uuid::from(routine))
     .fetch_all(pool)
     .await?;
     rows.into_iter().map(parse_row).collect()

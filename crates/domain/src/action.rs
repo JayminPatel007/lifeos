@@ -223,8 +223,8 @@ impl Action {
 
     /// True when `other` carries the id, title, Do Date, priority, link,
     /// NeuroBit and Person that created `self`, so a create of `other` is a retry of it.
-    /// The state, the Topics, the time and the note are not compared: a retry
-    /// after one of them changed still matches.
+    /// The state, the Topics, the time, the deadline and the note are not
+    /// compared: a retry after one of them changed still matches.
     pub fn matches_creation(&self, other: &Action) -> bool {
         self.id == other.id
             && self.title == other.title

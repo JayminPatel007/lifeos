@@ -18,6 +18,7 @@ import { FailedDetail, lifeos, Reload, screenTitle } from "./screen.tsx";
 
 async function readEntry({ kind, id }: SearchHit) {
   if (kind === "annual-review") return lifeos.annualReview(id);
+  if (kind === "duo-cycle-review") return lifeos.duoCycleNotes(id);
   return kind === "weekly-review" ? lifeos.reviewNotes(id) : lifeos.reflection(id);
 }
 

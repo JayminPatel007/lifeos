@@ -78,6 +78,20 @@ A DuoCycle is eight weeks from a Monday, with 1 to 3 priorities: what would make
 - After the first week, the titles and Goals are locked. Then only `achieve` and `unachieve` work.
 - Ask before you remove a DuoCycle or a priority, or replace a title. `lifeos undo` takes back the removal of a DuoCycle, with its Goals, while that is the last change ([SKILL.md](../SKILL.md#undo)). After other changes, run `create` with its `start` and priorities, then `priority edit <n> --goal <id>` for each Goal.
 - When a `priority add` exits 3, it may have landed. Show the DuoCycle before you run it again, or the priority is there twice.
+
+### The review of a DuoCycle
+
+Once a DuoCycle is over, it can have a review, one text about its eight weeks.
+
+| Command | Does |
+| --- | --- |
+| `lifeos duo-cycle review show` | Shows the review of the last DuoCycle that is over |
+| `lifeos duo-cycle review edit --append --notes '<text>'` | Adds a paragraph to it |
+| `lifeos duo-cycle review edit --if-version <n> --notes '<text>'` | Replaces the text |
+| `lifeos duo-cycle review complete --if-version <n>` | Completes the review. It is read-only then |
+| `lifeos duo-cycle review reopen` | Opens a complete review again |
+
+Each takes `--on <date>` for the DuoCycle that holds that day. One that is not over yet is `not_found`. `--notes-file <path>` works as for a week. Every one of them prints `duo_cycle_review`, with `duo_cycle_id`, `start`, `end`, `notes`, `completed`, and `version`. `lifeos duo-cycle show --on <start>` has its priorities, and `annual-review show` has every review of the year.
 - `week` is the week of the day you asked about, and `null` after `create` and in `list`.
 - `not_found` can mean that no DuoCycle holds the day. Offer to start one.
 
@@ -119,6 +133,7 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
         "values": [{ "tracker": { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Sleep" }, "value": "7.5" }]
       }
     ],
+    "asks_for_fixes": true,
     "aspirations_without_goal": 1,
     "unserved_aspirations": [{ "id": "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", "title": "Learn Spanish" }],
     "stalled_projects": 0,
@@ -136,7 +151,7 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
 }
 ```
 
-- `unserved_aspirations` are the Life Aspirations with no active Goal, and `aspirations_without_goal` counts them. `projects_without_action` are the Active Projects with no open Action, and `stalled_projects` counts them. All are as of now, also for a past week.
+- `unserved_aspirations` are the Life Aspirations with no active Goal, and `aspirations_without_goal` counts them. `projects_without_action` are the Active Projects with no open Action, and `stalled_projects` counts them. All are as of now, also for a past week. With `asks_for_fixes` false they are not about that week, so leave them out. That is so once the week is over and its review complete, or one week later.
 - `average` and `value` are exact text. Do not round them. A Yes/No Tracker has `yes_days` in place of an `average`.
 
 ### Do a weekly review with the user
@@ -168,13 +183,14 @@ Each takes a year right after its name, as in `annual-review show 2026`. `edit` 
 
 - `actions_completed`, and `weekly_reviews_completed` out of the year's `weeks`. In the year that LifeOS was first used, `weeks` counts from the first week with anything in it, and `weeks_since` is its Monday. It is `null` in a later year
 - `goals_completed`, each with `id`, `title`, and `target`. A Goal is in the year of its target date
-- `duo_cycles` that start in the year, each with its `priorities` and how many are `achieved`
+- `goals_dropped`, the same with `dropped_on`, the day that puts it in this year. It is `null` for one from before LifeOS kept that day, which is in the year of its target. Name them only when the user asks what they let go of
+- `duo_cycles` that start in the year, each with its `priorities`, how many are `achieved`, and its `review`, with `notes` and `completed`, or `null` for one that was never reviewed
 - `notables`, a `count` for each `kind`
-- `trackers`, as in a weekly review, each with the averages of its 12 `months`. A month with no value is `null`. For a Yes/No Tracker, a month is the share of yes days, such as `0.67`
+- `trackers`, as in a weekly review, each with the averages of its 12 `months`. A month with no value is `null`. For a Yes/No Tracker, a month is the share of yes days, such as `0.67`. `month_days` says how many days with a value each month is from. Do not call a month the best on a few days
 
 ## Rules for reviews
 
-- Reviews are private, and `weekly-review show` also has the week's reflections. Read one only when the request needs it, and do not copy it into other tools or files.
+- Reviews are private, also those of a DuoCycle, and `weekly-review show` also has the week's reflections. Read one only when the request needs it, and do not copy it into other tools or files.
 - Ask before you complete or reopen a review.
 - A complete review is read-only. An edit of one fails with `refused`. Tell the user, and reopen it only if they say so. Complete it again after the edit.
 - When the user tells you what to note, use `--append`. To rewrite a text, read it with `show`, show the user the new text, and save it with `--if-version` and that `version`.

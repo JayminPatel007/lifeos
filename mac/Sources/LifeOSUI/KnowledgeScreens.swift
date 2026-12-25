@@ -160,6 +160,7 @@ private struct SearchResults: View {
             case .interaction(_, _, let day): (.interaction, hit.title, "Interaction, \(day.short(today: store.today))")
             case .reflection(let day): (.text, "Reflection", day.short(today: store.today))
             case .weeklyReview(let monday): (.text, "Weekly review", "Week of \(monday.short(today: store.today))")
+            case .duoCycleReview(_, let start): (.text, "DuoCycle review", "From \(start.short(today: store.today))")
             case .annualReview(let year): (.text, "Annual review", String(year))
             }
         return Hovering { hovering in

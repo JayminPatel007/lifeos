@@ -1,15 +1,16 @@
 use domain::{
     ActionRepository, AnnualReflection, AnnualReview, AnnualReviewError, AnnualReviewRepository,
-    DuoCycleRepository, GoalRepository, NotableRepository, TrackerEntryRepository,
-    TrackerRepository, WeeklyReviewRepository, Year, YearData, YearRollup,
+    DuoCycleRepository, DuoCycleReviewRepository, GoalRepository, NotableRepository,
+    TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository, Year, YearData, YearRollup,
 };
 
 /// The annual review use cases. Callers pass already-parsed domain values.
-pub struct AnnualReviews<R, A, G, D, W, N, T, V> {
+pub struct AnnualReviews<R, A, G, D, E, W, N, T, V> {
     reviews: R,
     actions: A,
     goals: G,
     cycles: D,
+    cycle_reviews: E,
     weekly: W,
     notables: N,
     trackers: T,
@@ -26,12 +27,13 @@ pub enum AnnualReviewsError {
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<R, A, G, D, W, N, T, V> AnnualReviews<R, A, G, D, W, N, T, V>
+impl<R, A, G, D, E, W, N, T, V> AnnualReviews<R, A, G, D, E, W, N, T, V>
 where
     R: AnnualReviewRepository,
     A: ActionRepository,
     G: GoalRepository,
     D: DuoCycleRepository,
+    E: DuoCycleReviewRepository,
     W: WeeklyReviewRepository,
     N: NotableRepository,
     T: TrackerRepository,
@@ -43,6 +45,7 @@ where
         actions: A,
         goals: G,
         cycles: D,
+        cycle_reviews: E,
         weekly: W,
         notables: N,
         trackers: T,
@@ -53,6 +56,7 @@ where
             actions,
             goals,
             cycles,
+            cycle_reviews,
             weekly,
             notables,
             trackers,
@@ -71,6 +75,7 @@ where
             actions,
             goals,
             cycles,
+            cycle_reviews,
             weekly,
             notables_by_kind,
             trackers,
@@ -88,6 +93,7 @@ where
             },
             async { self.goals.list().await.map_err(storage) },
             async { self.cycles.starting_in(days.clone()).await.map_err(storage) },
+            async { self.cycle_reviews.list().await.map_err(storage) },
             async { self.weekly.of_weeks_in(days.clone()).await.map_err(storage) },
             async { self.notables.count_by_kind(year).await.map_err(storage) },
             async { self.trackers.lineup().await.map_err(storage) },
@@ -99,6 +105,7 @@ where
                 actions: &actions,
                 goals: &goals,
                 duo_cycles: &cycles,
+                duo_cycle_reviews: &cycle_reviews,
                 weekly_reviews: &weekly,
                 first_day,
                 notables_by_kind,

@@ -20,6 +20,7 @@ use crate::neurobit::NeurobitCommand;
 use crate::notable::NotableCommand;
 use crate::person::PersonCommand;
 use crate::pillars::PillarsCommand;
+use crate::principles::PrinciplesCommand;
 use crate::project::ProjectCommand;
 use crate::routine::RoutineCommand;
 use crate::search::{Kind, parse_query};
@@ -113,9 +114,10 @@ pub enum Command {
     /// Take back the last change that lifeos made
     ///
     /// It takes back `action complete`, `move`, and `drop`, `goal status` and
-    /// `project status` with `dropped`, and `duo-cycle remove`, with all that
-    /// went along. It goes back one change. After any other change it says
-    /// that it cannot take that back, and does nothing.
+    /// `project status` with `dropped`, `routine drop`, `aspiration status`,
+    /// and `duo-cycle remove`, with all that went along. It goes back one
+    /// change. After any other change it says that it cannot take that back,
+    /// and does nothing.
     ///
     /// When an Action, or what was dropped, changed since, nothing goes back.
     /// Changes of the app do not count. It has an undo of its own.
@@ -123,7 +125,7 @@ pub enum Command {
     /// List, add, complete, or change Actions
     #[command(subcommand)]
     Action(ActionCommand),
-    /// List, show, or add Life Aspirations
+    /// List, show, add, or change Life Aspirations
     #[command(subcommand)]
     Aspiration(AspirationCommand),
     /// List, show, add, or change Goals
@@ -138,6 +140,9 @@ pub enum Command {
     /// Show or change your Pillars and Purpose
     #[command(subcommand)]
     Pillars(PillarsCommand),
+    /// Show or write your Guiding Principles, the page of what you live by
+    #[command(subcommand)]
+    Principles(PrinciplesCommand),
     /// Read a day's entry, star its success Actions, or write its reflection
     #[command(subcommand)]
     Day(DayCommand),
@@ -156,9 +161,9 @@ pub enum Command {
     /// Find what you half remember
     ///
     /// It looks through the titles and texts of Topics, NeuroBits, People,
-    /// and Actions, and through interactions, reflections, weekly reviews, and
-    /// annual reviews. Every word has to be there, in any order. Case and
-    /// accents do not matter.
+    /// and Actions, and through interactions, reflections, and the reviews of
+    /// weeks, DuoCycles, and years. Every word has to be there, in any order.
+    /// Case and accents do not matter.
     ///
     /// It shows lines of private texts, such as reflections. --kind keeps it
     /// to what you need.

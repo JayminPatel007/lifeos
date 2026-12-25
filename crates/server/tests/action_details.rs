@@ -254,7 +254,7 @@ async fn an_action_that_waits_leaves_the_day_for_the_waiting_list() {
 }
 
 #[tokio::test]
-async fn an_action_can_be_created_with_its_time() {
+async fn an_action_can_be_created_with_its_time_and_deadline() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
     let mut focus = connect(&server).await;
@@ -264,20 +264,30 @@ async fn an_action_can_be_created_with_its_time() {
         do_date: TODAY.into(),
         priority: Priority::P2.into(),
         time: Some("15:30".into()),
+        deadline: Some("2027-01-31".into()),
         ..CreateActionRequest::default()
     };
     for _ in ["the first", "a retry"] {
         let reply = focus.create_action(request.clone()).await.unwrap();
-        let time = reply.into_inner().action.unwrap().time;
-        assert_eq!(time.as_deref(), Some("15:30"));
+        let action = reply.into_inner().action.unwrap();
+        assert_eq!(action.time.as_deref(), Some("15:30"));
+        assert_eq!(action.deadline.as_deref(), Some("2027-01-31"));
     }
-    let wrong = CreateActionRequest {
+    let wrong_time = CreateActionRequest {
         id: id(),
         time: Some("25:00".into()),
+        ..request.clone()
+    };
+    let wrong_deadline = CreateActionRequest {
+        id: id(),
+        deadline: Some("2027-02-29".into()),
         ..request
     };
-    let refused = focus.create_action(wrong).await.unwrap_err();
-    assert_eq!(refused.code(), Code::InvalidArgument);
+    for (wrong, field) in [(wrong_time, "time"), (wrong_deadline, "deadline")] {
+        let result = focus.create_action(wrong).await;
+        let result = result.map(|reply| reply.into_inner().action.unwrap());
+        assert_eq!(refused(result), (Code::InvalidArgument, field.into()));
+    }
 }
 
 #[tokio::test]

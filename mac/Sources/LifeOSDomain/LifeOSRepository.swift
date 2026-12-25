@@ -44,6 +44,7 @@ public protocol ActionRepository: Sendable {
 /// Life Aspirations, Goals, Projects, Routines, and the Pillars.
 public protocol AlignmentRepository: Sendable {
     func create(_ aspiration: LifeAspiration) async throws(ServerRefusal)
+    func set(isActive: Bool, of aspiration: RecordID<LifeAspiration>) async throws(ServerRefusal)
     /// Stores a Goal that is not started, then its Topics and its Tracker.
     func create(_ goal: Goal) async throws(ServerRefusal)
     /// Stores the title, target, Life Aspiration, Topics, and Tracker.
@@ -58,16 +59,21 @@ public protocol AlignmentRepository: Sendable {
     func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal)
     /// Refuses `.dropped`, which is what `drop` does.
     func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal)
+    /// Refuses `.dropped`, which is what `drop` does.
     func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal)
     /// Drops its Projects that are not over, and every open Action that serves it, too.
     @discardableResult func drop(_ goal: RecordID<Goal>, on day: Day) async throws(ServerRefusal) -> Dropped
     /// Drops its open Actions too.
     @discardableResult func drop(_ project: RecordID<Project>, on day: Day) async throws(ServerRefusal) -> Dropped
+    /// Drops its open Actions too.
+    @discardableResult func drop(_ routine: RecordID<Routine>, on day: Day) async throws(ServerRefusal) -> Dropped
     /// Brings back what is still dropped, as it was before.
     func takeBack(_ dropped: Dropped) async throws(ServerRefusal)
     func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal)
     func pillars() async throws(ServerRefusal) -> PillarsAndPurpose
     func save(_ pillars: PillarsAndPurpose) async throws(ServerRefusal)
+    func guidingPrinciples() async throws(ServerRefusal) -> GuidingPrinciples
+    func save(_ principles: GuidingPrinciples) async throws(ServerRefusal)
 }
 
 /// Saves of a versioned record fail with `changedElsewhere` when the stored
@@ -77,6 +83,8 @@ public protocol CycleRepository: Sendable {
     @discardableResult func save(_ entry: DailyEntry) async throws(ServerRefusal) -> DailyEntry
     @discardableResult func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview
     @discardableResult func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview
+    /// Refused until the DuoCycle is over.
+    @discardableResult func save(_ review: DuoCycleReview, today: Day) async throws(ServerRefusal) -> DuoCycleReview
     func create(_ cycle: DuoCycle) async throws(ServerRefusal)
     /// Its start and its priorities.
     func save(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal)
@@ -116,7 +124,7 @@ public protocol ScreenReader: Sendable {
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot
     /// Every Tracker over each of the weeks that start on `mondays`.
-    func trackerWeeks(_ mondays: [Day]) async throws(ServerRefusal) -> TrackerWeeks
+    func trackerWeeks(of cycle: DuoCycle?, today: Day) async throws(ServerRefusal) -> TrackerWeeks
     func knowledge() async throws(ServerRefusal) -> KnowledgeData
     /// Every Action of `project`, whatever became of it, however long ago.
     func actions(in project: RecordID<Project>) async throws(ServerRefusal) -> [Action]

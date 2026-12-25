@@ -142,6 +142,7 @@ test("a weekly review is checked off, written, completed, and reopened", async (
   const { review, rollup } = valueOf(await lifeos.weeklyReview("2027-01-13"));
   assert.deepEqual(rollup.unserved_aspirations, [{ id: aspiration, title: "Health" }]);
   assert.deepEqual(rollup.projects_without_action, [{ id: project.id, title: "Pick a race" }]);
+  assert.equal(rollup.asks_for_fixes, true);
   assert.equal(review.week, TODAY);
   assert.equal(rollup.days.length, 7);
   assert.equal(rollup.days[0]?.reflection, LONG_TEXT);
@@ -306,6 +307,8 @@ test("a found reflection and review open with their whole text", async () => {
   const day = "2026-12-20";
   valueOf(await lifeos.reflect(day, "No friends over.\nAgain.", 0));
   valueOf(await lifeos.writeReviewNotes("2026-12-14", "Called two friends", 0));
+  elsewhere("duo-cycle", "create", "--start", "2026-11-09", "--priority", "Run");
+  elsewhere("duo-cycle", "review", "edit", "--on", "2026-11-09", "--notes", "More friends");
   elsewhere("annual-review", "edit", "2026", "--lessons", "See friends first");
 
   const hits = valueOf(await lifeos.search("friends"));
@@ -315,12 +318,14 @@ test("a found reflection and review open with their whole text", async () => {
     [
       ["reflection", day, "Reflection"],
       ["weekly-review", "2026-12-14", "Weekly review"],
+      ["duo-cycle-review", "2026-11-09", "DuoCycle review"],
       ["annual-review", "2026", "Annual review"],
     ],
   );
   assert.equal(valueOf(await lifeos.reflection(hits[0]!.id)).text, "No friends over.\nAgain.");
   assert.equal(valueOf(await lifeos.reviewNotes(hits[1]!.id)).text, "Called two friends");
-  assert.equal(valueOf(await lifeos.annualReview(hits[2]!.id)).lessons, "See friends first");
+  assert.equal(valueOf(await lifeos.duoCycleNotes(hits[2]!.id)).text, "More friends");
+  assert.equal(valueOf(await lifeos.annualReview(hits[3]!.id)).lessons, "See friends first");
 });
 
 test("an interaction is logged once, and shows on the Person's page", async () => {

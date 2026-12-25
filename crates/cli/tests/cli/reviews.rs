@@ -209,6 +209,17 @@ async fn a_weekly_review_shows_what_happened_in_the_week() {
     ] {
         assert!(text.lines().any(|shown| shown == line), "{line:?}\n{text}");
     }
+
+    // What is missing now says nothing about a week that is over.
+    assert_eq!(rollup["asks_for_fixes"], true);
+    life.json(&[WEEKLY, "complete", "--week", YESTERDAY]);
+    for (week, asks) in [(YESTERDAY, false), ("2027-01-03", false), (TODAY, true)] {
+        let shown = life.json(&[WEEKLY, "show", "--week", week]);
+        assert_eq!(shown["rollup"]["asks_for_fixes"], asks, "{week}");
+        let text = life.run(&[WEEKLY, "show", "--week", week]).stdout;
+        assert_eq!(text.contains("with no active Goal: 1"), asks, "{text}");
+        assert_eq!(text.contains("with no next Action: 1"), asks, "{text}");
+    }
 }
 
 #[tokio::test]
@@ -251,6 +262,12 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         .await
         .expect("SetGoalStatus succeeds");
 
+    let aspiration = life.json(&["aspiration", "list"])["aspirations"][0]["id"].take();
+    let create = ["goal", "create", "Send a newsletter", "--aspiration"];
+    let of = [aspiration.as_str().unwrap(), "--target", "2028-06-30"];
+    let newsletter = life.json(&[&create as &[&str], &of].concat())["goal"]["id"].take();
+    life.json(&["goal", "status", newsletter.as_str().unwrap(), "dropped"]);
+
     let shown = life.json(&[ANNUAL, "show"]);
 
     assert_eq!(
@@ -271,6 +288,12 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         json!({
             "actions_completed": 1,
             "goals_completed": [{ "id": goal, "title": "Run a 10K", "target": "2027-06-30" }],
+            "goals_dropped": [{
+                "id": newsletter,
+                "title": "Send a newsletter",
+                "target": "2028-06-30",
+                "dropped_on": TODAY,
+            }],
             "duo_cycles": [{
                 "id": cycle,
                 "start": TODAY,
@@ -281,6 +304,7 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
                     "achieved": true,
                 }],
                 "achieved": 1,
+                "review": null,
             }],
             "weekly_reviews_completed": 1,
             "weeks": 52,
@@ -300,6 +324,11 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         months[0] = json!(january);
         months
     };
+    let days = |january: u32| {
+        let mut days = vec![0; 12];
+        days[0] = january;
+        days
+    };
     assert_eq!(
         trackers[0],
         json!({
@@ -308,6 +337,7 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
             "average": "7.2",
             "yes_days": null,
             "months": months("7.2"),
+            "month_days": days(3),
         })
     );
     assert_eq!(
@@ -318,6 +348,7 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
             "average": null,
             "yes_days": 1,
             "months": months("0.5"),
+            "month_days": days(2),
         })
     );
 
@@ -326,6 +357,11 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         "Annual review of 2027, open",
         "Next year's focus",
         "Weekly reviews completed: 1 of 52",
+        "Dropped Goals",
+        &format!(
+            "  {}  2027-01-11  Send a newsletter",
+            newsletter.as_str().unwrap()
+        ),
         "DuoCycle from 2027-01-11, 1 of 1 achieved",
         "  1  Run  [achieved]  [Goal: Run a 10K]",
     ] {

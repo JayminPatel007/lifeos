@@ -23,11 +23,12 @@ export const STEP_TITLES: Record<ReviewStep, string> = {
 
 /** What the roll-up found for a step, for the steps that look for something. */
 export function stepFinding(step: ReviewStep, rollup: WeekRollup): string | undefined {
+  const missing = (count: number) => (rollup.asks_for_fixes ? String(count || "None") : undefined);
   switch (step) {
     case "aspirations-without-goal":
-      return String(rollup.aspirations_without_goal || "None");
+      return missing(rollup.aspirations_without_goal);
     case "stalled-projects":
-      return String(rollup.stalled_projects || "None");
+      return missing(rollup.stalled_projects);
     case "duo-cycle-priorities":
       return rollup.duo_cycle ? weekOfCycle(rollup.duo_cycle.week) : "No DuoCycle";
     case "pillars":

@@ -11,6 +11,7 @@ use uuid::Uuid;
 use crate::alignment;
 use crate::args::parse_id;
 use crate::date::{Day, parse_coming_day, parse_date, parse_day};
+use crate::duo_cycle_review::DuoCycleReviewCommand;
 use crate::error::{Error, Refusal};
 use crate::goal;
 use crate::id::{self, IdArg};
@@ -67,6 +68,9 @@ pub enum DuoCycleCommand {
     /// Change one priority. After the first week, only achieve and unachieve work
     #[command(subcommand)]
     Priority(PriorityCommand),
+    /// Look back on a DuoCycle that is over
+    #[command(subcommand)]
+    Review(DuoCycleReviewCommand),
 }
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
@@ -242,6 +246,7 @@ impl DuoCycleCommand {
             DuoCycleCommand::Priority(command) => {
                 Ok(command.run(server, today).await?.view(true)?.into())
             }
+            DuoCycleCommand::Review(command) => command.run(server, today).await,
         }
     }
 }

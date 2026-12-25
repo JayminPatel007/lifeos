@@ -178,7 +178,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
             "Health that lasts\nId: {health_id}\n\nWhy\nFor the children\n\nGoals (1)\n  \
              {goal_id}  2027-06-30  active       Run a 10K\n    \
              Project  {project_id}  2027-03-31  active     Build a base  [open Actions: 1]\n    \
-             Routine  {routine_id}  active  mon,fri                      Morning run\n"
+             Routine  {routine_id}  active   mon,fri                      Morning run\n"
         )
     );
 }
@@ -466,6 +466,39 @@ async fn a_goal_and_a_routine_start_on_a_later_day() {
     }
 }
 
+#[tokio::test]
+async fn a_routine_without_a_goal_is_upkeep() {
+    let life = LifeOs::start().await;
+    let create = ["routine", "create", "Take the bins out", "--days", "mon"];
+    let says = life.run(&create).stdout;
+    assert!(
+        says.starts_with(
+            "Added the Routine \"Take the bins out\", on mon. It serves no Goal, so its Actions are upkeep.\n"
+        ),
+        "{says}"
+    );
+    let listed = life.json(&["routine", "list"])["routines"][0].take();
+    assert_eq!(listed["goal"], Value::Null);
+    let id = listed["id"].as_str().unwrap();
+
+    let today = life.json(&["today"])["open"][0].take();
+    assert_eq!(today["routine"]["id"], id);
+    let list = life.run(&["routine", "list"]).stdout;
+    assert!(list.ends_with("Take the bins out  [Upkeep]\n"), "{list}");
+    let shown = life.run(&["routine", "show", id]).stdout;
+    assert!(shown.ends_with("\nGoal: none, it is upkeep\n"), "{shown}");
+
+    let edited = life.json(&["routine", "edit", id, "--days", "tue"])["routine"].take();
+    assert_eq!(
+        (&edited["days"], &edited["goal_id"]),
+        (&json!(["tue"]), &Value::Null)
+    );
+    life.json(&["routine", "drop", id]);
+    let undone = life.json(&["undo"])["undone"].take();
+    assert_eq!(undone["routine"]["status"], "active");
+    assert_eq!(undone["actions"][0]["title"], "Take the bins out");
+}
+
 /// 11 January 2027 is a Monday and day 11.
 #[tokio::test]
 async fn a_monthly_routine_comes_on_its_day_and_says_so() {
@@ -492,7 +525,7 @@ async fn a_monthly_routine_comes_on_its_day_and_says_so() {
     assert_eq!(titles(&life.json(&["today"])["open"]), ["Pay rent"]);
     let list = life.run(&["routine", "list"]).stdout;
     assert!(
-        list.contains("active  every month on day 31        Close the books"),
+        list.contains("active   every month on day 31        Close the books"),
         "{list}"
     );
     let id = rent["id"].as_str().unwrap();
@@ -701,6 +734,43 @@ async fn each_change_says_what_it_did() {
     }
 }
 
+/// 11 January 2027 is a Monday.
+#[tokio::test]
+async fn an_inactive_life_aspiration_asks_for_nothing() {
+    let life = LifeOs::start().await;
+    let garden = create_aspiration(&life, "Garden");
+    let goal = create_goal(&life, "Grow beans", &garden, "2027-06-30");
+    life.json(&["goal", "status", &goal, "active"]);
+    let project = create_project(&life, "Build beds", &goal, "2027-03-31");
+    life.json(&["project", "status", &project, "active"]);
+    create_aspiration(&life, "Street");
+    let missing = || {
+        let rollup = life.json(&["weekly-review", "show"])["rollup"].take();
+        (
+            rollup["aspirations_without_goal"].clone(),
+            rollup["stalled_projects"].clone(),
+        )
+    };
+    assert_eq!(missing(), (json!(1), json!(1)));
+
+    let run = life.run(&["aspiration", "status", &garden, "inactive"]);
+
+    let says = "The Life Aspiration \"Garden\" is inactive now.";
+    assert_eq!(run.stdout, format!("{says}\nId: {garden}\n"));
+    assert_eq!(missing(), (json!(1), json!(0)));
+    let create = ["routine", "create", "Water", "--goal", &goal];
+    life.json(&[&create as &[&str], &["--days", "mon"]].concat());
+    assert_eq!(life.json(&["today"])["open"], json!([]));
+    let shown = life.json(&["aspiration", "show", &garden])["aspiration"].take();
+    assert_eq!(shown["goals"][0]["status"], "active");
+    assert_eq!(shown["goals"][0]["routines"][0]["status"], "active");
+
+    let back = life.json(&["aspiration", "status", &garden, "active"]);
+    assert_eq!(back["aspiration"]["activity"], "active");
+    assert_eq!(missing(), (json!(1), json!(1)));
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Water"]);
+}
+
 #[tokio::test]
 async fn a_dropped_project_names_the_open_actions_that_went_with_it() {
     let life = LifeOs::start().await;
@@ -740,6 +810,37 @@ async fn a_dropped_project_names_the_open_actions_that_went_with_it() {
         let now = format!("The Project \"Build a base\" is dropped now{says}.");
         assert_eq!(run.stdout, format!("{now}\nId: {project}\n"));
     }
+}
+
+#[tokio::test]
+async fn a_dropped_routine_names_the_open_actions_that_went_with_it() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let create = ["routine", "create", "Morning run", "--goal", &goal];
+    let routine = id_of(&life.json(&create), "routine");
+    let drop = ["routine", "drop", &routine];
+    let added = life.json(&["routine", "add-today", &routine]);
+    let run = id_of(&added, "action");
+    life.json(&["day", "star", &run]);
+
+    let dropped = life.json(&drop);
+
+    assert_eq!(dropped["routine"]["status"], "dropped");
+    let went = json!({ "action_ids": [run], "star_lost_ids": [run] });
+    assert_eq!(dropped["dropped"], went);
+    let list = life.run(&["routine", "list"]).stdout;
+    assert!(list.contains("  dropped  "), "{list}");
+
+    // Resumed, it comes alone.
+    life.json(&["routine", "resume", &routine]);
+    assert_eq!(life.json(&["today"])["open"], json!([]));
+    let says = "The Routine \"Morning run\" is dropped now.";
+    assert_eq!(life.run(&drop).stdout, format!("{says}\nId: {routine}\n"));
+    life.json(&["routine", "resume", &routine]);
+    life.json(&["routine", "add-today", &routine]);
+    let says = "The Routine \"Morning run\" is dropped now, with 1 Action.";
+    assert_eq!(life.run(&drop).stdout, format!("{says}\nId: {routine}\n"));
 }
 
 #[tokio::test]
@@ -890,6 +991,9 @@ async fn a_refusal_says_what_is_wrong() {
     let health = create_aspiration(&life, "Health");
     let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
     let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let create = ["routine", "create", "Lesson", "--goal", &goal];
+    let gone = id_of(&life.json(&create), "routine");
+    life.json(&["routine", "drop", &gone]);
     let id = &Uuid::new_v4().to_string();
     let target = "2027-06-30";
     let before = life.json(&["aspiration", "show", &health]);
@@ -955,6 +1059,11 @@ async fn a_refusal_says_what_is_wrong() {
             &["routine", "pause", id],
             "not_found",
             "routine_id: no Routine has id",
+        ),
+        (
+            &["routine", "pause", &gone],
+            "refused",
+            "a Dropped Routine cannot become Paused",
         ),
         (
             &[
@@ -1071,6 +1180,61 @@ async fn pillars_and_purpose_leave_each_other() {
         life.run(&edit).stdout,
         "Saved.\n\nPurpose\nTo be here\n\nPillars (1)\n  Craft\n"
     );
+}
+
+#[tokio::test]
+async fn the_guiding_principles_keep_their_paragraphs() {
+    let life = LifeOs::start().await;
+    let show = |life: &LifeOs| life.json(&["principles", "show"])["guiding_principles"].take();
+    assert_eq!(
+        life.json(&["principles", "show"]),
+        json!({ "schema_version": 1, "guiding_principles": { "text": "", "version": 0 } })
+    );
+    assert_eq!(
+        life.run(&["principles", "show"]).stdout,
+        "No Guiding Principles.\n"
+    );
+
+    for (edit, stdin, text) in [
+        (&["--text-file", "-"] as &[&str], LONG, LONG),
+        (
+            &["--text", "- Tell the truth\n- Kindly"],
+            "",
+            "- Tell the truth\n- Kindly",
+        ),
+        (
+            &["--append", "--text", "Rest."],
+            "",
+            "- Tell the truth\n- Kindly\n\nRest.",
+        ),
+    ] {
+        let run = life.run_with_stdin(&[&["principles", "edit", "--json"], edit].concat(), stdin);
+
+        assert_eq!(run.exit, 0, "{run:?}");
+        let mut saved: Value = serde_json::from_str(&run.stdout).unwrap();
+        let saved = saved["guiding_principles"].take();
+        assert_eq!(saved["text"], text, "{edit:?}");
+        assert_eq!(show(&life), saved);
+    }
+    assert_eq!(
+        life.run(&["principles", "show"]).stdout,
+        "- Tell the truth\n- Kindly\n\nRest.\n"
+    );
+
+    let newer = show(&life);
+    for fields in [
+        &["--text", "Mine"] as &[&str],
+        &["--text", "Mine", "--append"],
+    ] {
+        let edit = ["principles", "edit", "--if-version", "1", "--json"];
+        let run = life.run(&[&edit, fields].concat());
+        assert_eq!(run.exit, 4, "{run:?}");
+        assert_eq!(run.error()["code"], "stale");
+        assert_eq!(show(&life), newer);
+    }
+    let version = newer["version"].to_string();
+    let edit = ["principles", "edit", "--text", "", "--if-version", &version];
+    assert_eq!(life.run(&edit).stdout, "Saved.\n\nNo Guiding Principles.\n");
 }
 
 #[tokio::test]

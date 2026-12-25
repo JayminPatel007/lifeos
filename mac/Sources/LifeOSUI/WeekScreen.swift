@@ -222,13 +222,13 @@ struct WeekScreen: View {
         }
         .offset(y: placed.y + 4)
         ForEach(0..<7, id: \.self) { day in
-            cell(row.cells[day], day, placed, hue, layout, starred: week.days[day].success)
+            cell(row.cells[day], day, placed, hue, layout, week.life, starred: week.days[day].success)
         }
     }
 
     @ViewBuilder private func cell(
         _ cell: WeekPlan.Cell, _ day: Int, _ placed: WeekLayout.Row, _ hue: Hue?, _ layout: WeekLayout,
-        starred: [RecordID<Action>]
+        _ life: LifeData, starred: [RecordID<Action>]
     ) -> some View {
         let date = monday.adding(day), top = placed.y + 7
         let first = cell.overdue.isEmpty ? 0 : 1
@@ -239,7 +239,7 @@ struct WeekScreen: View {
         }
         // Draws only the chips in sight. An offset would hide from the stack where it is, so padding puts it there.
         LazyVStack(spacing: WeekLayout.chip - 22) {
-            ForEach(shown) { chip($0, date, hue, isStarred: starred.contains($0.id)).frame(height: 22) }
+            ForEach(shown) { chip($0, date, hue, wait: life.wait(of: $0), isStarred: starred.contains($0.id)).frame(height: 22) }
         }
         .frame(width: layout.widths[day] - 8)
         .padding(.leading, layout.starts[day] + 4).padding(.top, top + CGFloat(first) * WeekLayout.chip)
@@ -254,17 +254,19 @@ struct WeekScreen: View {
         .at(layout.starts[day] + 6, top + CGFloat(first + shown.count) * WeekLayout.chip, nil, 22)
     }
 
-    private func chip(_ action: Action, _ day: Day, _ hue: Hue?, isStarred: Bool) -> some View {
-        ChipButton(
-            name: "\(action.title.text), planned for \(day.long(today: store.today))",
+    private func chip(_ action: Action, _ day: Day, _ hue: Hue?, wait: String?, isStarred: Bool) -> some View {
+        let title = [action.title.text, wait.map { "waiting \($0)" }].compactMap { $0 }.joined(separator: ", ")
+        return ChipButton(
+            name: "\(title), planned for \(day.long(today: store.today))",
             fill: day > store.today ? theme.bg : theme.chip(hue), edge: day > store.today ? theme.hue(hue) : nil
         ) { store.open(day) } label: {
             HStack(spacing: 5) {
                 if isStarred { Icon(glyph: .star, size: 12, filled: true).foregroundStyle(theme.star) }
+                if wait != nil { Icon(glyph: .hourglass, size: 12) }
                 Text(action.title.text).type(12.5, 550).lineLimit(1).truncationMode(.tail)
             }
         }
-        .help(action.title.text)
+        .help(title)
     }
 
     /// One chip, however many there are. Day lists them.
@@ -310,7 +312,7 @@ struct WeekScreen: View {
         let largest = numbers.max() ?? 0
         let summary = week.trackers.first { $0.tracker == tracker.id }?.text(for: tracker) ?? ""
         ZStack(alignment: .topLeading) {
-            PlainButton([tracker.name, summary].filter { !$0.isEmpty }.joined(separator: ", ")) { store.go(.trackers) } label: {
+            PlainButton([tracker.name, summary].filter { !$0.isEmpty }.joined(separator: ", ")) { store.go(.trackers()) } label: {
                 HStack(spacing: 6) {
                     Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
                     if tracker.isArchived { Text("archived").foregroundStyle(theme.text3) }
@@ -395,7 +397,7 @@ private struct ReviewSteps: View {
 
     var body: some View {
         ForEach(ReviewStep.allCases, id: \.self) { step in
-            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life, week: week.monday)
+            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life, for: week.review)
             HStack(alignment: isWide ? .top : .center, spacing: isWide ? 10 : 8) {
                 Checkbox(name: step.title, isOn: isOn) { Task { await store.changeReview { $0.toggle(step) } } }
                     .disabled(week.review.isComplete || store.isUnreachable)
@@ -458,7 +460,7 @@ private struct WeekFooter: View {
     }
 
     private func content(isShort: Bool) -> some View {
-        let done = week.review.done.count, reflections = week.reflections.count
+        let done = week.review.done.count, written = week.written
         return HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Weekly review").type(14, 650)
@@ -470,9 +472,7 @@ private struct WeekFooter: View {
             ReviewSteps(store: store, week: week, isWide: false, isShort: isShort)
             VStack(spacing: 3) {
                 TextButton(title: "Open review") { store.openReview() }
-                if reflections > 0 {
-                    Text("\(reflections) reflection\(reflections == 1 ? "" : "s")").type(12.5).foregroundStyle(theme.text2)
-                }
+                if !written.isEmpty { Text(written).type(12.5).foregroundStyle(theme.text2) }
             }.fixedSize()
             ReviewButton(store: store, review: week.review).disabled(store.isUnreachable)
         }

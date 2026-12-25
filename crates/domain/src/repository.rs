@@ -5,11 +5,12 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionGroup, ActionId, AnnualReview, Branch, DailyEntry, Dropped, DuoCycle, DuoCycleId,
-    Goal, GoalId, GoalStatus, IdKind, IdMatch, IdStart, Interaction, InteractionId, LifeAspiration,
-    LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry,
-    NotableId, NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project,
-    ProjectId, ProjectStatus, Routine, RoutineId, SearchEntry, Topic, TopicId, TopicLinkCounts,
-    TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
+    DuoCycleReview, Goal, GoalId, GoalStatus, GuidingPrinciples, IdKind, IdMatch, IdStart,
+    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
+    NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind, OpenActionCounts, Person,
+    PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus, RecordedEntry, Routine,
+    RoutineId, RoutineStatus, SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry,
+    TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -215,6 +216,13 @@ pub trait LifeAspirationRepository {
         aspiration: &LifeAspiration,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
+    /// Stores `aspiration`'s activity. Returns `false` when that one is stored
+    /// already.
+    fn save_activity(
+        &self,
+        aspiration: &LifeAspiration,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
     /// Every aspiration, oldest first.
     fn list(&self) -> impl Future<Output = Result<Vec<LifeAspiration>, Self::Error>> + Send;
 }
@@ -228,7 +236,7 @@ pub trait GoalRepository {
     /// Stores a new Goal, which has no Topics yet.
     fn insert(&self, goal: &Goal) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
 
-    /// Stores `goal`'s status and start only if the stored status is still `loaded`,
+    /// Stores `goal`'s status, start, and day of a drop only if the stored status is still `loaded`,
     /// the one it was loaded with. Returns `false` and changes nothing when
     /// another write got there first.
     fn save_status(
@@ -284,6 +292,12 @@ pub trait BranchRepository {
     fn of_project(
         &self,
         project: ProjectId,
+    ) -> impl Future<Output = Result<Option<Branch>, Self::Error>> + Send;
+
+    /// The Routine with its open Actions. `None` when it is not stored.
+    fn of_routine(
+        &self,
+        routine: RoutineId,
     ) -> impl Future<Output = Result<Option<Branch>, Self::Error>> + Send;
 
     /// What of `dropped` is stored. Leaves out each Action that is no longer
@@ -370,12 +384,14 @@ pub trait RoutineRepository {
         routine: &Routine,
     ) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
 
-    /// Stores `routine`'s status. Every status can follow every other, so
-    /// the last save wins.
+    /// Stores `routine`'s status if the stored status is still `loaded`, the
+    /// one `routine` was loaded with. Returns `false` and changes nothing
+    /// when another change got there first.
     fn save_status(
         &self,
         routine: &Routine,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+        loaded: RoutineStatus,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
     /// Stores `routine`'s title, days and start. The last save wins.
     fn save_details(
@@ -395,7 +411,7 @@ pub trait RoutineRepository {
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
 
-    /// Every Routine, in creation order.
+    /// Every Routine, also those without a Goal, in creation order.
     fn list(&self) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
 }
 
@@ -529,6 +545,29 @@ pub trait DuoCycleRepository {
         &self,
         days: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<DuoCycle>, Self::Error>> + Send;
+}
+
+/// Loads and stores whole `DuoCycleReview` aggregates, one per DuoCycle.
+pub trait DuoCycleReviewRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored review. A DuoCycle that was never reviewed has
+    /// `DuoCycleReview::empty`.
+    fn get(
+        &self,
+        cycle: DuoCycleId,
+    ) -> impl Future<Output = Result<DuoCycleReview, Self::Error>> + Send;
+
+    /// Stores `review` if the stored version is still `loaded`, as
+    /// `WeeklyReviewRepository::save` does. Its DuoCycle must be stored.
+    fn save(
+        &self,
+        review: &DuoCycleReview,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Every stored review, by the start of its DuoCycle.
+    fn list(&self) -> impl Future<Output = Result<Vec<DuoCycleReview>, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `WeeklyReview` aggregates, one per week.
@@ -889,13 +928,14 @@ pub trait TrackerRepository {
 pub trait TrackerEntryRepository {
     type Error: std::error::Error + Send + Sync + 'static;
 
-    /// Stores `entry` over any value its Tracker has on its day. Returns
-    /// `false` and changes nothing when the Tracker is archived or gone by
-    /// the time of the write, so a value never lands after an archive.
+    /// Stores `entry` over any value its Tracker has on its day, with no
+    /// other change of that value in between. Returns `None` and changes
+    /// nothing when the Tracker is archived or gone by the time of the
+    /// write, so a value never lands after an archive.
     fn record(
         &self,
-        entry: &TrackerEntry,
-    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+        entry: TrackerEntry,
+    ) -> impl Future<Output = Result<Option<RecordedEntry>, Self::Error>> + Send;
 
     /// Removes the value `tracker` has on `on`, if any. Returns `false` and
     /// changes nothing when the Tracker is archived or gone.
@@ -934,4 +974,20 @@ pub trait SearchRepository {
         start: IdStart,
         limit: usize,
     ) -> impl Future<Output = Result<Vec<IdMatch>, Self::Error>> + Send;
+}
+
+/// Loads and stores the one page of Guiding Principles.
+pub trait GuidingPrinciplesRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored page. Before the first save it is empty, at version 0.
+    fn get(&self) -> impl Future<Output = Result<GuidingPrinciples, Self::Error>> + Send;
+
+    /// Stores `page` if the stored version is still `loaded`. Returns `false`
+    /// and changes nothing when another save got there first.
+    fn save(
+        &self,
+        page: &GuidingPrinciples,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }

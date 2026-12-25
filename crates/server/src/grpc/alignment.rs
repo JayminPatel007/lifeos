@@ -1,8 +1,9 @@
 use chrono::NaiveDate;
 use domain::{
     Activity, AspirationDashboard, Decimal, Dropped, DroppedAction, GoalError, GoalId, GoalStatus,
-    LifeAspirationId, MonthDay, PillarText, PillarsAndPurpose, ProjectHealth, ProjectId,
-    ProjectStatus, RoutineDays, RoutineDaysError, RoutineId, RoutineStatus, Title, TrackerId,
+    GuidingPrinciples, LifeAspirationId, MonthDay, PillarText, PillarsAndPurpose, ProjectHealth,
+    ProjectId, ProjectStatus, RoutineDays, RoutineDaysError, RoutineId, RoutineStatus, Title,
+    TrackerId,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::alignment_service_server::AlignmentService;
@@ -11,8 +12,10 @@ use uuid::Uuid;
 
 use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::alignment::{AlignmentError, AlignmentZone};
+use crate::app::guiding_principles::{GuidingPrinciplesPage, PageError};
 use crate::db::alignment::{PgAspirations, PgGoals, PgPillars, PgProjects, PgRoutines};
 use crate::db::branches::PgBranches;
+use crate::db::guiding_principles::PgGuidingPrinciples;
 use crate::db::trackers::PgTrackers;
 
 type Zone = AlignmentZone<
@@ -27,11 +30,12 @@ type Zone = AlignmentZone<
 
 pub struct Alignment {
     zone: Zone,
+    principles: GuidingPrinciplesPage<PgGuidingPrinciples>,
 }
 
 impl Alignment {
-    pub fn new(zone: Zone) -> Self {
-        Alignment { zone }
+    pub fn new(zone: Zone, principles: GuidingPrinciplesPage<PgGuidingPrinciples>) -> Self {
+        Alignment { zone, principles }
     }
 }
 
@@ -51,6 +55,24 @@ impl AlignmentService for Alignment {
             .map_err(status)?;
         Ok(Response::new(pb::CreateAspirationResponse {
             aspiration: Some(aspiration_to_proto(&aspiration)),
+        }))
+    }
+
+    async fn set_aspiration_activity(
+        &self,
+        request: Request<pb::SetAspirationActivityRequest>,
+    ) -> Result<Response<pb::SetAspirationActivityResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("aspiration_id", &req.aspiration_id)?;
+        let activity = parse_activity(req.activity)?;
+        let (aspiration, changed) = self
+            .zone
+            .set_aspiration_activity(id.into(), activity)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetAspirationActivityResponse {
+            aspiration: Some(aspiration_to_proto(&aspiration)),
+            changed,
         }))
     }
 
@@ -215,6 +237,21 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn drop_routine(
+        &self,
+        request: Request<pb::DropRoutineRequest>,
+    ) -> Result<Response<pb::DropRoutineResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("routine_id", &req.routine_id)?;
+        let today = parse_date("today", &req.today)?;
+        let (routine, dropped) =
+            (self.zone.drop_routine(id.into(), today).await).map_err(status)?;
+        Ok(Response::new(pb::DropRoutineResponse {
+            routine: Some(routine_to_proto(&routine)),
+            dropped: Some(dropped_to_proto(&dropped)),
+        }))
+    }
+
     async fn take_back_drop(
         &self,
         request: Request<pb::TakeBackDropRequest>,
@@ -292,13 +329,40 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn get_guiding_principles(
+        &self,
+        _request: Request<pb::GetGuidingPrinciplesRequest>,
+    ) -> Result<Response<pb::GetGuidingPrinciplesResponse>, Status> {
+        let page = self.principles.read().await.map_err(page_status)?;
+        Ok(Response::new(pb::GetGuidingPrinciplesResponse {
+            guiding_principles: Some(page_to_proto(&page)),
+        }))
+    }
+
+    async fn set_guiding_principles(
+        &self,
+        request: Request<pb::SetGuidingPrinciplesRequest>,
+    ) -> Result<Response<pb::SetGuidingPrinciplesResponse>, Status> {
+        let req = request.into_inner();
+        let page = self
+            .principles
+            .rewrite(&req.text, req.expected_version)
+            .await
+            .map_err(page_status)?;
+        Ok(Response::new(pb::SetGuidingPrinciplesResponse {
+            guiding_principles: Some(page_to_proto(&page)),
+        }))
+    }
+
     async fn create_routine(
         &self,
         request: Request<pb::CreateRoutineRequest>,
     ) -> Result<Response<pb::CreateRoutineResponse>, Status> {
         let req = request.into_inner();
         let id = parse_uuid("id", &req.id)?;
-        let goal = parse_uuid("goal_id", &req.goal_id)?;
+        let goal = (req.goal_id.as_deref())
+            .map(|goal| parse_uuid("goal_id", goal))
+            .transpose()?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let days = routine_days(req.weekdays, req.month_day)?;
         let starts_on = start(req.starts_on.as_deref())?;
@@ -307,7 +371,7 @@ impl AlignmentService for Alignment {
             .zone
             .create_routine(
                 RoutineId::from(id),
-                goal.into(),
+                goal.map(Into::into),
                 title,
                 days,
                 starts_on,
@@ -346,6 +410,9 @@ impl AlignmentService for Alignment {
         let req = request.into_inner();
         let id = parse_uuid("routine_id", &req.routine_id)?;
         let to = parse_routine_status(req.status)?;
+        if to == RoutineStatus::Dropped {
+            return Err(invalid("status", "DropRoutine drops a Routine"));
+        }
         let routine = self
             .zone
             .set_routine_status(id.into(), to)
@@ -396,9 +463,10 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         AlignmentError::TrackerNotFound(_) => Status::not_found(format!("tracker_id: {e}")),
         AlignmentError::Goal(GoalError::StartsAfterTarget) => invalid("starts_on", e),
-        AlignmentError::Goal(_) | AlignmentError::Project(_) | AlignmentError::Drop(_) => {
-            Status::failed_precondition(e.to_string())
-        }
+        AlignmentError::Goal(_)
+        | AlignmentError::Project(_)
+        | AlignmentError::Routine(_)
+        | AlignmentError::Drop(_) => Status::failed_precondition(e.to_string()),
         AlignmentError::Measure(_) => invalid("number_to_reach", e),
         AlignmentError::Pillars(_) => invalid("pillars", e),
         AlignmentError::StalePillars(_) => Status::aborted(format!("expected_version: {e}")),
@@ -409,8 +477,29 @@ fn status(e: AlignmentError) -> Status {
     }
 }
 
+fn page_status(e: PageError) -> Status {
+    match e {
+        PageError::Text(_) => invalid("text", e),
+        PageError::Stale(_) => Status::aborted(format!("expected_version: {e}")),
+        PageError::Storage(_) => {
+            eprintln!("error: {e}");
+            Status::internal("internal error")
+        }
+    }
+}
+
 fn start(raw: Option<&str>) -> Result<Option<NaiveDate>, Status> {
     raw.map(|raw| parse_date("starts_on", raw)).transpose()
+}
+
+fn parse_activity(raw: i32) -> Result<Activity, Status> {
+    let activity = pb::Activity::try_from(raw)
+        .map_err(|_| invalid("activity", format!("{raw} is not a known Activity")))?;
+    Ok(match activity {
+        pb::Activity::Unspecified => return Err(invalid("activity", "Activity is required")),
+        pb::Activity::Active => Activity::Active,
+        pb::Activity::Inactive => Activity::Inactive,
+    })
 }
 
 fn parse_goal_status(raw: i32) -> Result<GoalStatus, Status> {
@@ -477,6 +566,10 @@ fn dropped_to_proto(dropped: &Dropped) -> pb::Dropped {
                 star: action.star.map(|place| place as u32),
             })
             .collect(),
+        routine: dropped.routine.map(|(id, before)| pb::DroppedRoutine {
+            routine_id: Uuid::from(id).to_string(),
+            status: routine_status_to_proto(before).into(),
+        }),
     }
 }
 
@@ -489,6 +582,10 @@ fn parse_dropped(dropped: pb::Dropped) -> Result<Dropped, Status> {
         let id = parse_uuid("dropped.projects.project_id", &project.project_id)?;
         Ok((id.into(), parse_project_status(project.status)?))
     });
+    let routine = dropped.routine.map(|routine| {
+        let id = parse_uuid("dropped.routine.routine_id", &routine.routine_id)?;
+        Ok::<_, Status>((id.into(), parse_routine_status(routine.status)?))
+    });
     let actions = dropped.actions.iter().map(|action| {
         let id = parse_uuid("dropped.actions.action_id", &action.action_id)?;
         let star = action.star.map(|place| place as usize);
@@ -500,6 +597,7 @@ fn parse_dropped(dropped: pb::Dropped) -> Result<Dropped, Status> {
     Ok(Dropped {
         goal: goal.transpose()?,
         projects: projects.collect::<Result<_, Status>>()?,
+        routine: routine.transpose()?,
         actions: actions.collect::<Result<_, Status>>()?,
     })
 }
@@ -597,6 +695,13 @@ fn pillars_to_proto(set: &PillarsAndPurpose) -> pb::PillarsAndPurpose {
     }
 }
 
+fn page_to_proto(page: &GuidingPrinciples) -> pb::GuidingPrinciples {
+    pb::GuidingPrinciples {
+        text: page.text().to_owned(),
+        version: page.version(),
+    }
+}
+
 fn parse_routine_status(raw: i32) -> Result<RoutineStatus, Status> {
     let status = pb::RoutineStatus::try_from(raw)
         .map_err(|_| invalid("status", format!("{raw} is not a known RoutineStatus")))?;
@@ -606,7 +711,16 @@ fn parse_routine_status(raw: i32) -> Result<RoutineStatus, Status> {
         }
         pb::RoutineStatus::Active => RoutineStatus::Active,
         pb::RoutineStatus::Paused => RoutineStatus::Paused,
+        pb::RoutineStatus::Dropped => RoutineStatus::Dropped,
     })
+}
+
+fn routine_status_to_proto(status: RoutineStatus) -> pb::RoutineStatus {
+    match status {
+        RoutineStatus::Active => pb::RoutineStatus::Active,
+        RoutineStatus::Paused => pb::RoutineStatus::Paused,
+        RoutineStatus::Dropped => pb::RoutineStatus::Dropped,
+    }
 }
 
 fn routine_days(weekdays: Vec<u32>, month_day: Option<u32>) -> Result<RoutineDays, Status> {
@@ -622,13 +736,9 @@ fn routine_days(weekdays: Vec<u32>, month_day: Option<u32>) -> Result<RoutineDay
 fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
     pb::Routine {
         id: Uuid::from(routine.id()).to_string(),
-        goal_id: Uuid::from(routine.goal()).to_string(),
+        goal_id: routine.goal().map(|goal| Uuid::from(goal).to_string()),
         title: routine.title().as_str().to_owned(),
-        status: match routine.status() {
-            RoutineStatus::Active => pb::RoutineStatus::Active,
-            RoutineStatus::Paused => pb::RoutineStatus::Paused,
-        }
-        .into(),
+        status: routine_status_to_proto(routine.status()).into(),
         weekdays: routine.days().weekdays().iso_numbers().collect(),
         month_day: routine.days().month_day().map(MonthDay::number),
         created_on: format_date(routine.created_on()),

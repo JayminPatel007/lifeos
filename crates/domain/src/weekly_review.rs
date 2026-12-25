@@ -1,12 +1,12 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
 
 use crate::tracker::rollup_trackers;
 use crate::{
-    Action, ActionId, ActionState, DailyEntry, DuoCycle, DuoCycleId, Goal, LifeAspiration,
-    LifeAspirationId, OpenActionCounts, Project, ProjectHealth, ProjectId, Title, TrackedValue,
-    TrackerEntry, TrackerLineup, TrackerSummary, WeekStart,
+    Action, ActionId, ActionState, Activity, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId,
+    LifeAspiration, LifeAspirationId, OpenActionCounts, Project, ProjectHealth, ProjectId, Title,
+    TrackedValue, TrackerEntry, TrackerLineup, TrackerSummary, WeekStart,
 };
 
 /// One step of the weekly review's checklist. Declared in checklist order,
@@ -72,6 +72,14 @@ impl WeeklyReview {
 
     pub fn week(&self) -> WeekStart {
         self.week
+    }
+
+    /// Whether what is missing now belongs to this review. It does until the
+    /// week is over, and in the week after it while the review is open,
+    /// because that is when a late review plans.
+    pub fn asks_for_fixes(&self, today: NaiveDate) -> bool {
+        let next = self.week.plus_weeks(1);
+        today < next.monday() || !self.completed && today < next.plus_weeks(1).monday()
     }
 
     /// In checklist order.
@@ -213,6 +221,7 @@ pub struct WeekRollup {
     /// Active aspirations with no active Goal, as of now, in `WeekData` order.
     pub aspirations_without_goal: Vec<(LifeAspirationId, Title)>,
     /// Active Projects with no open Action, as of now, in `WeekData` order.
+    /// Those under an Inactive aspiration are left out.
     pub stalled_projects: Vec<(ProjectId, Title)>,
     /// The DuoCycle that holds the week, and which of its weeks it is, 1 to 8.
     pub duo_cycle: Option<(DuoCycleId, u8)>,
@@ -282,12 +291,20 @@ impl WeekRollup {
             .filter(|a| a.needs_active_goal(data.goals))
             .map(|a| (a.id(), a.title().clone()))
             .collect();
+        let inactive: HashSet<LifeAspirationId> = (data.aspirations.iter())
+            .filter(|a| a.activity() == Activity::Inactive)
+            .map(LifeAspiration::id)
+            .collect();
+        let resting: HashSet<GoalId> = (data.goals.iter())
+            .filter(|goal| inactive.contains(&goal.aspiration()))
+            .map(Goal::id)
+            .collect();
         let stalled_projects = data
             .projects
             .iter()
             .filter(|p| {
                 let open = data.open_actions.get(&p.id()).copied().unwrap_or(0);
-                p.health(open) == ProjectHealth::NoNextAction
+                p.health(open) == ProjectHealth::NoNextAction && !resting.contains(&p.goal())
             })
             .map(|p| (p.id(), p.title().clone()))
             .collect();

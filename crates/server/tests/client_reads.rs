@@ -199,7 +199,7 @@ async fn list_alignment_has_every_aspiration_and_what_is_under_it() {
         alignment
             .create_routine(CreateRoutineRequest {
                 id: id(),
-                goal_id,
+                goal_id: Some(goal_id),
                 title: format!("{aspiration} routine"),
                 weekdays: vec![],
                 month_day: None,

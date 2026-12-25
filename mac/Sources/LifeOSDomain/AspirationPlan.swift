@@ -11,13 +11,15 @@ public struct AspirationPlan: Equatable, Sendable {
     }
     public struct Branch: Equatable, Sendable {
         public let goal: Goal
-        /// Projects by target, with the completed ones and then the dropped ones last, then Routines.
+        /// Projects by target, with the completed ones and then the dropped ones last, then Routines, with the
+        /// dropped ones last.
         public let children: [Child]
-        /// A Routine is as quiet as its Goal.
+        let isResting: Bool
+        /// A Routine is as quiet as its Goal and its Life Aspiration.
         public func isActive(_ child: Child) -> Bool {
             switch child {
             case .project(let project): project.isActive
-            case .routine(let routine): routine.isActive && goal.isActive
+            case .routine(let routine): routine.isActive && goal.isActive && !isResting
             }
         }
     }
@@ -41,7 +43,9 @@ public struct AspirationPlan: Equatable, Sendable {
                     children: life.alignment.projects.filter { $0.goal == goal.id }
                         .sorted { (Self.place(of: $0), $0.target) < (Self.place(of: $1), $1.target) }
                         .map(Child.project)
-                        + life.alignment.routines.filter { $0.goal == goal.id }.map(Child.routine))
+                        + life.alignment.routines.filter { $0.goal == goal.id && $0.status != .dropped }.map(Child.routine)
+                        + life.alignment.routines.filter { $0.goal == goal.id && $0.status == .dropped }.map(Child.routine),
+                    isResting: !aspiration.isActive)
             }
     }
 }

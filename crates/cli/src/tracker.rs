@@ -176,12 +176,14 @@ impl TrackerCommand {
                 let entry = reply
                     .entry
                     .ok_or_else(|| Error::unreadable("an answer without its value"))?;
-                Ok(ValueView {
+                let replaced = reply.replaced_value;
+                Ok(RecordedView {
                     tracked_value: TrackedValue {
                         tracker,
                         date: entry.on,
                         value: Some(value_text(entry.value)?),
                     },
+                    replaced_value: replaced.map(|v| value_text(Some(v))).transpose()?,
                 }
                 .into())
             }
@@ -194,7 +196,7 @@ impl TrackerCommand {
                     on: date.clone(),
                 };
                 server.call(server.cycles().clear_value(request)).await?;
-                Ok(ValueView {
+                Ok(ClearedView {
                     tracked_value: TrackedValue {
                         tracker,
                         date,
@@ -512,7 +514,15 @@ enum Change {
 }
 
 #[derive(Debug, Serialize)]
-struct ValueView {
+struct RecordedView {
+    tracked_value: TrackedValue,
+    /// The other value that the day had before. Absent when it had none, or
+    /// the same one.
+    replaced_value: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct ClearedView {
     tracked_value: TrackedValue,
 }
 
@@ -654,7 +664,7 @@ impl View for ChangedView {
     }
 }
 
-impl View for ValueView {
+impl View for RecordedView {
     fn text(&self) -> String {
         let TrackedValue {
             tracker,
@@ -662,13 +672,19 @@ impl View for ValueView {
             value,
         } = &self.tracked_value;
         let name = OneLine(&tracker.name);
-        match value {
-            Some(value) => {
-                let value = tracker.with_unit(value);
-                format!("Recorded \"{name}\" on {date}: {value}.")
-            }
-            None => format!("\"{name}\" has no value on {date} now."),
+        let value = tracker.with_unit(value.as_deref().unwrap_or(""));
+        let mut text = format!("Recorded \"{name}\" on {date}: {value}.");
+        if let Some(replaced) = &self.replaced_value {
+            text += &format!(" It was {}.", tracker.with_unit(replaced));
         }
+        text
+    }
+}
+
+impl View for ClearedView {
+    fn text(&self) -> String {
+        let TrackedValue { tracker, date, .. } = &self.tracked_value;
+        format!("\"{}\" has no value on {date} now.", OneLine(&tracker.name))
     }
 }
 

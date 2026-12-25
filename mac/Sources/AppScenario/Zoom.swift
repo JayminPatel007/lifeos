@@ -1,10 +1,18 @@
 import AppDriving
 import CoreGraphics
+import LifeOSDomain
 
 /// Everything at the largest size, in the smallest window that it allows, with nothing cut off.
 extension Scenario {
     func zoom() async throws {
         try await seed(repository, today: today)
+        let past = DuoCycle(
+            start: Day(iso: "2026-11-09")!,
+            priorities: [
+                .init(title: "Run 5 km without stopping", isAchieved: true), .init(title: "Call Mum every Sunday"),
+                .init(title: "Three months of savings, with nothing taken out of it"),
+            ])
+        try await repository.create(past)
         var app = try open("light")
 
         print("the keys")
@@ -70,10 +78,18 @@ extension Scenario {
         try app.press("Open review")
         try app.see("What you wrote")
         try look("review")
+        try app.type("Fewer calls.", into: "Weekly notes", role: "AXTextArea")
         try app.press("Close weekly review")
+        try app.see("Notes, 3 reflections")
+        try look("week-footer")
         try app.press("DuoCycle")
         try app.see("Weekly reviews, 3 of 8")
         try look("duocycle")
+        try app.press("Last DuoCycle")
+        try app.type("Three runs a week was too many.\n\nTwo is enough.", into: "DuoCycle review", role: "AXTextArea")
+        try app.see("Not saved yet")
+        try look("past-cycle")
+        app.key(53)
         try app.press("Plan the next DuoCycle")
         try app.see("New DuoCycle")
         try look("duonew")
@@ -94,6 +110,16 @@ extension Scenario {
         for _ in 0..<2 { try app.press("Add Pillar") }
         try look("purpose")
         try app.press("Cancel")
+        try app.press("Guiding Principles")
+        try app.press("Write your Guiding Principles")
+        try app.type(
+            Array(repeating: "Tell the truth, early and kindly, also when it costs something.", count: 30).joined(separator: "\n\n"),
+            into: "Guiding Principles", role: "AXTextArea")
+        try look("principles-edit")
+        try app.press("Save")
+        try app.see("Edit Guiding Principles")
+        try look("principles")
+        try app.press("Back to Overview")
         try app.press("Health that lasts, 2 to fix")
         try app.press("Goal Run a 10K under 60 minutes, Active")
         try app.see("Goal, Active, target 30 Jun")

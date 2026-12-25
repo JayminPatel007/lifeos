@@ -43,7 +43,7 @@ extension AppStore {
     private var stops: [(String, Place)] {
         var stops: [(String, Place)] = [
             ("Day", .day(today)), ("Week", .week(today.monday)), ("DuoCycle", .duoCycle), ("Year", .year(today.year)),
-            ("Trackers", .trackers), ("Alignment Zone", .overview), ("Topics", .topics), ("NeuroBits", .neuroBits), ("People", .people),
+            ("Trackers", .trackers()), ("Alignment Zone", .overview), ("Topics", .topics), ("NeuroBits", .neuroBits), ("People", .people),
         ]
         if let aspiration = life?.alignment.goals.first?.aspiration { stops.append(("Life Aspiration", .aspiration(aspiration))) }
         return stops

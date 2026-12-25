@@ -58,6 +58,7 @@ public struct RootView: View {
         case .trackers: TrackersScreen(store: store)
         case .overview: OverviewScreen(store: store)
         case .aspiration(let id): AspirationScreen(store: store, id: id)
+        case .principles(let isFromDay): PrinciplesScreen(store: store, isFromDay: isFromDay)
         case .topics, .topic, .neuroBits, .people, .remembrance: KnowledgeScreen(store: store)
         }
     }

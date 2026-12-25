@@ -1,13 +1,16 @@
 use chrono::NaiveDate;
 use domain::{
-    DuoCycle, DuoCycleError, DuoCycleId, DuoCycleInsert, DuoCycleRepository, DuoCycleSave,
-    DuoPriority, WeekStart,
+    DuoCycle, DuoCycleError, DuoCycleId, DuoCycleInsert, DuoCycleRepository, DuoCycleReview,
+    DuoCycleReviewError, DuoCycleReviewRepository, DuoCycleSave, DuoPriority, ReflectionText,
+    WeekStart,
 };
 use uuid::Uuid;
 
-/// The DuoCycle use cases. Callers pass already-parsed domain values.
-pub struct DuoCycles<R> {
+/// The use cases of DuoCycles and their reviews. Callers pass already-parsed
+/// domain values.
+pub struct DuoCycles<R, W> {
     cycles: R,
+    reviews: W,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -22,15 +25,19 @@ pub enum DuoCyclesError {
     GoalNotFound,
     #[error(transparent)]
     DuoCycle(#[from] DuoCycleError),
+    #[error(transparent)]
+    Review(#[from] DuoCycleReviewError),
     #[error("the DuoCycle changed since version {0}")]
     Stale(i64),
+    #[error("the DuoCycle review changed since version {0}")]
+    StaleReview(i64),
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<R: DuoCycleRepository> DuoCycles<R> {
-    pub fn new(cycles: R) -> Self {
-        DuoCycles { cycles }
+impl<R: DuoCycleRepository, W: DuoCycleReviewRepository> DuoCycles<R, W> {
+    pub fn new(cycles: R, reviews: W) -> Self {
+        DuoCycles { cycles, reviews }
     }
 
     /// Idempotent on `id`. A retry with the same start returns the stored
@@ -108,9 +115,41 @@ impl<R: DuoCycleRepository> DuoCycles<R> {
         Ok(())
     }
 
-    /// The past cycles, the current one, and every planned one, by start.
-    pub async fn list(&self) -> Result<Vec<DuoCycle>, DuoCyclesError> {
-        self.cycles.list().await.map_err(storage)
+    /// The past cycles, the current one, and every planned one, and the
+    /// reviews that were written, both by start.
+    pub async fn list(&self) -> Result<(Vec<DuoCycle>, Vec<DuoCycleReview>), DuoCyclesError> {
+        tokio::try_join!(async { self.cycles.list().await.map_err(storage) }, async {
+            self.reviews.list().await.map_err(storage)
+        },)
+    }
+
+    /// Replaces the review read at `expected`. The change is checked before
+    /// the version, like the weekly review. A save equal to the stored review
+    /// returns it without a write.
+    pub async fn save_review(
+        &self,
+        id: DuoCycleId,
+        notes: ReflectionText,
+        completed: bool,
+        today: NaiveDate,
+        expected: i64,
+    ) -> Result<DuoCycleReview, DuoCyclesError> {
+        let cycle = self.cycles.get(id).await.map_err(storage)?;
+        cycle
+            .ok_or(DuoCyclesError::NotFound(id))?
+            .check_over(today)?;
+        let mut review = self.reviews.get(id).await.map_err(storage)?;
+        let loaded = review.version();
+        review.replace(notes, completed)?;
+        if loaded != expected {
+            return Err(DuoCyclesError::StaleReview(expected));
+        }
+        if review.version() != loaded
+            && !self.reviews.save(&review, loaded).await.map_err(storage)?
+        {
+            return Err(DuoCyclesError::StaleReview(expected));
+        }
+        Ok(review)
     }
 
     /// The cycle that holds `today`, and its week number from 1 to 8.

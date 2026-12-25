@@ -110,6 +110,8 @@ public struct LifeData: Equatable, Sendable {
     public let success: Set<RecordID<Action>>
     /// Every one there is, by start. No two share a day.
     public let duoCycles: [DuoCycle]
+    /// The ones that were ever saved.
+    public private(set) var duoCycleReviews: [RecordID<DuoCycle>: DuoCycleReview]
     /// Active ones in order, then archived ones.
     public let trackers: [Tracker]
     public let topics: [Topic]
@@ -133,12 +135,13 @@ public struct LifeData: Equatable, Sendable {
 
     public init(
         today: Day, alignment: Alignment, actions: [Action], success: Set<RecordID<Action>> = [], duoCycles: [DuoCycle] = [],
-        trackers: [Tracker] = [], topics: [Topic] = [],
+        duoCycleReviews: [DuoCycleReview] = [], trackers: [Tracker] = [], topics: [Topic] = [],
         neuroBits: [NeuroBitSummary] = [], people: [Person] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions) = (today, alignment, actions)
         self.duoCycles = duoCycles.sorted { $0.start < $1.start }
+        self.duoCycleReviews = Dictionary(uniqueKeysWithValues: duoCycleReviews.map { ($0.cycle, $0) })
         (self.trackers, self.topics, self.notables, self.success) = (trackers, topics, notables, success)
         (self.lastDone, self.recentTrackers, self.neuroBits, self.people) = (lastDone, recentTrackers, neuroBits, people)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
@@ -166,6 +169,14 @@ public struct LifeData: Equatable, Sendable {
     public var plannedDuoCycles: [DuoCycle] { duoCycles.filter { $0.isAhead(of: today) } }
     /// The ones that are over.
     public var pastDuoCycles: [DuoCycle] { duoCycles.filter { $0.lastDay < today } }
+    /// An empty one until something is written.
+    public func review(of cycle: RecordID<DuoCycle>) -> DuoCycleReview { duoCycleReviews[cycle] ?? DuoCycleReview(cycle: cycle) }
+    /// Takes what the server stored in a save, before everything is read again.
+    public mutating func didStore(_ review: DuoCycleReview) {
+        if review.version >= self.review(of: review.cycle).version { duoCycleReviews[review.cycle] = review }
+    }
+    /// What Trackers can go over week by week, the present last. `nil` there is a present without a DuoCycle.
+    public var trackerCycles: [DuoCycle?] { pastDuoCycles + [duoCycle] }
     /// Where a new one goes when nobody says: right after the last one there is, or on the next Monday.
     public var nextDuoCycleStart: Day {
         max(duoCycles.last.map { $0.lastDay.adding(1) } ?? today, today.adding(6).monday)
@@ -224,6 +235,14 @@ public struct LifeData: Equatable, Sendable {
         return along.isEmpty ? "Dropped" : "Dropped, with \(along.joined(separator: " and "))"
     }
 
+    /// What making `aspiration` inactive does, such as "Inactive, and 2 Routines stop with it".
+    public func summary(ofResting aspiration: LifeAspiration) -> String {
+        let stopped = alignment.routines.count { routine in
+            routine.isActive && alignment.goals.contains { $0.id == routine.goal && $0.aspiration == aspiration.id && $0.isActive }
+        }
+        return stopped == 0 ? "Inactive" : "Inactive, and \(stopped == 1 ? "1 Routine stops" : "\(stopped) Routines stop") with it"
+    }
+
     private static func expected(after today: Day, _ alignment: Alignment, _ stored: [Action]) -> [Action] {
         struct Slot: Hashable { let routine: RecordID<Routine>, day: Day }
         let taken = Set(
@@ -275,9 +294,11 @@ public struct LifeData: Equatable, Sendable {
     }
     /// What a Routine does today.
     public enum RoutineState: Equatable, Sendable {
-        case paused
+        case paused, dropped
         /// It stands still, because its Goal is not active.
         case waiting(Goal.Status)
+        /// It stands still, because its Life Aspiration is inactive.
+        case resting
         /// It comes from that day on.
         case starts(Day)
         case notAdded, added, done
@@ -286,8 +307,10 @@ public struct LifeData: Equatable, Sendable {
         public var text: String? {
             switch self {
             case .paused: "Paused"
+            case .dropped: "Dropped"
             case .waiting(.notStarted): "Starts with the Goal"
             case .waiting: "Stopped with the Goal"
+            case .resting: "Stopped with the Life Aspiration"
             case .starts(let day): "Starts \(day.short)"
             case .notAdded: nil
             case .added: "Added for today"
@@ -296,8 +319,13 @@ public struct LifeData: Equatable, Sendable {
         }
     }
     public func state(of routine: Routine) -> RoutineState {
-        if !routine.isActive { return .paused }
+        switch routine.status {
+        case .active: break
+        case .paused: return .paused
+        case .dropped: return .dropped
+        }
         let goal = alignment.goal(routine.goal), own = routine.startsOn ?? today
+        if let goal, goal.isAhead, alignment.aspiration(of: goal)?.isActive == false { return .resting }
         if let goal, !goal.isActive {
             guard goal.status == .notStarted, let start = goal.startsOn else { return .waiting(goal.status) }
             return .starts(max(start, own))
@@ -349,6 +377,11 @@ public struct LifeData: Equatable, Sendable {
         }
         return actions.sorted { key($0) < key($1) }
     }
+    /// The success Actions of one day: those with a time first, by time, and then as `inOrder`.
+    public static func inSuccessOrder(_ actions: [Action]) -> [Action] {
+        let ordered = inOrder(actions)
+        return ordered.filter { $0.time != nil }.sorted { $0.time! < $1.time! } + ordered.filter { $0.time == nil }
+    }
 
     /// The open ones that match, in order, and the ones done in the 30 days that end today, latest first.
     /// A dropped one is in neither.
@@ -361,6 +394,12 @@ public struct LifeData: Equatable, Sendable {
     public func neuroBit(of action: Action) -> NeuroBitSummary? { neuroBits.first { $0.id == action.neuroBit } }
     /// Whom `action` is about.
     public func person(of action: Action) -> Person? { people.first { $0.id == action.person } }
+    /// What follows "waiting": "on Priya Nair since 20 Jan", or "since 20 Jan" when it is about no one. `nil` for one that does not wait.
+    public func wait(of action: Action) -> String? {
+        action.waitingSince.map { since in
+            "\(person(of: action).map { "on \($0.name) " } ?? "")since \(since.short(today: today))"
+        }
+    }
 
     // MARK: What is missing
 
@@ -373,6 +412,7 @@ public struct LifeData: Equatable, Sendable {
         }
         let unplanned = goals.filter { planned(for: $0).isEmpty }
         // A Goal with nothing planned has a button of its own, so its Routines are not listed beside it.
+        // One without a Goal is upkeep, which no Goal misses.
         let idle = alignment.routines.filter { routine in
             goals.contains { $0.id == routine.goal } && !unplanned.contains { $0.id == routine.goal } && isIdle(routine)
         }
@@ -429,7 +469,7 @@ public struct LifeData: Equatable, Sendable {
         if let project = projects.first(where: { $0.status == .planned }) { return .activate(project) }
         if let routine = routines.first(where: { $0.isActive && $0.days.isEmpty }) { return .setDays(routine) }
         if let project = projects.first(where: { $0.status == .onHold }) { return .activate(project) }
-        if let routine = routines.first(where: { !$0.isActive }) { return .resume(routine) }
+        if let routine = routines.first(where: { $0.status == .paused }) { return .resume(routine) }
         return .addProject
     }
 

@@ -1,26 +1,50 @@
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, ActionLink, Goal, GoalId, GoalStatus, Priority, RoutineDays, RoutineId, Title,
+    Action, ActionId, ActionLink, Activity, Goal, GoalId, GoalStatus, Priority, RoutineDays,
+    RoutineId, Title,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RoutineStatus {
     Active,
     Paused,
+    /// Let go. It keeps what was done, and brings nothing.
+    Dropped,
+}
+
+impl RoutineStatus {
+    /// The one table of status changes. A Dropped Routine comes back as
+    /// Active, except by `Routine::take_back_drop`.
+    fn can_become(self, to: RoutineStatus) -> bool {
+        use RoutineStatus::*;
+        matches!(
+            (self, to),
+            (Active, Paused | Dropped) | (Paused, Active | Dropped) | (Dropped, Active)
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum RoutineError {
-    #[error("a Paused Routine makes no Actions")]
-    Paused,
+    #[error("a {0:?} Routine makes no Actions")]
+    NotActive(RoutineStatus),
+    #[error("a {from:?} Routine cannot become {to:?}")]
+    InvalidTransition {
+        from: RoutineStatus,
+        to: RoutineStatus,
+    },
+    #[error("a {0:?} Routine cannot be dropped, so no drop of one can be taken back")]
+    NeverDropped(RoutineStatus),
 }
 
-/// A behavior you repeat under a Goal. Each time you do it is an Action.
+/// A behavior you repeat, for a Goal or as upkeep. Each time you do it is an
+/// Action.
 #[derive(Debug, Clone)]
 pub struct Routine {
     id: RoutineId,
-    goal: GoalId,
+    /// `None` for upkeep, such as a chore. It never changes.
+    goal: Option<GoalId>,
     title: Title,
     status: RoutineStatus,
     days: RoutineDays,
@@ -34,7 +58,7 @@ pub struct Routine {
 impl Routine {
     pub fn create(
         id: RoutineId,
-        goal: GoalId,
+        goal: Option<GoalId>,
         title: Title,
         days: RoutineDays,
         starts_on: Option<NaiveDate>,
@@ -55,7 +79,7 @@ impl Routine {
     #[allow(clippy::too_many_arguments)]
     pub fn restore(
         id: RoutineId,
-        goal: GoalId,
+        goal: Option<GoalId>,
         title: Title,
         status: RoutineStatus,
         days: RoutineDays,
@@ -79,7 +103,7 @@ impl Routine {
         self.id
     }
 
-    pub fn goal(&self) -> GoalId {
+    pub fn goal(&self) -> Option<GoalId> {
         self.goal
     }
 
@@ -135,19 +159,31 @@ impl Routine {
     /// the month that passed without a call is caught up with, on its own
     /// date. A day of the week is skipped, so missed ones never pile up.
     ///
+    /// `serves` is its Goal with the state of that one's Life Aspiration, or
+    /// `None` for upkeep, which waits for nothing but its own status and start.
+    ///
     /// Call it for every Routine, also one that brings nothing because it is
-    /// Paused or `goal` is not Active. The days until then are passed over, and
-    /// do not come once it is Active again. Neither do the days before the
-    /// start of either, also when no call came between that day and `today`.
-    pub fn plan(&mut self, id: ActionId, goal: &Goal, today: NaiveDate) -> Option<Action> {
+    /// Paused or Dropped, or because its Goal or Life Aspiration is not Active. The days
+    /// until then are passed over, and do not come once it is Active again.
+    /// Neither do the days before the start of either, also when no call came
+    /// between that day and `today`.
+    pub fn plan(
+        &mut self,
+        id: ActionId,
+        serves: Option<(&Goal, Activity)>,
+        today: NaiveDate,
+    ) -> Option<Action> {
         if self.planned_through.is_some_and(|day| day >= today) {
             return None;
         }
         // Today stays open, for an edit or a start that makes it come today.
         let yesterday = today.pred_opt()?;
         let planned = self.planned_through.replace(yesterday).unwrap_or(yesterday);
-        let start = self.starts_on.max(goal.starts_on());
-        if goal.status() != GoalStatus::Active || start.is_some_and(|start| start > today) {
+        let start = (self.starts_on).max(serves.and_then(|(goal, _)| goal.starts_on()));
+        let is_running = serves.is_none_or(|(goal, aspiration)| {
+            goal.status() == GoalStatus::Active && aspiration == Activity::Active
+        });
+        if !is_running || start.is_some_and(|start| start > today) {
             return None;
         }
         let before_start = start.and_then(|start| start.pred_opt());
@@ -158,14 +194,28 @@ impl Routine {
         Some(action)
     }
 
-    /// Pausing a Paused Routine changes nothing.
-    pub fn pause(&mut self) {
-        self.status = RoutineStatus::Paused;
+    /// Moving to the current status succeeds and changes nothing, so a retry lands once.
+    pub fn change_status(&mut self, to: RoutineStatus) -> Result<(), RoutineError> {
+        if self.status != to && !self.status.can_become(to) {
+            return Err(RoutineError::InvalidTransition {
+                from: self.status,
+                to,
+            });
+        }
+        self.status = to;
+        Ok(())
     }
 
-    /// Resuming an Active Routine changes nothing.
-    pub fn resume(&mut self) {
-        self.status = RoutineStatus::Active;
+    /// Undoes a drop, so that the Routine is again what it was `before`. A
+    /// Routine that is no longer Dropped stays as it is.
+    pub fn take_back_drop(&mut self, before: RoutineStatus) -> Result<(), RoutineError> {
+        if !before.can_become(RoutineStatus::Dropped) {
+            return Err(RoutineError::NeverDropped(before));
+        }
+        if self.status == RoutineStatus::Dropped {
+            self.status = before;
+        }
+        Ok(())
     }
 
     /// Today's Action for this Routine: its title, due `today`, and linked to it.
@@ -183,7 +233,9 @@ impl Routine {
                 priority,
                 ActionLink::Routine(self.id),
             )),
-            RoutineStatus::Paused => Err(RoutineError::Paused),
+            RoutineStatus::Paused | RoutineStatus::Dropped => {
+                Err(RoutineError::NotActive(self.status))
+            }
         }
     }
 }

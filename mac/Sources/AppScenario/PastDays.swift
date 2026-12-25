@@ -267,6 +267,23 @@ extension Scenario {
                 .init(title: "Run 5 km without stopping", goal: goals.first { $0.title.hasPrefix("Run a 10K") }?.id, isAchieved: true),
                 .init(title: "Call Mum every Sunday"), .init(title: "Three months of savings, with nothing taken out of it"),
             ])
+        let trackers = try await life().trackers
+        func record(_ tracker: String, _ from: String, _ values: [TrackedValue]) async throws {
+            for (offset, value) in values.enumerated() {
+                try await repository.record(
+                    value, for: trackers.first { $0.name == tracker }!.id, on: Day(iso: from)!.adding(offset), today: today)
+            }
+        }
+        try await record("Ran", "2026-03-30", [.yesNo(false), .yesNo(true)])
+        try await record("Ran", "2026-10-01", (0..<9).map { .yesNo($0 % 3 == 0) })
+        try await record("Sleep", "2026-10-01", (0..<9).map { .number($0 < 5 ? "7" : "6.5") })
+        // Dropped in 2026, although its target is a year later.
+        let fieldnote = goals.first { $0.title == "Open Fieldnote to customers" }!
+        let newsletter = Goal(
+            id: RecordID(), aspiration: fieldnote.aspiration, title: "Send a weekly newsletter", target: Day(iso: "2027-09-30")!,
+            status: .notStarted, createdOn: Day(iso: "2026-06-01")!)
+        try await repository.create(newsletter)
+        try await repository.drop(newsletter.id, on: Day(iso: "2026-11-02")!)
         try app.press("Year")
         try app.press("Show 2026")
         try app.see("DuoCycles, 2 in 2026")
@@ -287,7 +304,73 @@ extension Scenario {
         try app.press("7 Sep – 1 Nov, 2 of 3 achieved")
         try app.see("Call Mum every Sunday")
         try shoot(app, "past-cycle-annual")
+
+        print("the review of a DuoCycle that is over")
+        let field = "DuoCycle review", area = "AXTextArea", autumn = Day(iso: "2026-09-07")!
+        func reviewed() async throws -> DuoCycleReview {
+            let life = try await life()
+            return life.review(of: life.duoCycles.first { $0.start == autumn }!.id)
+        }
+        let first = "Three runs a week was too many.\n\nCall first, then run."
+        try app.type(first, into: field, role: area)
+        try app.press("Earlier DuoCycle")
+        try app.see("A month without a deadline")
+        try app.wait("its own review, still empty") { try app.text(in: field, role: area).isEmpty }
+        try await stored("what was typed before it turned") { try await reviewed().notes == first }
+        try app.press("Later DuoCycle")
+        try app.see("Call Mum every Sunday")
+        try app.wait("the text to be back") { try app.text(in: field, role: area) == first }
+        let second = first + " Two is enough."
+        try app.type(second, into: field, role: area)
         app.key(53)
+        try app.gone("Call Mum every Sunday")
+        try await stored("what was typed before it closed") { try await reviewed().notes == second }
+        try app.see(second)
+        try app.press("7 Sep – 1 Nov, 2 of 3 achieved")
+        try app.press("Complete DuoCycle review")
+        try app.see("Reopen DuoCycle review")
+        try await stored("the review as complete") { try await reviewed().isComplete }
+        try shoot(app, "past-cycle-review")
+        try app.press("Reopen DuoCycle review")
+        try app.see("Complete DuoCycle review")
+        try await stored("the review as open") { try await !reviewed().isComplete }
+        app.key(53)
+        try app.gone("Call Mum every Sunday")
+        try shoot(app, "past-cycle-review-annual")
+        try app.press("Knowledge")
+        try app.type("too many", into: "Search")
+        try app.press("DuoCycle review, From 7 Sep")
+        try app.see("Call Mum every Sunday")
+        try app.wait("the review") { try app.text(in: field, role: area) == second }
+        try shoot(app, "past-cycle-found")
+        app.key(53)
+        try app.press("Year")
+        try app.press("Show 2026")
+        try app.press("Open annual review")
+        try app.see("Goals dropped, 1")
+        try app.see("Send a weekly newsletter")
+        print("what a month of a Tracker is from")
+        try app.see("March, 1 of 2 days")
+        try app.see("October, 3 of 9 days")
+        try app.see("October, 6.8 h, average of 9 days")
+        try check(!app.names().contains { $0.hasSuffix("nothing recorded") }, "no words for a month without a value")
+        try shoot(app, "annual-months")
+        print("the Trackers of the DuoCycles that are over")
+        try app.press("Day")
+        try app.press("End of day")
+        try app.press("Edit Trackers")
+        try app.see("This DuoCycle, average of each week")
+        try check(!app.isEnabled("Later DuoCycle"), "nothing after the present")
+        try app.press("Earlier DuoCycle")
+        try app.see("DuoCycle of 7 Sep – 1 Nov, average of each week")
+        try app.see("Sleep, week of 28 Sep 7.0 h, week of 5 Oct 6.6 h")
+        try shoot(app, "past-cycle-trackers")
+        try app.press("Earlier DuoCycle")
+        try app.see("Nothing recorded in these weeks.")
+        try check(!app.isEnabled("Earlier DuoCycle"), "nothing before the first")
+        try app.press("Later DuoCycle")
+        try app.press("Later DuoCycle")
+        try app.see("This DuoCycle, average of each week")
         try app.press("DuoCycle")
         try app.press("Last DuoCycle")
         try app.see("7 Sep – 1 Nov")

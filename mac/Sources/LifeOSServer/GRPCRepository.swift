@@ -95,6 +95,7 @@ extension GRPCRepository {
                     if let bit = action.neuroBit { $0.neurobitID = bit.text }
                     if let person = action.person { $0.personID = person.text }
                     if let time = action.time { $0.time = time.text }
+                    if let deadline = action.deadline { $0.deadline = deadline.iso }
                 }, options: Self.options)
         }
     }
@@ -256,6 +257,14 @@ extension GRPCRepository {
         }
     }
 
+    public func set(isActive: Bool, of aspiration: RecordID<LifeAspiration>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.setAspirationActivity(
+                .with { ($0.aspirationID, $0.activity) = (aspiration.text, isActive ? .active : .inactive) },
+                options: Self.options)
+        }
+    }
+
     public func create(_ goal: Goal) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.createGoal(
@@ -315,7 +324,8 @@ extension GRPCRepository {
         try await ask {
             _ = try await alignment.createRoutine(
                 .with {
-                    ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title)
+                    ($0.id, $0.title) = (routine.id.text, routine.title)
+                    if let goal = routine.goal { $0.goalID = goal.text }
                     $0.createdOn = routine.createdOn.iso
                     if let start = routine.startsOn { $0.startsOn = start.iso }
                     let days = routine.days.fields
@@ -361,6 +371,14 @@ extension GRPCRepository {
         }
     }
 
+    @discardableResult public func drop(_ routine: RecordID<Routine>, on day: Day) async throws(ServerRefusal) -> Dropped {
+        try await ask {
+            try Dropped(
+                try await alignment.dropRoutine(
+                    .with { ($0.routineID, $0.today) = (routine.text, day.iso) }, options: Self.options).dropped)
+        }
+    }
+
     public func takeBack(_ dropped: Dropped) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.takeBackDrop(.with { $0.dropped = .init(dropped) }, options: Self.options)
@@ -377,8 +395,7 @@ extension GRPCRepository {
     public func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.setRoutineStatus(
-                .with { ($0.routineID, $0.status) = (routine.text, status == .active ? .active : .paused) },
-                options: Self.options)
+                .with { ($0.routineID, $0.status) = (routine.text, .init(status)) }, options: Self.options)
         }
     }
 
@@ -402,6 +419,20 @@ extension GRPCRepository {
                 .with {
                     ($0.purpose, $0.pillars, $0.expectedVersion) = (pillars.purpose, pillars.pillars, pillars.version)
                 }, options: Self.options)
+        }
+    }
+
+    public func guidingPrinciples() async throws(ServerRefusal) -> GuidingPrinciples {
+        try await ask {
+            let stored = try await alignment.getGuidingPrinciples(.init(), options: Self.options).guidingPrinciples
+            return GuidingPrinciples(text: stored.text, version: stored.version)
+        }
+    }
+
+    public func save(_ principles: GuidingPrinciples) async throws(ServerRefusal) {
+        try await ask(about: "page") {
+            _ = try await alignment.setGuidingPrinciples(
+                .with { ($0.text, $0.expectedVersion) = (principles.text, principles.version) }, options: Self.options)
         }
     }
 }
@@ -443,6 +474,17 @@ extension GRPCRepository {
                     ($0.completed, $0.expectedVersion) = (review.isComplete, review.version)
                 }, options: Self.options)
             return AnnualReview(reply.annualReview)
+        }
+    }
+
+    public func save(_ review: DuoCycleReview, today: Day) async throws(ServerRefusal) -> DuoCycleReview {
+        try await ask(about: "review") {
+            let reply = try await cycles.saveDuoCycleReview(
+                .with {
+                    ($0.duoCycleID, $0.today) = (review.cycle.text, today.iso)
+                    ($0.notes, $0.completed, $0.expectedVersion) = (review.notes, review.isComplete, review.version)
+                }, options: Self.options)
+            return try DuoCycleReview(reply.review)
         }
     }
 

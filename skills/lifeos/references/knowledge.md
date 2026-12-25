@@ -54,10 +54,10 @@ Topics, NeuroBits, People, interactions, and Notables. Add `--prod --json` to ea
 }
 ```
 
-- `search` prints `hits`, those with the words in the title first, and `total`. With more than 200, `hits` has the first 200, so add a word. Each has `kind` (`topic`, `neurobit`, `person`, `action`, `interaction`, `reflection`, `weekly-review`, or `annual-review`), `id`, `title`, and `excerpt`, a line of the text. Run `show` for the whole text of a Topic, a NeuroBit, or a Person.
+- `search` prints `hits`, those with the words in the title first, and `total`. With more than 200, `hits` has the first 200, so add a word. Each has `kind` (`topic`, `neurobit`, `person`, `action`, `interaction`, `reflection`, `weekly-review`, `duo-cycle-review`, or `annual-review`), `id`, `title`, and `excerpt`, a line of the text. Run `show` for the whole text of a Topic, a NeuroBit, or a Person.
   - An action has `action`, with its `state`, `do_date`, `waiting_since`, `completed_on`, and `dropped_on`. Open ones come first. The title of a Routine finds only its latest Action.
   - An interaction has the Person's name as its `title`, and also `person_id` and `on`. `person show <person_id>` has the whole note.
-  - The `id` of a reflection is its day, of a weekly review its Monday, and of an annual review its year. `day show <id>`, `weekly-review show --week <id>`, and `annual-review show <id>` have the whole text.
+  - The `id` of a reflection is its day, of a weekly review its Monday, of a DuoCycle review its first Monday, and of an annual review its year. `day show <id>`, `weekly-review show --week <id>`, `duo-cycle review show --on <id>`, and `annual-review show <id>` have the whole text.
 - `topic show` prints `topic`, `goals`, `open_actions`, `recent_done` (the last 30 days), `neurobits`, `people`, and `interactions`, which have no notes there.
 - `person show` prints `person`, with `name`, `note`, `topics`, and `version`, and `interactions`, newest first. After a change there are no `interactions`.
 - `action topics` and `goal topics` print the changed `action` or `goal`, with its `topic_ids`.

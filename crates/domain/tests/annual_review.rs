@@ -3,11 +3,11 @@ use std::collections::BTreeSet;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionDetails, ActionId, ActionLink, ActionState, AnnualReflection, AnnualReview,
-    AnnualReviewError, Decimal, Decimals, DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId,
-    GoalStatus, LifeAspirationId, NotableKind, Priority, ReflectionText, ReflectionTextError,
-    ScaleValue, Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind,
-    TrackerLineup, TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit, WeekStart,
-    WeeklyReview, Year, YearData, YearRollup,
+    AnnualReviewError, Decimal, Decimals, DuoCycle, DuoCycleId, DuoCycleReview, DuoPriority, Goal,
+    GoalId, GoalStatus, LifeAspirationId, NotableKind, Priority, ReflectionText,
+    ReflectionTextError, ScaleValue, Title, TopicSet, TrackedValue, Tracker, TrackerEntry,
+    TrackerId, TrackerKind, TrackerLineup, TrackerMonth, TrackerName, TrackerSummary, TrackerTally,
+    TrackerYear, Unit, WeekStart, WeeklyReview, Year, YearData, YearDuoCycle, YearRollup,
 };
 
 fn year(y: i32) -> Year {
@@ -215,6 +215,7 @@ fn goal(name: &str, target: NaiveDate, status: GoalStatus) -> Goal {
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
         None,
         None,
+        None,
     )
 }
 
@@ -264,6 +265,7 @@ fn no_data() -> YearData<'static> {
         actions: &[],
         goals: &[],
         duo_cycles: &[],
+        duo_cycle_reviews: &[],
         weekly_reviews: &[],
         first_day: None,
         notables_by_kind: NO_NOTABLES,
@@ -325,6 +327,30 @@ fn a_goal_counts_when_completed_with_its_target_date_in_the_year() {
 }
 
 #[test]
+fn a_dropped_goal_counts_in_the_year_it_was_dropped_or_else_of_its_target() {
+    let dropped = |name, target, on| {
+        let mut goal = goal(name, target, GoalStatus::Active);
+        goal.drop_on(on).unwrap();
+        goal
+    };
+    let goals = [
+        dropped("Send a newsletter", date(2028, 6, 30), date(2027, 9, 1)),
+        dropped("Learn to swim", date(2027, 6, 30), date(2028, 1, 1)),
+        goal("Read 20 books", date(2027, 3, 1), GoalStatus::Dropped),
+        goal("Climb a 5.10", date(2026, 3, 1), GoalStatus::Dropped),
+        goal("Run a 10K", date(2027, 6, 30), GoalStatus::Completed),
+    ];
+
+    let rollup = rollup_2027(YearData {
+        goals: &goals,
+        ..no_data()
+    });
+
+    let titles = rollup.goals_dropped.iter().map(|g| g.title().as_str());
+    assert!(titles.eq(["Read 20 books", "Send a newsletter"]));
+}
+
+#[test]
 fn a_duo_cycle_counts_in_the_year_it_starts_with_its_achieved_priorities() {
     // Starts in 2026 and runs into 2027.
     let before = duo_cycle(date(2026, 12, 7), &[true]);
@@ -332,14 +358,33 @@ fn a_duo_cycle_counts_in_the_year_it_starts_with_its_achieved_priorities() {
     // Starts in 2027 and runs into 2028.
     let last = duo_cycle(date(2027, 11, 29), &[false]);
     let after = duo_cycle(date(2028, 1, 3), &[true]);
+    let review = |cycle: &DuoCycle| {
+        let notes = ReflectionText::parse("Too much at once").unwrap();
+        DuoCycleReview::restore(cycle.id(), notes, true, 2)
+    };
+    let reviews = [review(&before), review(&first)];
+    let review = review(&first);
     let cycles = [last.clone(), after, first.clone(), before];
 
     let rollup = rollup_2027(YearData {
         duo_cycles: &cycles,
+        duo_cycle_reviews: &reviews,
         ..no_data()
     });
 
-    assert_eq!(rollup.duo_cycles, vec![(first, 2), (last, 0)]);
+    let expected = [
+        YearDuoCycle {
+            cycle: first,
+            achieved: 2,
+            review: Some(review),
+        },
+        YearDuoCycle {
+            cycle: last,
+            achieved: 0,
+            review: None,
+        },
+    ];
+    assert_eq!(rollup.duo_cycles, expected);
 }
 
 #[test]
@@ -465,9 +510,17 @@ fn a_month_with_no_values_has_no_average_not_0() {
 
     let years = tracked(std::slice::from_ref(&sleep), &values);
 
-    let mut months = [None; 12];
-    months[0] = decimal("7.2");
-    months[2] = decimal("0");
+    let mut months = [(0, None); 12];
+    months[0] = (3, decimal("7.2"));
+    months[2] = (1, decimal("0"));
+    let months = months.map(|(days_recorded, average)| TrackerMonth {
+        summary: TrackerSummary {
+            tracker: sleep.id(),
+            days_recorded,
+            tally: TrackerTally::Average(average),
+        },
+        average,
+    });
     assert_eq!(
         years,
         [TrackerYear {
@@ -499,7 +552,7 @@ fn a_value_on_31_december_counts_in_december_and_the_days_around_the_year_do_not
     let mut months = [None; 12];
     months[0] = decimal("4");
     months[11] = decimal("3.5");
-    assert_eq!(years[0].months, months);
+    assert_eq!(years[0].months.map(|month| month.average), months);
     assert_eq!(years[0].summary.days_recorded, 3);
     // 11 over 3 is 3.667.
     assert_eq!(
@@ -522,9 +575,17 @@ fn a_yes_no_tracker_counts_its_yes_days_and_each_month_averages_its_share_of_yes
 
     let years = tracked(std::slice::from_ref(&ran), &values);
 
-    let mut months = [None; 12];
-    months[1] = decimal("0.67");
-    months[3] = decimal("0");
+    let mut months = [(0, 0, None); 12];
+    months[1] = (3, 2, decimal("0.67"));
+    months[3] = (1, 0, decimal("0"));
+    let months = months.map(|(days_recorded, yes, average)| TrackerMonth {
+        summary: TrackerSummary {
+            tracker: ran.id(),
+            days_recorded,
+            tally: TrackerTally::YesDays(yes),
+        },
+        average,
+    });
     assert_eq!(
         years,
         [TrackerYear {

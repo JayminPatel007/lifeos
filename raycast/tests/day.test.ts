@@ -34,6 +34,26 @@ test("the card lists starred Actions first, then keeps the server's order", () =
   );
 });
 
+test("a time moves a starred Action of today up on the card", () => {
+  const at = (id: string, time: string, change: Partial<OpenAction> = {}): OpenAction => ({
+    ...action(id, true),
+    time,
+    ...change,
+  });
+  const open = [
+    at("missed", "07:00", { timing: "backlog" }),
+    action("untimed", true),
+    at("noon", "12:00"),
+    at("nine", "09:00"),
+    at("other", "08:00", { starred: false }),
+  ];
+
+  assert.deepEqual(
+    cardItems(open).map((a) => a.id),
+    ["nine", "noon", "missed", "untimed", "other"],
+  );
+});
+
 test("a star late in a long day is still on the card", () => {
   const open = [...Array(20).keys()].map((n) => action(String(n), n === 19));
 

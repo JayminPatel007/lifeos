@@ -109,6 +109,16 @@ impl CycleService for Cycles {
         self.duo.list(request.into_inner()).await.map(Response::new)
     }
 
+    async fn save_duo_cycle_review(
+        &self,
+        request: Request<pb::SaveDuoCycleReviewRequest>,
+    ) -> Result<Response<pb::SaveDuoCycleReviewResponse>, Status> {
+        self.duo
+            .save_review(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
     async fn current_duo_cycle(
         &self,
         request: Request<pb::CurrentDuoCycleRequest>,

@@ -52,6 +52,10 @@ public struct LifeAspiration: Identifiable, Equatable, Sendable {
     public init(id: RecordID<LifeAspiration>, title: String, why: String = "", isActive: Bool) {
         (self.id, self.title, self.why, self.isActive) = (id, title, why, isActive)
     }
+    /// An inactive one asks for nothing. Its Goals, Projects, and Routines keep their status.
+    public var change: Change<Bool> {
+        isActive ? Change(verb: "Make inactive", status: false) : Change(verb: "Make active", status: true)
+    }
 }
 
 public struct Goal: Identifiable, Equatable, Sendable {
@@ -148,11 +152,11 @@ public struct Project: Identifiable, Equatable, Sendable {
 
 public struct Routine: Identifiable, Equatable, Sendable {
     public enum Status: Sendable {
-        case active, paused
-        public var name: String { self == .active ? "Active" : "Paused" }
+        case active, paused, dropped
     }
     public let id: RecordID<Routine>
-    public let goal: RecordID<Goal>
+    /// `nil` for upkeep, such as a chore. It never changes.
+    public let goal: RecordID<Goal>?
     public let title: String
     public let status: Status
     /// The days it puts itself on the day's list. With none, each Action is added by hand.
@@ -161,7 +165,7 @@ public struct Routine: Identifiable, Equatable, Sendable {
     public let startsOn: Day?
     public let createdOn: Day
     public init(
-        id: RecordID<Routine>, goal: RecordID<Goal>, title: String, status: Status, days: RoutineDays = .none,
+        id: RecordID<Routine>, goal: RecordID<Goal>?, title: String, status: Status, days: RoutineDays = .none,
         startsOn: Day? = nil, createdOn: Day
     ) {
         self.startsOn = startsOn
@@ -169,7 +173,12 @@ public struct Routine: Identifiable, Equatable, Sendable {
     }
     public var isActive: Bool { status == .active }
     public var changes: [Change<Status>] {
-        [isActive ? Change(verb: "Pause", status: .paused) : Change(verb: "Resume", status: .active)]
+        let resume = Change(verb: "Resume", status: Status.active), drop = Change(verb: "Drop", status: Status.dropped)
+        return switch status {
+        case .active: [Change(verb: "Pause", status: .paused), drop]
+        case .paused: [resume, drop]
+        case .dropped: [resume]
+        }
     }
 }
 
@@ -182,6 +191,10 @@ public enum Hue: Int, CaseIterable, Sendable {
 
 /// What every Action is for: Actions belong to Projects and Routines, those
 /// to Goals, and Goals to Life Aspirations.
+public enum FirstProject: Equatable, Sendable {
+    case activate(Project, Goal), addProject(Goal), addGoal(LifeAspiration)
+}
+
 public struct Alignment: Equatable, Sendable {
     /// In creation order.
     public let aspirations: [LifeAspiration]
@@ -202,6 +215,11 @@ public struct Alignment: Equatable, Sendable {
     public func goal(_ id: RecordID<Goal>?) -> Goal? { goals.first { $0.id == id } }
 
     public func routine(_ id: RecordID<Routine>) -> Routine? { routines.first { $0.id == id } }
+    /// The Routines that serve no Goal, with the dropped ones last.
+    public var upkeepRoutines: [Routine] {
+        let upkeep = routines.filter { $0.goal == nil }
+        return upkeep.filter { $0.status != .dropped } + upkeep.filter { $0.status == .dropped }
+    }
 
     public func goal(servedBy action: Action) -> Goal? {
         switch action.link {
@@ -224,9 +242,9 @@ public struct Alignment: Equatable, Sendable {
     /// Active Goals of active Life Aspirations.
     public var activeGoals: [Goal] { goals.filter { $0.isActive && aspiration(of: $0)?.isActive == true } }
 
-    /// What a priority of a DuoCycle can name: the active Goals, then the ones that are not started, because
-    /// a plan for later weeks may be for a Goal that begins with them. `current` is there whatever became of it.
-    public func goalsForPriority(with current: RecordID<Goal>? = nil) -> [Goal] {
+    /// What a priority of a DuoCycle or a new Routine can name: the active Goals, then the ones that are not started,
+    /// because a plan for later weeks may be for a Goal that begins with them. `current` is there whatever became of it.
+    public func goalsToChoose(with current: RecordID<Goal>? = nil) -> [Goal] {
         let ahead = goals.filter { $0.isAhead && aspiration(of: $0)?.isActive == true || $0.id == current }
         return ahead.filter(\.isActive) + ahead.filter { !$0.isActive }
     }
@@ -244,10 +262,21 @@ public struct Alignment: Equatable, Sendable {
         }.filter { !$0.projects.isEmpty }
     }
 
+    /// What gets an Action to serve a Goal while no Project is active, by Goal. Without a Goal, what comes before one.
+    public var firstProjects: [FirstProject] {
+        let goals = goalsToChoose()
+        if goals.isEmpty { return aspirations.filter(\.isActive).map { .addGoal($0) } }
+        return goals.flatMap { goal in
+            projects.filter { $0.goal == goal.id && $0.status == .planned }.map { .activate($0, goal) } + [.addProject(goal)]
+        }
+    }
+
     /// Whether `routine` will bring something on `day`, today or later, when it is one of its days. It stands still
-    /// while its Goal is not active, and before the start of either.
+    /// while its Goal or its Life Aspiration is not active, and before the start of either. Upkeep waits for neither.
     public func isRunning(_ routine: Routine, on day: Day) -> Bool {
-        guard routine.isActive, let goal = goal(routine.goal), day >= routine.startsOn ?? day else { return false }
+        guard routine.isActive, day >= routine.startsOn ?? day else { return false }
+        guard let id = routine.goal else { return true }
+        guard let goal = goal(id), aspiration(of: goal)?.isActive == true else { return false }
         return goal.isActive || goal.status == .notStarted && goal.startsOn.map { $0 <= day } == true
     }
 

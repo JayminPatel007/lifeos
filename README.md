@@ -119,7 +119,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos status` | Says whether LifeOS answers, and its version |
 | `lifeos today` | Lists the Backlog, today's Actions, what waits for someone else, and what is done today, each with its id |
 | `lifeos projects` | Lists the Active Projects, each with its id |
-| `lifeos undo` | Takes back the last change that `lifeos` made, if it completed, moved, or dropped Actions, dropped a Goal or a Project, or removed a DuoCycle |
+| `lifeos undo` | Takes back the last change that `lifeos` made, if it completed, moved, or dropped Actions, dropped a Goal, a Project, or a Routine, made a Life Aspiration inactive or active, or removed a DuoCycle |
 | `lifeos action add "Buy milk"` | Adds an Action. `--do` sets the Do Date, `--time` the time, `--priority` the priority, and `--project` the Project |
 | `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names. `done` does the same. It takes several ids, and so do `move` and `drop`: all of them change, or none does |
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
@@ -138,6 +138,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action wait <id>` | Says that it waits for someone else, since `--since` or today. `resume <id>` ends the wait |
 | `lifeos routine add-today <id>` | Puts a Routine on today's list |
 | `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
+| `lifeos aspiration status <id> inactive` | Makes a Life Aspiration inactive, or `active` again. An inactive one asks for nothing: its Goals keep their status, and its Routines bring no Actions |
 | `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |
 | `lifeos goal show <id>` | Shows a Goal with its Topics, Tracker, Projects, and Routines |
 | `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet. `--starts 2027-03-01` starts it by itself that day |
@@ -148,9 +149,11 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
 | `lifeos project status <id> active` | Starts, holds, completes, drops, or reopens a Project. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists the Routines. `show <id>` has one |
-| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead, and `--starts 2027-03-01` brings nothing before that day. `edit <id>` changes its title, days, or start |
+| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. Without `--goal`, it is upkeep, such as a chore. `--month-day 1` brings it once a month instead, and `--starts 2027-03-01` brings nothing before that day. `edit <id>` changes its title, days, or start |
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
+| `lifeos routine drop <id>` | Drops a Routine and its open Actions, and keeps what was done |
 | `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |
+| `lifeos principles show` | Shows your Guiding Principles. `edit --text` or `--text-file` replaces the page, and `--append` adds to it |
 | `lifeos day show` | Shows a day's success Actions and its reflection |
 | `lifeos day star <action-id>` | Stars a success Action of the day. `unstar` takes the star away |
 | `lifeos day reflect --reflection "Slept well."` | Writes the day's reflection |
@@ -159,6 +162,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos duo-cycle create --start 2027-01-11 --priority "Run a 10K"` | Starts a DuoCycle with 1 to 3 priorities |
 | `lifeos duo-cycle move --on 2027-03-15 --to 2027-04-05` | Moves the DuoCycle that holds a day, until it begins. `remove --on <day>` removes it |
 | `lifeos duo-cycle priority add "Write weekly"` | Adds a priority. `edit <n>` and `remove <n>` change one, and `achieve <n>` and `unachieve <n>` mark it |
+| `lifeos duo-cycle review edit --notes "Too much at once."` | Writes about the last DuoCycle that is over, or with `--on` an earlier one. `show`, `complete`, and `reopen` work as for a week |
 | `lifeos weekly-review show` | Shows the week's review and what happened on its days, or with `--week` those of another week |
 | `lifeos weekly-review check pillars` | Checks off a step. `uncheck` takes the check away |
 | `lifeos weekly-review edit --notes "Rest more."` | Writes the review's notes |
@@ -168,7 +172,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos tracker list` | Lists every Tracker with its id and today's value |
 | `lifeos tracker create "Sleep" --kind number --unit h --decimals 1` | Adds a Tracker. `--kind` is `number`, `scale`, or `yes-no` |
 | `lifeos tracker rename <id> "Rest"` | Changes its name. `move <id> 1` puts it first, and `archive` and `restore` hide it and bring it back |
-| `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names. `clear` removes it |
+| `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names, and says which value it replaced. `clear` removes it |
 | `lifeos tracker values --from <date> --to <date>` | Lists every value of those days |
 | `lifeos tracker summary --from <date> --to <date>` | Shows each Tracker's average, or its yes days |
 | `lifeos search "heart rate"` | Finds what has those words: Topics, NeuroBits, People, Actions of any day, interactions, reflections, and reviews. `--kind action` keeps it to one kind |
@@ -203,11 +207,11 @@ Every other command needs exactly one of these, so that nothing changes your own
 - `--dev` for the development server
 - `--server <ip:port>` for any other server, such as one for a test. `--today <date>` then sets the day it takes as today.
 
-A date is `today`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. A day to plan for, such as in `--do`, `action move --to`, `action deadline`, `--target`, or `--start`, can also be a weekday: `monday` is the first one from today on, and `'next monday'` is the one in next week. A day in the past can also be `yesterday`. A day something was done, such as in `lifeos action complete --on`, takes only `today`, `yesterday`, or a full date. A time is `15:30`, `3pm`, or `'3:30 pm'`. The answer has the full date. [docs/dates.md](docs/dates.md) says how each is read.
+A date is `today`, `tomorrow`, `+2d`, `'in 3 weeks'`, or `YYYY-MM-DD`. A day to plan for, such as in `--do`, `action move --to`, `action deadline`, `--target`, or `--start`, can also be a weekday: `monday` is the first one from today on, and `'next monday'` is the one in next week. A day in the past can also be `yesterday`. A day something was done, such as in `lifeos action complete --on`, takes only `today`, `yesterday`, or a full date. A time is `15:30`, `3pm`, or `'3:30 pm'`. The answer has the full date. [docs/dates.md](docs/dates.md) says how each is read.
 
 An `<id>` can be the start of one, of at least 4 characters, when only one thing of that kind has it: `lifeos action complete 0198b1c2`. When several do, the error lists them, and nothing changes. What was added within the same minute starts with the same 8 characters, so type a few more for it.
 
-`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
+`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, `routine drop`, `aspiration status`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
 
 `lifeos action add --help` lists the priorities.
 

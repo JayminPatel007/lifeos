@@ -4,8 +4,8 @@ use chrono::{Datelike, NaiveDate};
 
 use crate::tracker::rollup_trackers;
 use crate::{
-    Action, ActionState, Decimal, DuoCycle, Goal, GoalStatus, NotableKind, TrackedValue,
-    TrackerEntry, TrackerLineup, TrackerSummary, WeekStart, WeeklyReview, Year,
+    Action, ActionState, Decimal, DuoCycle, DuoCycleReview, Goal, GoalStatus, NotableKind,
+    TrackedValue, TrackerEntry, TrackerLineup, TrackerSummary, WeekStart, WeeklyReview, Year,
 };
 
 /// The text of one reflection field: free text over any number of lines,
@@ -150,9 +150,11 @@ pub struct YearRollup {
     /// date, then title. A Goal keeps no completion date, so its target
     /// date places it in a year.
     pub goals_completed: Vec<Goal>,
-    /// The DuoCycles that start in the year, by start, each with how many
-    /// of its priorities are achieved.
-    pub duo_cycles: Vec<(DuoCycle, u8)>,
+    /// The Dropped Goals that ended in the year, by that day, then title. See
+    /// `Goal::ended_on`.
+    pub goals_dropped: Vec<Goal>,
+    /// The DuoCycles that start in the year, by start.
+    pub duo_cycles: Vec<YearDuoCycle>,
     /// The complete weekly reviews of the weeks whose Monday is in the year.
     pub weekly_reviews_completed: u32,
     /// The weeks whose Monday is in the year, from the first week with
@@ -168,14 +170,31 @@ pub struct YearRollup {
     pub trackers: Vec<TrackerYear>,
 }
 
+/// One DuoCycle as the year looks back on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct YearDuoCycle {
+    pub cycle: DuoCycle,
+    /// How many of its priorities are.
+    pub achieved: u8,
+    /// `None` for one that was never reviewed.
+    pub review: Option<DuoCycleReview>,
+}
+
 /// One Tracker over a year.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackerYear {
     pub summary: TrackerSummary,
-    /// January to December, each month's average as `Tracker::average`
-    /// gives it: for a Yes/No, the share of yes days. `None` for a month
-    /// with no value.
-    pub months: [Option<Decimal>; 12],
+    /// January to December.
+    pub months: [TrackerMonth; 12],
+}
+
+/// One Tracker over one month of a year.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackerMonth {
+    pub summary: TrackerSummary,
+    /// The average as `Tracker::average` gives it: for a Yes/No, the share of
+    /// yes days. `None` for a month with no value.
+    pub average: Option<Decimal>,
 }
 
 /// What `YearRollup::build` reads. Each list may hold more than the year
@@ -183,10 +202,12 @@ pub struct TrackerYear {
 pub struct YearData<'a> {
     /// Must hold every Action completed in the year.
     pub actions: &'a [Action],
-    /// Must hold every Completed Goal with a target date in the year.
+    /// Must hold every Completed and every Dropped Goal that ended in the year.
     pub goals: &'a [Goal],
     /// Must hold every DuoCycle that starts in the year.
     pub duo_cycles: &'a [DuoCycle],
+    /// Must hold the stored review of every DuoCycle that starts in the year.
+    pub duo_cycle_reviews: &'a [DuoCycleReview],
     /// Must hold the stored review of every week whose Monday is in the year.
     pub weekly_reviews: &'a [WeeklyReview],
     /// The first day that has anything of the user's, in any year.
@@ -207,25 +228,31 @@ impl YearRollup {
             .iter()
             .filter(|a| matches!(a.state(), ActionState::Done { completed_on } if in_year(completed_on)))
             .count();
-        let mut goals_completed: Vec<Goal> = data
-            .goals
-            .iter()
-            .filter(|g| g.status() == GoalStatus::Completed && in_year(g.target()))
-            .cloned()
-            .collect();
-        goals_completed.sort_by(|a, b| {
-            (a.target(), a.title().as_str()).cmp(&(b.target(), b.title().as_str()))
-        });
-        let mut duo_cycles: Vec<(DuoCycle, u8)> = data
+        let ended = |status| {
+            let mut goals: Vec<Goal> = data
+                .goals
+                .iter()
+                .filter(|g| g.status() == status && in_year(g.ended_on()))
+                .cloned()
+                .collect();
+            goals.sort_by(|a, b| {
+                (a.ended_on(), a.title().as_str()).cmp(&(b.ended_on(), b.title().as_str()))
+            });
+            goals
+        };
+        let mut duo_cycles: Vec<YearDuoCycle> = data
             .duo_cycles
             .iter()
             .filter(|c| in_year(c.start().monday()))
-            .map(|c| {
-                let achieved = c.priorities().iter().filter(|p| p.achieved).count();
-                (c.clone(), achieved as u8)
+            .map(|c| YearDuoCycle {
+                cycle: c.clone(),
+                achieved: c.priorities().iter().filter(|p| p.achieved).count() as u8,
+                review: (data.duo_cycle_reviews.iter())
+                    .find(|review| review.cycle() == c.id())
+                    .cloned(),
             })
             .collect();
-        duo_cycles.sort_by_key(|(c, _)| c.start());
+        duo_cycles.sort_by_key(|of_year| of_year.cycle.start());
         let weekly_reviews_completed = data
             .weekly_reviews
             .iter()
@@ -250,13 +277,17 @@ impl YearRollup {
                 let values: Vec<TrackedValue> = months.concat();
                 TrackerYear {
                     summary: TrackerSummary::of(tracker, &values),
-                    months: months.map(|values| tracker.average(&values)),
+                    months: months.map(|values| TrackerMonth {
+                        summary: TrackerSummary::of(tracker, &values),
+                        average: tracker.average(&values),
+                    }),
                 }
             })
             .collect();
         YearRollup {
             actions_completed: u32::try_from(actions_completed).unwrap_or(u32::MAX),
-            goals_completed,
+            goals_completed: ended(GoalStatus::Completed),
+            goals_dropped: ended(GoalStatus::Dropped),
             duo_cycles,
             weekly_reviews_completed: u32::try_from(weekly_reviews_completed).unwrap_or(u32::MAX),
             weeks: counted.len() as u32,

@@ -9,11 +9,12 @@ use common::{ServerProcess, TestDatabase, create_projects};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest,
-    CreateRoutineRequest, EditGoalRequest, EditRoutineRequest, GetAspirationDashboardRequest,
-    GetAspirationDashboardResponse, GoalStatus, ListFocusRequest, ListFocusResponse,
-    PlanRoutinesRequest, Priority, RescheduleActionRequest, Routine, RoutineStatus,
-    SetGoalStatusRequest, SetRoutineStatusRequest, Timing,
+    Action, Activity, AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest,
+    CreateRoutineRequest, DropRoutineRequest, EditGoalRequest, EditRoutineRequest,
+    GetAspirationDashboardRequest, GetAspirationDashboardResponse, GoalStatus,
+    ListAlignmentRequest, ListFocusRequest, ListFocusResponse, PlanRoutinesRequest, Priority,
+    RescheduleActionRequest, Routine, RoutineStatus, SetAspirationActivityRequest,
+    SetGoalStatusRequest, SetRoutineStatusRequest, TakeBackDropRequest, Timing,
 };
 use sqlx::{Connection, PgConnection};
 use tonic::Code;
@@ -70,7 +71,7 @@ async fn seed_goal(c: &mut Clients) -> (String, String) {
 fn create_request(goal_id: &str, title: &str) -> CreateRoutineRequest {
     CreateRoutineRequest {
         id: Uuid::now_v7().to_string(),
-        goal_id: goal_id.into(),
+        goal_id: Some(goal_id.into()),
         title: title.into(),
         weekdays: vec![],
         month_day: None,
@@ -549,6 +550,54 @@ async fn a_routine_puts_itself_on_the_list_once_on_each_of_its_days() {
     assert!(plan(&mut c, "2027-02-06").await.is_empty());
 }
 
+/// 12 January 2027 is a Tuesday, day 2.
+#[tokio::test]
+async fn a_routine_without_a_goal_comes_on_its_days_and_goes_with_its_actions() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (aspiration, goal) = seed_goal(&mut c).await;
+    let mut request = create_request(&goal, "Take the bins out");
+    (request.goal_id, request.weekdays) = (None, vec![2]);
+    let created = c.alignment.create_routine(request.clone()).await;
+    let bins = created.unwrap().into_inner().routine.unwrap();
+    assert_eq!(bins.goal_id, None);
+    let retried = c.alignment.create_routine(request.clone()).await;
+    assert_eq!(retried.unwrap().into_inner().routine, Some(bins.clone()));
+    request.goal_id = Some(goal);
+    let other = c.alignment.create_routine(request).await.unwrap_err();
+    assert_eq!(other.code(), Code::AlreadyExists);
+
+    let planned = plan(&mut c, TOMORROW).await;
+    let dates = planned.iter().map(|a| (&*a.title, &*a.do_date));
+    assert_eq!(dates.collect::<Vec<_>>(), [("Take the bins out", TOMORROW)]);
+    assert_eq!(planned[0].routine_id.as_ref(), Some(&bins.id));
+    assert!(plan(&mut c, TOMORROW).await.is_empty(), "once");
+    set_status(&mut c, &bins.id, RoutineStatus::Paused).await;
+    assert!(plan(&mut c, "2027-01-19").await.is_empty());
+
+    let request = DropRoutineRequest {
+        routine_id: bins.id.clone(),
+        today: "2027-01-19".into(),
+    };
+    let reply = c.alignment.drop_routine(request).await.unwrap();
+    let dropped = reply.into_inner().dropped.unwrap();
+    assert_eq!(dropped.actions[0].action_id, planned[0].id);
+    let request = TakeBackDropRequest {
+        dropped: Some(dropped),
+    };
+    c.alignment.take_back_drop(request).await.unwrap();
+    let request = ListAlignmentRequest {};
+    let all = c.alignment.list_alignment(request).await.unwrap();
+    let back = &all.into_inner().routines[0];
+    assert_eq!(
+        (back.status(), &back.goal_id),
+        (RoutineStatus::Paused, &None)
+    );
+    let view = dashboard(&mut c, &aspiration).await;
+    assert!(view.goals[0].routines.is_empty(), "{view:?}");
+}
+
 #[tokio::test]
 async fn a_day_that_is_not_in_the_week_is_refused() {
     let db = TestDatabase::create().await;
@@ -712,4 +761,52 @@ async fn a_goal_activated_by_hand_has_no_start_left() {
     );
     let refused = c.alignment.edit_goal(planned).await.unwrap_err();
     assert_eq!(refused.code(), Code::FailedPrecondition);
+}
+
+#[tokio::test]
+async fn an_inactive_life_aspiration_keeps_its_goals_and_stops_their_routines() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (health, goal) = seed_goal(&mut c).await;
+    activate_goal(&mut c, &goal).await;
+    let mut run = create_request(&goal, "Morning run");
+    run.weekdays = (1..=7).collect();
+    c.alignment.create_routine(run).await.unwrap();
+    assert_eq!(plan(&mut c, TODAY).await.len(), 1);
+    let was = dashboard(&mut c, &health).await;
+    let mut alignment = c.alignment.clone();
+    let mut set = async |id: &str, activity: Activity| {
+        let request = SetAspirationActivityRequest {
+            aspiration_id: id.into(),
+            activity: activity.into(),
+        };
+        let reply = alignment.set_aspiration_activity(request).await;
+        reply.map(|reply| {
+            let reply = reply.into_inner();
+            (reply.aspiration.unwrap().activity(), reply.changed)
+        })
+    };
+
+    let inactive = Activity::Inactive;
+    assert_eq!(set(&health, inactive).await.unwrap(), (inactive, true));
+    assert_eq!(set(&health, inactive).await.unwrap(), (inactive, false));
+
+    assert!(plan(&mut c, TOMORROW).await.is_empty());
+    assert_eq!(list(&mut c, TOMORROW).await.open.len(), 1, "today's stays");
+    let mut now = dashboard(&mut c, &health).await;
+    assert_eq!(now.aspiration.as_ref().unwrap().activity(), inactive);
+    now.aspiration = was.aspiration.clone();
+    assert_eq!(now, was, "nothing under it changed");
+
+    assert_eq!(
+        set(&health, Activity::Active).await.unwrap(),
+        (Activity::Active, true)
+    );
+    assert_eq!(plan(&mut c, TOMORROW).await.len(), 1);
+
+    let unknown = set(&Uuid::now_v7().to_string(), inactive).await;
+    assert_eq!(unknown.unwrap_err().code(), Code::NotFound);
+    let unspecified = set(&health, Activity::Unspecified).await;
+    assert_eq!(unspecified.unwrap_err().code(), Code::InvalidArgument);
 }

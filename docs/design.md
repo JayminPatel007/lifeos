@@ -146,7 +146,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 - Use sentence case everywhere. No all caps, no italics.
 - A count follows its heading after an 8 point gap, in weight 400 and `text_3`: "Backlog 2".
 - Cut a long title with "…" and show the full title on hover. Never shrink text to fit.
-- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", "next Thursday", or `2027-05-01`, and show the date in words under the field as it is typed. [dates.md](dates.md) says how each is read. A day that its month does not have gets an error, "February has no 31st." The dates of interactions take `YYYY-MM-DD`.
+- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", "next Thursday", "in 3 weeks", or `2027-05-01`, and show the date in words under the field as it is typed. [dates.md](dates.md) says how each is read. A day that its month does not have gets an error, "February has no 31st." The dates of interactions take `YYYY-MM-DD`.
 
 ## 4. Spacing, shape, and motion
 
@@ -192,6 +192,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 | Link | link | `e2e2` |
 | Error, offline | warning | `e4e0` |
 | Changed elsewhere | info | `e2ce` |
+| Guiding Principles (icon only) | compass | `e1c8` |
 | Archived | archive | `e00c` |
 
 Icons are 16 in rows and 12 to 13 in chips and buttons.
@@ -342,7 +343,7 @@ A text area has 10 of vertical padding and a line height of 20. A date field is 
 
 An error lasts as long as what it is about. When the text changes, the error goes, or follows the text if the app can tell that it is still wrong. A form that closes takes its error with it. Something that may be a mistake and is still allowed is said in `attention` under the field, with no outline.
 
-The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. A Person that it is about has the same tag. A day and a time that the title ends with show in a tag too, with a clock, such as "Fri 29 Jan, 15:30", as soon as they can be read. That is when the Action will be, and they are not in its title. A click keeps the words in the title. [dates.md](dates.md#in-a-new-action) says which words are read. An Action that goes to another day than the open one says "Added to Mon 1 Feb" with **Undo**. An error is at its right, and the field gives it room.
+The New Action field is 36 high and takes the free width of the header. Inside it, at the right, are the priority and the project as two small selects. When the Action is for a NeuroBit, its name is before them as a 24 high tag, up to 190 wide, with an ×. A click leaves the NeuroBit out. A Person that it is about has the same tag. A day and a time that the title ends with show in a tag too, with a clock, such as "Fri 29 Jan, 15:30", as soon as they can be read. That is when the Action will be, and they are not in its title. "by" and a day at the very end is its deadline, and is last in the same tag: "Fri 29 Jan, 15:30, by Sun 31 Jan". That tag is up to 280 wide. A click keeps all the words in the title. For a title that repeats, such as "Water the plants every Sunday", the tag is **Make it a Routine**, with the repeat icon and no ×. A time in such a title has its own tag beside it, because Return adds the Action at that time. **Make it a Routine** opens New Routine with the title and the days filled in and no Goal. When the Routine is there, New Action is empty with the cursor in it, and "Routine added, Sun" says so. **Cancel** leaves the text as it was, and Return adds a plain Action. [dates.md](dates.md#in-a-new-action) says which words are read. An Action that goes to another day than the open one says "Added to Mon 1 Feb" with **Undo**. An error is at its right, and the field gives it room.
 
 ### Checkbox
 
@@ -399,7 +400,9 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 
 ### Goal card
 
-362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and the seven days of the week. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done, 1 waiting". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned". With nothing today, it says what waits, as "Nothing today, 1 waiting", or when something was last done: "Nothing today, last done Wed" in this week, and "Nothing done since 12 Sep" before it.
+362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and the seven days of the week. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done, 1 waiting". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned". With nothing today and something planned later this week, it says when: "Nothing today, next on Sat". Otherwise it says what waits, as "Nothing today, 1 waiting", or when something was last done: "Nothing today, last done Wed" in this week, and "Nothing done since 12 Sep" before it.
+
+This week is Monday to Sunday of the open day, the seven days at the right of the card. So a Sunday has nothing later, and what is planned for Monday does not count, as in Week. A coming day looks at the rest of its own week in the same way, "Nothing this day, next on Sat". A past day is a record, and does not look ahead. What a Routine will bring counts as planned, and so does an Action that waits for someone else and has a Do Date then.
 
 The days to target count from the open day, not from today. Once the target has passed they read "3 days late", in `attention`.
 
@@ -411,7 +414,7 @@ An Active Project of the Goal that is due within a week, or was due, has a line 
 |---|---|
 | Rest | As above |
 | Hot | An Action of this Goal is selected. The outline is the full hue |
-| Dry | No Action serves it on this day. No fill, dashed `attention` outline, status in `attention`. On today and a coming day, the button of its next step is at the end of the first line, 20 high, in short words such as **Add** |
+| Dry | No Action serves it on this day, and none is planned later in its week. No fill, dashed `attention` outline, status in `attention`. On today and a coming day, the button of its next step is at the end of the first line, 20 high, in short words such as **Add** |
 | No active Goal | 52 high, dry style, with the aspiration's name and **Add a Goal**. When it has a Goal that is not started, the status is "Not started: Host twelve dinners" and the button is **Activate**. With a start, it is "Starts 1 Mar: Host twelve dinners", and that Goal comes before one without. Week, Year, and the lists of gaps do the same |
 
 The seven days are Monday to Sunday, each a square of 14 with a radius of 3, 3 apart, under the first letter of its name. The open day has a 1.5 point `text` ring, and its letter is `text` at weight 700. Each kind of day has its own shape, so that none is told by its color alone. On hover, and for a screen reader, the days are in words: "Mon 2 done, Thu planned".
@@ -430,6 +433,7 @@ The seven days are Monday to Sunday, each a square of 14 with a radius of 3, 3 a
 |---|---|
 | Today, open | `chip` fill |
 | Success Action | Starts with a star |
+| Waiting | The hourglass before the title, after a star |
 | Planned, after today | `bg` fill, 1.5 point outline in the hue |
 | Overdue, in today's column | `bg` fill, 1.5 point `attention` outline and text. Two or more in a row share one chip, "3 overdue", which opens Day |
 | Done | A 14 point square in the hue, no text. Its title shows on hover |
@@ -465,7 +469,7 @@ A menu opens under its button, and above it when it would leave the window. With
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
-| An Action left the list, a Goal or Project was dropped, or a DuoCycle was removed | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
+| An Action left the list, a Goal, Project, or Routine was dropped, a Life Aspiration was made inactive or active, or a DuoCycle was removed | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", "Dropped, with 1 Project and 3 Actions", "Inactive, and 2 Routines stop with it", or "Active again", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -492,7 +496,7 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 
 The picture is from before **Today** came above **Backlog**.
 
-**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January", which opens **Go to** below. On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
+**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January", which opens **Go to** below. On today, a compass follows, an icon button that opens the Guiding Principles (section 9.5), because the morning starts here. On any other day, **Back to today** is in its place. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
 
 **Go to.** The title of Day and of Week has a caret, and opens a panel 300 wide with a date field, where the cursor starts. In Day it goes to that day, and in Week to its week. The field is mostly for looking back. So "18 July" is the last one that there was, and the next one is under it, each in full: "Saturday, 18 July 2026", "Sunday, 18 July 2027". A click opens either, and Return the first. `docs/dates.md` says how each text is read. What is not a date says so on Return, as in **Move to**.
 
@@ -505,9 +509,9 @@ The picture is from before **Today** came above **Backlog**.
 5. **Completed**. Done today without a star.
 6. **Dropped**. Dropped today. Neither what waits nor what was dropped has a curve, and "6 of 13 serve a Goal" and the Goal cards leave them out. A Goal card only says how many wait.
 
-Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. A section with nothing in it is not shown.
+Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. Under **Today a success if**, those with a time come first, by time, and the others follow in this order. It has three rows at most, so they read as the plan of the day, and a time moves an Action up. The success Actions at the top of a day in Week and in the **Today** widget of Raycast have the same order. A section with nothing in it is not shown.
 
-**Goal cards, x 790 to 1152.** One per active Goal. Goals with Actions on this day come first, most open Actions first. Dry Goals follow. Then one short card per Life Aspiration with no active Goal. The list and the cards scroll together.
+**Goal cards, x 790 to 1152.** One per active Goal. Goals with Actions on this day come first, most open Actions first. The others follow, by target, dry or not. Then one short card per Life Aspiration with no active Goal. The list and the cards scroll together.
 
 **Curves, x 650 to 790.** From each linked Action's dot to its Goal card. Unlinked Actions have a `none` dot and no curve.
 
@@ -569,7 +573,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 - **Priority:** a select of all eight. It is beside **Project**, so that the menu keeps its height.
 - **Coming Routines:** on a day after today, a Routine that comes on that day has a row with the repeat icon in the star's place. It can be selected and not changed. It becomes an Action when its day begins.
 - **Missed Routines:** once a Routine with days has come again, the Action it left open on an earlier day is no longer in the Backlog. One that comes every month stays there until the next month has brought it again. A day of the week on which LifeOS was not opened brings nothing, also not later, so that missed days do not pile up. A day of the month does, because it is often a bill: when LifeOS is next opened, the last such day that passed brings its Action, in the Backlog with its own date. Days from before the Routine was made, or while it was paused or its Goal was not active, bring nothing.
-- **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. For an Action that came from a Routine, it is plain text with the Routine's name.
+- **Project:** a select of "No project" and the active Projects under their Goals. New Action has the same one. While no Project is active, the list says "A Project links an Action to a Goal", and under each Goal that is active or not started it has **Add a Project**, after **Activate Find a pool** for each planned one. The new Project is active at once and is chosen, because an Action waits for it. Without such a Goal, **Add a Goal** is there for each active Life Aspiration, and without one of those **Add a Life Aspiration** opens the Overview. What is typed in New Action stays through all of this. For an Action that came from a Routine, it is plain text with the Routine's name.
 - **Topics:** the picker, with "1 of 5". Each click saves.
 - **Choose a Person** sets the one that the Action is about, by name, or "No Person". It is a row like the one for the NeuroBit, and is there once you have a Person.
 - **Mark waiting** says that the next move is someone else's, since today, and puts the Action under **Waiting**. With a Person it reads **Mark waiting on Priya Nair**. There is no field for whom, because the Person of the Action says it. "Waiting on Priya Nair" with **Undo ⌘Z** shows for five seconds. On one that waits, it reads **Stop waiting**. A done Action does not have it.
@@ -580,7 +584,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 **Log interaction.** When an Action about a Person is completed, "Done" shows for five seconds with **Log interaction** and **Undo ⌘Z**. The first opens the Person with the title as what you talked about, ready to change, and the day it was done. It adds nothing until you press Return there, because not every Action about someone is a talk with them. What was already typed there stays.
 
-**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, the drop of a Goal or a Project (section 9.6), and the removal of a DuoCycle (section 9.3). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and what **Move all…** there moved, and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
+**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, the drop of a Goal, a Project, or a Routine, and the change of a Life Aspiration to inactive or active (section 9.6), and the removal of a DuoCycle (section 9.3). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and what **Move all…** there moved, and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
 
 **End of day panel.** 660 wide, above the footer at the right, for today and past days. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
@@ -600,16 +604,16 @@ Under the reflection, "7 still open" says what the day leaves, with **Move all�
 
 - The Goal's line runs at the height of the first chip. It is solid up to the last day with an Action and dotted after.
 - Past days show done and not-done squares. Today and later days show chips.
-- An Action that waits is a chip on its Do Date like any other, but it is neither overdue nor not done after it.
+- An Action that waits is a chip on its Do Date with the hourglass before its title, so that there is time to ask again. Its hover text and its name for VoiceOver say "waiting on Priya Nair since 20 Jan", or "waiting since 20 Jan" when it is about no one. After its Do Date it is neither overdue nor not done.
 - Overdue Actions sit first in today's column. Today's finished ones are squares below the chips.
 - Upkeep shows at most 3 chips, then "2 more", which opens Day.
 - The status reads "7 done", "2 planned" when nothing is done yet, or "1 done, nothing planned" or "Nothing planned" in `attention`. A row with only overdue Actions has none, and neither has a past week with nothing done.
 
 **Trackers.** Under the Goals, one 23 high row each. The gutter has the name and the week's average or count. Number shows a bar of the value against the week's largest and the figure. Scale shows five dots, and Yes/No a check and "Yes", or "No". A day with no value is blank, and shows "Add" on hover. Clicking a day's cell opens that day, where the value can be set. An average or count of no values is left out. Archived Trackers with values this week show too, with "archived" after the name.
 
-**Footer, 74 high.** "Weekly review", the week it is of, and "2 of 5", without the count while no step is checked. Then the five steps, **Open review** with "3 reflections" under it when there are some, and **Complete**. Under steps 2 and 3, "1 to fix" is underlined in `attention` and opens the list of those aspirations or Projects (section 9.3). Under step 5, "2 to plan" counts the active Goals with nothing planned in the week after the one of the review, and opens that week, where their rows say so. In the drawer it reads "2 Goals with nothing planned". Once they all have something, "Open it", or "Open 1–7 February", leads there. It does not check the step, because planning is done over there. Once that week is over, there is no link. A week that has not begun has no review of its own, so there the footer and the drawer stay on this week's, where **Plan next week** is a step.
+**Footer, 74 high.** "Weekly review", the week it is of, and "2 of 5", without the count while no step is checked. Then the five steps, **Open review** with what there is to read in it under the button, "Notes, 3 reflections", "Notes", or nothing, and **Complete**. Under steps 2 and 3, "1 to fix" is underlined in `attention` and opens the list of those aspirations or Projects (section 9.3). They are missing now, so a week that is over has neither count, here and in the drawer: from its end when its review is complete, and otherwise one week later, as with the link of step 5. Under step 5, "2 to plan" counts the active Goals with nothing planned in the week after the one of the review, and opens that week, where their rows say so. In the drawer it reads "2 Goals with nothing planned". Once they all have something, "Open it", or "Open 1–7 February", leads there. It does not check the step, because planning is done over there. Once that week is over, there is no link. A week that has not begun has no review of its own, so there the footer and the drawer stay on this week's, where **Plan next week** is a step.
 
-**The next Action of a Project, in the review.** In the list of step 3, **Add an Action** opens a line for it in place of the row, with a title and a Do Date, so that the review goes on. The day starts as the first of the open week, or today, and reads as in every form. A day or a time in the title counts, as in New Action. Return or **Add** adds it, and "“Compare three races” is added to Monday, 1 February." stays under the list. What is typed is kept when the list closes. Everywhere else that button opens Day.
+**The next Action of a Project, in the review.** In the list of step 3, **Add an Action** opens a line for it in place of the row, with a title and a Do Date, so that the review goes on. The day starts as the first of the open week, or today, and reads as in every form. A day, a time, or a deadline in the title counts, as in New Action. Return or **Add** adds it, and "“Compare three races” is added to Monday, 1 February." stays under the list. What is typed is kept when the list closes. Everywhere else that button opens Day.
 
 **Weekly review drawer.** Opens from **Open review**. It has the steps, with "1 Project with no next Action" in full, and beside it "1 Routine that is not done" when there is one, what was done, the week's reflections, and the notes, which take the height left over. "What you did, 19" lists the Actions of the week under their Goals, and Upkeep last. What was done on several days, such as what a Routine brings, is one line with "Mon, Wed" at the right, or "5 days" for more than three. The notes save on leaving the field, the drawer, or the week. "Not saved yet" and "Saved" are at the right of their heading.
 
@@ -637,7 +641,7 @@ In each lane:
 - At the right, "Nothing planned after 5 Feb", or "Nothing planned". With something planned after the DuoCycle, "Nothing from 5 Feb to 9 Mar" or "Nothing before 9 Mar". A Goal with an Active Routine that has days gets neither, because the Routine keeps coming.
 - Below the line, each Project target inside the DuoCycle, with its status if it is not active.
 
-**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, active Routines that come on no day and were not done for four weeks, and Life Aspirations with no active Goal. A Routine counts from four weeks after it was made, and not while an Action of it is open. Under a Goal with nothing planned it is left out, because the Goal's own row leads on. Each has one button that fixes it: **Add an Action** for a Project, the next step for a Goal (section 9.1), **Set days** for a Routine, and **Add a Goal** or **Activate** for a Life Aspiration. The counts in Week, the tabs, and the Overview open this same list, with only what they count. Show three, earliest target first and the Routines after them, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form, and **Plan another**, which plans one after the last there is. All of them are in Year (section 9.4).
+**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, active Routines that come on no day and were not done for four weeks, and Life Aspirations with no active Goal. Nothing under an inactive Life Aspiration is in it, and a priority or Goal there has no amber words. A Routine counts from four weeks after it was made, and not while an Action of it is open. Under a Goal with nothing planned it is left out, because the Goal's own row leads on. One without a Goal is never in it, because no Goal misses it, and its row in Overview says when it was last done. Each has one button that fixes it: **Add an Action** for a Project, the next step for a Goal (section 9.1), **Set days** for a Routine, and **Add a Goal** or **Activate** for a Life Aspiration. The counts in Week, the tabs, and the Overview open this same list, with only what they count. Show three, earliest target first and the Routines after them, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form, and **Plan another**, which plans one after the last there is. All of them are in Year (section 9.4).
 
 **No DuoCycle.**
 
@@ -645,7 +649,9 @@ In each lane:
 
 If one is saved and has not begun, the title is "Your DuoCycle starts on Monday, 1 March", and the sentence lists its priorities, with **Edit** and **Plan another** under it.
 
-**A DuoCycle that is over.** A menu of 400 with its days, "1 of 3 achieved", and every priority with its Goal and "Achieved" or "Not achieved", so that a plan can be held against what became of it. Earlier and later buttons at the right go through all that are over. The checkboxes work, because something can turn out achieved a week later. A Goal opens its page. It opens from **Last DuoCycle**, from Year, and from the annual review.
+**A DuoCycle that is over.** A menu of 400 with its days, "1 of 3 achieved", and every priority with its Goal and "Achieved" or "Not achieved", so that a plan can be held against what became of it. Earlier and later buttons at the right go through all that are over. The checkboxes work, because something can turn out achieved a week later. A Goal opens its page. It opens from **Last DuoCycle**, from Year, from the annual review, and from a search.
+
+**Its review.** Under the priorities, below a line, is "Review" with **Complete**, over one field of four lines that grows with the text up to 10,000 characters and asks "What worked in these weeks, and what will you do differently?". A complete one says "Complete", is read-only, and has **Reopen**. Text saves on leaving the field, on going to the DuoCycle before or after, and on closing the menu, with "Not saved yet" and "Saved" beside the button. It is only there once the DuoCycle is over, because until then the priorities can still turn out either way, and it does not bring together the notes of the weekly reviews, which are a press away in Week. Nothing reminds you of one that is not written.
 
 **DuoCycle form.** 680 wide. A start date, and three priorities with an optional Goal each. The second and third are optional. The Goals to pick from are the active ones, then the ones that are not started, with "Not started" at the right, because the next eight weeks can be the reason to begin one.
 
@@ -676,7 +682,7 @@ Until its first day, a DuoCycle can move to another Monday, and its form has **R
 - **A Goal not started** is a dashed outline, from its start when it has one.
 - **A completed Goal** is a check at its target date, because the app keeps no completion date.
 - **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long. Otherwise it is 10 to the right of its mark, or 10 to the left where there is no room on the right. Outside a ribbon it covers no mark and does not cross today's line: early in the year, where neither side has room, the label of a completed Goal starts 12 past that line. A label too long for every place loses the end of what follows the title, down to 80, and then the end of the title.
-- **Dropped Goals** are not shown.
+- **Dropped Goals** are not shown, because Year is about where each Life Aspiration lands. The annual review lists them.
 
 **Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun (left out when none has), weekly reviews complete, Notables, and **Open** for the annual review. The reviews are out of the year's weeks. In the year that LifeOS was first used, they are out of the weeks from the first one with anything in it, "28 of 40 weekly reviews, since 30 Mar", so that the weeks before do not look missed. A year before that has no such count. Clicking Notables opens Remembrance for that year.
 
@@ -684,7 +690,7 @@ Until its first day, a DuoCycle can move to another Monday, and its form has **R
 
 ![Annual review](design/annual.png)
 
-The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only. Without one, **Set a focus for 2027** is there too, unless the year is over. If the review that it opens is complete, a line over the field says to reopen it. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, DuoCycles, Notables by kind, and Trackers. A DuoCycle opens as in Year. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A complete review is read-only, with **Reopen**.
+The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only. Without one, **Set a focus for 2027** is there too, unless the year is over. If the review that it opens is complete, a line over the field says to reopen it. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, "Goals dropped 1" in `text_2` with the ones you let go that year and only when there are some, DuoCycles with the review of each under it in `text_2`, Notables by kind, and Trackers. A DuoCycle opens as in Year. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A bar says on hover and for VoiceOver what it stands for: "March, 1 of 2 days", "March, 7.0 h, average of 25 days", or "March, 3.3 of 5, average of 25 days". One from fewer than 7 days with a value is paler, `text_3` at 70%, because one good day can make it the tallest. A complete review is read-only, with **Reopen**.
 
 ### 9.5 Alignment Zone: Overview
 
@@ -693,11 +699,14 @@ The left column has Highlights, Lessons, and Next year's focus. Above them, "Foc
 The first tab. It has no time strip.
 
 - **Purpose** at 26, at most 900 wide. **Edit** opens it.
-- **Pillars** in one line, 30 high, as plain text at weight 600, because they cannot be pressed. **Edit** opens them with the Purpose.
+- **Pillars** in one line, 30 high, as plain text at weight 600, because they cannot be pressed. **Edit** opens them with the Purpose. **Guiding Principles** after them opens the page below, and is there without a Pillar too.
 - **Life Aspirations**, 58 high each: title, why it matters, active Goals, and "2 to fix", "Nothing left out", or "Inactive". "2 to fix" is the count on its tab, and opens the list of them. An active one with no active Goal has that to fix, so "Inactive" is only for one that you made inactive.
 - **New Life Aspiration**, with a title and why it matters. Enter creates it.
+- **Upkeep**, with "Routines that serve no Goal, such as “Take the bins out” every Tuesday." under its heading. It is here because no Life Aspiration has these Routines, and their Actions are in the Upkeep row of Week. Each has a row of 58: the repeat icon, the title, its days, when it was last done, then what it does today or **Add today**, as in the tree (section 9.6), and **Edit**, **Pause** or **Resume**, and **Drop**. Dropped ones are last. **New Routine** under them opens the form with no Goal chosen. **Undo ⌘Z** of a drop is here too. The section is also there with no Life Aspiration, because a chore needs none.
 
 **Editing Purpose and Pillars.** A 560 wide dialog titled "Purpose and Pillars". A three-line text area for the Purpose, then one field per Pillar with an × at its right, and **Add Pillar**, which is hidden at six. The hint is "Two to six work best." Buttons are **Cancel** and **Save**. Errors go under the Pillar: "A Pillar is required", "Already a Pillar", "Longer than 60 characters".
+
+**Guiding Principles.** A page of its own, with no time strip and no tabs. Its header is 54 high, with a back button, the title, and **Edit** at the right. The back button leads to Day when Day opened the page, and to Overview otherwise. A look from Day does not change where **Alignment Zone** leads next. The text is set for reading: 16, with 7 between the lines, at most 660 wide, in the middle. It is plain text that keeps its line breaks and paragraphs, and it can be selected. **Edit** opens a 720 wide dialog with one text area of 16 to 22 lines, which then scrolls. Nothing reminds you to read it. When someone else changed the page, **Save** says so and keeps what was typed. Empty, it asks "What do you live by?", with **Write your Guiding Principles**.
 
 **Empty.** "What is your life for?" in place of the Purpose, with **Write your Purpose**. With no aspirations: "Your Goals go under Life Aspirations, so start with one.", and a sentence that says what each of the two is.
 
@@ -705,7 +714,7 @@ The first tab. It has no time strip.
 
 ![A Life Aspiration](design/aspiration.png)
 
-**Tabs, 48 high.** Overview, one tab per aspiration, and why it matters at the right.
+**Tabs, 48 high.** Overview, one tab per aspiration, and why it matters at the right. The tab of an inactive one has its title in `text_3` and no count, and says "Inactive" when it is the current one.
 
 **Tree.** Goals at x 0 to 196, and Projects then Routines at x 234 to 438. Rows are 38 high, with 10 between Goals. Order Goals as Active, Not started, Completed, Dropped, then by target. Not active, completed, and dropped ones are quiet. An active Goal with nothing planned has the dry look of its card, a dashed `attention` outline and no fill, and says "Nothing planned".
 
@@ -717,11 +726,15 @@ The first tab. It has no time strip.
 | Active Project without | Dotted `attention` line, "No next Action", and **Add one** |
 | Active Routine | A dot for each day it is on until the end of the DuoCycle, and **Add today**. Once added, "Added for today" in `done`. When it has coming days, the dots run 13 above the middle of the row and the words are under them, so that no day is covered |
 | Active Routine of a Goal that is not active | Quiet, like a paused one, and with no **Add today**. "Starts with the Goal" before the Goal is active, and "Stopped with the Goal" after. "Starts 1 Mar" when the day is known, by the later start of the two |
+| Active Routine of an active Goal, when the Life Aspiration is inactive | The same, with "Stopped with the Life Aspiration" |
 | Planned, On hold, or Paused | Dotted line and its status in `text_3` |
-| Completed or Dropped | Its status in `text_3`, no line. After the other Projects, completed ones first |
+| Completed or Dropped Project | Its status in `text_3`, no line. After the other Projects, completed ones first |
+| Dropped Routine | "Dropped" in `text_3`, no line to the target, because it does not come back. After the other Routines |
 | Goal | A 3 point tick across all its rows at the target, with the date |
 
 **Add one** opens Day on today with the New Action field focused and the Project already chosen.
+
+**Make inactive** is under the last row of the tree, because the footer is about one row of it. It asks nothing, and "Inactive, and 2 Routines stop with it" has **Undo ⌘Z**, here and in Day when you go there next. An inactive Life Aspiration asks for nothing: it has no count on its tab, no `attention` on this screen, no cards in Day, and nothing in Week, DuoCycle, Year, and the reviews. Its Goals, Projects, and Routines keep their status, and the tree shows them as before. The Actions that are on a day already stay there. In place of **Make inactive** is then **Make active**, with "It asks for nothing until then."
 
 **Footer, 58 high.** The selected Goal, Project, or Routine, in two lines of 18. The first has its title, kind, status, and target. The second, in `text_2`, says how it is going: "Last done Tue 26 Jan, Open a savings account", or "Nothing done yet". A Routine also has "Done 9 times in the last 4 weeks", the 28 days that end today, so that "Last done today" does not pass for every day. It counts, and is no streak to protect: a missed day takes nothing away. With none in those weeks it is left out, because the last day says so. A Goal that names a Tracker has its measure before that, in the words of its card. At the right are its actions.
 
@@ -734,8 +747,9 @@ The first tab. It has no time strip.
 | Project | Active | Edit, Hold, Complete, Drop |
 | Project | On hold | Edit, Activate, Drop |
 | Project | Completed or Dropped | Edit, Activate |
-| Routine | Active | Edit, Pause |
-| Routine | Paused | Edit, Resume |
+| Routine | Active | Edit, Pause, Drop |
+| Routine | Paused | Edit, Resume, Drop |
+| Routine | Dropped | Edit, Resume |
 
 **Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Project has **Actions**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put notable and Topics behind a ⋯ button.
 
@@ -743,9 +757,9 @@ The first tab. It has no time strip.
 
 **A start.** The forms of a Goal and of a Routine have an optional **Starts** under the target and the days. Beside the empty field of a Goal, **After this DuoCycle** fills in the day after this DuoCycle, or **With the next DuoCycle** the first day of the next one once it is planned. The Goal becomes active by itself, with no question on the day, because you already decided, and because LifeOS may be closed then. Until that day the Goal and its Routines say "Starts 1 Mar", and what the Routines will bring shows from there on. A Goal that has begun has no **Starts** in its form.
 
-**Dropping a Goal or a Project.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. Either takes along what is unfinished under it, so that nothing asks for work on what you let go. For a Project, that is its open Actions, also those of the Backlog. For a Goal, it is its Projects that are planned, active, or on hold, and the open Actions of all its Projects and Routines. A Routine keeps its status, and says "Stopped with the Goal". "Dropped, with 1 Project and 3 Actions" says what went, and the day lists the Actions under Dropped. The missed Actions of a Routine that has come again since are dropped too. The count and the day leave them out, because no list had them (section 9.1). One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts the one Goal or Project, and brings back nothing that went with it.
+**Dropping a Goal, a Project, or a Routine.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. Each takes along what is unfinished under it, so that nothing asks for work on what you let go. For a Project or a Routine, that is its open Actions, also those of the Backlog. For a Goal, it is its Projects that are planned, active, or on hold, and the open Actions of all its Projects and Routines. A Routine under a dropped Goal keeps its status, and says "Stopped with the Goal". One that you dropped before says "Dropped", also after the Goal is back. "Dropped, with 1 Project and 3 Actions" says what went, and the day lists the Actions under Dropped. The missed Actions of a Routine that has come again since are dropped too. The count and the day leave them out, because no list had them (section 9.1). One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts the one Goal or Project, **Resume** the one Routine, and neither brings back what went with it.
 
-**No Goals.** "No Goal serves this yet", "What would make “A home people visit” truer by the end of the year?", and **Add a Goal**.
+**No Goals.** "No Goal serves this yet", "What would make “A home people visit” truer by the end of the year?", **Add a Goal**, and **Make inactive**. When it is inactive: "This Life Aspiration is inactive", "“A home people visit” asks for nothing until you make it active.", **Add a Goal**, and **Make active**, which is then the primary one.
 
 ![No Goals](design/aspiration-empty.png)
 
@@ -757,7 +771,7 @@ The first tab. It has no time strip.
 |---|---|
 | New Goal | Title, Target, Topics (optional), Tracker (optional, a select of the active ones, not there while there are none). "3 to 12 months away works best." A Number Tracker brings a field **To reach** (optional) under it, for the number that its latest value counts toward. It takes a number that the Tracker takes. A target that has passed is allowed, and the line under it says so: "Saturday, 1 March 2025. That is in the past." While **Create** is off, the bottom left says what is missing: "Still needs a title and a target date." **Edit** opens the same form filled in, with a select for the Life Aspiration. A Goal that moves takes its Projects and Routines along |
 | New Project | Title, Target, with the same words about a past one. The Goal is named under the title. **Edit** opens the same form filled in. The Project stays under its Goal |
-| New Routine | Title, and the days it comes on: **Days of the week** or **Every month**. The first has seven toggles of 46 × 28. The second has the days 1 to 31 as the same toggles, seven in a row, of which one is on, and day 1 at first. The line under them says what a short month does: "every month on day 30, or its last day", and for 31 "every month on its last day". No day of the week is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is named under the title. **Edit** opens the same form filled in |
+| New Routine | Title, Goal, and the days it comes on: **Days of the week** or **Every month**. The first has seven toggles of 46 × 28. The second has the days 1 to 31 as the same toggles, seven in a row, of which one is on, and day 1 at first. The line under them says what a short month does: "every month on day 30, or its last day", and for 31 "every month on its last day". No day of the week is chosen at first: "Choose the days it comes on your list by itself. With none, you add it with “Add today”." The Goal is a select of "No Goal", the active Goals, and the ones not started, with the Goal it was opened for. With none: "Optional. Without one, it is under Upkeep, such as a chore." From **Make it a Routine** in New Action it opens with a title and days filled in, and closes without a question while they are unchanged, because the text is still there. **Edit** opens the same form filled in. The Goal of a Routine stays, so it is named above the title in place of the select |
 
 ### 9.7 Trackers
 
@@ -766,6 +780,8 @@ The first tab. It has no time strip.
 Opens from **Edit Trackers** in the End of day panel, and by clicking a Tracker's name in Week. The Cycles tab is current.
 
 **This DuoCycle**, "average of each week", comes first, a table with 32 high rows. It has one row per Tracker with a value in it, archived ones last, and one column for each of the eight weeks, under its Monday. This week is bold. A cell is the week's average with the decimal places of the Tracker, or its yes days, "3 of 5". A week with no value, and one to come, is empty. The unit is beside the name. With no DuoCycle it is **The last eight weeks**. Figures and no bars: the weeks of one Tracker are too close for bars to tell apart.
+
+**Earlier and later.** Once a DuoCycle is over, the heading has "Earlier DuoCycle" and "Later DuoCycle" at its right end, 26 square. One that is over is "DuoCycle of 7 Sep – 1 Nov" with all its weeks, or "Nothing recorded in these weeks." The last step forward is the present, and the button is then disabled, as is the other one at the first DuoCycle.
 
 Active Trackers are 48 high with up and down buttons, name, kind, unit, **Rename**, and **Archive**. Rename turns the name into a field with **Save** and **Cancel**. Archived ones follow with **Restore**.
 
@@ -877,14 +893,14 @@ For what you half remember. The build plan had left search out. There is no pict
 
 **One search.** The server searches, so the app, `lifeos search`, and Raycast find the same in the same order. It reads every text for each search. That takes about 8 ms over ten months of a crowded life and 50 ms over ten years, so there is no index to keep.
 
-**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles and notes of Actions of any day, interactions, reflections, the notes of weekly reviews, and the highlights, lessons, and focus of annual reviews. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them. The words "reflection" and "review" find only texts that have them.
+**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles and notes of Actions of any day, interactions, reflections, the notes of weekly reviews and of DuoCycle reviews, and the highlights, lessons, and focus of annual reviews. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them. The words "reflection" and "review" find only texts that have them.
 
 **What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. Those with every word in the title come first, then by kind:
 
 1. Topics, NeuroBits, and People, by title.
 2. Open Actions, the earliest Do Date first, then done and dropped ones, the latest first. The row says "Action, 29 Jan", "Action, waiting since 20 Jan", "Action, done 6 Jan", or "Action, dropped 6 Jan". It opens the day that lists the Action, with the Action selected. For one in the Backlog, or one that waits, that is today.
 3. Interactions, the latest first. The row has the Person's name and "Interaction, 28 Jan", and opens the Person.
-4. Reflections, weekly reviews, and annual reviews, the latest first. The row says "Reflection" and "17 Jan", "Weekly review" and "Week of 11 Jan", or "Annual review" and "2026". It opens the day with End of day open, the week with its review open, or the annual review.
+4. Reflections, weekly reviews, DuoCycle reviews, and annual reviews, the latest first. The row says "Reflection" and "17 Jan", "Weekly review" and "Week of 11 Jan", "DuoCycle review" and "From 7 Sep", or "Annual review" and "2026". It opens the day with End of day open, the week with its review open, DuoCycle with the menu of that one open, or the annual review.
 
 These are private texts, and `lifeos search` shows lines of them too. So the README leaves it out of what an AI agent may run without asking, and `--kind` keeps it to the kinds that are needed.
 
@@ -917,7 +933,7 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 | Space | Complete, reopen, or restore the selected Action, or press the focused button. With several selected, complete them |
 | Enter | Submit a form, or open the menu of the selected Action. With several selected, open **Move to…** |
 | Delete | Drop the selected Actions |
-| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal or Project, or the removal of a DuoCycle |
+| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal, Project, or Routine, the change of a Life Aspiration to inactive or active, or the removal of a DuoCycle |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
@@ -947,7 +963,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The next Actions of a Project, by title and date | Life Aspiration |
 | Every Action of one Project | Life Aspiration, when the list opens |
 | The number of things to fix per Life Aspiration | Tabs, Overview, DuoCycle |
-| Every Tracker over each week of the DuoCycle | Trackers |
+| Every Tracker over each week of the DuoCycle, or of one that is over | Trackers |
 | The active Goals of every Topic, in one read | Topics, NeuroBit panel |
 | Interactions of every Person in the last 84 days | People |
 | The last done Action of each Project and Routine, however long ago | Day (cards), Life Aspiration |
@@ -955,7 +971,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 | The name of every Person | Day (rows, Action menu, New Action) |
 
-An Action has one new stored text, its note, and two new stored days, since when it waits and its deadline. A Goal has one new stored number, the one to reach. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+An Action has one new stored text, its note, and two new stored days, since when it waits and its deadline. A Goal has one new stored number, the one to reach, and one new stored day, the one it was dropped on. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 
@@ -1006,7 +1022,7 @@ These were decided to complete this document. The owner has not reviewed them on
 
 - **Screens and forms drawn after the last review:** Alignment overview, Action menu, End of day panel, weekly review drawer, DuoCycle form, no DuoCycle, Trackers, annual review, New NeuroBit, New Goal, Mark notable, the empty, loading, failed, and offline states, and the two component boards.
 - **Additions to approved screens:** the ⋯ button on a selected Action, previous and next week and year, the Year header, **Open review** in the Week footer, the Overview tab, and a **New NeuroBit** button instead of a field.
-- **Described but never drawn:** the Purpose and Pillars, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
+- **Described but never drawn:** the Purpose and Pillars, Guiding Principles, Project, Routine, Topic, and Person dialogs, hues 5 to 8, weeks and years other than the current one, late targets, a saved DuoCycle that has not begun, and windows larger than 1200 × 780.
 - **Dark is the default theme.** The owner was asked twice and has not answered, so this is an assumption.
 - **Rules without a source:** the keyboard shortcuts, the steps and limits of zoom, the 960 × 600 minimum window and what gives way in it, the look of the seven days on a Goal card, that a disabled button is not a paler one, motion timings, three failed pings, five-second undo, what ⌘Z covers and where it ends, where a dropped Action shows, the order of Today and Backlog, that a past day keeps what is moved or done later, three-second "Saved", the next step of a Goal and the day it plans for, that a coming week keeps this week's review, the question before a form is discarded, when a Tracker number looks like a slip, that an Action keeps its NeuroBit when dropped, what search looks in and its order, and "show N, then more" limits.
 

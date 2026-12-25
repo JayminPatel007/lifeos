@@ -12,20 +12,24 @@ public final class AppStore {
         case focus = "Focus Zone", alignment = "Alignment Zone", cycles = "Cycles", knowledge = "Knowledge"
     }
     enum Place: Hashable {
-        case day(Day), week(Day), duoCycle, year(Int), annualReview(Int), trackers
+        case day(Day), week(Day), duoCycle, year(Int), annualReview(Int)
+        /// Over a DuoCycle that is over, or `nil` for the present.
+        case trackers(RecordID<DuoCycle>? = nil)
         case overview, aspiration(RecordID<LifeAspiration>)
+        /// From Day, the way back leads to Day.
+        case principles(isFromDay: Bool = false)
         case topics, topic(RecordID<Topic>), neuroBits, people, remembrance(Int)
 
         var zone: Zone {
             switch self {
             case .day: .focus
             case .week, .duoCycle, .year, .annualReview, .trackers: .cycles
-            case .overview, .aspiration: .alignment
+            case .overview, .aspiration, .principles: .alignment
             case .topics, .topic, .neuroBits, .people, .remembrance: .knowledge
             }
         }
     }
-    /// A Goal, Project, or Routine in the tree of a Life Aspiration.
+    /// A Goal, Project, or Routine, most often in the tree of a Life Aspiration.
     enum Node: Equatable {
         case goal(RecordID<Goal>), project(RecordID<Project>), routine(RecordID<Routine>)
         var uuid: UUID {
@@ -41,15 +45,17 @@ public final class AppStore {
     private struct TypedNumber { var text: String, error: String? }
     /// Typed text that only its own button or Return saves.
     struct KeptText { let name: String, value: Any, isTyped: Bool }
+    /// A record that holds what is typed until it is stored.
+    enum Writing: Hashable { case day(Day), week(Day), duoCycle(RecordID<DuoCycle>), annualReview(Int) }
     /// Text whose save can be refused.
-    enum TypedText: Equatable { case newAction, newTopic, form, kept(String), record(Place), action(RecordID<Action>) }
+    enum TypedText: Equatable { case newAction, newTopic, form, kept(String), record(Writing), action(RecordID<Action>) }
     struct Failure {
         let subject: UUID?, message: String
         /// The failure goes once this text changes.
         var text: TypedText?
     }
-    /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
-    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected, nextFocus }
+    /// What a key or a search asked for. It waits for the view that does it, which may not be on screen yet.
+    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected, nextFocus, pastDuoCycle(RecordID<DuoCycle>) }
     /// What ⌘Z takes back at once.
     private enum Step {
         struct Part {
@@ -67,6 +73,8 @@ public final class AppStore {
         case drop(Dropped, Node)
         /// A DuoCycle that was removed, all of it.
         case removal(DuoCycle)
+        /// A Life Aspiration as it was before it was made inactive or active.
+        case activity(LifeAspiration)
     }
     /// Says where something went that left its place.
     struct Notice {
@@ -101,6 +109,7 @@ public final class AppStore {
 
     private(set) var life: LifeData?
     private(set) var pillars: PillarsAndPurpose?
+    private(set) var principles: GuidingPrinciples?
     private(set) var completedReviews: Set<Day> = []
     private(set) var trackerWeeks: TrackerWeeks?
     private(set) var knowledge: KnowledgeData?
@@ -174,12 +183,13 @@ public final class AppStore {
         // A list of choices takes no keyboard, so there is none to give back.
         didSet {
             if panels.isEmpty, !oldValue.isEmpty, dialog == nil { newTopic = nil }
+            if panels.isEmpty, !cycleNotes.unsavedKeys.isEmpty { saveText(on: cycleNotes.unsavedKeys.map(Writing.duoCycle)) }
             guard let closed = oldValue.lazy.compactMap(\.action).first, !panels.contains(where: { $0.action == closed }) else { return }
             returnToList()
             Task { await saveTyped(in: closed) }
         }
     }
-    var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveText(on: [place]) } } }
+    var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveOpenText() } } }
     private(set) var isReviewOpen = false
     private(set) var keyRequest: KeyRequest?
 
@@ -194,7 +204,7 @@ public final class AppStore {
     private var keptTitle = ""
     /// What adding would make of the title.
     var writtenAction: WrittenAction { WrittenAction(draftTitle, keeping: keptTitle, today: today) }
-    /// Leaves the day and the time that were read in the title.
+    /// Leaves the day, the time, and the deadline that were read in the title.
     func keepTitle() { keptTitle = draftTitle }
     var draftPriority = Priority.p2 { didSet { newActionChanged() } }
     var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
@@ -202,6 +212,7 @@ public final class AppStore {
     var draftPerson: RecordID<Person>? { didSet { newActionChanged() } }
     private var reflections = Drafts<DailyEntry>()
     private var weeklyNotes = Drafts<WeeklyReview>()
+    private var cycleNotes = Drafts<DuoCycleReview>()
     private var annualTexts = Drafts<AnnualReview>()
     private var typedNumbers: [NumberKey: TypedNumber] = [:]
     private var actionDrafts: [RecordID<Action>: ActionDraft] = [:]
@@ -214,8 +225,8 @@ public final class AppStore {
     private(set) var isCompleting = false
     /// The server was away when text should have been saved.
     private var textWaitsForServer = false
-    /// Where text was saved a moment ago.
-    private var savedPlace: Place?
+    /// What was saved a moment ago.
+    private var savedText: Writing?
     private var savedSign: Task<Void, Never>?
     private(set) var unmarked: Notable?
 
@@ -238,7 +249,7 @@ public final class AppStore {
     var plan: DayPlan? { snapshot.map(DayPlan.init) }
     var week: WeekSnapshot? { if case .week(let monday) = place, weekSnapshot?.monday == monday { weekSnapshot } else { nil } }
     /// The week that the review in the footer looks back on.
-    var reviewed: WeekSnapshot? { if case .week(let monday) = textPlace, reviewSnapshot?.monday == monday { reviewSnapshot } else { nil } }
+    var reviewed: WeekSnapshot? { if case .week(let monday) = openText, reviewSnapshot?.monday == monday { reviewSnapshot } else { nil } }
     var year: YearSnapshot? {
         switch place {
         case .year(let year), .annualReview(let year): yearSnapshot?.review.year == year ? yearSnapshot : nil
@@ -249,10 +260,11 @@ public final class AppStore {
     func go(_ place: Place) {
         closeEverything()
         guard place != self.place else { return }
-        saveText(on: [textPlace])
+        saveOpenText()
         // Undo works where its effect can be seen.
         if case .day = place { notice = nil } else { forgetSteps() }
-        lastPlace[self.place.zone] = self.place
+        // A look at the principles from Day does not move the Alignment Zone from where it was left.
+        if self.place != .principles(isFromDay: true) { lastPlace[self.place.zone] = self.place }
         if case .week(let monday) = self.place { lastWeek = monday }
         self.place = place
         (selection, node, failure, conflict, loadFailure, unmarked, keyRequest) = (nil, nil, nil, nil, nil, nil, nil)
@@ -317,6 +329,18 @@ public final class AppStore {
         go(.day(dayToPlan))
         draftProject = project?.id
         keyRequest = .newAction
+    }
+    /// Goes on with the New Action that is being typed.
+    func linkNewAction(to project: RecordID<Project>?) {
+        draftProject = project
+        keyRequest = .newAction
+    }
+    /// An Action can only be for an active Project.
+    func activate(_ project: Project, then choose: (RecordID<Project>) -> Void) async {
+        let refusal = await change(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(.active, of: project.id)
+        }
+        if let refusal { refuse(refusal.message, typedIn: .newAction) } else { choose(project.id) }
     }
     /// Opens Day with an Action ready that puts `bit` to use. It starts with the name of `bit`, unless something is typed.
     func planAction(using bit: NeuroBit) {
@@ -408,6 +432,9 @@ public final class AppStore {
         case .weeklyReview(let monday):
             go(.week(monday))
             openReview()
+        case .duoCycleReview(let cycle, _):
+            go(.duoCycle)
+            keyRequest = .pastDuoCycle(cycle)
         case .annualReview(let year): go(.annualReview(year))
         }
     }
@@ -473,7 +500,7 @@ public final class AppStore {
     func openReview() { isReviewOpen = true }
     func closeReview() {
         isReviewOpen = false
-        saveText(on: [textPlace])
+        saveOpenText()
     }
     private func closeEverything() {
         if isReviewOpen { closeReview() }
@@ -532,7 +559,8 @@ public final class AppStore {
             try await repository.planRoutines(today: today)
             let life = try await repository.life(today: today, week: week)
             var day: DaySnapshot?, weekly: (open: WeekSnapshot, reviewed: WeekSnapshot)?, yearly: YearSnapshot?
-            var known: KnowledgeData?, purpose: PillarsAndPurpose?, reviews: Set<Day>?, weeks: TrackerWeeks?
+            var known: KnowledgeData?, purpose: PillarsAndPurpose?, page: GuidingPrinciples?
+            var reviews: Set<Day>?, weeks: TrackerWeeks?
             switch place {
             case .day(let date): day = try await repository.day(date, in: life)
             case .week(let monday):
@@ -542,19 +570,26 @@ public final class AppStore {
             case .year(let year), .annualReview(let year): yearly = try await repository.year(year, in: life)
             case .duoCycle: if let cycle = life.duoCycle { reviews = try await repository.completedReviews(in: cycle) }
             case .overview: purpose = try await repository.pillars()
+            case .principles: page = try await repository.guidingPrinciples()
             case .topics, .topic, .neuroBits, .people, .remembrance: known = try await repository.knowledge()
-            case .trackers: weeks = try await repository.trackerWeeks(TrackerWeeks.mondays(of: life.duoCycle, today: today))
+            case .trackers(let past):
+                let cycle = life.pastDuoCycles.first { $0.id == past } ?? life.duoCycle
+                weeks = try await repository.trackerWeeks(of: cycle, today: today)
             case .aspiration: break
             }
             // A newer load, or another screen, has taken over.
             guard mine == generation else { return }
             self.life = life
+            for review in life.duoCycleReviews.values {
+                if takingTheirs { cycleNotes.accept(review) } else { cycleNotes.refresh(review) }
+            }
             remind(of: life)
             if let day { show(day, takingTheirs) }
             if let weekly { show(weekly.open, reviewed: weekly.reviewed, takingTheirs) }
             if let yearly { show(yearly, takingTheirs) }
             if let known { show(known) }
             if let purpose { pillars = purpose }
+            if let page { principles = page }
             if let reviews { completedReviews = reviews }
             if let weeks { trackerWeeks = weeks }
             (isUnreachable, loadFailure, failedPings) = (false, nil, 0)
@@ -592,7 +627,7 @@ public final class AppStore {
         let now = clock()
         if now != today {
             let wasToday = place == .day(today)
-            saveText(on: [textPlace])
+            saveOpenText()
             (today, lastWeek) = (now, nil)
             if wasToday { place = .day(now) }
             await load()
@@ -604,7 +639,7 @@ public final class AppStore {
             (isUnreachable, failedPings) = (false, 0)
             if textWaitsForServer {
                 textWaitsForServer = false
-                saveText(on: placesWithText)
+                saveText(on: unsavedTexts)
                 await saveActionDrafts()
             }
             if wasGone { await load() }
@@ -743,6 +778,7 @@ public final class AppStore {
         forgetTyping()
         var details = Action.Details()
         details.person = draftPerson
+        details.deadline = written.deadline
         let action = Action(
             title: title, doDate: doDate, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
             neuroBit: draftNeuroBit, time: written.time, details: details)
@@ -753,7 +789,7 @@ public final class AppStore {
             // Its Action has no row yet, so the header says it.
             refuse(refusal.message, typedIn: .newAction)
         } else {
-            (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil)
+            clearNewAction()
             // Nothing is deleted. The Action goes where every dropped one goes.
             remember(.action(.init(action: action, back: [.drop(on: today)])))
             // It has no row on the open day.
@@ -761,9 +797,24 @@ public final class AppStore {
         }
     }
 
+    private func clearNewAction() { (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil) }
+    /// Opens New Routine with what New Action says. That stays typed until the Routine is there.
+    func makeRoutine(_ written: WrittenRoutine) {
+        closePanels()
+        dialog = .routine(nil, editing: nil, title: written.title, days: written.days) { [weak self] routine in
+            guard let self else { return }
+            clearNewAction()
+            keyRequest = .newAction
+            // It may have no row on the open day.
+            say("Routine added, \(routine.days.summary)", canUndo: false)
+        }
+    }
+
     /// Adds the next Action of `project` from the weekly review, which stays open.
-    func addAction(_ title: Title, on day: Day, at time: TimeOfDay?, to project: Project) async -> ServerRefusal? {
-        let action = Action(title: title, doDate: day, priority: .p2, link: .project(project.id), time: time)
+    func addAction(_ title: Title, on day: Day, at time: TimeOfDay?, by deadline: Day?, to project: Project) async -> ServerRefusal? {
+        var details = Action.Details()
+        details.deadline = deadline
+        let action = Action(title: title, doDate: day, priority: .p2, link: .project(project.id), time: time, details: details)
         return await change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.create(action) }
     }
 
@@ -952,6 +1003,10 @@ public final class AppStore {
         reviewSnapshot?.didStore(review)
         weeklyNotes.refresh(review)
     }
+    private func didStore(_ review: DuoCycleReview) {
+        life?.didStore(review)
+        cycleNotes.refresh(review)
+    }
     private func didStore(_ review: AnnualReview) {
         yearSnapshot?.didStore(review)
         annualTexts.refresh(review)
@@ -962,7 +1017,7 @@ public final class AppStore {
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
         switch place {
-        case .day, .aspiration, .duoCycle, .year: break
+        case .day, .overview, .aspiration, .duoCycle, .year: break
         default: return false
         }
         guard dialog == nil, !isUnreachable else { return false }
@@ -983,7 +1038,7 @@ public final class AppStore {
         case (.duoCycle, .removal), (.year, .removal): true
         case (_, .removal): false
         // What was dropped has left Day too.
-        case (.day, _), (.aspiration, .drop): true
+        case (.day, _), (.aspiration, .drop), (.overview, .drop), (.aspiration, .activity): true
         default: false
         }
     }
@@ -1003,6 +1058,7 @@ public final class AppStore {
             case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
             case .drop(let dropped, let node): await takeBack(dropped, node)
             case .removal(let cycle): await takeBack(cycle)
+            case .activity(let aspiration): await takeBack(aspiration)
             }
         if refusal?.reason == .unreachable { steps.append(step) }
     }
@@ -1092,6 +1148,22 @@ public final class AppStore {
         return refusal
     }
 
+    private func takeBack(_ aspiration: LifeAspiration) async -> ServerRefusal? {
+        closePanels()
+        notice = nil
+        let refusal = await save(aspiration.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(isActive: aspiration.isActive, of: aspiration.id)
+        }
+        stepNumber += 1
+        if let refusal {
+            // Day has no row that could say it.
+            if case .day = place { refuse(refusal.message) }
+        } else {
+            say("Undone", canUndo: false)
+        }
+        return refusal
+    }
+
     private func remember(_ step: Step) {
         // The screen can close while the change saves.
         guard isOnScreen(step) else { return }
@@ -1153,7 +1225,7 @@ public final class AppStore {
             var entry = reflections.current(stored)
             entry.reflect(newValue)
             reflections.type(entry, over: stored)
-            textChanged(.record(place))
+            textChanged(.record(.day(stored.date)))
         }
     }
     var reflectionQuestion: String { day == today ? "How did today go?" : "How did the day go?" }
@@ -1165,7 +1237,7 @@ public final class AppStore {
             var review = weeklyNotes.current(stored)
             review.write(newValue)
             weeklyNotes.type(review, over: stored)
-            textChanged(.record(textPlace))
+            textChanged(.record(.week(stored.week)))
         }
     }
     /// The open year's review, as typed.
@@ -1174,47 +1246,65 @@ public final class AppStore {
         set {
             guard let stored = year?.review else { return }
             annualTexts.type(newValue, over: stored)
-            textChanged(.record(place))
+            textChanged(.record(.annualReview(stored.year)))
+        }
+    }
+    /// The review of a DuoCycle that is over, as typed.
+    func review(of cycle: RecordID<DuoCycle>) -> DuoCycleReview {
+        cycleNotes.current(life?.review(of: cycle) ?? DuoCycleReview(cycle: cycle))
+    }
+    func write(_ notes: String, about cycle: RecordID<DuoCycle>) {
+        guard let stored = life?.review(of: cycle) else { return }
+        var review = cycleNotes.current(stored)
+        review.write(notes)
+        cycleNotes.type(review, over: stored)
+        textChanged(.record(.duoCycle(cycle)))
+    }
+
+    /// What the open screen writes in.
+    private var openText: Writing? {
+        switch place {
+        case .day(let day): .day(day)
+        case .week(let monday): .week(WeeklyReview.week(with: monday, today: today))
+        case .annualReview(let year): .annualReview(year)
+        default: nil
         }
     }
 
-    /// The place that what is typed on the open screen belongs to.
-    private var textPlace: Place {
-        if case .week(let monday) = place { .week(WeeklyReview.week(with: monday, today: today)) } else { place }
-    }
-
     /// Whether the open screen's reflection, notes, or review is saved. `nil` once that is old news.
-    var textStatus: String? {
+    var textStatus: String? { openText.flatMap(status) }
+    func status(of text: Writing) -> String? {
         let isUnsaved =
-            switch textPlace {
+            switch text {
             case .day(let day): reflections.unsaved(day) != nil
             case .week(let monday): weeklyNotes.unsaved(monday) != nil
+            case .duoCycle(let cycle): cycleNotes.unsaved(cycle) != nil
             case .annualReview(let year): annualTexts.unsaved(year) != nil
-            default: false
             }
-        return isUnsaved ? "Not saved yet" : savedPlace == textPlace ? "Saved" : nil
+        return isUnsaved ? "Not saved yet" : savedText == text ? "Saved" : nil
     }
 
-    private var placesWithText: [Place] {
-        reflections.unsavedKeys.map(Place.day) + weeklyNotes.unsavedKeys.map(Place.week)
-            + annualTexts.unsavedKeys.map(Place.annualReview) + Set(typedNumbers.keys.map(\.day)).map(Place.day)
+    private var unsavedTexts: [Writing] {
+        reflections.unsavedKeys.map(Writing.day) + weeklyNotes.unsavedKeys.map(Writing.week)
+            + cycleNotes.unsavedKeys.map(Writing.duoCycle) + annualTexts.unsavedKeys.map(Writing.annualReview)
+            + Set(typedNumbers.keys.map(\.day)).map(Writing.day)
     }
 
-    /// Saves what is typed on `places`, in order. It works from the drafts, so the screen may close meanwhile.
+    /// Saves what is typed in `texts`, in order. It works from the drafts, so the screen may close meanwhile.
     @discardableResult
-    func saveText(on places: [Place]) -> Task<Void, Never> {
-        inTurn { [self] in for place in places { await saveTextNow(on: place) } }
+    func saveText(on texts: [Writing]) -> Task<Void, Never> {
+        inTurn { [self] in for text in texts { await saveTextNow(on: text) } }
     }
-    func saveOpenText() { saveText(on: [textPlace]) }
+    func saveOpenText() { if let openText { saveText(on: [openText]) } }
 
-    private func saveTextNow(on place: Place) async {
-        switch place {
+    private func saveTextNow(on text: Writing) async {
+        switch text {
         case .day(let day):
             for key in typedNumbers.keys where key.day == day {
                 if let tracker = life?.trackers.first(where: { $0.id == key.tracker }) { await saveNumber(tracker, on: day) }
             }
             if let entry = reflections.unsaved(day) {
-                await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
+                await saveText(on: text) { (repository, _) async throws(ServerRefusal) in
                     let stored = try await repository.save(entry)
                     reflections.didSave(entry, as: stored)
                     didStore(stored)
@@ -1222,32 +1312,37 @@ public final class AppStore {
             }
         case .week(let monday):
             if let review = weeklyNotes.unsaved(monday) {
-                await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
+                await saveText(on: text) { (repository, _) async throws(ServerRefusal) in
                     try await store(review, with: repository)
                 }
             }
         case .annualReview(let year):
             if let review = annualTexts.unsaved(year) {
-                await saveText(on: place) { (repository, _) async throws(ServerRefusal) in
+                await saveText(on: text) { (repository, _) async throws(ServerRefusal) in
                     try await store(review, with: repository)
                 }
             }
-        default: break
+        case .duoCycle(let cycle):
+            if let review = cycleNotes.unsaved(cycle) {
+                await saveText(on: text) { (repository, today) async throws(ServerRefusal) in
+                    try await store(review, with: repository, today)
+                }
+            }
         }
     }
 
-    private func saveText(on place: Place, _ work: Work) async {
+    private func saveText(on text: Writing, _ work: Work) async {
         let refusal = await save(nil, work)
         if refusal?.reason == .unreachable { textWaitsForServer = true }
         guard refusal == nil else {
-            failure?.text = .record(place)
+            failure?.text = .record(text)
             return
         }
-        savedPlace = place
+        savedText = text
         savedSign?.cancel()
         savedSign = Task {
             try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { savedPlace = nil }
+            if !Task.isCancelled { savedText = nil }
         }
     }
 
@@ -1324,17 +1419,18 @@ public final class AppStore {
     }
 
     /// Whether closing the app now would lose something.
-    public var hasUnsavedText: Bool { !placesWithText.isEmpty || !actionDrafts.isEmpty || !unsavable.isEmpty }
+    public var hasUnsavedText: Bool { !unsavedTexts.isEmpty || !actionDrafts.isEmpty || !unsavable.isEmpty }
 
     /// Saves what it can. Returns the names of what is still only typed.
     public func saveAllText() async -> [String] {
-        await saveText(on: placesWithText).value
+        await saveText(on: unsavedTexts).value
         await saveActionDrafts()
         let numbers = typedNumbers.map { key, typed in
             "\(life?.trackers.first { $0.id == key.tracker }?.name ?? "Tracker"): \(typed.text)"
         }
         return reflections.unsavedKeys.map { "Reflection, \($0.long(today: today))" } + numbers
             + weeklyNotes.unsavedKeys.map { "Weekly notes, \(Day.week($0, today: today))" }
+            + (life?.duoCycles ?? []).filter { cycleNotes.unsaved($0.id) != nil }.map { "DuoCycle review, \($0.range(today: today))" }
             + annualTexts.unsavedKeys.map { "Annual review, \($0)" } + unsavedInMenus + unsavable
     }
     private var unsavedInMenus: [String] {
@@ -1369,6 +1465,25 @@ public final class AppStore {
         didStore(stored)
     }
 
+    /// Changes the review of a DuoCycle that is over, with the typed notes.
+    func changeReview(of cycle: RecordID<DuoCycle>, _ edit: @escaping (inout DuoCycleReview) -> Void) async {
+        await inTurn { [self] in
+            guard let stored = life?.review(of: cycle) else { return }
+            var review = cycleNotes.unsaved(cycle) ?? stored
+            edit(&review)
+            isCompleting = review.isComplete
+            await change { [review] (repository, today) async throws(ServerRefusal) in
+                try await store(review, with: repository, today)
+            }
+            isCompleting = false
+        }.value
+    }
+    private func store(_ review: DuoCycleReview, with repository: any LifeOSRepository, _ today: Day) async throws(ServerRefusal) {
+        let stored = try await repository.save(review, today: today)
+        cycleNotes.didSave(review, as: stored)
+        didStore(stored)
+    }
+
     /// Changes the open year's review, with the typed text.
     func changeAnnual(_ edit: @escaping (inout AnnualReview) -> Void) async {
         await inTurn { [self] in
@@ -1400,6 +1515,19 @@ public final class AppStore {
             try await repository.drop(project.id, on: today)
         }
     }
+    /// Drops a Routine with its open Actions, so that ⌘Z can bring all of them back.
+    func drop(_ routine: Routine) async {
+        await drop(.routine(routine.id)) { (repository, today) async throws(ServerRefusal) in
+            try await repository.drop(routine.id, on: today)
+        }
+    }
+    /// Does what a button of `routine` says.
+    func change(_ routine: Routine, by change: LifeOSDomain.Change<Routine.Status>) async {
+        if change.status == .dropped { return await drop(routine) }
+        await self.change(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(change.status, of: routine.id)
+        }
+    }
     /// In turn, because it can take stars, which changes days that may be being saved.
     private func drop(_ node: Node, _ work: @escaping (LifeOSRepository, Day) async throws(ServerRefusal) -> Dropped) async {
         await inTurn { [self] in
@@ -1411,6 +1539,19 @@ public final class AppStore {
             guard refusal == nil, !dropped.isEmpty else { return }
             remember(.drop(dropped, node))
             say(life?.summary(of: dropped) ?? "Dropped", canUndo: true)
+        }.value
+    }
+
+    /// Makes an active Life Aspiration inactive, and an inactive one active.
+    func changeActivity(of aspiration: LifeAspiration) async {
+        await inTurn { [self] in
+            let change = aspiration.change
+            let refusal = await save(aspiration.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                try await repository.set(isActive: change.status, of: aspiration.id)
+            }
+            guard refusal == nil else { return }
+            remember(.activity(aspiration))
+            say(change.status ? "Active again" : life?.summary(ofResting: aspiration) ?? "Inactive", canUndo: true)
         }.value
     }
 

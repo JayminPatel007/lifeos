@@ -432,11 +432,23 @@ struct AnnualReviewScreen: View {
             ForEach(goals) { goal in
                 fact(goal.title, year.life.alignment.aspiration(of: goal)?.title ?? "", isBold: false)
             }
+            let dropped = year.goalsDropped.compactMap(year.life.alignment.goal)
+            if !dropped.isEmpty {
+                Heading("Goals dropped", dropped.count).foregroundStyle(theme.text2).padding(.top, 4)
+                ForEach(dropped) { goal in
+                    fact(goal.title, year.life.alignment.aspiration(of: goal)?.title ?? "", isBold: false).foregroundStyle(theme.text2)
+                }
+            }
             Heading("DuoCycles", year.begunCycles.count).padding(.top, 9)
             ForEach(year.begunCycles) { cycle in
                 MenuButton(name: "\(cycle.range), \(cycle.score)") {
                     if cycle.lastDay < year.life.today { store.show(.pastDuoCycle(cycle.id), under: $0) } else { store.go(.duoCycle) }
                 } label: { fact(cycle.range, cycle.score, isBold: true) }
+                let notes = year.life.review(of: cycle.id).notes
+                if !notes.isEmpty {
+                    Text(notes).lineSpacing(3).foregroundStyle(theme.text2).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+                }
             }
             Heading("Notables", year.notables.count).padding(.top, 9)
             HStack(spacing: 0) {
@@ -480,7 +492,7 @@ struct AnnualReviewScreen: View {
         let words =
             summary.yesDays.map { "yes on \($0) of \(summary.daysRecorded) days" }
             ?? "average \(summary.text(for: tracker))\(tracker.kind == .scale ? " of 5" : "")"
-        let top = tracker.kind == .scale ? 5 : tracker.kind == .yesNo ? 1 : (entry.months.compactMap { $0 }.max() ?? 0)
+        let top = tracker.kind == .scale ? 5 : tracker.kind == .yesNo ? 1 : (entry.months.compactMap(\.average).max() ?? 0)
         return HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(tracker.name).type(13.5, 600)
@@ -489,15 +501,18 @@ struct AnnualReviewScreen: View {
             Spacer()
             HStack(spacing: 3) {
                 ForEach(0..<12, id: \.self) { month in
-                    let value = month < entry.months.count ? entry.months[month] : nil
+                    let value = entry.months[month], words = entry.words(for: month, tracker)
                     VStack(spacing: 3) {
-                        UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2).fill(theme.text2)
-                            .frame(width: 9, height: top > 0 ? max(1, 26 * (value ?? 0) / top) : 1)
+                        UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2)
+                            .fill(value.isFromFewDays ? theme.text3.opacity(0.7) : theme.text2)
+                            .frame(width: 9, height: top > 0 ? max(1, 26 * (value.average ?? 0) / top) : 1)
                         Text(String("JFMAMJJASOND"[String.Index(utf16Offset: month, in: "JFMAMJJASOND")])).type(10)
                             .foregroundStyle(theme.text3).frame(width: 9, height: 12)
-                    }.frame(height: 44, alignment: .bottom)
+                    }
+                    .frame(height: 44, alignment: .bottom).contentShape(.rect).help(words)
+                    .accessibilityElement().accessibilityLabel(words).accessibilityHidden(value.average == nil)
                 }
-            }.accessibilityHidden(true)
+            }
         }
         .frame(height: 44)
     }
@@ -525,7 +540,7 @@ struct TrackersScreen: View {
                 TwoColumns {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            if let weeks = store.trackerWeeks { WeekTable(life: life, weeks: weeks, rows: weeks.rows(active + archived)) }
+                            if let weeks = store.trackerWeeks { WeekTable(store: store, life: life, weeks: weeks, rows: weeks.rows(active + archived)) }
                             Heading("Active", active.count).padding(.bottom, 8)
                             if active.isEmpty {
                                 Text("No Trackers yet. Add the first at the right.").foregroundStyle(theme.text3)
@@ -555,12 +570,26 @@ struct TrackersScreen: View {
     /// Each Tracker over each week, the average or the yes days.
     private struct WeekTable: View {
         @Environment(\.theme) private var theme
+        let store: AppStore
         let life: LifeData
         let weeks: TrackerWeeks
         let rows: [TrackerWeeks.Row]
         var body: some View {
+            let cycles = life.trackerCycles
+            let index = cycles.firstIndex { $0?.id == asked } ?? cycles.count - 1
+            if !rows.isEmpty || cycles.count > 1 {
+                HStack(spacing: 8) {
+                    Heading(title, "average of each week")
+                    Spacer(minLength: 0)
+                    if cycles.count > 1 {
+                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { store.go(.trackers(cycles[index - 1]?.id)) }
+                            .disabled(index == 0)
+                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { store.go(.trackers(cycles[index + 1]?.id)) }
+                            .disabled(index == cycles.count - 1)
+                    }
+                }.padding(.bottom, 4)
+            }
             if !rows.isEmpty {
-                Heading(life.duoCycle == nil ? "The last eight weeks" : "This DuoCycle", "average of each week").padding(.bottom, 4)
                 line("") { index in
                     let monday = weeks.mondays[index], isNow = monday == life.today.monday
                     Text(monday.short).type(12.5, isNow ? 650 : 400).foregroundStyle(isNow ? theme.text : theme.text2)
@@ -571,7 +600,17 @@ struct TrackersScreen: View {
                         .accessibilityElement(children: .ignore).accessibilityLabel(row.words)
                 }
                 Color.clear.frame(height: 26)
+            } else if cycles.count > 1 {
+                Text("Nothing recorded in these weeks.").foregroundStyle(theme.text3).padding(.bottom, 26)
             }
+        }
+        /// What was gone to, which `weeks` can still be on its way to.
+        private var asked: RecordID<DuoCycle>? {
+            if case .trackers(let past) = store.place { past } else { nil }
+        }
+        private var title: String {
+            guard let cycle = weeks.cycle else { return "The last eight weeks" }
+            return cycle.id == life.duoCycle?.id ? "This DuoCycle" : "DuoCycle of \(cycle.range(today: life.today))"
         }
         private func unit(_ tracker: Tracker) -> String {
             switch tracker.kind {

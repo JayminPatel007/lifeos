@@ -35,6 +35,8 @@ public struct SearchResult: Equatable, Sendable {
             case reflection(Day), annualReview(Int)
             /// The notes of the week from this Monday.
             case weeklyReview(Day)
+            /// `from` is its first Monday.
+            case duoCycleReview(RecordID<DuoCycle>, from: Day)
         }
         public let item: Item
         /// An interaction has the name of its Person. Empty for a reflection and a review.

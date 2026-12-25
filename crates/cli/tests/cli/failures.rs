@@ -34,6 +34,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["aspiration", "list"],
     &["aspiration", "show", ID],
     &["aspiration", "create", "Health that lasts"],
+    &["aspiration", "status", ID, "inactive"],
     &["goal", "list", "--status", "active"],
     &["goal", "show", ID],
     &[
@@ -74,9 +75,12 @@ pub const COMMANDS: &[&[&str]] = &[
     &["routine", "edit", ID, "--days", "mon,wed"],
     &["routine", "pause", ID],
     &["routine", "resume", ID],
+    &["routine", "drop", ID],
     &["routine", "add-today", ID],
     &["pillars", "show"],
     &["pillars", "edit", "--pillar", "Health"],
+    &["principles", "show"],
+    &["principles", "edit", "--text", "- Tell the truth"],
     &["day", "show"],
     &["day", "star", ID],
     &["day", "unstar", ID],
@@ -91,6 +95,10 @@ pub const COMMANDS: &[&[&str]] = &[
     &["duo-cycle", "priority", "remove", "1"],
     &["duo-cycle", "priority", "achieve", "1"],
     &["duo-cycle", "priority", "unachieve", "1"],
+    &["duo-cycle", "review", "show"],
+    &["duo-cycle", "review", "edit", "--notes", "- Rest more"],
+    &["duo-cycle", "review", "complete"],
+    &["duo-cycle", "review", "reopen"],
     &["weekly-review", "show"],
     &["weekly-review", "check", "pillars"],
     &["weekly-review", "uncheck", "pillars"],
@@ -190,7 +198,7 @@ fn a_wrong_argument_says_what_to_type() {
         (&["action", "add", " "], "Title is required"),
         (
             &["action", "add", "Buy milk", "--do", "soon"],
-            "'next monday', +2d, or a date such as 2027-01-31",
+            "'next monday', 'in 3 weeks', +2d, or a date such as 2027-01-31",
         ),
         (
             &["action", "add", "Buy milk", "--do", "yesterday"],
@@ -199,6 +207,14 @@ fn a_wrong_argument_says_what_to_type() {
         (
             &["action", "move", ID, "--to", "2027-02-31"],
             "February has no 31st",
+        ),
+        (
+            &["action", "move", ID, "--to", "in 2 months"],
+            "'in 3 weeks', +2d, or a date such as 2027-01-31",
+        ),
+        (
+            &["action", "complete", ID, "--on", "in 1 day"],
+            "use today, yesterday, or a date",
         ),
         (
             &["action", "complete", ID, "--on", "monday"],
@@ -253,6 +269,7 @@ fn a_wrong_argument_says_what_to_type() {
             &["aspiration", "create", "Health", "--why", "--why-file"],
             "right after",
         ),
+        (&["aspiration", "status", ID, "dropped"], "inactive"),
         (
             &["goal", "create", "Run a 10K", "--target", TODAY],
             "--aspiration",
@@ -281,7 +298,7 @@ fn a_wrong_argument_says_what_to_type() {
         (&["project", "create", "Base", "--target", TODAY], "--goal"),
         (&["project", "edit", ID], "--target"),
         (&["project", "status", ID, "done"], "on-hold"),
-        (&["routine", "create", "Run"], "--goal"),
+        (&["routine", "create", "--days", "tue"], "TITLE"),
         (&["routine", "edit", ID], "--no-days"),
         (
             &["routine", "edit", ID, "--days", "mon", "--no-days"],
@@ -313,6 +330,15 @@ fn a_wrong_argument_says_what_to_type() {
         ),
         (
             &["pillars", "edit", "--purpose-file", "-"],
+            "stdin is empty",
+        ),
+        (&["principles", "edit"], "--text"),
+        (
+            &["principles", "edit", "--text", "a", "--text-file", "b"],
+            "--text-file",
+        ),
+        (
+            &["principles", "edit", "--text-file", "-"],
             "stdin is empty",
         ),
         (&["day", "reflect"], "--reflection"),

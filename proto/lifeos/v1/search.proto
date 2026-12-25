@@ -14,7 +14,7 @@ service SearchService {
   // What has every word in its title comes first. Then it goes by kind:
   // Topics, NeuroBits, and People by title, then open Actions, the earliest
   // Do Date first, then done and dropped Actions, interactions, reflections,
-  // weekly reviews, and annual reviews, the latest first.
+  // weekly reviews, DuoCycle reviews, and annual reviews, the latest first.
   //
   // The name of a Person finds that Person, and not each of their
   // interactions. The title of a Routine finds the Action with its latest Do
@@ -78,6 +78,7 @@ enum SearchKind {
   SEARCH_KIND_REFLECTION = 6;
   SEARCH_KIND_WEEKLY_REVIEW = 7;
   SEARCH_KIND_ANNUAL_REVIEW = 8;
+  SEARCH_KIND_DUO_CYCLE_REVIEW = 9;
 }
 
 message SearchResponse {
@@ -106,6 +107,7 @@ message SearchHit {
     string review_week = 9;
     // The year whose highlights, lessons, or focus were found.
     int32 review_year = 10;
+    FoundDuoCycleReview duo_cycle_review = 11;
   }
 }
 
@@ -117,6 +119,12 @@ message FoundAction {
   optional string dropped_on = 4;
   // The day an open Action began to wait for someone else.
   optional string waiting_since = 5;
+}
+
+message FoundDuoCycleReview {
+  string duo_cycle_id = 1;
+  // Its first Monday.
+  string start = 2;
 }
 
 message FoundInteraction {

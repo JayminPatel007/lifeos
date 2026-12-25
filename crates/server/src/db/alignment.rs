@@ -16,7 +16,8 @@ macro_rules! goal_columns {
     () => {
         "g.id, g.aspiration_id, g.title, g.target, g.status, \
          ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id \
-         ORDER BY l.topic_id), g.created_on, g.tracker_id, g.reach_hundredths, g.starts_on"
+         ORDER BY l.topic_id), g.created_on, g.tracker_id, g.reach_hundredths, g.starts_on, \
+         g.dropped_on"
     };
 }
 
@@ -73,6 +74,7 @@ type GoalRow = (
     Option<Uuid>,
     Option<i64>,
     Option<NaiveDate>,
+    Option<NaiveDate>,
 );
 
 impl PgAspirations {
@@ -125,6 +127,17 @@ impl LifeAspirationRepository for PgAspirations {
         Ok(result.rows_affected() == 1)
     }
 
+    async fn save_activity(&self, aspiration: &LifeAspiration) -> Result<bool, DbError> {
+        let result = sqlx::query(
+            "UPDATE life_aspirations SET activity = $2 WHERE id = $1 AND activity <> $2",
+        )
+        .bind(Uuid::from(aspiration.id()))
+        .bind(activity_column(aspiration.activity()))
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
     async fn list(&self) -> Result<Vec<LifeAspiration>, DbError> {
         let rows: Vec<AspirationRow> = sqlx::query_as(
             "SELECT id, title, why, activity FROM life_aspirations ORDER BY created_at, id",
@@ -135,20 +148,23 @@ impl LifeAspirationRepository for PgAspirations {
     }
 }
 
-/// Stores the status and the start over the one that is still `loaded`. `false` when it is not.
+/// Stores the status, the start, and the day of a drop over the one that is still `loaded`. `false` when it is not.
 pub async fn store_goal_status(
     executor: impl PgExecutor<'_>,
     goal: &Goal,
     loaded: GoalStatus,
 ) -> Result<bool, sqlx::Error> {
-    let result =
-        sqlx::query("UPDATE goals SET status = $2, starts_on = $4 WHERE id = $1 AND status = $3")
-            .bind(Uuid::from(goal.id()))
-            .bind(goal_status_column(goal.status()))
-            .bind(goal_status_column(loaded))
-            .bind(goal.starts_on())
-            .execute(executor)
-            .await?;
+    let result = sqlx::query(
+        "UPDATE goals SET status = $2, starts_on = $4, dropped_on = $5 \
+         WHERE id = $1 AND status = $3",
+    )
+    .bind(Uuid::from(goal.id()))
+    .bind(goal_status_column(goal.status()))
+    .bind(goal_status_column(loaded))
+    .bind(goal.starts_on())
+    .bind(goal.dropped_on())
+    .execute(executor)
+    .await?;
     Ok(result.rows_affected() == 1)
 }
 
@@ -283,6 +299,21 @@ pub async fn store_project_status(
         .bind(Uuid::from(project.id()))
         .bind(project_status_column(project.status()))
         .bind(project_status_column(loaded))
+        .execute(executor)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Like `store_goal_status`.
+pub async fn store_routine_status(
+    executor: impl PgExecutor<'_>,
+    routine: &Routine,
+    loaded: RoutineStatus,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE routines SET status = $2 WHERE id = $1 AND status = $3")
+        .bind(Uuid::from(routine.id()))
+        .bind(routine_status_column(routine.status()))
+        .bind(routine_status_column(loaded))
         .execute(executor)
         .await?;
     Ok(result.rows_affected() == 1)
@@ -467,11 +498,11 @@ macro_rules! routine_columns {
     };
 }
 
-/// A Routine's row: id, goal id, title, status, days of the week, day of the
+/// A Routine's row: id, goal id if any, title, status, days of the week, day of the
 /// month, start, day of creation, last planned day.
 type RoutineRow = (
     Uuid,
-    Uuid,
+    Option<Uuid>,
     String,
     String,
     Vec<i16>,
@@ -502,7 +533,7 @@ impl RoutineRepository for PgRoutines {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(routine.id()))
-        .bind(Uuid::from(routine.goal()))
+        .bind(routine.goal().map(Uuid::from))
         .bind(routine.title().as_str())
         .bind(routine_status_column(routine.status()))
         .bind(weekdays_column(routine.days()))
@@ -515,13 +546,8 @@ impl RoutineRepository for PgRoutines {
         child_insert(result)
     }
 
-    async fn save_status(&self, routine: &Routine) -> Result<(), DbError> {
-        sqlx::query("UPDATE routines SET status = $2 WHERE id = $1")
-            .bind(Uuid::from(routine.id()))
-            .bind(routine_status_column(routine.status()))
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    async fn save_status(&self, routine: &Routine, loaded: RoutineStatus) -> Result<bool, DbError> {
+        Ok(store_routine_status(&self.pool, routine, loaded).await?)
     }
 
     async fn save_details(&self, routine: &Routine) -> Result<(), DbError> {
@@ -628,7 +654,19 @@ fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
 }
 
 fn parse_goal(
-    (id, aspiration, title, target, status, topics, created_on, tracker, reach, starts_on): GoalRow,
+    (
+        id,
+        aspiration,
+        title,
+        target,
+        status,
+        topics,
+        created_on,
+        tracker,
+        reach,
+        starts_on,
+        dropped_on,
+    ): GoalRow,
 ) -> Result<Goal, DbError> {
     const KIND: &str = "Goal";
     let title = parse_title(KIND, id, &title)?;
@@ -658,6 +696,7 @@ fn parse_goal(
         created_on,
         tracker.map(|tracker| GoalMeasure::restore(tracker.into(), reach)),
         starts_on,
+        dropped_on,
     ))
 }
 
@@ -687,7 +726,7 @@ fn parse_routine(
         .map_err(|e| bad_word(KIND, id, "days", &e.to_string()))?;
     Ok(Routine::restore(
         id.into(),
-        goal.into(),
+        goal.map(Into::into),
         title,
         status,
         days,
@@ -770,6 +809,7 @@ fn routine_status_column(status: RoutineStatus) -> &'static str {
     match status {
         RoutineStatus::Active => "active",
         RoutineStatus::Paused => "paused",
+        RoutineStatus::Dropped => "dropped",
     }
 }
 
@@ -777,6 +817,7 @@ fn parse_routine_status(column: &str) -> Option<RoutineStatus> {
     Some(match column {
         "active" => RoutineStatus::Active,
         "paused" => RoutineStatus::Paused,
+        "dropped" => RoutineStatus::Dropped,
         _ => return None,
     })
 }

@@ -249,6 +249,7 @@ impl From<pb::AnnualReview> for ReviewView {
 struct RollupView {
     actions_completed: u32,
     goals_completed: Vec<GoalView>,
+    goals_dropped: Vec<DroppedGoalView>,
     duo_cycles: Vec<CycleView>,
     weekly_reviews_completed: u32,
     /// From the first week with anything in it.
@@ -267,12 +268,28 @@ struct GoalView {
 }
 
 #[derive(Debug, Serialize)]
+struct DroppedGoalView {
+    #[serde(flatten)]
+    goal: GoalView,
+    /// Not there for one that was dropped before LifeOS kept the day.
+    dropped_on: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
 struct CycleView {
     id: String,
     start: String,
     priorities: Vec<PriorityView>,
     /// How many of them.
     achieved: u32,
+    /// `None` for one that was never reviewed.
+    review: Option<CycleReviewView>,
+}
+
+#[derive(Debug, Serialize)]
+struct CycleReviewView {
+    notes: String,
+    completed: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -287,6 +304,8 @@ struct TrackerYear {
     year: TrackerRollup,
     /// Each month's average, January to December, as exact text.
     months: Vec<Option<String>>,
+    /// How many days with a value each of them is from.
+    month_days: Vec<u32>,
 }
 
 impl RollupView {
@@ -304,6 +323,16 @@ impl RollupView {
                     target: goal.target,
                 })
                 .collect(),
+            goals_dropped: (rollup.goals_dropped.into_iter())
+                .map(|goal| DroppedGoalView {
+                    goal: GoalView {
+                        id: goal.id,
+                        title: goal.title,
+                        target: goal.target,
+                    },
+                    dropped_on: goal.dropped_on,
+                })
+                .collect(),
             duo_cycles: (rollup.duo_cycles.into_iter())
                 .map(|of_year| {
                     let cycle = (of_year.duo_cycle)
@@ -313,6 +342,10 @@ impl RollupView {
                         start: cycle.start,
                         priorities: priorities(cycle.priorities, goals)?,
                         achieved: of_year.achieved,
+                        review: of_year.review.map(|review| CycleReviewView {
+                            notes: review.notes,
+                            completed: review.completed,
+                        }),
                     })
                 })
                 .collect::<Result<_, _>>()?,
@@ -333,6 +366,9 @@ impl RollupView {
                         .ok_or_else(|| Error::unreadable("a Tracker without its summary"))?;
                     Ok(TrackerYear {
                         year: TrackerRollup::new(summary, trackers)?,
+                        month_days: (tracker.months.iter())
+                            .map(|month| month.days_recorded)
+                            .collect(),
                         months: (tracker.months.into_iter())
                             .map(|month| month.average)
                             .collect(),
@@ -400,6 +436,13 @@ impl RollupView {
                 text += &format!("  {}  {}  {}\n", goal.id, goal.target, OneLine(&goal.title));
             }
         }
+        if !self.goals_dropped.is_empty() {
+            text += "\nDropped Goals\n";
+            for DroppedGoalView { goal, dropped_on } in &self.goals_dropped {
+                let day = dropped_on.as_ref().unwrap_or(&goal.target);
+                text += &format!("  {}  {day}  {}\n", goal.id, OneLine(&goal.title));
+            }
+        }
         for cycle in &self.duo_cycles {
             text += &format!(
                 "\nDuoCycle from {}, {} of {} achieved\n",
@@ -409,6 +452,9 @@ impl RollupView {
             );
             for priority in &cycle.priorities {
                 text += &format!("  {priority}\n");
+            }
+            if let Some(review) = cycle.review.as_ref().filter(|r| !r.notes.is_empty()) {
+                text += &format!("{}\n", Paragraphs(&review.notes));
             }
         }
         if self.notables.iter().any(|notables| notables.count > 0) {

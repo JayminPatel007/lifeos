@@ -94,7 +94,7 @@ public struct DayPlan: Equatable, Sendable {
         public let goal: Goal
         public let aspiration: LifeAspiration
         public let hue: Hue
-        /// No Action serves the Goal on this day.
+        /// No Action serves the Goal on this day, and none is planned for a later one of its week.
         public let isDry: Bool
         public let status: String
         /// From the open day. Negative when the target is over.
@@ -172,9 +172,11 @@ public struct DayPlan: Equatable, Sendable {
                 if done > 0 { return .done(done) }
                 return s.life.open(on: day).contains(where: serves) ? .planned : .empty
             }
+            // A past day is a record, and has nothing to come.
+            let next = s.day < s.today ? nil : zip(s.day.week, squares).first { $0 > s.day && $1 == .planned }?.0
             let card = GoalCard(
-                goal: goal, aspiration: aspiration, hue: hue, isDry: mine.isEmpty,
-                status: Self.status(s, goal, mine), daysToTarget: s.day.days(until: goal.target),
+                goal: goal, aspiration: aspiration, hue: hue, isDry: mine.isEmpty && next == nil,
+                status: Self.status(s, goal, mine, next: next), daysToTarget: s.day.days(until: goal.target),
                 due: s.day < s.life.today ? nil : ProjectDue(goal, s.life, on: s.day),
                 measure: s.life.measure(of: goal, in: s.recentTrackers), squares: squares)
             return (card, open, mine.count)
@@ -188,7 +190,7 @@ public struct DayPlan: Equatable, Sendable {
     }
 
     private static func sections(_ s: DaySnapshot) -> [Section] {
-        let ordered = LifeData.inOrder
+        let ordered = LifeData.inOrder, successOrdered = LifeData.inSuccessOrder
         let open = s.life.open(on: s.day), done = s.life.done(on: s.day)
         let isDone = { (a: Action) in a.isDone(by: s.day) }
         func section(_ kind: Section.Kind, _ actions: [Action]) -> Section {
@@ -198,7 +200,7 @@ public struct DayPlan: Equatable, Sendable {
         // What is left to do comes before what is done.
         let success = section(
             .success(s.day == s.today ? .today : s.day < s.today ? .past : .coming),
-            ordered(starred.filter { !isDone($0) }) + ordered(starred.filter(isDone)))
+            successOrdered(starred.filter { !isDone($0) }) + successOrdered(starred.filter(isDone)))
         let others = open.filter { !s.entry.isStarred($0.id) }
         // Today has every one, whatever its Do Date. Another day has its own, and a past one those that waited by then.
         let waits = { (a: Action) in s.day < s.today ? a.isWaiting(on: s.day) : a.isWaiting }
@@ -234,10 +236,11 @@ public struct DayPlan: Equatable, Sendable {
         return all.filter { !$0.actions.isEmpty }
     }
 
-    /// `mine` are the Actions of the day that serve `goal`.
-    private static func status(_ s: DaySnapshot, _ goal: Goal, _ mine: [Action]) -> String {
+    /// `mine` are the Actions of the day that serve `goal`, and `next` is the first later day of the week with one.
+    private static func status(_ s: DaySnapshot, _ goal: Goal, _ mine: [Action], next: Day?) -> String {
         let waiting = s.day == s.today ? s.life.waiting.count { a in s.life.serves(a, goal) && !mine.contains { $0.id == a.id } } : 0
         if mine.isEmpty {
+            if let next { return "Nothing \(s.day == s.today ? "today" : "this day"), next on \(next.weekdayShort)" }
             if waiting > 0 { return "Nothing today, \(waiting) waiting" }
             guard s.day == s.today else { return "Nothing this day" }
             guard let last = s.life.lastDone(for: goal)?.completedOn else { return "Nothing today" }

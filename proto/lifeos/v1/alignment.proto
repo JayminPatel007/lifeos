@@ -2,8 +2,8 @@ syntax = "proto3";
 
 package lifeos.v1;
 
-// The Alignment Zone: Pillars and Purpose, Life Aspirations, their Goals,
-// and each Goal's Projects and Routines.
+// The Alignment Zone: Pillars and Purpose, Guiding Principles, Life
+// Aspirations, their Goals, and each Goal's Projects and Routines.
 //
 // Every date is a string in YYYY-MM-DD form, such as "2027-06-30".
 // Every id is a UUID string that the client creates, so a retried create lands once.
@@ -13,6 +13,11 @@ package lifeos.v1;
 service AlignmentService {
   // Stores a new Active aspiration.
   rpc CreateAspiration(CreateAspirationRequest) returns (CreateAspirationResponse);
+  // Makes an aspiration Active or Inactive. Its Goals, Projects, and Routines
+  // keep their status, but PlanRoutines brings nothing for an Inactive one,
+  // and no review counts what is missing in it. Setting the current activity
+  // succeeds and changes nothing. NOT_FOUND when the aspiration is not stored.
+  rpc SetAspirationActivity(SetAspirationActivityRequest) returns (SetAspirationActivityResponse);
   // Stores a NotStarted Goal. NOT_FOUND when the aspiration is not stored.
   rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
   // Changes a Goal's title, target, and aspiration, whatever its status. Its
@@ -54,12 +59,17 @@ service AlignmentService {
   // nothing. A Completed one fails with FAILED_PRECONDITION. NOT_FOUND when the
   // Project is not stored.
   rpc DropProject(DropProjectRequest) returns (DropProjectResponse);
+  // Drops a Routine that is Active or Paused, with each of its Actions that is
+  // open, and returns what TakeBackDrop needs. All of it is dropped, or
+  // nothing. What was done stays done. Dropping a Dropped Routine succeeds and
+  // lets go of nothing. NOT_FOUND when the Routine is not stored.
+  rpc DropRoutine(DropRoutineRequest) returns (DropRoutineResponse);
   // Brings back what a drop let go of, each as it was before, and an Action
   // with the star it had while its day has room. All of it comes back, or
   // nothing. This is the only way back to NotStarted and Planned. What is no
   // longer dropped stays as it is, so a retry changes nothing. An Action stays
   // dropped when its Routine has another one on that day now. NOT_FOUND when
-  // the Goal or a Project is not stored.
+  // the Goal, a Project, or the Routine is not stored.
   rpc TakeBackDrop(TakeBackDropRequest) returns (TakeBackDropResponse);
   // Every aspiration, oldest first.
   rpc ListAspirations(ListAspirationsRequest) returns (ListAspirationsResponse);
@@ -76,14 +86,23 @@ service AlignmentService {
   // A save that changes something adds 1 to the version. A save equal to
   // the stored set succeeds, changes nothing, and keeps the version.
   rpc SetPillars(SetPillarsRequest) returns (SetPillarsResponse);
-  // Stores an Active Routine. NOT_FOUND when the Goal is not stored.
+  // The app's one page of Guiding Principles. A new install has an empty text
+  // and version 0.
+  rpc GetGuidingPrinciples(GetGuidingPrinciplesRequest) returns (GetGuidingPrinciplesResponse);
+  // Replaces the text. ABORTED when expected_version is not the stored version,
+  // and nothing changes. The version counts as it does for SetPillars.
+  rpc SetGuidingPrinciples(SetGuidingPrinciplesRequest) returns (SetGuidingPrinciplesResponse);
+  // Stores an Active Routine, for a Goal or for none. NOT_FOUND when it names a
+  // Goal that is not stored.
   rpc CreateRoutine(CreateRoutineRequest) returns (CreateRoutineResponse);
   // Changes a Routine's title, days, and start. The last write wins, and Actions
   // that are already stored stay as they are. NOT_FOUND when the Routine is
   // not stored.
   rpc EditRoutine(EditRoutineRequest) returns (EditRoutineResponse);
   // Pauses or resumes a Routine. Setting the current status succeeds and
-  // changes nothing. NOT_FOUND when the Routine is not stored.
+  // changes nothing. A Dropped Routine can only become ACTIVE, and PAUSED fails
+  // with FAILED_PRECONDITION. INVALID_ARGUMENT for DROPPED, which is what
+  // DropRoutine does. NOT_FOUND when the Routine is not stored.
   rpc SetRoutineStatus(SetRoutineStatusRequest) returns (SetRoutineStatusResponse);
   // Changes a Project's status, like SetGoalStatus. NOT_FOUND when the
   // Project is not stored. INVALID_ARGUMENT for DROPPED, which is what
@@ -164,6 +183,18 @@ message CreateAspirationResponse {
   LifeAspiration aspiration = 1;
 }
 
+// The server rejects UNSPECIFIED.
+message SetAspirationActivityRequest {
+  string aspiration_id = 1;
+  Activity activity = 2;
+}
+
+message SetAspirationActivityResponse {
+  LifeAspiration aspiration = 1;
+  // False when it had that activity already.
+  bool changed = 2;
+}
+
 message CreateGoalRequest {
   string id = 1;
   string aspiration_id = 2;
@@ -240,6 +271,9 @@ message Dropped {
   repeated DroppedProject projects = 2;
   // Each was open.
   repeated DroppedAction actions = 3;
+  // Set only when the Routine itself was dropped, because a Routine keeps its
+  // status when its Goal is dropped.
+  DroppedRoutine routine = 4;
 }
 
 message DroppedGoal {
@@ -252,6 +286,12 @@ message DroppedProject {
   string project_id = 1;
   // PLANNED, ACTIVE, or ON_HOLD.
   ProjectStatus status = 2;
+}
+
+message DroppedRoutine {
+  string routine_id = 1;
+  // ACTIVE or PAUSED.
+  RoutineStatus status = 2;
 }
 
 message DroppedAction {
@@ -280,6 +320,17 @@ message DropProjectRequest {
 
 message DropProjectResponse {
   Project project = 1;
+  Dropped dropped = 2;
+}
+
+message DropRoutineRequest {
+  string routine_id = 1;
+  // The day it is dropped, in the client's calendar.
+  string today = 2;
+}
+
+message DropRoutineResponse {
+  Routine routine = 1;
   Dropped dropped = 2;
 }
 
@@ -366,16 +417,42 @@ message SetPillarsResponse {
   PillarsAndPurpose pillars_and_purpose = 1;
 }
 
+message GuidingPrinciples {
+  // Plain text, with its line breaks.
+  string text = 1;
+  // The version to send as expected_version on the next save.
+  int64 version = 2;
+}
+
+message GetGuidingPrinciplesRequest {}
+
+message GetGuidingPrinciplesResponse {
+  GuidingPrinciples guiding_principles = 1;
+}
+
+message SetGuidingPrinciplesRequest {
+  // At most 20,000 characters. The server trims it. It may be empty.
+  string text = 1;
+  // The version you read.
+  int64 expected_version = 2;
+}
+
+message SetGuidingPrinciplesResponse {
+  GuidingPrinciples guiding_principles = 1;
+}
+
 // The server rejects UNSPECIFIED.
 enum RoutineStatus {
   ROUTINE_STATUS_UNSPECIFIED = 0;
   ROUTINE_STATUS_ACTIVE = 1;
   ROUTINE_STATUS_PAUSED = 2;
+  ROUTINE_STATUS_DROPPED = 3;
 }
 
 message Routine {
   string id = 1;
-  string goal_id = 2;
+  // Unset for one that serves no Goal. Its Actions are upkeep. It never changes.
+  optional string goal_id = 2;
   string title = 3;
   RoutineStatus status = 4;
   // The days of the week it puts itself on the day's list, 1 for Monday to
@@ -387,13 +464,15 @@ message Routine {
   optional uint32 month_day = 6;
   // The day it was created, as the client's calendar had it.
   string created_on = 7;
-  // It brings nothing by itself before this day, or before its Goal is Active.
+  // It brings nothing by itself before this day, or before the Goal it has is
+  // Active.
   optional string starts_on = 8;
 }
 
 message CreateRoutineRequest {
   string id = 1;
-  string goal_id = 2;
+  // As in Routine.
+  optional string goal_id = 2;
   string title = 3;
   // As in Routine, in any order.
   repeated uint32 weekdays = 4;

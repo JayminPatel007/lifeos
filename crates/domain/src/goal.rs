@@ -107,6 +107,9 @@ pub struct Goal {
     /// The day it becomes Active by itself. It stays after that day, for what
     /// a Routine still has to catch up with.
     starts_on: Option<NaiveDate>,
+    /// Only a Dropped Goal has one, and not one that was dropped before
+    /// LifeOS kept the day.
+    dropped_on: Option<NaiveDate>,
 }
 
 impl Goal {
@@ -128,6 +131,7 @@ impl Goal {
             created_on,
             None,
             None,
+            None,
         )
     }
 
@@ -142,6 +146,7 @@ impl Goal {
         created_on: NaiveDate,
         measure: Option<GoalMeasure>,
         starts_on: Option<NaiveDate>,
+        dropped_on: Option<NaiveDate>,
     ) -> Self {
         Self {
             id,
@@ -153,6 +158,7 @@ impl Goal {
             created_on,
             measure,
             starts_on,
+            dropped_on,
         }
     }
 
@@ -193,6 +199,16 @@ impl Goal {
         self.starts_on
     }
 
+    pub fn dropped_on(&self) -> Option<NaiveDate> {
+        self.dropped_on
+    }
+
+    /// The day that places a Goal that is over in a year: the day it was
+    /// dropped, or its target when that is all there is to go by.
+    pub fn ended_on(&self) -> NaiveDate {
+        self.dropped_on.unwrap_or(self.target)
+    }
+
     /// True when `other` carries the id, aspiration, title and target that
     /// created `self`, so a create of `other` is a retry of that create. The
     /// status, the start, the Topics, and the Tracker are not compared: a retry
@@ -216,7 +232,20 @@ impl Goal {
         if self.status != to && to == GoalStatus::Active {
             self.starts_on = None;
         }
+        if to != GoalStatus::Dropped {
+            self.dropped_on = None;
+        }
         self.status = to;
+        Ok(())
+    }
+
+    /// Lets the Goal go on the day `on`. A Dropped one keeps the day it has.
+    pub fn drop_on(&mut self, on: NaiveDate) -> Result<(), GoalError> {
+        let before = self.status;
+        self.change_status(GoalStatus::Dropped)?;
+        if before != GoalStatus::Dropped {
+            self.dropped_on = Some(on);
+        }
         Ok(())
     }
 
@@ -255,6 +284,7 @@ impl Goal {
         }
         if self.status == GoalStatus::Dropped {
             self.status = before;
+            self.dropped_on = None;
         }
         Ok(())
     }

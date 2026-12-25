@@ -43,8 +43,8 @@ extension Alignment {
             },
             routines: try m.routines.map {
                 Routine(
-                    id: try RecordID(wire: $0.id), goal: try RecordID(wire: $0.goalID), title: $0.title,
-                    status: $0.status == .active ? .active : .paused, days: RoutineDays($0),
+                    id: try RecordID(wire: $0.id), goal: $0.hasGoalID ? try RecordID(wire: $0.goalID) : nil, title: $0.title,
+                    status: try Routine.Status($0.status), days: RoutineDays($0),
                     startsOn: $0.hasStartsOn ? try Day(wire: $0.startsOn) : nil, createdOn: try Day(wire: $0.createdOn))
             })
     }
@@ -76,6 +76,8 @@ extension Dropped {
         self.init(
             goal: m.hasGoal ? .init(try RecordID(wire: m.goal.goalID), try Goal.Status(m.goal.status)) : nil,
             projects: try m.projects.map { .init(try RecordID(wire: $0.projectID), try Project.Status($0.status)) },
+            routine: m.hasRoutine
+                ? .init(try RecordID(wire: m.routine.routineID), try Routine.Status(m.routine.status)) : nil,
             actions: try m.actions.map { .init(try RecordID(wire: $0.actionID), star: $0.hasStar ? Int($0.star) : nil) })
     }
 }
@@ -85,6 +87,9 @@ extension Lifeos_V1_Dropped {
             if let goal = dropped.goal { m.goal = .with { ($0.goalID, $0.status) = (goal.id.text, .init(goal.status)) } }
             m.projects = dropped.projects.map { project in
                 .with { ($0.projectID, $0.status) = (project.id.text, .init(project.status)) }
+            }
+            if let routine = dropped.routine {
+                m.routine = .with { ($0.routineID, $0.status) = (routine.id.text, .init(routine.status)) }
             }
             m.actions = dropped.actions.map { action in
                 .with {
@@ -143,6 +148,25 @@ extension Lifeos_V1_ProjectStatus {
         case .active: self = .active
         case .onHold: self = .onHold
         case .completed: self = .completed
+        case .dropped: self = .dropped
+        }
+    }
+}
+extension Routine.Status {
+    init(_ m: Lifeos_V1_RoutineStatus) throws {
+        switch m {
+        case .active: self = .active
+        case .paused: self = .paused
+        case .dropped: self = .dropped
+        default: throw unreadable("an unknown Routine status")
+        }
+    }
+}
+extension Lifeos_V1_RoutineStatus {
+    init(_ status: Routine.Status) {
+        switch status {
+        case .active: self = .active
+        case .paused: self = .paused
         case .dropped: self = .dropped
         }
     }
@@ -247,6 +271,11 @@ extension WeeklyReview {
             week: try Day(wire: m.week),
             done: Set(ReviewStep.allCases.filter { m.doneSteps.contains(Lifeos_V1_ReviewStep($0)) }),
             notes: m.notes, isComplete: m.completed, version: m.version)
+    }
+}
+extension DuoCycleReview {
+    init(_ m: Lifeos_V1_DuoCycleReview) throws {
+        self.init(cycle: try RecordID(wire: m.duoCycleID), notes: m.notes, isComplete: m.completed, version: m.version)
     }
 }
 extension AnnualReview {
@@ -408,6 +437,8 @@ extension SearchResult.Hit {
                     try RecordID(wire: found.id), with: try RecordID(wire: found.personID), on: try Day(wire: found.on))
             case .reflectionDay(let day): .reflection(try Day(wire: day))
             case .reviewWeek(let monday): .weeklyReview(try Day(wire: monday))
+            case .duoCycleReview(let found):
+                .duoCycleReview(try RecordID(wire: found.duoCycleID), from: try Day(wire: found.start))
             case .reviewYear(let year): .annualReview(Int(year))
             case nil: throw unreadable("something it found")
             }

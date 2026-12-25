@@ -1,13 +1,17 @@
-use domain::{DuoCycle, DuoCycleError, DuoCycleId, DuoPriority, GoalId, Title, WeekStart};
+use domain::{
+    DuoCycle, DuoCycleError, DuoCycleId, DuoCycleReview, DuoPriority, GoalId, ReflectionText,
+    Title, WeekStart,
+};
 use proto::lifeos::v1 as pb;
 use tonic::Status;
 use uuid::Uuid;
 
 use super::{format_date, invalid, parse_date, parse_uuid};
 use crate::app::duo_cycles::{DuoCycles, DuoCyclesError};
+use crate::db::duo_cycle_reviews::PgDuoCycleReviews;
 use crate::db::duo_cycles::PgDuoCycles;
 
-type Zone = DuoCycles<PgDuoCycles>;
+type Zone = DuoCycles<PgDuoCycles, PgDuoCycleReviews>;
 
 /// The DuoCycle RPCs of `CycleService`. Each takes the request message and
 /// returns the response message, and `Cycles` hands these RPCs to it.
@@ -72,9 +76,27 @@ impl DuoCycleRpcs {
         &self,
         _: pb::ListDuoCyclesRequest,
     ) -> Result<pb::ListDuoCyclesResponse, Status> {
-        let cycles = self.zone.list().await.map_err(status)?;
+        let (cycles, reviews) = self.zone.list().await.map_err(status)?;
         Ok(pb::ListDuoCyclesResponse {
             duo_cycles: cycles.iter().map(cycle_to_proto).collect(),
+            reviews: reviews.iter().map(review_to_proto).collect(),
+        })
+    }
+
+    pub async fn save_review(
+        &self,
+        req: pb::SaveDuoCycleReviewRequest,
+    ) -> Result<pb::SaveDuoCycleReviewResponse, Status> {
+        let id = parse_uuid("duo_cycle_id", &req.duo_cycle_id)?;
+        let notes = ReflectionText::parse(&req.notes).map_err(|e| invalid("notes", e))?;
+        let today = parse_date("today", &req.today)?;
+        let review = self
+            .zone
+            .save_review(id.into(), notes, req.completed, today, req.expected_version)
+            .await
+            .map_err(status)?;
+        Ok(pb::SaveDuoCycleReviewResponse {
+            review: Some(review_to_proto(&review)),
         })
     }
 
@@ -128,11 +150,25 @@ fn status(e: DuoCyclesError) -> Status {
         DuoCyclesError::DuoCycle(DuoCycleError::Begun) => {
             Status::failed_precondition(format!("start: {e}"))
         }
-        DuoCyclesError::Stale(_) => Status::aborted(format!("expected_version: {e}")),
+        DuoCyclesError::DuoCycle(DuoCycleError::NotOver) | DuoCyclesError::Review(_) => {
+            Status::failed_precondition(e.to_string())
+        }
+        DuoCyclesError::Stale(_) | DuoCyclesError::StaleReview(_) => {
+            Status::aborted(format!("expected_version: {e}"))
+        }
         DuoCyclesError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")
         }
+    }
+}
+
+pub(super) fn review_to_proto(review: &DuoCycleReview) -> pb::DuoCycleReview {
+    pb::DuoCycleReview {
+        duo_cycle_id: Uuid::from(review.cycle()).to_string(),
+        notes: review.notes().as_str().to_owned(),
+        completed: review.completed(),
+        version: review.version(),
     }
 }
 

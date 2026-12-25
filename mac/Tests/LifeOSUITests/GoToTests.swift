@@ -42,3 +42,16 @@ private let thursday = Day(iso: "2027-01-28")!
     #expect(store.place == .day(Day(iso: "2026-07-18")!))
     #expect(store.panels.isEmpty)
 }
+
+@MainActor @Test func aLookAtThePrinciplesFromDayLeavesTheAlignmentZoneWhereItWas() {
+    let store = AppStore(repository: FakeServer(today: thursday)) { thursday }
+    store.go(.principles(isFromDay: true))
+    store.open(.focus)
+    store.open(.alignment)
+    #expect(store.place == .overview)
+
+    store.go(.principles())
+    store.open(.focus)
+    store.open(.alignment)
+    #expect(store.place == .principles())
+}

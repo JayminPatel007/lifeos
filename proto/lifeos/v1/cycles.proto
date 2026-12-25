@@ -51,8 +51,14 @@ service CycleService {
   // with the same id, start, and priorities brings it back.
   rpc RemoveDuoCycle(RemoveDuoCycleRequest) returns (RemoveDuoCycleResponse);
   // Every DuoCycle there is: the past ones, the current one, and each one
-  // that is planned, by start.
+  // that is planned, by start. With them, the review of each one that has one.
   rpc ListDuoCycles(ListDuoCyclesRequest) returns (ListDuoCyclesResponse);
+  // Replaces the notes and completion of a DuoCycle's review together.
+  // FAILED_PRECONDITION until the DuoCycle is over. Otherwise it saves as
+  // SaveWeeklyReview does, and a complete review is read-only in the same way.
+  // Notes over 10,000 characters after trimming fail with INVALID_ARGUMENT,
+  // and an unknown DuoCycle with NOT_FOUND.
+  rpc SaveDuoCycleReview(SaveDuoCycleReviewRequest) returns (SaveDuoCycleReviewResponse);
   // The DuoCycle that holds `today` and which of its weeks `today` is in.
   rpc CurrentDuoCycle(CurrentDuoCycleRequest) returns (CurrentDuoCycleResponse);
   // The review of one week and its roll-up. A week that was never saved has
@@ -216,6 +222,28 @@ message ListDuoCyclesRequest {}
 
 message ListDuoCyclesResponse {
   repeated DuoCycle duo_cycles = 1;
+  // By the start of their DuoCycles. One that was never saved is not here. It
+  // is empty, open, and at version 0.
+  repeated DuoCycleReview reviews = 2;
+}
+
+message DuoCycleReview {
+  string duo_cycle_id = 1;
+  string notes = 2;
+  bool completed = 3;
+  int64 version = 4;
+}
+
+message SaveDuoCycleReviewRequest {
+  string duo_cycle_id = 1;
+  string notes = 2;
+  bool completed = 3;
+  string today = 4;
+  int64 expected_version = 5;
+}
+
+message SaveDuoCycleReviewResponse {
+  DuoCycleReview review = 1;
 }
 
 message CurrentDuoCycleRequest {
@@ -311,8 +339,8 @@ message WeekRollup {
   repeated TrackerSummary trackers = 6;
   // Active Life Aspirations with no active Goal, as of now, in creation order.
   repeated RollupItem unserved_aspirations = 7;
-  // Active Projects with no open Action, as of now, by title with case
-  // ignored, then id.
+  // Active Projects with no open Action, as of now, without those of an
+  // Inactive Life Aspiration, by title with case ignored, then id.
   repeated RollupItem projects_without_action = 8;
 }
 
@@ -366,11 +394,23 @@ message CompletedGoal {
   string target = 3;
 }
 
+// A Dropped Goal as the year's roll-up shows it.
+message YearDroppedGoal {
+  string id = 1;
+  string title = 2;
+  string target = 3;
+  // The day it was dropped, which places the Goal in a year. Unset for one
+  // that was dropped before LifeOS kept the day. Its target places that one.
+  optional string dropped_on = 4;
+}
+
 // A DuoCycle that starts in the year.
 message YearDuoCycle {
   DuoCycle duo_cycle = 1;
   // How many of its priorities are achieved.
   uint32 achieved = 2;
+  // Unset for one that was never reviewed.
+  DuoCycleReview review = 3;
 }
 
 message NotableCount {
@@ -400,6 +440,8 @@ message YearRollup {
   repeated TrackerYear trackers = 7;
   // The Monday that `weeks` counts from, when it is not the year's first.
   optional string weeks_since = 8;
+  // Dropped Goals of the year, by the day that places each, then title.
+  repeated YearDroppedGoal goals_dropped = 9;
 }
 
 // One Tracker over a year.
@@ -415,6 +457,10 @@ message TrackerYear {
 message MonthAverage {
   // Unset for a month with no value.
   optional string average = 1;
+  // The days of the month with a value.
+  uint32 days_recorded = 2;
+  // A Yes/No Tracker's yes days. Unset for a Number or Scale Tracker.
+  optional uint32 yes_days = 3;
 }
 
 message GetAnnualReviewRequest {
@@ -536,6 +582,9 @@ message RecordValueRequest {
 
 message RecordValueResponse {
   TrackerEntry entry = 1;
+  // The other value that the day had until now. Unset when it had none, or
+  // the same one.
+  TrackedValue replaced_value = 2;
 }
 
 message ClearValueRequest {

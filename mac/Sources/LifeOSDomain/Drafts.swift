@@ -3,7 +3,7 @@ import Foundation
 /// A record with free text that a person writes over time, such as a review.
 public protocol Written: Equatable, Sendable {
     associatedtype Key: Hashable, Sendable
-    /// Which day, week, or year it is for.
+    /// Which day, week, DuoCycle, or year it is for.
     var key: Key { get }
     var version: Int64 { get }
     var texts: [String] { get }
@@ -19,6 +19,12 @@ extension DailyEntry: Written {
 
 extension WeeklyReview: Written {
     public var key: Day { week }
+    public var texts: [String] { [notes] }
+    public mutating func write(_ texts: [String]) { write(texts[0]) }
+}
+
+extension DuoCycleReview: Written {
+    public var key: RecordID<DuoCycle> { cycle }
     public var texts: [String] { [notes] }
     public mutating func write(_ texts: [String]) { write(texts[0]) }
 }

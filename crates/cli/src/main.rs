@@ -10,6 +10,7 @@ mod date;
 mod day;
 mod dropped;
 mod duo_cycle;
+mod duo_cycle_review;
 mod error;
 mod goal;
 mod id;
@@ -19,6 +20,7 @@ mod neurobit;
 mod notable;
 mod person;
 mod pillars;
+mod principles;
 mod priority;
 mod project;
 mod rollup;
@@ -119,6 +121,7 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
         Command::Project(command) => command.run(&server, today).await?,
         Command::Routine(command) => command.run(&server, today).await?,
         Command::Pillars(command) => command.run(&server).await?,
+        Command::Principles(command) => command.run(&server).await?,
         Command::Day(command) => command.run(&server, today).await?,
         Command::DuoCycle(command) => command.run(&server, today).await?,
         Command::WeeklyReview(command) => command.run(&server, today).await?,

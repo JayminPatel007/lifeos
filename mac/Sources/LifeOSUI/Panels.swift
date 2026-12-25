@@ -4,6 +4,8 @@ import SwiftUI
 struct Choice: Identifiable {
     let id = UUID()
     let title: String
+    /// Why it is there, in a line above it.
+    var reason = ""
     /// At the right, and always whole.
     var note = ""
     var isOn = false
@@ -12,18 +14,57 @@ struct Choice: Identifiable {
     let run: @MainActor () -> Void
     struct Goal: Equatable { let title: String, hue: Hue? }
 
-    /// "No project", then the Projects under their Goals.
+    /// "No project", then the Projects under their Goals, or how to get the first one.
     @MainActor static func projects(
-        _ alignment: LifeOSDomain.Alignment, chosen: RecordID<Project>?, choose: @escaping @MainActor (RecordID<Project>?) -> Void
+        _ store: AppStore, _ alignment: LifeOSDomain.Alignment, chosen: RecordID<Project>?,
+        choose: @escaping @MainActor (RecordID<Project>?) -> Void
     ) -> [Choice] {
-        [Choice(title: "No project", isOn: chosen == nil) { choose(nil) }]
-            + alignment.projectGroups(with: chosen).flatMap { group in
+        let none = Choice(title: "No project", isOn: chosen == nil) { choose(nil) }
+        let groups = alignment.projectGroups(with: chosen)
+        if groups.isEmpty { return [none] + firstProjects(store, alignment, choose: choose) }
+        return [none]
+            + groups.flatMap { group in
                 group.projects.map { project in
                     Choice(
                         title: project.title, isOn: project.id == chosen,
                         goal: Goal(title: group.goal.title, hue: alignment.hue(of: group.goal))
                     ) { choose(project.id) }
                 }
+            }
+    }
+    @MainActor private static func firstProjects(
+        _ store: AppStore, _ alignment: LifeOSDomain.Alignment, choose: @escaping @MainActor (RecordID<Project>?) -> Void
+    ) -> [Choice] {
+        var choices = alignment.firstProjects.map { step in
+            switch step {
+            case .activate(let project, let goal):
+                Choice(title: "Activate \(project.title)", goal: Goal(title: goal.title, hue: alignment.hue(of: goal))) {
+                    Task { await store.activate(project, then: choose) }
+                }
+            case .addProject(let goal):
+                Choice(title: "Add a Project", goal: Goal(title: goal.title, hue: alignment.hue(of: goal))) {
+                    store.closePanels()
+                    store.dialog = .project(goal, editing: nil, choose: choose)
+                }
+            case .addGoal(let aspiration):
+                Choice(title: "Add a Goal", goal: Goal(title: aspiration.title, hue: alignment.hue(of: aspiration.id))) {
+                    store.closePanels()
+                    store.dialog = .goal(aspiration, editing: nil)
+                }
+            }
+        }
+        if choices.isEmpty { choices = [Choice(title: "Add a Life Aspiration") { store.go(.overview) }] }
+        choices[0].reason = "A Project links an Action to a Goal"
+        return choices
+    }
+    /// "No Goal", then the ones that something new can be for.
+    @MainActor static func goals(
+        _ alignment: LifeOSDomain.Alignment?, chosen: RecordID<LifeOSDomain.Goal>?,
+        choose: @escaping @MainActor (RecordID<LifeOSDomain.Goal>?) -> Void
+    ) -> [Choice] {
+        [Choice(title: "No Goal", isOn: chosen == nil) { choose(nil) }]
+            + (alignment?.goalsToChoose(with: chosen) ?? []).map { goal in
+                Choice(title: goal.title, note: goal.isActive ? "" : goal.status.name, isOn: goal.id == chosen) { choose(goal.id) }
             }
     }
 }
@@ -153,14 +194,45 @@ private struct PastDuoCycle: View {
                             Text(cycle.score).foregroundStyle(theme.text2)
                         }
                         Spacer(minLength: 0)
-                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { id = past[index - 1].id }.disabled(index == 0)
-                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { id = past[index + 1].id }
+                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { turn(to: past[index - 1], &id) }.disabled(index == 0)
+                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { turn(to: past[index + 1], &id) }
                             .disabled(index == past.count - 1)
                     }
                     ForEach(Array(cycle.priorities.enumerated()), id: \.offset) { index, priority in row(index, priority, of: cycle) }
+                    theme.line.frame(height: 1)
+                    review(of: cycle)
                     if let failure = store.failure { ErrorLine(failure.message) }
                 }
                 .padding(14).frame(width: 400, alignment: .leading)
+            }
+        }
+    }
+    private func turn(to cycle: DuoCycle, _ id: inout RecordID<DuoCycle>) {
+        store.saveText(on: [.duoCycle(id)])
+        id = cycle.id
+    }
+    private func review(of cycle: DuoCycle) -> some View {
+        let review = store.review(of: cycle.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("Review").type(13.5, 650)
+                if review.isComplete { Text("Complete").type(12.5, 600).foregroundStyle(theme.done) }
+                Spacer(minLength: 0)
+                SaveStatus(text: store.status(of: .duoCycle(cycle.id)))
+                TextButton(
+                    title: review.isComplete ? "Reopen" : "Complete",
+                    name: review.isComplete ? "Reopen DuoCycle review" : "Complete DuoCycle review"
+                ) {
+                    Task { await store.changeReview(of: cycle.id) { review.isComplete ? $0.reopen() : $0.complete() } }
+                }.disabled(store.isUnreachable)
+            }
+            TextArea(
+                name: "DuoCycle review", text: Binding(get: { store.review(of: cycle.id).notes }, set: { store.write($0, about: cycle.id) }),
+                prompt: "What worked in these weeks, and what will you do differently?", lines: 4,
+                isReadOnly: review.isComplete || store.isCompleting, leave: { store.saveText(on: [.duoCycle(cycle.id)]) }
+            ).id(cycle.id)
+            if review.notes.count > DuoCycleReview.maxCharacters {
+                ErrorLine("\(review.notes.count) of \(DuoCycleReview.maxCharacters) characters")
             }
         }
     }
@@ -255,9 +327,14 @@ private struct ChoiceList: View {
 
     var body: some View {
         let height =
-            CGFloat(choices.count) * Self.row + CGFloat(choices.indices.count(where: startsGoal)) * Self.heading + 12
+            CGFloat(choices.count) * Self.row
+            + CGFloat(choices.indices.count(where: startsGoal) + choices.count { !$0.reason.isEmpty }) * Self.heading + 12
         let rows = LazyVStack(spacing: 0) {
             ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                if !choice.reason.isEmpty {
+                    Text(choice.reason).type(12.5).foregroundStyle(theme.text2).padding(.horizontal, 10).padding(.top, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.heading)
+                }
                 if let goal = choice.goal, startsGoal(index) {
                     HStack(spacing: 8) {
                         Circle().fill(theme.hue(goal.hue)).frame(width: 8, height: 8)
@@ -286,7 +363,7 @@ private struct ChoiceList: View {
         }
         .padding(6)
         Group { if height > Self.mostHeight { ScrollView { rows }.frame(height: Self.mostHeight) } else { rows } }
-            .frame(width: choices.contains { $0.goal != nil || !$0.note.isEmpty } ? 280 : 236)
+            .frame(width: choices.contains { $0.goal != nil || !$0.note.isEmpty || !$0.reason.isEmpty } ? 280 : 236)
     }
 }
 
@@ -596,7 +673,7 @@ private struct ActionMenu: View {
             SelectField(
                 store: store, name: "Project of \(action.title.text)",
                 chosen: life.alignment.projects.first { $0.id == current }?.title ?? "No project",
-                choices: Choice.projects(life.alignment, chosen: current) { change(.link($0)) })
+                choices: Choice.projects(store, life.alignment, chosen: current) { change(.link($0)) })
         }
     }
 }
@@ -760,7 +837,7 @@ private struct NextAction: View {
             let add = {
                 guard let day, let title, !store.isUnreachable else { return }
                 Task {
-                    let refusal = await store.addAction(title, on: day, at: written.time, to: project)
+                    let refusal = await store.addAction(title, on: day, at: written.time, by: written.deadline, to: project)
                     finish(refusal)
                     if refusal == nil { added("“\(title.text)” is added to \(day.long(today: store.today)).") }
                 }
@@ -789,7 +866,8 @@ private struct NextAction: View {
                     } else {
                         switch reading {
                         case .success(let day):
-                            Text([day.long(today: store.today), written.time?.text].compactMap { $0 }.joined(separator: ", "))
+                            let deadline = written.deadline.map { "by \($0.long(today: store.today))" }
+                            Text([day.long(today: store.today), written.time?.text, deadline].compactMap { $0 }.joined(separator: ", "))
                                 .foregroundStyle(day < store.today ? theme.attention : theme.text2)
                         case .failure(let why): ErrorLine(why.reason)
                         }

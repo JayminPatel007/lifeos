@@ -45,7 +45,7 @@ public struct Day: Hashable, Comparable, Sendable {
         }
     }
 
-    /// Reads a date as people write one: `2027-05-01`, "1 May 2027", "May 1", "tomorrow", or "next Thursday".
+    /// Reads a date as people write one: `2027-05-01`, "1 May 2027", "May 1", "tomorrow", "next Thursday", or "in 3 weeks".
     /// `docs/dates.md` says what each means.
     public init(written text: String, today: Day) throws(Unreadable) {
         let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
@@ -55,7 +55,7 @@ public struct Day: Hashable, Comparable, Sendable {
         default:
             if let (y, m, d) = Self.isoParts(text.split(separator: " ").joined(separator: " ")) {
                 self = try Day(named: d, month: m, year: y)
-            } else if let day = Day(weekday: words, today: today) {
+            } else if let day = Day(ahead: text, today: today) ?? Day(weekday: words, today: today) {
                 self = day
             } else {
                 self = try Day(words: words, today: today)
@@ -63,6 +63,16 @@ public struct Day: Hashable, Comparable, Sendable {
         }
     }
 
+    /// "in 10 days", "in 3 weeks", or "in a week"
+    private init?(ahead text: String, today: Day) {
+        let words = text.lowercased().split(whereSeparator: \.isWhitespace)
+        guard words.count == 3, words[0] == "in", let unit = ["day": 1, "days": 1, "week": 7, "weeks": 7][words[2]] else { return nil }
+        let count = words[1]
+        // `Int` takes a sign.
+        let isNumber = count.count <= 3 && count.allSatisfy { ("0"..."9").contains($0) }
+        guard let number = count == "a" ? 1 : isNumber ? Int(count) : nil else { return nil }
+        self = today.adding(number * unit)
+    }
     /// "thursday" or "next thursday"
     private init?(weekday words: [String], today: Day) {
         guard let last = words.last, let weekday = Self.weekday(last) else { return nil }
@@ -141,7 +151,7 @@ public struct Day: Hashable, Comparable, Sendable {
         return "\(day)\(ending)"
     }
     /// "thu" to "thursday", as 0 for Monday to 6 for Sunday.
-    private static func weekday(_ word: String) -> Int? {
+    static func weekday(_ word: String) -> Int? {
         word.count >= 3 ? weekdays.firstIndex { $0.lowercased().hasPrefix(word) } : nil
     }
     /// "jul" to "july", as 1 to 12.
@@ -151,7 +161,7 @@ public struct Day: Hashable, Comparable, Sendable {
     }
     private static func yearNumber(_ word: String) -> Int? { word.count == 4 ? Int(word) : nil }
     /// "1" or "1st"
-    private static func dayNumber(_ word: String) -> Int? {
+    static func dayNumber(_ word: String) -> Int? {
         let digits = word.prefix { $0.isNumber }
         guard ["", "st", "nd", "rd", "th"].contains(word.dropFirst(digits.count)), digits.count <= 2 else { return nil }
         return Int(digits)

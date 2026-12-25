@@ -208,9 +208,13 @@ public struct TrackerWeeks: Equatable, Sendable {
         /// "Sleep, week of 4 Jan 6.9 h, …"
         public let words: String
     }
+    /// `nil` for the last eight weeks, which stand in for the DuoCycle that there is not.
+    public let cycle: DuoCycle?
     public let mondays: [Day]
     private let summaries: [Day: [TrackerSummary]]
-    public init(_ summaries: [Day: [TrackerSummary]]) { (mondays, self.summaries) = (summaries.keys.sorted(), summaries) }
+    public init(of cycle: DuoCycle?, _ summaries: [Day: [TrackerSummary]]) {
+        (self.cycle, mondays, self.summaries) = (cycle, summaries.keys.sorted(), summaries)
+    }
 
     /// The weeks of the DuoCycle that have begun, or the last eight without one.
     public static func mondays(of cycle: DuoCycle?, today: Day) -> [Day] {

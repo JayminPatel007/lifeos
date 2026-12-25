@@ -121,7 +121,11 @@ private let swim = Goal(
     status: .notStarted, createdOn: Day(iso: "2026-12-14")!)
 private let pool = Project(
     id: RecordID(), goal: swim.id, title: "Find a pool", target: Day(iso: "2027-03-31")!, status: .planned)
-private func alignment() -> Alignment { Alignment(aspirations: [health], goals: [swim], projects: [pool], routines: []) }
+private let stretch = Routine(
+    id: RecordID(), goal: swim.id, title: "Stretch", status: .paused, createdOn: Day(iso: "2026-12-14")!)
+private func alignment() -> Alignment {
+    Alignment(aspirations: [health], goals: [swim], projects: [pool], routines: [stretch])
+}
 
 @MainActor @Test func aDroppedGoalComesBackAsItWas() async throws {
     let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
@@ -136,6 +140,25 @@ private func alignment() -> Alignment { Alignment(aspirations: [health], goals: 
     #expect(await server.alignment.goals.first?.status == .notStarted)
     #expect(await server.alignment.projects.first?.status == .planned)
     #expect(store.node == .goal(swim.id))
+    #expect(!store.canUndo)
+}
+
+@MainActor @Test func aLifeAspirationIsPutAwayAndTakenUpAgain() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    func stored() async -> LifeAspiration { await server.alignment.aspiration(health.id)! }
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.changeActivity(of: health)
+    #expect(await !stored().isActive)
+    #expect(store.notice?.text == "Inactive" && store.notice?.canUndo == true)
+    await store.changeActivity(of: stored())
+    #expect(await stored().isActive && store.notice?.text == "Active again")
+    await store.undo()
+    #expect(await !stored().isActive)
+    store.go(.day(thursday))
+    await store.load()
+    await store.undo()
+    #expect(await stored() == health)
     #expect(!store.canUndo)
 }
 
@@ -212,6 +235,61 @@ private func alignment() -> Alignment { Alignment(aspirations: [health], goals: 
         #expect(await server.actions.filter(\.isOpen).count == count)
         #expect(store.node == .project(pool.id))
     }
+}
+
+@MainActor @Test func aDroppedRoutineComesBackAsItWasWithItsActions() async throws {
+    let action = Action(title: try Title("Stretch"), doDate: thursday, priority: .p2, link: .routine(stretch.id))
+    let server = FakeServer(today: thursday, alignment: alignment(), actions: [action]), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(stretch)
+    #expect(await server.alignment.routines.first?.status == .dropped)
+    #expect(await server.actions.first?.isDropped == true)
+    #expect(store.notice?.text == "Dropped, with 1 Action")
+    await store.undo()
+    #expect(await server.alignment.routines.first?.status == .paused)
+    #expect(await server.actions.first?.isOpen == true)
+    #expect(store.node == .routine(stretch.id))
+}
+
+@MainActor @Test func aRoutineWithoutAGoalIsDroppedAndComesBackInOverview() async throws {
+    let bins = Routine(id: RecordID(), goal: nil, title: "Take the bins out", status: .active, createdOn: thursday)
+    let action = Action(title: try Title(bins.title), doDate: thursday, priority: .p2, link: .routine(bins.id))
+    let alignment = Alignment(aspirations: [], goals: [], projects: [], routines: [bins])
+    let server = FakeServer(today: thursday, alignment: alignment, actions: [action]), store = await open(server)
+    store.go(.overview)
+    await store.load()
+    await store.change(bins, by: bins.changes.last!)
+    #expect(await server.alignment.routines.first?.status == .dropped)
+    #expect(store.notice?.text == "Dropped, with 1 Action")
+    await store.undo()
+    #expect(await server.alignment.routines == [bins])
+    #expect(await server.actions.first?.isOpen == true)
+    #expect(store.notice?.text == "Undone")
+}
+
+@MainActor @Test func aTitleThatRepeatsStaysInNewActionUntilItsRoutineIsThere() async throws {
+    let store = await open(FakeServer(today: thursday, alignment: alignment())), typed = "Water the plants every sunday"
+    store.draftTitle = typed
+    let written = try #require(store.writtenAction.routine)
+
+    store.makeRoutine(written)
+    // Nothing would be lost, so nothing asks.
+    #expect(store.closeTopmost())
+    #expect(store.dialog == nil && store.draftTitle == typed)
+
+    store.makeRoutine(written)
+    store.formChanged(store.dialogNumber, isTyped: true)
+    #expect(store.closeTopmost())
+    #expect(store.isAskingToDiscard && store.dialog != nil)
+
+    guard case .routine(nil, nil, "Water the plants", let days, let created?) = store.dialog else {
+        Issue.record("New Routine did not open filled in, without a Goal")
+        return
+    }
+    #expect(days == .weekly(Weekdays(iso: [7])))
+    created(Routine(id: RecordID(), goal: nil, title: "Water the plants", status: .active, days: days, createdOn: thursday))
+    #expect(store.draftTitle.isEmpty && store.notice?.text == "Routine added, Sun")
 }
 
 @MainActor @Test func undoWaitsForADropThatStillSaves() async throws {

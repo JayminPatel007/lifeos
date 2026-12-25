@@ -46,7 +46,7 @@ private let thursday = Day(iso: "2027-01-28")!
 
 @MainActor @Test func everyWayOutOfTheMenuSavesTheTitle() async throws {
     let ways: [@MainActor (AppStore) -> Void] = [
-        { $0.closePanel() }, { _ = $0.closeTopmost() }, { $0.go(.trackers) }, { $0.planAction() },
+        { $0.closePanel() }, { _ = $0.closeTopmost() }, { $0.go(.trackers()) }, { $0.planAction() },
     ]
     for leave in ways {
         let (store, server, action) = try await openMenu()
@@ -140,6 +140,11 @@ private func about(_ person: Person) throws -> Action {
     let call = try #require(await server.actions.last)
     #expect(call.title.text == "Call the bank" && call.doDate == thursday.adding(1) && call.time?.text == "15:00")
     #expect(store.notice?.text == "Added to tomorrow" && store.draftTitle.isEmpty)
+
+    store.draftTitle = "File the tax return by 31 Jan"
+    await store.addAction()
+    let tax = try #require(await server.actions.last)
+    #expect(tax.title.text == "File the tax return" && tax.doDate == thursday && tax.deadline == thursday.adding(3))
 
     store.draftTitle = "Watch it friday"
     store.keepTitle()

@@ -7,10 +7,12 @@ use std::net::SocketAddr;
 use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
+use proto::lifeos::v1::search_service_client::SearchServiceClient;
 use proto::lifeos::v1::{
     CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CurrentDuoCycleRequest,
-    CurrentDuoCycleResponse, DuoCycle, DuoPriority, ListDuoCyclesRequest, RemoveDuoCycleRequest,
-    SaveDuoCycleRequest,
+    CurrentDuoCycleResponse, DuoCycle, DuoCycleReview, DuoPriority, FoundDuoCycleReview,
+    GetAnnualReviewRequest, ListDuoCyclesRequest, RemoveDuoCycleRequest, SaveDuoCycleRequest,
+    SaveDuoCycleReviewRequest, SearchRequest, search_hit::Item,
 };
 use tonic::transport::Channel;
 use tonic::{Code, Status};
@@ -493,6 +495,119 @@ async fn a_cycle_survives_a_server_restart() {
     assert_eq!(before.week, 3);
     assert_eq!(before.duo_cycle.as_ref().unwrap().version, 2);
     assert_eq!(current(&mut c, "2027-01-20").await, before);
+}
+
+/// The first day after the DuoCycle that starts at `START`.
+const OVER: &str = "2027-03-01";
+
+fn written(cycle: &DuoCycle, notes: &str, completed: bool, version: i64) -> DuoCycleReview {
+    DuoCycleReview {
+        duo_cycle_id: cycle.id.clone(),
+        notes: notes.into(),
+        completed,
+        version,
+    }
+}
+
+/// Saves `review` over the version before its own.
+async fn save_review(
+    c: &mut Cycles,
+    review: &DuoCycleReview,
+    today: &str,
+) -> Result<DuoCycleReview, Status> {
+    let request = SaveDuoCycleReviewRequest {
+        duo_cycle_id: review.duo_cycle_id.clone(),
+        notes: review.notes.clone(),
+        completed: review.completed,
+        today: today.into(),
+        expected_version: review.version - 1,
+    };
+    let reply = c.save_duo_cycle_review(request).await?;
+    Ok(reply.into_inner().review.expect("the review"))
+}
+
+async fn reviews(c: &mut Cycles) -> Vec<DuoCycleReview> {
+    let reply = c.list_duo_cycles(ListDuoCyclesRequest {}).await;
+    reply.expect("ListDuoCycles").into_inner().reviews
+}
+
+#[tokio::test]
+async fn a_duo_cycle_that_is_over_has_a_review_that_locks_when_complete() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let cycle = create(&mut c, request(&new_id(), START, vec![priority("Run")])).await;
+    let first = written(&cycle, "Ran most weeks.", false, 1);
+
+    let early = save_review(&mut c, &first, "2027-02-28").await.unwrap_err();
+    assert_eq!(early.code(), Code::FailedPrecondition, "{early:?}");
+    assert_eq!(reviews(&mut c).await, []);
+
+    assert_eq!(save_review(&mut c, &first, OVER).await.unwrap(), first);
+    let again = save_review(&mut c, &first, OVER).await.unwrap_err();
+    assert_eq!(again.code(), Code::Aborted, "{again:?}");
+    assert!(again.message().starts_with("expected_version: "));
+
+    let complete = written(&cycle, "Ran most weeks.", true, 2);
+    assert_eq!(
+        save_review(&mut c, &complete, OVER).await.unwrap(),
+        complete
+    );
+    let changed = written(&cycle, "Other", true, 3);
+    let locked = save_review(&mut c, &changed, OVER).await.unwrap_err();
+    assert_eq!(locked.code(), Code::FailedPrecondition, "{locked:?}");
+    let reopened = written(&cycle, "Other", false, 3);
+    assert_eq!(
+        save_review(&mut c, &reopened, OVER).await.unwrap(),
+        reopened
+    );
+
+    let long = written(&cycle, &"a".repeat(10_001), false, 4);
+    let refused = save_review(&mut c, &long, OVER).await.unwrap_err();
+    assert_eq!(refused.code(), Code::InvalidArgument, "{refused:?}");
+    let gone = DuoCycleReview {
+        duo_cycle_id: new_id(),
+        ..first
+    };
+    let unknown = save_review(&mut c, &gone, OVER).await.unwrap_err();
+    assert_eq!(unknown.code(), Code::NotFound, "{unknown:?}");
+    assert_eq!(reviews(&mut c).await, [reopened]);
+    assert_eq!(list(&mut c).await, [cycle]);
+}
+
+#[tokio::test]
+async fn a_duo_cycle_review_is_in_its_year_and_in_search() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let cycle = create(&mut c, request(&new_id(), START, vec![priority("Run")])).await;
+    create(&mut c, request(&new_id(), OVER, vec![priority("Rest")])).await;
+    let review = written(&cycle, "Too much at once", true, 1);
+    save_review(&mut c, &review, OVER).await.unwrap();
+
+    let year = GetAnnualReviewRequest { year: 2027 };
+    let reply = c.get_annual_review(year).await.unwrap().into_inner();
+    let of_year = reply.rollup.unwrap().duo_cycles;
+    let reviews: Vec<_> = of_year.into_iter().map(|cycle| cycle.review).collect();
+    assert_eq!(reviews, [Some(review), None]);
+
+    let mut search = SearchServiceClient::connect(format!("http://{}", server.addr))
+        .await
+        .unwrap();
+    let request = SearchRequest {
+        query: "at once".into(),
+        kinds: vec![],
+    };
+    let hits = search.search(request).await.unwrap().into_inner().hits;
+    assert_eq!(
+        (hits.len(), hits[0].excerpt.as_str()),
+        (1, "Too much at once")
+    );
+    let found = FoundDuoCycleReview {
+        duo_cycle_id: cycle.id,
+        start: START.into(),
+    };
+    assert_eq!(hits[0].item, Some(Item::DuoCycleReview(found)));
 }
 
 fn new_id() -> String {

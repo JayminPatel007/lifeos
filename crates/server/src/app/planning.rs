@@ -2,23 +2,32 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionInsert, ActionRepository, GoalRepository, GoalStatus, RoutineRepository,
+    Action, ActionId, ActionInsert, ActionRepository, GoalRepository, GoalStatus, LifeAspiration,
+    LifeAspirationRepository, RoutineRepository,
 };
 
 use crate::app::focus::FocusError;
 
 /// What a new day brings by itself: Goals whose start has come, and the
 /// Actions of Routines.
-pub struct Planning<A, G, R> {
+pub struct Planning<A, L, G, R> {
     actions: A,
+    aspirations: L,
     goals: G,
     routines: R,
 }
 
-impl<A: ActionRepository, G: GoalRepository, R: RoutineRepository> Planning<A, G, R> {
-    pub fn new(actions: A, goals: G, routines: R) -> Self {
+impl<A, L, G, R> Planning<A, L, G, R>
+where
+    A: ActionRepository,
+    L: LifeAspirationRepository,
+    G: GoalRepository,
+    R: RoutineRepository,
+{
+    pub fn new(actions: A, aspirations: L, goals: G, routines: R) -> Self {
         Planning {
             actions,
+            aspirations,
             goals,
             routines,
         }
@@ -39,13 +48,26 @@ impl<A: ActionRepository, G: GoalRepository, R: RoutineRepository> Planning<A, G
             }
             goals.insert(goal.id(), goal);
         }
+        // After the Goals, so that each of them finds its own.
+        let activities: HashMap<_, _> = (self.aspirations.list().await.map_err(storage)?.iter())
+            .map(|aspiration| (aspiration.id(), LifeAspiration::activity(aspiration)))
+            .collect();
         let mut planned = Vec::new();
         for mut routine in self.routines.list().await.map_err(storage)? {
-            let Some(goal) = goals.get(&routine.goal()) else {
-                continue;
+            let serves = match routine.goal() {
+                None => None,
+                Some(goal) => {
+                    let Some(goal) = goals.get(&goal) else {
+                        continue;
+                    };
+                    let Some(activity) = activities.get(&goal.aspiration()) else {
+                        continue;
+                    };
+                    Some((goal, *activity))
+                }
             };
             let before = routine.planned_through();
-            let Some(action) = routine.plan(ActionId::new(), goal, today) else {
+            let Some(action) = routine.plan(ActionId::new(), serves, today) else {
                 if routine.planned_through() != before {
                     self.routines
                         .save_planned_through(&routine)

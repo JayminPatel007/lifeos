@@ -15,10 +15,12 @@ use uuid::Uuid;
 use crate::action;
 use crate::alignment;
 use crate::args::word;
+use crate::aspiration::{self, AspirationView};
 use crate::duo_cycle::{self, CycleView};
 use crate::error::{Error, Refusal};
 use crate::goal::GoalStatus;
 use crate::project::ProjectStatus;
+use crate::routine::RoutineStatus;
 use crate::server::Server;
 use crate::target::Target;
 use crate::text::OneLine;
@@ -47,6 +49,8 @@ pub enum Step {
     Drop(pb::Dropped),
     #[serde(with = "wire")]
     DuoCycle(pb::CreateDuoCycleRequest),
+    #[serde(with = "wire")]
+    Activity(pb::SetAspirationActivityRequest),
 }
 
 mod wire {
@@ -76,6 +80,14 @@ impl Left {
             // The undo sets the day it runs on.
             today: String::new(),
             made: Some(made),
+        }))
+    }
+
+    /// `before` is what the Life Aspiration was, until `made` changed it.
+    pub fn by_activity(made: pb::SetAspirationActivityRequest, before: pb::Activity) -> Self {
+        Left::Step(Step::Activity(pb::SetAspirationActivityRequest {
+            activity: before.into(),
+            ..made
         }))
     }
 
@@ -251,8 +263,10 @@ pub async fn run(target: Target, server: &Server, today: NaiveDate) -> Result<An
     }
     Ok(UndoneView {
         undone: Undone {
+            aspiration: back.aspiration,
             goal: back.goal,
             projects: back.projects,
+            routine: back.routine,
             actions: with_stars(server, back.actions).await?,
             duo_cycle: back.duo_cycle,
             command: kept.command,
@@ -263,8 +277,10 @@ pub async fn run(target: Target, server: &Server, today: NaiveDate) -> Result<An
 
 #[derive(Default)]
 struct Back {
+    aspiration: Option<AspirationView>,
     goal: Option<Returned<GoalStatus>>,
     projects: Vec<Returned<ProjectStatus>>,
+    routine: Option<Returned<RoutineStatus>>,
     /// The id of each, and whether it lost a star.
     actions: Vec<(String, bool)>,
     duo_cycle: Option<CycleView>,
@@ -291,6 +307,18 @@ impl Step {
                 duo_cycle: Some(duo_cycle::put_back(server, request).await?),
                 ..Back::default()
             }),
+            Step::Activity(request) => {
+                let back = aspiration::put_back(server, request).await?;
+                let aspiration = back.ok_or_else(|| {
+                    refused(
+                        "the Life Aspiration was changed back already, so nothing was taken back",
+                    )
+                })?;
+                Ok(Back {
+                    aspiration: Some(aspiration),
+                    ..Back::default()
+                })
+            }
         }
     }
 }
@@ -302,20 +330,29 @@ async fn take_back_drop(server: &Server, dropped: pb::Dropped) -> Result<Back, E
     let project_ids: Vec<_> = (dropped.projects.iter())
         .map(|project| project.project_id.clone())
         .collect();
+    let routine_id = (dropped.routine.as_ref()).map(|routine| routine.routine_id.clone());
     let actions = (dropped.actions.iter())
         .map(|action| (action.action_id.clone(), action.star.is_some()))
         .collect();
 
     let now = alignment::read(server).await?;
-    let is_dropped = match &goal_id {
-        Some(id) => (now.goals.iter())
-            .any(|goal| goal.id == *id && goal.status() == pb::GoalStatus::Dropped),
-        None => (now.projects.iter()).any(|project| {
+    let (thing, is_dropped) = if let Some(id) = &goal_id {
+        let mut goals = now.goals.iter();
+        let is_dropped =
+            goals.any(|goal| goal.id == *id && goal.status() == pb::GoalStatus::Dropped);
+        ("Goal", is_dropped)
+    } else if let Some(id) = &routine_id {
+        let mut routines = now.routines.iter();
+        let is_dropped = routines
+            .any(|routine| routine.id == *id && routine.status() == pb::RoutineStatus::Dropped);
+        ("Routine", is_dropped)
+    } else {
+        let is_dropped = (now.projects.iter()).any(|project| {
             project_ids.contains(&project.id) && project.status() == pb::ProjectStatus::Dropped
-        }),
+        });
+        ("Project", is_dropped)
     };
     if !is_dropped {
-        let thing = if goal_id.is_some() { "Goal" } else { "Project" };
         return Err(refused(format!(
             "the {thing} is not dropped any more, so nothing was taken back"
         )));
@@ -348,8 +385,18 @@ async fn take_back_drop(server: &Server, dropped: pb::Dropped) -> Result<Back, E
                 })
             })
             .collect::<Result<_, Error>>()?,
+        routine: (now.routines.iter())
+            .find(|routine| Some(&routine.id) == routine_id.as_ref())
+            .map(|routine| {
+                Ok::<_, Error>(Returned {
+                    id: routine.id.clone(),
+                    title: routine.title.clone(),
+                    status: RoutineStatus::from_proto(routine.status())?,
+                })
+            })
+            .transpose()?,
         actions,
-        duo_cycle: None,
+        ..Back::default()
     })
 }
 
@@ -386,9 +433,13 @@ struct UndoneView {
 struct Undone {
     command: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    aspiration: Option<AspirationView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     goal: Option<Returned<GoalStatus>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     projects: Vec<Returned<ProjectStatus>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    routine: Option<Returned<RoutineStatus>>,
     actions: Vec<UndoneAction>,
     #[serde(skip_serializing_if = "Option::is_none")]
     duo_cycle: Option<CycleView>,
@@ -416,17 +467,25 @@ impl View for UndoneView {
     fn text(&self) -> String {
         let Undone {
             command,
+            aspiration,
             goal,
             projects,
+            routine,
             actions,
             duo_cycle,
         } = &self.undone;
         let mut text = format!("Took back `lifeos {command}`.\n");
+        if let Some(aspiration) = aspiration {
+            text += &format!("  {}\n", aspiration.line());
+        }
         if let Some(Returned { id, title, status }) = goal {
             text += &format!("  {id}  Goal: {}  [{}]\n", OneLine(title), word(*status));
         }
         for Returned { id, title, status } in projects {
             text += &format!("  {id}  Project: {}  [{}]\n", OneLine(title), word(*status));
+        }
+        if let Some(Returned { id, title, status }) = routine {
+            text += &format!("  {id}  Routine: {}  [{}]\n", OneLine(title), word(*status));
         }
         for UndoneAction {
             action,

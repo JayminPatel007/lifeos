@@ -6,6 +6,17 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- Your **Guiding Principles** have a page of their own: one long text to read in the morning, set for reading, with **Edit**. It opens from **Overview**, beside the Pillars, and from **Day** with the compass in its header. It keeps your line breaks and paragraphs. `lifeos principles show` reads it, and `lifeos principles edit` writes it. ([#270])
+- A DuoCycle that is over has a review: one text beside its priorities, with **Complete** and **Reopen**. The annual review shows it with that DuoCycle, and search finds it. `lifeos duo-cycle review` has `show`, `edit`, `complete`, and `reopen`, and Raycast opens the ones that a search finds. ([#268])
+- Trackers goes back to the weeks of your earlier DuoCycles, with **Earlier DuoCycle** and **Later DuoCycle** over its table. ([#262])
+- The annual review lists the Goals that you dropped that year, under “Goals dropped”. LifeOS now keeps the day you drop a Goal. A Goal that you dropped before this version is in the year of its target. `lifeos annual-review show` has them too, as `goals_dropped` with `--json`. ([#263])
+- **Week** marks an Action that waits for someone with the hourglass, today and on coming days, so that you can ask again in time. Point at it to read on whom and since when, such as “waiting on Priya Nair since 20 Jan”. VoiceOver says it too. ([#269])
+- When the title of a new Action ends with how often, such as “Pay rent every 1st” or “Water the plants every Sunday”, New Action offers **Make it a Routine**. That opens **New Routine** with the title and the days filled in. Return still adds one Action. [How LifeOS reads a date or a time](docs/dates.md#something-that-repeats) says which days it knows. ([#256])
+- New Action reads “by” and a day at the end of the title as the deadline, such as “File the tax return by 31 Jan”. The field shows it before you press Return, and a click on it keeps the words. A day to do it can be before that, as in “Call Sam Friday by 31 Jan”. [How LifeOS reads a date or a time](docs/dates.md#a-deadline) has the rule. ([#260])
+- **Move to** and every other field for a coming date read “in 3 weeks”, “in 10 days”, and “in a week”, and so does `lifeos`, as in `--to 'in 3 weeks'`. In the title of a new Action the words stay, because “Finish the course in 3 weeks” may say how long it takes. ([#261])
+- A Routine can do without a Goal, such as “Take the bins out” every Tuesday. Leave **Goal** empty in **New Routine**, or `--goal` out of `lifeos routine create`. It comes on its days like any other, and its Actions are upkeep. **Upkeep** in the **Overview** of the Alignment Zone lists these Routines, to add, edit, pause, and drop them. ([#257])
+- You can drop a Routine that you let go, instead of pausing it for good. It keeps what you did and no longer comes, its open Actions are dropped too, and **Undo ⌘Z** brings all of it back. `lifeos routine drop <id>` and Raycast can do it as well. ([#259])
+- A Life Aspiration can be put away with **Make inactive** on its page, or with `lifeos aspiration status <id> inactive`. It then asks for nothing: no count on its tab, no card in **Day**, and nothing in **Needs attention** or a review. Its Goals keep their status and its Routines stand still, until **Make active** or ⌘Z brings it back. ([#258])
 - `lifeos completions zsh` prints the script that completes the commands with Tab, also for bash and fish. The [README](README.md#use-the-command-line) says where to put it. ([#221])
 - `lifeos undo` takes back the last change that `lifeos` made: Actions it completed, moved, or dropped, a Goal or a Project it dropped, or a DuoCycle it removed. It does nothing when something changed since. `lifeos action move` says which day the Action came from. ([#215])
 - `lifeos action complete`, `move`, and `drop` take several ids, and `lifeos action move --backlog --to today` moves the whole Backlog. All of them change, or none does. ([#214])
@@ -48,6 +59,12 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- Under **Today a success if**, Actions with a time come first, by time, so that 09:00 moves an Action up. The success Actions of a day in **Week** and in the **Today** widget of Raycast have the same order. Everything else keeps its order by priority. ([#255])
+- The Tracker bars of the annual review say what they stand for when you point at one, such as “March, 1 of 2 days”, and VoiceOver reads them. A month with a value on fewer than 7 days has a paler bar. `lifeos annual-review show --json` has the days as `month_days`. ([#252])
+- **Week** says under **Open review** that a weekly review has notes, such as “Notes” or “Notes, 1 reflection”. Before, it counted only the reflections, so a review with notes looked empty. ([#250])
+- A week that is over no longer says “1 to fix” in **Week** and in its review, because that count is of today. When you complete the review it goes with the end of the week, and otherwise one week later, so that you can still do the review on a Monday. `lifeos weekly-review show` leaves the counts out too, and with `--json` it has `asks_for_fixes`. ([#251])
+- A Goal’s card in **Day** is no longer amber when the Goal has something planned later this week. It says “Nothing today, next on Sat”, so that moving an Action to Saturday does not ask for it back. ([#253])
+- While you have no active Project, the Project list of New Action says “A Project links an Action to a Goal”, and has **Add a Project** under each Goal. The new Project is chosen for the Action, and what you typed stays. Without a Goal, the list leads to adding one. ([#254])
 - A week with hundreds of Actions opens faster, in about 0.12 s and not 0.2 s with 200 of them.
 - **Add an Action** in the weekly review takes the Action and its day right there, so the review stays open. ([#199])
 - A priority of a DuoCycle can name a Goal that is not started. The list marks it, and the DuoCycle says “Not started” for it. ([#203])
@@ -59,6 +76,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - **Move all…** of the Backlog moves all or nothing, so a lost connection no longer leaves half of it behind. An Action whose Routine has one on that day already stays, as before. ([#183])
 - A fourth star with `lifeos day star` says that three is the most, which three the day has, and that `lifeos day unstar` makes room. Before, it said “success_ids: more than 3”. ([#212])
 - `lifeos action move` and `drop` say when the Action loses its star by it: “It is no longer a success Action of 2027-01-28.” With `--json` that is `star_lost_on`. Dropping a Goal or a Project says so too. ([#226])
+- `lifeos tracker record` says which value it replaced: “Recorded "Sleep" on 2027-01-28: 7 h. It was 7.4 h.” With `--json` that is `replaced_value`. The same value again replaces nothing. ([#249])
 - `lifeos action add` repeats all that it saved: “Added "Book a room" for 2027-02-01 at 15:00, p2, in Open the beta.” A new Project, Person, or NeuroBit of an Action is named by its title, not by its id. ([#220])
 - `lifeos action done` is `lifeos action complete`. A command typed without its first word, such as `lifeos add`, names the one to use: “use lifeos action add”. ([#219])
 - In `lifeos`, a day something was done, such as `action complete --on`, no longer takes `tomorrow`. A date that does not exist says so, such as “February has no 31st”. ([#218])
@@ -66,6 +84,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- In the **Alignment Zone**, the tabs scroll along when the name or the count of the current one gets longer. Before, the “1 to fix” that appeared beside the last Life Aspiration was cut in half. ([#248])
 - `lifeos today` and `lifeos action list` show the ★ of a success Action that is done, and `--json` has `starred` for it. Before, only `lifeos day show` did. ([#211])
 - In **Overview**, a Life Aspiration with no active Goal says “1 to fix”, as its tab does, and the count opens what to fix. Before, the row said “Inactive”. ([#193])
 - A Life Aspiration’s screen and **DuoCycle** count what is left to do in the same way, and name what is overdue: “and 2 more, 1 overdue”. Before, **DuoCycle** left out the overdue one, and what is planned after its eight weeks. ([#192])
@@ -389,3 +408,22 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#235]: https://github.com/JayminPatel007/lifeos/issues/235
 [#236]: https://github.com/JayminPatel007/lifeos/issues/236
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237
+[#248]: https://github.com/JayminPatel007/lifeos/issues/248
+[#249]: https://github.com/JayminPatel007/lifeos/issues/249
+[#250]: https://github.com/JayminPatel007/lifeos/issues/250
+[#251]: https://github.com/JayminPatel007/lifeos/issues/251
+[#252]: https://github.com/JayminPatel007/lifeos/issues/252
+[#253]: https://github.com/JayminPatel007/lifeos/issues/253
+[#254]: https://github.com/JayminPatel007/lifeos/issues/254
+[#255]: https://github.com/JayminPatel007/lifeos/issues/255
+[#256]: https://github.com/JayminPatel007/lifeos/issues/256
+[#257]: https://github.com/JayminPatel007/lifeos/issues/257
+[#258]: https://github.com/JayminPatel007/lifeos/issues/258
+[#259]: https://github.com/JayminPatel007/lifeos/issues/259
+[#260]: https://github.com/JayminPatel007/lifeos/issues/260
+[#261]: https://github.com/JayminPatel007/lifeos/issues/261
+[#262]: https://github.com/JayminPatel007/lifeos/issues/262
+[#263]: https://github.com/JayminPatel007/lifeos/issues/263
+[#268]: https://github.com/JayminPatel007/lifeos/issues/268
+[#269]: https://github.com/JayminPatel007/lifeos/issues/269
+[#270]: https://github.com/JayminPatel007/lifeos/issues/270

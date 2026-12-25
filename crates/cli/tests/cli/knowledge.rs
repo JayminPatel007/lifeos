@@ -817,6 +817,10 @@ async fn a_search_finds_reflections_and_reviews_and_says_which_each_is() {
     ]);
     life.json(&["day", "reflect", "--reflection", "Slept well."]);
     life.json(&["weekly-review", "edit", "--notes", "Called two friends"]);
+    let start = "2026-11-09";
+    life.json(&["duo-cycle", "create", "--start", start, "--priority", "Run"]);
+    let looked_back = "Saw friends every week";
+    life.json(&["duo-cycle", "review", "edit", "--notes", looked_back]);
     life.json(&["annual-review", "edit", "2026", "--highlights", "New job"]);
     life.json(&["annual-review", "edit", "2026", "--lessons", lesson]);
     let ask = id_in(&life.json(&["action", "add", "Ask friends over"]), "action");
@@ -842,6 +846,13 @@ async fn a_search_finds_reflections_and_reviews_and_says_which_each_is() {
                 "Weekly review",
                 "Called two friends",
                 &monday
+            ),
+            hit(
+                "duo-cycle-review",
+                &json!(start),
+                "DuoCycle review",
+                looked_back,
+                &json!(start)
             ),
             hit(
                 "annual-review",

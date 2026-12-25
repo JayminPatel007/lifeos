@@ -59,6 +59,19 @@ extension Scenario {
         undo()
         try await stored("no time") { try await action("Dentist at 16:30").map { $0.time == nil } == true }
 
+        print("a Goal that is planned for later in the week")
+        let funds = "Compare two index funds", savings = "Six months of savings, Money without worry"
+        try app.see("\(savings), 1 today, 306 days to target")
+        try app.press("\(funds), P3, serves Six months of savings")
+        try app.press("More for \(funds)")
+        try app.enter("Saturday", into: "Move to date")
+        try app.see("\(savings), Nothing today, next on Sat, 306 days to target")
+        try check(try app.value(of: "\(savings), Nothing today, next on Sat, 306 days to target") == "Tue 1 done, Sat planned", "its week to say the same")
+        try check(!app.isShowing("Add an Action for Six months of savings"), "nothing to ask for")
+        try shoot(app, "editing-next-on-saturday")
+        try app.press("Undo")
+        try app.see("\(savings), 1 today, 306 days to target")
+
         print("a starred Action moves and comes back with its star")
         let draft = "Finish the pricing page draft"
         let before = try await stars(today)
@@ -211,6 +224,26 @@ extension Scenario {
         try check(try await stars(today) == starred, "every star to be where it was")
         try app.see("Project, Active, target 28 Feb")
 
+        print("dropping a Routine, and thinking again")
+        let strength = "Strength session"
+        func routine() async throws -> Routine? { try await life().alignment.routines.first { $0.title == strength } }
+        try app.press("Add \(strength) today")
+        try app.press("Routine \(strength)")
+        try app.see("Added for today")
+        try app.press("Drop, \(strength)")
+        try await stored("it as dropped") { try await routine()?.status == .dropped }
+        try await stored("its Action as dropped") { try await action(strength)?.droppedOn == today }
+        try app.see("Dropped, with 1 Action")
+        try app.see("Routine, Dropped, added by hand")
+        try app.gone("Add \(strength) today")
+        try shoot(app, "editing-routine-dropped")
+        undo()
+        try await stored("it as active") { try await routine()?.status == .active }
+        try await stored("its Action as open") { try await action(strength)?.isOpen == true }
+        try app.see("Added for today")
+        try app.press("Drop, \(strength)")
+        try app.see("Resume, \(strength)")
+
         print("dropping a Goal with all that is under it, and thinking again")
         func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
         let run = "Run a 10K under 60 minutes"
@@ -235,6 +268,7 @@ extension Scenario {
         try await stored("it as active") { try await goal(run)?.status == .active }
         let now = try await everything()
         try check(now.0 == was.0 && now.1 == was.1, "every Project and Action to be as it was")
+        try check(try await routine()?.status == .dropped, "the Routine that was dropped before to stay so")
         try check(try await stars(today) == starred, "every star to be where it was")
         try shoot(app, "editing-goal-undone-day")
         try app.press("Alignment Zone")
@@ -258,5 +292,48 @@ extension Scenario {
         try app.see("Thursday, 28 January")
         undo()
         try await stored("it as not started from Day too") { try await goal(swim)?.status == .notStarted }
+
+        print("putting a Life Aspiration away, and taking it up again")
+        let home = "A home people visit", health = "Health that lasts"
+        func isActive(_ title: String) async throws -> Bool? {
+            try await life().alignment.aspirations.first { $0.title == title }?.isActive
+        }
+        try app.see("Add a Goal to \(home)")
+        try app.press("Alignment Zone")
+        try app.press("\(home), 1 to fix")
+        try app.press("Make inactive, \(home)")
+        try await stored("it as inactive") { try await isActive(home) == false }
+        try app.see("This Life Aspiration is inactive")
+        try app.see("\(home), inactive")
+        try app.see("Undo")
+        try shoot(app, "editing-aspiration-inactive")
+        undo()
+        try await stored("it as active") { try await isActive(home) == true }
+        try app.see("\(home), 1 to fix")
+        try app.press("Make inactive, \(home)")
+        try app.see("\(home), inactive")
+        try app.press("\(health), 2 to fix")
+        try app.press("Make inactive, \(health)")
+        try app.see("Inactive, and 1 Routine stops with it")
+        try app.see("Stopped with the Life Aspiration")
+        try app.see("It asks for nothing until then.")
+        try check(!app.isShowing("Nothing planned"), "no Goal in it to ask for a plan")
+        try shoot(app, "editing-aspiration-with-goals-inactive")
+        try app.press("Day")
+        try app.gone("Add a Goal to \(home)")
+        try shoot(app, "editing-aspiration-inactive-day")
+        try app.press("DuoCycle")
+        try app.see("Needs attention, 0")
+        try app.see("Run a 10K under 60 minutes")
+        try shoot(app, "editing-aspiration-inactive-duocycle")
+        try app.press("Alignment Zone")
+        try app.press("Overview")
+        try app.see("\(home), No active Goal, Inactive")
+        try app.see("\(health), 2 active Goals, Inactive")
+        try shoot(app, "editing-aspiration-inactive-overview")
+        try app.press("\(health), inactive")
+        try app.press("Make active, \(health)")
+        try await stored("it as active") { try await isActive(health) == true }
+        try app.see("\(health), 2 to fix")
     }
 }

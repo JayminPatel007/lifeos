@@ -17,7 +17,7 @@ extension GRPCRepository {
 
             return try await LifeData(
                 today: today, alignment: Alignment(records), actions: actions.all, success: actions.success,
-                duoCycles: duoCycles.duoCycles.map(DuoCycle.init),
+                duoCycles: duoCycles.duoCycles.map(DuoCycle.init), duoCycleReviews: duoCycles.reviews.map(DuoCycleReview.init),
                 trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
                 neuroBits: bits.neurobits.map(NeuroBitSummary.init), people: people.people.map { try Person($0.person) },
                 notables: notables.notables.map(Notable.init), lastDone: actions.lastDone, recentTrackers: recent)
@@ -37,17 +37,17 @@ extension GRPCRepository {
             })
     }
 
-    public func trackerWeeks(_ mondays: [Day]) async throws(ServerRefusal) -> TrackerWeeks {
+    public func trackerWeeks(of cycle: DuoCycle?, today: Day) async throws(ServerRefusal) -> TrackerWeeks {
         try await ask {
             try await withThrowingTaskGroup(of: (Day, [TrackerSummary]).self) { [cycles] group in
-                for monday in mondays {
+                for monday in TrackerWeeks.mondays(of: cycle, today: today) {
                     group.addTask {
                         let reply = try await cycles.summarizeTrackers(
                             .with { ($0.from, $0.to) = (monday.iso, monday.adding(6).iso) }, options: Self.options)
                         return (monday, try reply.trackers.map(TrackerSummary.init))
                     }
                 }
-                return TrackerWeeks(try await group.reduce(into: [:]) { $0[$1.0] = $1.1 })
+                return TrackerWeeks(of: cycle, try await group.reduce(into: [:]) { $0[$1.0] = $1.1 })
             }
         }
     }
@@ -116,12 +116,23 @@ extension GRPCRepository {
                 focus: before,
                 actionsCompleted: Int(rollup.actionsCompleted),
                 goalsCompleted: try rollup.goalsCompleted.map { try RecordID(wire: $0.id) },
+                goalsDropped: try rollup.goalsDropped.map { try RecordID(wire: $0.id) },
                 reviewsCompleted: Int(rollup.weeklyReviewsCompleted), weeks: Int(rollup.weeks),
                 weeksSince: rollup.hasWeeksSince ? try Day(wire: rollup.weeksSince) : nil,
                 trackers: try rollup.trackers.map {
-                    YearSnapshot.TrackerYear(
-                        summary: try TrackerSummary($0.summary),
-                        months: $0.months.map { $0.hasAverage ? Double($0.average) : nil })
+                    let year = try TrackerSummary($0.summary)
+                    guard $0.months.count == 12 else { throw unreadable("a year without twelve months") }
+                    return YearSnapshot.TrackerYear(
+                        summary: year,
+                        months: $0.months.map { month in
+                            let average = month.hasAverage ? month.average : nil
+                            return .init(
+                                summary: TrackerSummary(
+                                    tracker: year.tracker, daysRecorded: Int(month.daysRecorded),
+                                    average: month.hasYesDays ? nil : average,
+                                    yesDays: month.hasYesDays ? Int(month.yesDays) : nil),
+                                average: average.flatMap(Double.init))
+                        })
                 })
         }
     }

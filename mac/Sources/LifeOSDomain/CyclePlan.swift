@@ -21,6 +21,7 @@ public struct CyclePlan: Equatable, Sendable {
         public let targets: [Project]
         /// "Nothing planned after 5 Feb", "Nothing from 5 Feb to 9 Mar", or `nil` when a Routine keeps coming.
         /// "Not started" or "Starts 1 Mar" for such a Goal, whatever is planned, because that comes first.
+        /// `nil` also under an inactive Life Aspiration, which asks for nothing.
         public let warning: String?
         /// How close the Goal is to its number, such as "8 of 20".
         public let progress: String?
@@ -61,7 +62,8 @@ public struct CyclePlan: Equatable, Sendable {
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && !$0.isOver && days.contains($0.target)
                 },
-                warning: goal.status == .notStarted
+                warning: life.alignment.aspiration(of: goal)?.isActive != true
+                    ? nil : goal.status == .notStarted
                     ? goal.state(today: today) : work.ahead.contains(where: \.isExpected) ? nil : warning,
                 progress: life.progress(of: goal, in: life.recentTrackers))
         }
@@ -213,9 +215,29 @@ public struct AnnualReview: Equatable, Sendable {
 public struct YearSnapshot: Equatable, Sendable {
     public struct TrackerYear: Equatable, Sendable {
         public let summary: TrackerSummary
-        /// January to December. `nil` for a month with no value.
-        public let months: [Double?]
-        public init(summary: TrackerSummary, months: [Double?]) { (self.summary, self.months) = (summary, months) }
+        /// January to December.
+        public let months: [Month]
+        public init(summary: TrackerSummary, months: [Month]) { (self.summary, self.months) = (summary, months) }
+
+        public struct Month: Equatable, Sendable {
+            /// From fewer days with a value, a month says little, and one good day can make it look like the best.
+            public static let enoughDays = 7
+            public let summary: TrackerSummary
+            /// The average, or the share of yes days. `nil` with no value.
+            public let average: Double?
+            public init(summary: TrackerSummary, average: Double?) { (self.summary, self.average) = (summary, average) }
+            public var isFromFewDays: Bool { summary.daysRecorded < Self.enoughDays }
+        }
+        /// "March, 1 of 2 days", "March, 7.0 h, average of 25 days", or "March, nothing recorded".
+        public func words(for month: Int, _ tracker: Tracker) -> String {
+            let summary = months[month].summary, days = summary.daysRecorded
+            let name = Day(year: 2000, month: month + 1, day: 1)!.monthName
+            if days == 0 { return "\(name), nothing recorded" }
+            let figure = summary.text(for: tracker)
+            if tracker.kind == .yesNo { return "\(name), \(figure) day\(days == 1 ? "" : "s")" }
+            let from = days == 1 ? "from 1 day" : "average of \(days) days"
+            return "\(name), \(figure)\(tracker.kind == .scale ? " of 5" : ""), \(from)"
+        }
     }
     public let life: LifeData
     public private(set) var review: AnnualReview
@@ -223,6 +245,8 @@ public struct YearSnapshot: Equatable, Sendable {
     public let focus: String
     public let actionsCompleted: Int
     public let goalsCompleted: [RecordID<Goal>]
+    /// The ones let go in the year. One from before LifeOS kept that day is in the year of its target.
+    public let goalsDropped: [RecordID<Goal>]
     public let reviewsCompleted: Int
     /// The weeks that there was something to review in.
     public let weeks: Int
@@ -231,11 +255,11 @@ public struct YearSnapshot: Equatable, Sendable {
     public let trackers: [TrackerYear]
     public init(
         life: LifeData, review: AnnualReview, focus: String = "", actionsCompleted: Int, goalsCompleted: [RecordID<Goal>],
-        reviewsCompleted: Int, weeks: Int, weeksSince: Day? = nil, trackers: [TrackerYear]
+        goalsDropped: [RecordID<Goal>] = [], reviewsCompleted: Int, weeks: Int, weeksSince: Day? = nil, trackers: [TrackerYear]
     ) {
         (self.life, self.review, self.actionsCompleted, self.goalsCompleted) =
             (life, review, actionsCompleted, goalsCompleted)
-        self.focus = focus
+        (self.focus, self.goalsDropped) = (focus, goalsDropped)
         (self.reviewsCompleted, self.weeks, self.trackers) = (reviewsCompleted, weeks, trackers)
         self.weeksSince = weeksSince
     }

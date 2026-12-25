@@ -1,10 +1,11 @@
 use chrono::NaiveDate;
 use domain::{
-    AspirationDashboard, BranchRepository, ChildInsert, Decimal, DropError, Dropped, Goal,
-    GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalRepository, GoalStatus, LifeAspiration,
-    LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose, PillarsError,
-    PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository, ProjectStatus, Routine,
-    RoutineDays, RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId, TrackerRepository,
+    Activity, AspirationDashboard, BranchRepository, ChildInsert, Decimal, DropError, Dropped,
+    Goal, GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalRepository, GoalStatus,
+    LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
+    PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
+    ProjectStatus, Routine, RoutineDays, RoutineError, RoutineId, RoutineRepository, RoutineStatus,
+    Title, TrackerId, TrackerRepository,
 };
 use uuid::Uuid;
 
@@ -43,6 +44,8 @@ pub enum AlignmentError {
     Measure(#[from] GoalMeasureError),
     #[error(transparent)]
     Project(#[from] ProjectError),
+    #[error(transparent)]
+    Routine(#[from] RoutineError),
     #[error(transparent)]
     Drop(#[from] DropError),
     #[error(transparent)]
@@ -104,6 +107,31 @@ where
         retried("Life Aspiration", id.into(), stored, |s| {
             s.matches_creation(&aspiration)
         })
+    }
+
+    /// Makes the aspiration Active or Inactive, and says whether it was not
+    /// already. The last write wins.
+    pub async fn set_aspiration_activity(
+        &self,
+        id: LifeAspirationId,
+        to: Activity,
+    ) -> Result<(LifeAspiration, bool), AlignmentError> {
+        let mut aspiration = self
+            .aspirations
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::AspirationNotFound(id))?;
+        match to {
+            Activity::Active => aspiration.activate(),
+            Activity::Inactive => aspiration.deactivate(),
+        }
+        let changed = self
+            .aspirations
+            .save_activity(&aspiration)
+            .await
+            .map_err(storage)?;
+        Ok((aspiration, changed))
     }
 
     /// Idempotent on `id`, like `create_aspiration`. The aspiration must be stored.
@@ -282,6 +310,9 @@ where
                     return Err(AlignmentError::ProjectNotFound(*id));
                 }
             }
+            if let (Some((id, _)), None) = (dropped.routine, &loaded.routine) {
+                return Err(AlignmentError::RoutineNotFound(id));
+            }
             let mut branch = loaded.clone();
             branch.take_back(dropped)?;
             if self
@@ -405,11 +436,11 @@ where
         ))
     }
 
-    /// Idempotent on `id`, like `create_aspiration`. The Goal must be stored.
+    /// Idempotent on `id`, like `create_aspiration`. A Goal must be stored.
     pub async fn create_routine(
         &self,
         id: RoutineId,
-        goal: GoalId,
+        goal: Option<GoalId>,
         title: Title,
         days: RoutineDays,
         starts_on: Option<NaiveDate>,
@@ -418,7 +449,10 @@ where
         let routine = Routine::create(id, goal, title, days, starts_on, created_on);
         match self.routines.insert(&routine).await.map_err(storage)? {
             ChildInsert::Stored => Ok(routine),
-            ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
+            ChildInsert::ParentMissing => Err(goal.map_or_else(
+                || storage("a Routine without a Goal misses one"),
+                AlignmentError::GoalNotFound,
+            )),
             ChildInsert::IdTaken => {
                 let stored = self.routines.get(id).await.map_err(storage)?;
                 retried("Routine", id.into(), stored, |s| {
@@ -450,25 +484,59 @@ where
         Ok(routine)
     }
 
-    /// Pauses or resumes. Either works from either status, so the last
-    /// write wins and a retry lands once.
+    /// Drops the Routine with its open Actions. Dropping a Dropped one lets go
+    /// of nothing.
+    pub async fn drop_routine(
+        &self,
+        id: RoutineId,
+        today: NaiveDate,
+    ) -> Result<(Routine, Dropped), AlignmentError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let loaded = self.branches.of_routine(id).await.map_err(storage)?;
+            let loaded = loaded.ok_or(AlignmentError::RoutineNotFound(id))?;
+            let mut branch = loaded.clone();
+            let dropped = branch.drop_on(today)?;
+            if self
+                .branches
+                .save(&branch, &loaded)
+                .await
+                .map_err(storage)?
+            {
+                let routine = branch.routine.ok_or(AlignmentError::RoutineNotFound(id))?;
+                return Ok((routine, dropped));
+            }
+        }
+        Err(storage(KEPT_CHANGING))
+    }
+
+    /// Pauses or resumes. Checks the change like `set_goal_status`, against the
+    /// stored status at save time.
     pub async fn set_routine_status(
         &self,
         id: RoutineId,
         to: RoutineStatus,
     ) -> Result<Routine, AlignmentError> {
-        let mut routine = self
-            .routines
-            .get(id)
-            .await
-            .map_err(storage)?
-            .ok_or(AlignmentError::RoutineNotFound(id))?;
-        match to {
-            RoutineStatus::Active => routine.resume(),
-            RoutineStatus::Paused => routine.pause(),
+        loop {
+            let mut routine = self
+                .routines
+                .get(id)
+                .await
+                .map_err(storage)?
+                .ok_or(AlignmentError::RoutineNotFound(id))?;
+            let loaded = routine.status();
+            routine.change_status(to)?;
+            if loaded == to {
+                return Ok(routine);
+            }
+            if self
+                .routines
+                .save_status(&routine, loaded)
+                .await
+                .map_err(storage)?
+            {
+                return Ok(routine);
+            }
         }
-        self.routines.save_status(&routine).await.map_err(storage)?;
-        Ok(routine)
     }
 
     pub async fn pillars(&self) -> Result<PillarsAndPurpose, AlignmentError> {

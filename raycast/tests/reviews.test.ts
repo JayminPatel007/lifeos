@@ -15,6 +15,7 @@ const ID = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 
 const rollup: WeekRollup = {
   days: [],
+  asks_for_fixes: true,
   aspirations_without_goal: 2,
   unserved_aspirations: [],
   stalled_projects: 0,
@@ -37,6 +38,10 @@ test("the steps that look for something say what they found", () => {
 
   assert.deepEqual(found, [undefined, "2", "None", "Week 3 of 8", undefined]);
   assert.equal(stepFinding("duo-cycle-priorities", { ...rollup, duo_cycle: null }), "No DuoCycle");
+  assert.equal(
+    stepFinding("aspirations-without-goal", { ...rollup, asks_for_fixes: false }),
+    undefined,
+  );
 });
 
 test("completing a review says how many steps are open", () => {

@@ -9,13 +9,15 @@ use crate::action;
 use crate::alignment;
 use crate::args::{parse_id, word};
 use crate::date::{Day, parse_coming_day};
+use crate::dropped::DroppedView;
 use crate::error::Error;
 use crate::goal;
 use crate::id::IdArg;
 use crate::priority;
 use crate::server::Server;
 use crate::text::OneLine;
-use crate::view::{Answer, Change, Titled, View, titled};
+use crate::undo::Left;
+use crate::view::{Answer, Change, Titled, View, linked};
 
 const NAMES: (&str, &str) = ("Routine", "routine");
 
@@ -26,12 +28,12 @@ const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 pub enum RoutineCommand {
     /// List every Routine, oldest first
     List,
-    /// Show a Routine and its Goal
+    /// Show a Routine and the Goal it serves, if any
     Show {
         /// An id from `lifeos routine list`
         id: IdArg<RoutineId>,
     },
-    /// Add an active Routine to a Goal
+    /// Add an active Routine, for a Goal or as upkeep
     #[command(alias = "add")]
     Create(NewRoutine),
     /// Change a Routine's title, days, or start
@@ -46,8 +48,17 @@ pub enum RoutineCommand {
         /// The id of the Routine
         id: IdArg<RoutineId>,
     },
-    /// Make a paused Routine active again
+    /// Make a paused or dropped Routine active again
     Resume {
+        /// The id of the Routine
+        id: IdArg<RoutineId>,
+    },
+    /// Drop a Routine you let go of, with its open Actions
+    ///
+    /// What was done stays done, and nothing is deleted. `lifeos undo` brings all
+    /// of it back while the drop is the last change. `lifeos routine resume`
+    /// brings back the Routine alone.
+    Drop {
         /// The id of the Routine
         id: IdArg<RoutineId>,
     },
@@ -66,9 +77,10 @@ pub struct NewRoutine {
     /// Its title, in quotes, such as "Morning run"
     #[arg(value_parser = Title::parse)]
     title: Title,
-    /// The Goal it serves, with an id from `lifeos goal list`
+    /// The Goal it serves, with an id from `lifeos goal list`. Without one, it is
+    /// upkeep, such as a chore. This cannot change later
     #[arg(long, value_name = "ID")]
-    goal: IdArg<GoalId>,
+    goal: Option<IdArg<GoalId>>,
     /// The days it comes by itself, such as mon,wed,fri
     #[arg(long, value_name = "DAYS", value_parser = parse_days)]
     days: Option<Weekdays>,
@@ -78,7 +90,7 @@ pub struct NewRoutine {
     /// Bring no Action by itself, as without --days and --month-day
     #[arg(long, conflicts_with_all = ["days", "month_day"])]
     no_days: bool,
-    /// The first day it can come by itself: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The first day it can come by itself: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     starts: Option<Day>,
     /// A UUID for the new Routine. A repeat with the same id and fields adds nothing
@@ -111,9 +123,23 @@ pub struct RoutineEdit {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum RoutineStatus {
+pub enum RoutineStatus {
     Active,
     Paused,
+    Dropped,
+}
+
+impl RoutineStatus {
+    pub fn from_proto(status: pb::RoutineStatus) -> Result<Self, Error> {
+        Ok(match status {
+            pb::RoutineStatus::Unspecified => {
+                return Err(Error::unreadable("a Routine with an unknown status"));
+            }
+            pb::RoutineStatus::Active => RoutineStatus::Active,
+            pb::RoutineStatus::Paused => RoutineStatus::Paused,
+            pb::RoutineStatus::Dropped => RoutineStatus::Dropped,
+        })
+    }
 }
 
 fn parse_days(raw: &str) -> Result<Weekdays, String> {
@@ -161,12 +187,15 @@ impl RoutineCommand {
                 Ok(ShownView { routine }.into())
             }
             RoutineCommand::Create(new) => {
-                let goal = new.goal.whole(server).await?;
+                let goal = match new.goal {
+                    Some(goal) => Some(goal.whole(server).await?),
+                    None => None,
+                };
                 let id = new.id.unwrap_or_else(RoutineId::new);
                 let days = chosen(new.days, new.month_day).unwrap_or(RoutineDays::NONE);
                 let request = pb::CreateRoutineRequest {
                     id: Uuid::from(id).to_string(),
-                    goal_id: Uuid::from(goal).to_string(),
+                    goal_id: goal.map(|goal| Uuid::from(goal).to_string()),
                     title: new.title.as_str().to_owned(),
                     weekdays: days.weekdays().iso_numbers().collect(),
                     month_day: days.month_day().map(MonthDay::number),
@@ -175,8 +204,13 @@ impl RoutineCommand {
                 };
                 let reply = server.call(alignment.create_routine(request)).await;
                 let routine = reply.map_err(|e| e.of_create("Routine", id))?.routine;
-                changed(routine, |routine, title| {
-                    format!("Added the Routine \"{title}\", {}.", routine.when())
+                changed(routine, None, |routine, title| {
+                    let upkeep = if goal.is_none() {
+                        " It serves no Goal, so its Actions are upkeep."
+                    } else {
+                        ""
+                    };
+                    format!("Added the Routine \"{title}\", {}.{upkeep}", routine.when())
                 })
             }
             RoutineCommand::Edit { id, edit } => {
@@ -201,7 +235,7 @@ impl RoutineCommand {
                         .filter(|_| !edit.no_start),
                 };
                 let reply = server.call(alignment.edit_routine(request)).await?;
-                changed(reply.routine, |routine, title| {
+                changed(reply.routine, None, |routine, title| {
                     format!("Saved the Routine \"{title}\", {}.", routine.when())
                 })
             }
@@ -212,6 +246,20 @@ impl RoutineCommand {
             RoutineCommand::Resume { id } => {
                 let id = id.whole(server).await?;
                 set_status(server, id, pb::RoutineStatus::Active, "Resumed").await
+            }
+            RoutineCommand::Drop { id } => {
+                let request = pb::DropRoutineRequest {
+                    routine_id: Uuid::from(id.whole(server).await?).to_string(),
+                    today: today.to_string(),
+                };
+                let reply = server.call(alignment.drop_routine(request)).await?;
+                let left = Left::by_drop(reply.dropped.as_ref());
+                let dropped = reply.dropped.map(DroppedView::of_actions);
+                let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
+                let answer = changed(reply.routine, dropped, |_, title| {
+                    format!("The Routine \"{title}\" is dropped now{with}.")
+                })?;
+                Ok(answer.leaving(left))
             }
             RoutineCommand::AddToday { id, priority } => {
                 let id = id.whole(server).await?;
@@ -243,7 +291,7 @@ async fn set_status(
     let reply = server
         .call(server.alignment().set_routine_status(request))
         .await?;
-    changed(reply.routine, |_, title| {
+    changed(reply.routine, None, |_, title| {
         format!("{did} the Routine \"{title}\".")
     })
 }
@@ -254,7 +302,7 @@ fn listed(all: &pb::ListAlignmentResponse) -> Result<Vec<ListedRoutine>, Error> 
         .map(|routine| {
             Ok(ListedRoutine {
                 routine: RoutineView::new(routine)?,
-                goal: titled(&routine.goal_id, &goals)?,
+                goal: linked(routine.goal_id.as_ref(), &goals)?,
             })
         })
         .collect()
@@ -262,6 +310,7 @@ fn listed(all: &pb::ListAlignmentResponse) -> Result<Vec<ListedRoutine>, Error> 
 
 fn changed(
     routine: Option<pb::Routine>,
+    dropped: Option<DroppedView>,
     says: impl Fn(&RoutineView, OneLine) -> String,
 ) -> Result<Answer, Error> {
     let routine = routine.ok_or_else(|| Error::unreadable("an answer without its Routine"))?;
@@ -272,6 +321,7 @@ fn changed(
             routine: view,
             goal_id: routine.goal_id,
         },
+        dropped,
     }
     .into())
 }
@@ -306,7 +356,8 @@ struct ShownView {
 struct ListedRoutine {
     #[serde(flatten)]
     routine: RoutineView,
-    goal: Titled,
+    /// `None` for upkeep.
+    goal: Option<Titled>,
 }
 
 #[derive(Debug, Serialize)]
@@ -314,14 +365,17 @@ struct ChangedView {
     #[serde(skip)]
     says: String,
     routine: ChangedRoutine,
+    /// Only after a drop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dropped: Option<DroppedView>,
 }
 
-/// A Routine as a change returns it, with the id of its Goal and no title.
+/// A Routine as a change returns it, with the id of the Goal it has and no title.
 #[derive(Debug, Serialize)]
 struct ChangedRoutine {
     #[serde(flatten)]
     routine: RoutineView,
-    goal_id: String,
+    goal_id: Option<String>,
 }
 
 impl RoutineView {
@@ -329,13 +383,7 @@ impl RoutineView {
         let days = RoutineDays::from_fields(routine.weekdays.iter().copied(), routine.month_day)
             .map_err(|_| Error::unreadable("a Routine with an unknown day"))?;
         Ok(RoutineView {
-            status: match routine.status() {
-                pb::RoutineStatus::Active => RoutineStatus::Active,
-                pb::RoutineStatus::Paused => RoutineStatus::Paused,
-                pb::RoutineStatus::Unspecified => {
-                    return Err(Error::unreadable("a Routine with an unknown status"));
-                }
-            },
+            status: RoutineStatus::from_proto(routine.status())?,
             days: (1..)
                 .zip(DAYS)
                 .filter(|(number, _)| days.weekdays().iso_numbers().any(|day| day == *number))
@@ -351,7 +399,7 @@ impl RoutineView {
 
     pub fn line(&self) -> String {
         format!(
-            "{}  {:<6}  {:<27}  {}{}",
+            "{}  {:<7}  {:<27}  {}{}",
             self.id,
             word(self.status),
             match self.month_day {
@@ -393,8 +441,11 @@ impl View for RoutinesView {
         }
         (self.routines.iter())
             .map(|routine| {
-                let goal = OneLine(&routine.goal.title);
-                format!("{}  [Goal: {goal}]\n", routine.routine.line())
+                let line = routine.routine.line();
+                match &routine.goal {
+                    Some(goal) => format!("{line}  [Goal: {}]\n", OneLine(&goal.title)),
+                    None => format!("{line}  [Upkeep]\n"),
+                }
             })
             .collect()
     }
@@ -403,15 +454,18 @@ impl View for RoutinesView {
 impl View for ShownView {
     fn text(&self) -> String {
         let ListedRoutine { routine, goal } = &self.routine;
+        let goal = goal
+            .as_ref()
+            .map_or("none, it is upkeep".to_owned(), |goal| {
+                format!("{}  {}", goal.id, OneLine(&goal.title))
+            });
         format!(
-            "{}\nId: {}\nStatus: {}\nComes {}\nCreated: {}\nGoal: {}  {}",
+            "{}\nId: {}\nStatus: {}\nComes {}\nCreated: {}\nGoal: {goal}",
             OneLine(&routine.title),
             routine.id,
             word(routine.status),
             routine.when(),
-            routine.created_on,
-            goal.id,
-            OneLine(&goal.title)
+            routine.created_on
         )
     }
 }

@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use domain::{LifeAspirationId, Title};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::args::parse_id;
+use crate::args::{parse_id, word};
 use crate::error::Error;
 use crate::goal::GoalView;
 use crate::id::IdArg;
@@ -15,6 +15,7 @@ use crate::project::ProjectView;
 use crate::routine::RoutineView;
 use crate::server::Server;
 use crate::text::{OneLine, Paragraphs};
+use crate::undo::Left;
 use crate::view::{Answer, View};
 
 pub const NAMES: (&str, &str) = ("Life Aspiration", "aspiration");
@@ -33,6 +34,16 @@ pub enum AspirationCommand {
     /// Add an active Life Aspiration
     #[command(alias = "add")]
     Create(NewAspiration),
+    /// Make a Life Aspiration inactive, or active again
+    ///
+    /// An inactive one asks for nothing. Its Goals, Projects, and Routines keep
+    /// their status, but nothing in it is listed as missing, and its Routines
+    /// bring no Actions. Actions that are there already stay.
+    Status {
+        /// The id of the Life Aspiration
+        id: IdArg<LifeAspirationId>,
+        activity: Activity,
+    },
 }
 
 #[derive(Debug, PartialEq, Eq, Args)]
@@ -79,8 +90,40 @@ impl AspirationCommand {
                 Ok(ShownView::new(reply)?.into())
             }
             AspirationCommand::Create(new) => new.create(server).await,
+            AspirationCommand::Status { id, activity } => {
+                let request = pb::SetAspirationActivityRequest {
+                    aspiration_id: Uuid::from(id.whole(server).await?).to_string(),
+                    activity: activity.to_proto().into(),
+                };
+                let reply = server
+                    .call(server.alignment().set_aspiration_activity(request.clone()))
+                    .await?;
+                let left = if reply.changed {
+                    Left::by_activity(request, activity.other())
+                } else {
+                    Left::NoChange
+                };
+                let aspiration = reply.aspiration.ok_or_else(no_aspiration)?;
+                let answer = Answer::from(ChangedView {
+                    aspiration: WithWhy::new(aspiration)?,
+                });
+                Ok(answer.leaving(left))
+            }
         }
     }
+}
+
+/// `None` when it is `activity` already.
+pub async fn put_back(
+    server: &Server,
+    request: pb::SetAspirationActivityRequest,
+) -> Result<Option<AspirationView>, Error> {
+    let reply = server
+        .call(server.alignment().set_aspiration_activity(request))
+        .await?;
+    let aspiration = reply.aspiration.ok_or_else(no_aspiration)?;
+    let view = AspirationView::new(&aspiration)?;
+    Ok(reply.changed.then_some(view))
 }
 
 impl NewAspiration {
@@ -109,17 +152,33 @@ fn no_aspiration() -> Error {
 }
 
 #[derive(Debug, Serialize)]
-struct AspirationView {
+pub struct AspirationView {
     id: String,
     title: String,
     activity: Activity,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Activity {
+pub enum Activity {
     Active,
     Inactive,
+}
+
+impl Activity {
+    fn to_proto(self) -> pb::Activity {
+        match self {
+            Activity::Active => pb::Activity::Active,
+            Activity::Inactive => pb::Activity::Inactive,
+        }
+    }
+
+    fn other(self) -> pb::Activity {
+        match self {
+            Activity::Active => pb::Activity::Inactive,
+            Activity::Inactive => pb::Activity::Active,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -137,6 +196,11 @@ struct AspirationsView {
 
 #[derive(Debug, Serialize)]
 struct CreatedView {
+    aspiration: WithWhy,
+}
+
+#[derive(Debug, Serialize)]
+struct ChangedView {
     aspiration: WithWhy,
 }
 
@@ -262,6 +326,21 @@ impl View for CreatedView {
     }
 }
 
+impl View for ChangedView {
+    fn text(&self) -> String {
+        let AspirationView {
+            id,
+            title,
+            activity,
+        } = &self.aspiration.aspiration;
+        format!(
+            "The Life Aspiration \"{}\" is {} now.\nId: {id}",
+            OneLine(title),
+            word(*activity)
+        )
+    }
+}
+
 impl View for ShownView {
     fn text(&self) -> String {
         let ShownAspiration {
@@ -305,6 +384,20 @@ impl View for ShownView {
 }
 
 impl AspirationView {
+    /// Such as `0198b1c2-…  Life Aspiration: Health  [active]`.
+    pub fn line(&self) -> String {
+        let AspirationView {
+            id,
+            title,
+            activity,
+        } = self;
+        format!(
+            "{id}  Life Aspiration: {}  [{}]",
+            OneLine(title),
+            word(*activity)
+        )
+    }
+
     fn if_inactive(&self) -> &'static str {
         match self.activity {
             Activity::Active => "",

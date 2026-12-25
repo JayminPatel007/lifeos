@@ -14,11 +14,11 @@ use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::focus::{FocusError, FocusZone};
 use crate::app::planning::Planning;
 use crate::db::actions::PgActions;
-use crate::db::alignment::{PgGoals, PgRoutines};
+use crate::db::alignment::{PgAspirations, PgGoals, PgRoutines};
 use crate::db::cycles::PgDailyEntries;
 
 type Zone = FocusZone<PgActions, PgRoutines, PgDailyEntries>;
-type DayPlanning = Planning<PgActions, PgGoals, PgRoutines>;
+type DayPlanning = Planning<PgActions, PgAspirations, PgGoals, PgRoutines>;
 
 /// The longest range `ListActions` takes: a year and the weeks around it.
 const MAX_LISTED_DAYS: i64 = 400;
@@ -49,8 +49,10 @@ impl FocusService for Focus {
         let neurobit = parse_neurobit(req.neurobit_id.as_deref())?;
         let person = parse_person(req.person_id.as_deref())?;
         let time = parse_time(req.time.as_deref())?;
+        let deadline = parse_optional_date("deadline", req.deadline.as_deref())?;
         let mut action = Action::create(id, title, do_date, priority, link);
         action.set_time(time);
+        action.set_deadline(deadline);
         action.use_neurobit(neurobit);
         action.set_person(person);
         let action = self.zone.create_action(action).await.map_err(status)?;

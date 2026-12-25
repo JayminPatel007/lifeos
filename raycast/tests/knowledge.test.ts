@@ -91,17 +91,27 @@ test("a found Action says its day, and whether it is over or waits", () => {
   assert.equal(actionPlace(dropped), "Dropped 11 Jan 2027");
 });
 
-test("a found reflection or review says its day, week, or year, and shows its whole text", () => {
+test("a found reflection or review says its day, week, DuoCycle, or year, and shows its whole text", () => {
   const entry = (kind: SearchHit["kind"], id: string, title: string): SearchHit => ({
     ...{ kind, id, title, excerpt: "", person_id: null, on: null, action: null },
   });
   const day = entry("reflection", "2027-01-17", "Reflection");
   const week = entry("weekly-review", "2027-01-11", "Weekly review");
+  const cycle = entry("duo-cycle-review", "2026-11-09", "DuoCycle review");
   const year = entry("annual-review", "2026", "Annual review");
 
-  const shown = found({ neurobits: [], people: [], topics: [] }, [day, week, year], "friends");
+  const shown = found(
+    { neurobits: [], people: [], topics: [] },
+    [day, week, cycle, year],
+    "friends",
+  );
 
-  assert.deepEqual(shown.entries.map(entryPlace), ["17 Jan 2027", "Week of 11 Jan 2027", "2026"]);
+  assert.deepEqual(shown.entries.map(entryPlace), [
+    "17 Jan 2027",
+    "Week of 11 Jan 2027",
+    "From 9 Nov 2026",
+    "2026",
+  ]);
   assert.equal(entryMarkdown(day, { text: "One\ntwo" }), "# Reflection, 17 Jan 2027\n\nOne  \ntwo");
   assert.equal(
     entryMarkdown(year, { highlights: "", lessons: "See friends", next_focus: "" }),

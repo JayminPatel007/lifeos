@@ -148,6 +148,8 @@ async fn a_day_and_a_time_are_taken_as_people_say_them() {
 
     for (to, day) in [
         ("+2d", "2027-01-13"),
+        ("in 3 weeks", "2027-02-01"),
+        ("in a day", "2027-01-12"),
         ("next monday", "2027-01-18"),
         ("Thu", "2027-01-14"),
     ] {
@@ -599,8 +601,21 @@ async fn a_deadline_stands_beside_the_do_date() {
         assert!(text.contains("tax return  [due 2027-01-13]\n"), "{text}");
     }
     let id = id_of(&added);
+    let again = [
+        "action",
+        "add",
+        "Send the tax return",
+        "--id",
+        &id,
+        "--deadline",
+    ];
+    for (deadline, day) in [("+2d", "2027-01-13"), ("in 3 days", "2027-01-14")] {
+        let repeated = life.json(&[&again as &[&str], &[deadline]].concat());
+        assert_eq!(repeated["action"]["id"], json!(id));
+        assert_eq!(repeated["action"]["deadline"], day);
+    }
     let moved = life.json(&["action", "move", &id, "--to", "2027-01-20"]);
-    assert_eq!(moved["action"]["deadline"], "2027-01-13");
+    assert_eq!(moved["action"]["deadline"], "2027-01-14");
 }
 
 #[tokio::test]

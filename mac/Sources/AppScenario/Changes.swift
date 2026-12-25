@@ -47,6 +47,13 @@ extension Scenario {
         try app.type("next Thursday", into: "Move to date")
         try app.see("Thursday, 4 February, 0 planned")
         try shoot(app, "menu-weekday")
+        try app.enter("in 3 weeks", into: "Move to date")
+        try await stored("it in three weeks") { try await action("Buy coffee")?.doDate == Day(iso: "2027-02-18") }
+        try app.press("Undo")
+        try app.press("More for Buy coffee")
+        try app.type("in 3 weeks", into: "Move to date")
+        try app.see("Thursday, 18 February, 0 planned")
+        try shoot(app, "menu-in-3-weeks")
         try app.press("Tomorrow")
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }
         try app.gone("Buy coffee, P2, serves Six months of savings")
@@ -75,6 +82,27 @@ extension Scenario {
         try app.see("Renew car insurance, at 15:30, Urgent")
         try app.enter("", into: "Time of Renew car insurance")
         try await stored("no time") { try await action("Renew car insurance").map { $0.time == nil } == true }
+
+        print("a time moves a success Action up")
+        app.key(53)
+        try app.gone("Move to")
+        let draft = "Finish the pricing page draft, P1, serves Open Fieldnote to customers", mum = "Call Mum about the March visit"
+        func comesFirst(_ title: String, _ other: String) -> Bool {
+            let names = app.names()
+            return names.firstIndex(of: title)! < names.firstIndex(of: other)!
+        }
+        try check(comesFirst(draft, "\(mum), P2"), "P1 above P2 while neither has a time")
+        try app.press("\(mum), P2")
+        try app.press("More for \(mum)")
+        try app.enter("9:00", into: "Time of \(mum)")
+        try app.see("\(mum), at 09:00, P2")
+        try check(comesFirst("\(mum), at 09:00, P2", draft), "the one with a time on top")
+        app.key(53)
+        try app.gone("Move to")
+        try shoot(app, "success-by-time")
+        try app.press("More for \(mum)")
+        try app.enter("", into: "Time of \(mum)")
+        try await stored("no time") { try await action(mum).map { $0.time == nil } == true }
 
         print("the keyboard")
         app.key(53)
@@ -148,13 +176,20 @@ extension Scenario {
         try await stored("the review as complete") { try await review().isComplete }
         try app.press("Reopen")
         try await stored("it as open") { try await !review().isComplete }
+        let missing = ["1 aspiration without an active Goal", "1 Project with no next Action"]
+        for count in missing { try app.see(count) }
         try app.press("Next week")
         try app.see("1–7 February")
         try shoot(app, "next-week")
         try app.press("Previous week")
         try app.press("Previous week")
         try app.see("18–24 January")
+        // Its review is complete, so what is missing now is not about it.
+        for count in missing { try app.gone(count) }
+        try app.press("Open review")
+        for count in missing { try app.gone(count) }
         try shoot(app, "last-week")
+        try app.press("Close weekly review")
 
         print("DuoCycle")
         try app.press("DuoCycle")
@@ -276,6 +311,67 @@ extension Scenario {
         try app.see("Buy wood glue, P2, serves Host twelve dinners")
         try check(try await life().gaps.contains { $0.title == "A home people visit" } == false, "nothing left to fix there")
 
+        print("a Routine that serves no Goal")
+        let bins = "Take the bins out", moreBins = "Take the bins and glass out"
+        func routine(_ title: String) async throws -> Routine? { try await life().alignment.routines.first { $0.title == title } }
+        try app.press("Alignment Zone")
+        try app.press("Overview")
+        try app.see("Upkeep, 0")
+        try app.press("New Routine")
+        try app.type(bins, into: "Title")
+        try app.see("Optional. Without one, it is under Upkeep, such as a chore.")
+        try app.press("Thursday")
+        try app.press("Friday")
+        try shoot(app, "upkeep-form")
+        try app.press("Create")
+        try await stored("it without a Goal") { try await routine(bins).map { $0.goal == nil } == true }
+        try app.see("Upkeep, 1")
+        try app.see("Added for today")
+        try app.see("Thu, Fri")
+        try app.press("Edit, \(bins)")
+        try app.type(moreBins, into: "Title")
+        try app.press("Friday")
+        try app.press("Save")
+        try await stored("the edit") { try await routine(moreBins)?.days == .weekly(Weekdays(iso: [4])) }
+        try app.press("Pause, \(moreBins)")
+        try app.see("Paused")
+        try app.press("Resume, \(moreBins)")
+        try app.press("Drop, \(moreBins)")
+        try app.see("Dropped, with 1 Action")
+        try await stored("its Action as dropped") { try await action(bins)?.droppedOn == today }
+        try app.see("Resume, \(moreBins)")
+        try shoot(app, "upkeep-dropped")
+        try app.press("Undo")
+        try await stored("both as they were") {
+            let isBack = try await routine(moreBins)?.isActive == true
+            return try await action(bins)?.isOpen == true && isBack
+        }
+        try app.see("Added for today")
+        try app.press("New Routine")
+        try app.type("Oil the long table", into: "Title")
+        try app.press("Goal")
+        try app.press("Host twelve dinners")
+        try app.gone("Optional. Without one, it is under Upkeep, such as a chore.")
+        try app.press("Create")
+        try await stored("one for the chosen Goal") {
+            let life = try await life(), oil = life.alignment.routines.first { $0.title == "Oil the long table" }
+            return life.alignment.goal(oil?.goal)?.title == "Host twelve dinners"
+        }
+        try app.see("Upkeep, 1")
+        try shoot(app, "upkeep-overview")
+        try app.press("Day")
+        try app.see("\(bins), P2")
+        try app.press("Week")
+        try app.press("Next week")
+        try app.see("25–31 January")
+        try app.press("Next week")
+        try app.see("\(moreBins), planned for Thursday, 4 February")
+        try app.see("Upkeep, Not linked to a Goal, 1 planned")
+        try shoot(app, "upkeep-week")
+        try app.press("Previous week")
+        try app.see("25–31 January")
+        try app.press("Previous week")
+
         print("Purpose")
         try app.press("Alignment Zone")
         try app.press("Overview")
@@ -286,6 +382,38 @@ extension Scenario {
         try app.type("Curiosity", into: "Pillar 5")
         try app.press("Save")
         try await stored("the Pillar") { try await repository.pillars().pillars.last == "Curiosity" }
+
+        print("Guiding Principles")
+        let page = "Tell the truth, early and kindly.\n\nHealth first:\n- Sleep before work.\n- Move every day."
+        let area = "AXTextArea", principles = "Guiding Principles"
+        try app.press(principles)
+        try app.see("What do you live by?")
+        try app.press("Write your Guiding Principles")
+        try app.type(page, into: principles, role: area)
+        app.key(53)
+        try app.press("Keep editing")
+        try app.press("Save")
+        try app.see(page)
+        try await stored("the page with its paragraphs") { try await repository.guidingPrinciples().text == page }
+        try shoot(app, "principles")
+        try app.press("Back to Overview")
+        try app.press("Focus Zone")
+        try app.press(principles)
+        try app.see(page)
+        try app.press("Edit Guiding Principles")
+        try shoot(app, "principles-edit")
+        let written = try await repository.guidingPrinciples()
+        try await repository.save(GuidingPrinciples(text: "From elsewhere.", version: written.version))
+        try app.type(page + "\n\nMine.", into: principles, role: area)
+        try app.press("Save")
+        try app.see("Someone else changed this page, so the change was not saved.")
+        try check(try app.text(in: principles, role: area).hasSuffix("Mine."), "what was typed to be there still")
+        try app.press("Cancel")
+        try app.press("Reload")
+        try app.see("From elsewhere.")
+        try app.press("Back to Day")
+        try app.press("Alignment Zone")
+        try app.see("Life Aspirations, 4")
 
         print("Year")
         try app.press("Year")

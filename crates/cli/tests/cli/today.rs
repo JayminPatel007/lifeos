@@ -42,7 +42,7 @@ pub async fn create_monday_routine(life: &LifeOs, goal_id: &str, title: &str) ->
     AlignmentServiceClient::new(life.channel().await)
         .create_routine(CreateRoutineRequest {
             id: id.clone(),
-            goal_id: goal_id.into(),
+            goal_id: Some(goal_id.into()),
             title: title.into(),
             weekdays: vec![MONDAY],
             month_day: None,

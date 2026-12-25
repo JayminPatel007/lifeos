@@ -87,7 +87,7 @@ pub enum ActionCommand {
         /// already. The answer names it.
         #[arg(long, conflicts_with = "ids")]
         backlog: bool,
-        /// The new Do Date: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+        /// The new Do Date: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
         ///
         /// A weekday is the first one from today on, so on a Monday `monday` is
         /// today. `'next monday'` is the one in next week.
@@ -174,7 +174,7 @@ pub enum ActionCommand {
     Deadline {
         /// The id of the Action
         id: IdArg<ActionId>,
-        /// today, tomorrow, a weekday such as friday, +2d, or YYYY-MM-DD
+        /// today, tomorrow, a weekday such as friday, 'in 3 weeks', +2d, or YYYY-MM-DD
         #[arg(value_parser = parse_coming_day)]
         #[arg(
             required_unless_present = "no_deadline",
@@ -225,7 +225,7 @@ pub struct NewAction {
     /// What to do, in quotes, such as "Buy milk"
     #[arg(value_parser = Title::parse)]
     title: Title,
-    /// The Do Date: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The Do Date: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     ///
     /// A weekday is the first one from today on, so on a Monday `monday` is
     /// today. `'next monday'` is the one in next week.
@@ -410,7 +410,7 @@ impl ActionCommand {
 }
 
 impl NewAction {
-    /// The create takes no deadline, no note, and no Topics, so each needs a call after it.
+    /// The create takes no note and no Topics, so each needs a call after it.
     async fn add(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         let note = self.note.read()?.unwrap_or_default();
         let project = id::whole(server, self.project).await?;
@@ -419,6 +419,8 @@ impl NewAction {
         let topics = id::all_whole(server, self.topics).await?;
         let names = link_names(server, project, neurobit, person).await?;
         let id = self.id.unwrap_or_else(ActionId::new);
+        let time = self.time.map(|time| time.to_string());
+        let deadline = self.deadline.map(|day| day.date(today));
         let request = pb::CreateActionRequest {
             id: Uuid::from(id).to_string(),
             title: self.title.as_str().to_owned(),
@@ -427,22 +429,22 @@ impl NewAction {
             project_id: project.map(|id| Uuid::from(id).to_string()),
             neurobit_id: neurobit.map(|id| Uuid::from(id).to_string()),
             person_id: person.map(|id| Uuid::from(id).to_string()),
-            time: self.time.map(|time| time.to_string()),
+            time: time.clone(),
+            deadline: deadline.map(|day| day.to_string()),
         };
         let mut action = server
             .call(server.focus().create_action(request))
             .await
             .map_err(|e| e.of_create("Action", id))?
             .action;
-        // A run that finishes an earlier one can bring another time.
-        let time = self.time.map(|time| time.to_string());
+        // A run that finishes an earlier one can bring another time or deadline.
         if time.is_some() && action.as_ref().is_some_and(|stored| stored.time != time) {
             action = set_time(server, id, self.time)
                 .await
                 .map_err(|e| e.after_add(id))?;
         }
-        if self.deadline.is_some() {
-            let deadline = self.deadline.map(|day| day.date(today));
+        let due = deadline.map(|day| day.to_string());
+        if due.is_some() && action.as_ref().is_some_and(|stored| stored.deadline != due) {
             action = set_deadline(server, id, deadline)
                 .await
                 .map_err(|e| e.after_add(id))?;

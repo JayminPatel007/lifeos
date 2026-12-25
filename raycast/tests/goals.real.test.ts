@@ -162,7 +162,8 @@ test("the screens offer each status that the server takes, and no other", async 
   const goalStatuses = Object.keys(GOAL_CHANGES) as Goal["status"][];
   for (const from of goalStatuses) {
     for (const to of goalStatuses.filter((status) => status !== from)) {
-      sql(`UPDATE goals SET status = '${from.replace("-", "_")}' WHERE id = '${GOAL}'`);
+      const status = from.replace("-", "_");
+      sql(`UPDATE goals SET status = '${status}', dropped_on = NULL WHERE id = '${GOAL}'`);
       const offered = GOAL_CHANGES[from].some((change) => change.to === to);
       assert.equal((await lifeos.setGoalStatus(GOAL, to)).ok, offered, `Goal ${from} to ${to}`);
     }
@@ -180,20 +181,35 @@ test("the screens offer each status that the server takes, and no other", async 
   valueOf(await lifeos.setProjectStatus(PROJECT, "active"));
 });
 
-test("a Routine goes on today's list once, and not while it is paused", async () => {
+test("a Routine goes on today's list once, and not while it is paused or dropped", async () => {
   const [routine] = valueOf(await lifeos.routines());
   assert.ok(routine);
   const onToday = async () =>
     valueOf(await lifeos.today()).filter((action) => action.routine?.id === routine.id);
 
-  valueOf(await lifeos.pauseRoutine(routine.id));
-  assert.equal(valueOf(await lifeos.routines())[0]?.status, "paused");
-  assert.equal(errorOf(await lifeos.addRoutineToday(routine.id)).kind, "refused");
+  for (const [stop, status] of [
+    [lifeos.pauseRoutine, "paused"],
+    [lifeos.dropRoutine, "dropped"],
+  ] as const) {
+    valueOf(await stop(routine.id));
+    assert.equal(valueOf(await lifeos.routines())[0]?.status, status);
+    assert.equal(errorOf(await lifeos.addRoutineToday(routine.id)).kind, "refused");
+    valueOf(await lifeos.resumeRoutine(routine.id));
+  }
 
-  valueOf(await lifeos.resumeRoutine(routine.id));
   valueOf(await lifeos.addRoutineToday(routine.id));
   valueOf(await lifeos.addRoutineToday(routine.id));
   assert.equal((await onToday()).length, 1);
+});
+
+test("a Routine without a Goal is upkeep", async () => {
+  const id = randomUUID();
+  const when: RoutineDays = { days: ["tue"], month_day: null };
+  const fields = { title: "Take the bins out", when, starts: null };
+  valueOf(await lifeos.addRoutine(id, undefined, fields));
+
+  const bins = valueOf(await lifeos.routines()).find((routine) => routine.id === id);
+  assert.deepEqual([bins?.goal, bins?.days], [null, ["tue"]]);
 });
 
 test("each change of an Action changes that and nothing else", async () => {

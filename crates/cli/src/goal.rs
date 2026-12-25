@@ -97,10 +97,10 @@ pub struct NewGoal {
     /// The Life Aspiration it serves, with an id from `lifeos aspiration list`
     #[arg(long, value_name = "ID")]
     aspiration: IdArg<LifeAspirationId>,
-    /// The day to reach it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The day to reach it by: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Day,
-    /// The day it becomes active by itself: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The day it becomes active by itself: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     starts: Option<Day>,
     /// A UUID for the new Goal. A repeat with the same id and fields adds nothing
@@ -114,7 +114,7 @@ pub struct GoalEdit {
     /// The new title, in quotes
     #[arg(long, value_parser = Title::parse)]
     title: Option<Title>,
-    /// The new day to reach it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The new day to reach it by: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Option<Day>,
     /// The new day a Goal that is not started becomes active by itself
@@ -374,7 +374,7 @@ async fn show(server: &Server, id: GoalId, today: NaiveDate) -> Result<Answer, E
                 .map(ProjectView::new)
                 .collect::<Result<_, _>>()?,
             routines: (all.routines.iter())
-                .filter(|routine| routine.goal_id == goal.id)
+                .filter(|routine| routine.goal_id.as_ref() == Some(&goal.id))
                 .map(RoutineView::new)
                 .collect::<Result<_, _>>()?,
         },

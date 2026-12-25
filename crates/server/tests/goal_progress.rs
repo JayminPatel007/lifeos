@@ -325,7 +325,7 @@ async fn what_was_last_done_is_found_however_long_ago() {
     let routine_id = Uuid::now_v7().to_string();
     let routine = CreateRoutineRequest {
         id: routine_id.clone(),
-        goal_id: goals(&mut alignment).await[0].id.clone(),
+        goal_id: Some(goals(&mut alignment).await[0].id.clone()),
         title: "Morning run".into(),
         weekdays: vec![],
         month_day: None,

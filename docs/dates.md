@@ -38,6 +38,25 @@ A weekday never means a day that has passed. Only **Go to** looks back, as its o
 | 2028-02-28, a Monday | `Tuesday` | 2028-02-29 |
 | 2028-02-28, a Monday | `Wednesday` | 2028-03-01 |
 | 2027-02-28, a Sunday | `tomorrow` | 2027-03-01 |
+| 2027-01-28, a Thursday | `in 10 days` | 2027-02-07 |
+| 2027-01-28, a Thursday | `in 3 weeks` | 2027-02-18 |
+| 2027-01-28, a Thursday | `In 1 week` | 2027-02-04 |
+| 2027-01-28, a Thursday | `in a week` | 2027-02-04 |
+| 2027-01-28, a Thursday | `in a day` | 2027-01-29 |
+| 2027-01-28, a Thursday | `in 0 days` | 2027-01-28 |
+| 2027-01-28, a Thursday | `in 999 weeks` | 2046-03-22 |
+| 2027-12-31, a Friday | `in 2 weeks` | 2028-01-14 |
+| 2028-02-28, a Monday | `in 2 days` | 2028-03-01 |
+| 2027-01-28, a Thursday | `in 1000 days` | no date |
+| 2027-01-28, a Thursday | `in a month` | no date |
+| 2027-01-28, a Thursday | `in 2 months` | no date |
+| 2027-01-28, a Thursday | `in two weeks` | no date |
+| 2027-01-28, a Thursday | `in -3 weeks` | no date |
+| 2027-01-28, a Thursday | `in 1.5 weeks` | no date |
+| 2027-01-28, a Thursday | `in 3` | no date |
+| 2027-01-28, a Thursday | `3 weeks` | no date |
+
+`in 10 days` and `in 3 weeks` count from today, so a week from now is the same weekday. The number is in digits, up to 999, or `a` for one. More than that is most likely a slip. `day` or `days` makes no difference. Months are not read, because they are not all as long, and a month from 31 January could be two different days.
 
 A weekday can be cut to three letters or more, and capitals make no difference.
 
@@ -45,7 +64,7 @@ A day that its month does not have is never moved to a real one. Both say "Febru
 
 The app also reads a date with the name of its month, such as "1 May 2027", "May 1", or "Sat, 1 May". Without a year it is the next such date, today included.
 
-`lifeos` also reads `yesterday`, and `+2d` as two days after today. Which words it takes depends on what the day is for, so that a word for the wrong side of today is an error and not a wrong date. A full date works everywhere.
+`lifeos` also reads `yesterday`, and `+2d` as two days after today, the same as `in 2 days`. Which words it takes depends on what the day is for, so that a word for the wrong side of today is an error and not a wrong date. A full date works everywhere.
 
 - **A day to plan for**, such as `action add --do`, `action move --to`, `action deadline`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
 - **A day something was done**, which is `--on` of `action complete`, `tracker record`, `tracker clear`, and `interaction`, takes only `today` and `yesterday`.
@@ -83,25 +102,28 @@ On 2027-01-28, a Thursday:
 | **next Thursday** | 2027-02-04 | |
 | **yesterday** | 2027-01-27 | |
 | **tomorrow** | 2027-01-29 | |
+| **in 3 weeks** | 2027-02-18 | |
 
 ## In a new Action
 
-The New Action field of the app takes a day and a time out of the title, and shows them in the field before Return adds the Action. A click on them keeps the words in the title. The `lifeos` command does not read titles. It has `--do` and `--time`.
+The New Action field of the app takes a day, a time, and a deadline out of the title, and shows them in the field before Return adds the Action. A click on them keeps the words in the title. For a title that repeats, it offers [a Routine](#something-that-repeats). The `lifeos` command does not read titles. It has `--do`, `--time`, and `--deadline`.
 
 A word that is taken by mistake changes what you wrote, and a day that is left in the title is easy to see. So only this is read:
 
 - **At the end of the title**, a day, a time, or both in either order, written as on this page. An "on" before the day and an "at" before the time go with them.
 - **Before the end**, one time after "at", unless the end has a day or a time.
+- **At the very end**, after those, "by" and a day, which is the deadline. [A deadline](#a-deadline) has more on it.
 
 The words stay in the title when:
 
-- The word before them needs them, such as "by", "until", "for", "every", "this", "the", or "in", or there is only a dash between.
+- The word before them needs them, such as "until", "for", "every", "this", "the", or "in", or they belong to "every other" or "every 2nd", or there is only a dash between.
+- It counts from today, such as "in 3 weeks". "Finish the course in 3 weeks" says how long the course may take, and "Call the dentist in 3 weeks" says when, and only you know which. **Move to** and the other date fields read it.
 - There are two days or two times, as in a list or a range.
 - It is one word with a capital after another word with a capital, as in "Freaky Friday". The first word of the title does not count, and an "on" before the day or a time after it makes it a day.
 - They are in quotes.
 - The day has passed, or its month does not have it.
 - Nothing else would be left, or only "Plan", "Prepare", or "Review".
-- It is `sat`, `sun`, or `wed`, which are words of their own. After "on" they are days.
+- It is `sat`, `sun`, or `wed`, which are words of their own. After "on" or "by" they are days.
 
 On 2027-01-28, a Thursday:
 
@@ -131,8 +153,17 @@ On 2027-01-28, a Thursday:
 | "Watch Freaky Friday" | "Watch Freaky Friday" | none | none |
 | "Buy a USA Today" | "Buy a USA Today" | none | none |
 | "Watch “Dinner on Friday”" | "Watch “Dinner on Friday”" | none | none |
-| "Send the draft by friday" | "Send the draft by friday" | none | none |
 | "Water the plants every monday" | "Water the plants every monday" | none | none |
+| "Stretch every day 7 am" | "Stretch every day" | none | 07:00 |
+| "Stand-up every weekday at 9:30" | "Stand-up every weekday" | none | 09:30 |
+| "Stand-up at 9:30 every weekday" | "Stand-up every weekday" | none | 09:30 |
+| "Pay rent every 1st 9am" | "Pay rent every 1st" | none | 09:00 |
+| "Run every wed fri 6pm" | "Run every wed fri" | none | 18:00 |
+| "Mow the lawn every other friday" | "Mow the lawn every other friday" | none | none |
+| "Mow the lawn every 2nd friday 9am" | "Mow the lawn every 2nd friday 9am" | none | none |
+| "Call every client friday" | "Call every client" | 2027-01-29 | none |
+| "Finish the course in 3 weeks" | "Finish the course in 3 weeks" | none | none |
+| "Call the dentist in a week 3pm" | "Call the dentist in a week" | none | 15:00 |
 | "Write the plan for tomorrow" | "Write the plan for tomorrow" | none | none |
 | "Ask about this friday" | "Ask about this friday" | none | none |
 | "Book the hall thursday or friday" | "Book the hall thursday or friday" | none | none |
@@ -151,6 +182,122 @@ On 2027-01-28, a Thursday:
 | "Compare the logs at 9:00 and at 10:00 again" | "Compare the logs at 9:00 and at 10:00 again" | none | none |
 
 A name that looks like a day or a time, such as "Read John 3:16", is still taken. The field shows it, and a click puts it back.
+
+### A deadline
+
+"by" and a day at the end of a title is the last day on which doing it still counts. It says nothing about when you plan to do it. So the Do Date is the day that is written before "by", or else the open day, as for any other Action. When that is after the deadline, the row shows the deadline at once.
+
+What is before "by" is then read as a title of its own. When a day in it has to stay, the deadline is still read.
+
+All the words stay in the title when:
+
+- Something follows the deadline, such as a time or a priority. A deadline is a whole day, so "by friday 5pm" cannot be kept as you wrote it. A priority is never read from a title, because it is chosen beside it. "p1" is a word like any other, so "by 31 jan p1" does not end with a day.
+- The day has passed, or its month does not have it.
+- It counts from today, or it is in quotes, as with a day to plan for.
+- Nothing would be left, or what is left needs more words, such as "Write it before or".
+
+On 2027-01-28, a Thursday:
+
+| Typed | Title | Day | Time | Deadline |
+| --- | --- | --- | --- | --- |
+| "File the tax return by 31 jan" | "File the tax return" | none | none | 2027-01-31 |
+| "Send the draft by friday" | "Send the draft" | none | none | 2027-01-29 |
+| "Send the draft By Friday" | "Send the draft" | none | none | 2027-01-29 |
+| "Send the draft by next friday" | "Send the draft" | none | none | 2027-02-05 |
+| "Send the draft by today" | "Send the draft" | none | none | 2027-01-28 |
+| "Send the draft by sun" | "Send the draft" | none | none | 2027-01-31 |
+| "Renew the lease by Sat, 1 May 2027" | "Renew the lease" | none | none | 2027-05-01 |
+| "Call Sam friday by 31 jan" | "Call Sam" | 2027-01-29 | none | 2027-01-31 |
+| "Call Sam friday 3pm by 31 jan" | "Call Sam" | 2027-01-29 | 15:00 | 2027-01-31 |
+| "Call Sam at 3pm by friday" | "Call Sam" | none | 15:00 | 2027-01-29 |
+| "Call Sam on monday by friday" | "Call Sam" | 2027-02-01 | none | 2027-01-29 |
+| "Hand the form in by friday" | "Hand the form in" | none | none | 2027-01-29 |
+| "Plan by friday" | "Plan" | none | none | 2027-01-29 |
+| "Write the plan for tomorrow by friday" | "Write the plan for tomorrow" | none | none | 2027-01-29 |
+| "Book the hall thursday or friday by monday" | "Book the hall thursday or friday" | none | none | 2027-02-01 |
+| "Read the book by Sam by friday" | "Read the book by Sam" | none | none | 2027-01-29 |
+| "File the tax return by 31 jan p1" | "File the tax return by 31 jan p1" | none | none | none |
+| "Send the draft by friday 5pm" | "Send the draft by friday 5pm" | none | none | none |
+| "Send the draft by 5pm" | "Send the draft by 5pm" | none | none | none |
+| "Call Sam by 31 jan friday" | "Call Sam by 31 jan friday" | none | none | none |
+| "Send the draft by friday or monday" | "Send the draft by friday or monday" | none | none | none |
+| "Send the draft before or by friday" | "Send the draft before or by friday" | none | none | none |
+| "Send the draft by 2027-01-27" | "Send the draft by 2027-01-27" | none | none | none |
+| "Pay the bill by 31 Feb" | "Pay the bill by 31 Feb" | none | none | none |
+| "Finish the course by march" | "Finish the course by march" | none | none | none |
+| "Finish the course by in 3 weeks" | "Finish the course by in 3 weeks" | none | none | none |
+| "Watch “Home by Friday”" | "Watch “Home by Friday”" | none | none | none |
+| "by friday" | "by friday" | none | none | none |
+
+"Drop by friday" can mean a visit, and is still taken as a deadline. The field shows it, and a click puts it back.
+
+### Something that repeats
+
+An Action is done once, and a Routine is what repeats. So "every" and its days are not read as a day of the Action. When a title ends with them, the field has **Make it a Routine**, which opens New Routine with the title and the days filled in. Until you create that, the title stays in New Action. Return adds an Action with those words in its title, because they may only be its name.
+
+It is offered for days that a Routine can have:
+
+- One or more weekdays, "every day", or "every weekday", which is Monday to Friday.
+- A day of the month with its ending, as in "every 1st", "every 1st of the month", and "every month on the 1st". A bare number could count anything.
+
+A time may be there too. Return adds the Action at that time, as for any other title, and the field shows it. A Routine has no time, so it stays in the title of the Routine, where you see it.
+
+Nothing is offered for any other "every", because a Routine would come on wrong days or lose a word: every 2 weeks, every other Friday, a year, a morning, a range, or an end. It is also not offered when "every" is there twice, when nothing would be left, or when what is left needs more words. `lifeos routine create` has `--days` and `--month-day`.
+
+| Typed | Title of the Routine | Days |
+| --- | --- | --- |
+| "Water the plants every sunday" | "Water the plants" | Sun |
+| "Water the plants Every Sunday" | "Water the plants" | Sun |
+| "Water the plants, every sunday" | "Water the plants" | Sun |
+| "Do the laundry every wed" | "Do the laundry" | Wed |
+| "Run every monday and thursday" | "Run" | Mon, Thu |
+| "Run every mon, wed, and fri" | "Run" | Mon, Wed, Fri |
+| "Run every fri wed mon" | "Run" | Mon, Wed, Fri |
+| "Run every tue/thu" | "Run" | Tue, Thu |
+| "Stretch every day" | "Stretch" | every day |
+| "Clear the inbox every weekday" | "Clear the inbox" | Monday to Friday |
+| "Pay rent every 1st" | "Pay rent" | every month on day 1 |
+| "Pay rent every 1st of the month" | "Pay rent" | every month on day 1 |
+| "Pay rent every month on the 1st" | "Pay rent" | every month on day 1 |
+| "Pay rent every month on 15th" | "Pay rent" | every month on day 15 |
+| "Send the invoices every 31st" | "Send the invoices" | every month on its last day |
+| "Stand-up every weekday at 9:30" | "Stand-up at 9:30" | Monday to Friday |
+| "Stand-up at 9:30 every weekday" | "Stand-up at 9:30" | Monday to Friday |
+| "Stretch every day 7 am" | "Stretch 7 am" | every day |
+| "Turn the heating on every friday" | "Turn the heating on" | Fri |
+| "Review every friday" | "Review" | Fri |
+| "Mow the lawn every 2 weeks" | none | none |
+| "Mow the lawn every other friday" | none | none |
+| "Mow the lawn every second friday" | none | none |
+| "Mow the lawn every 2nd friday" | none | none |
+| "Mow the lawn every 3rd day" | none | none |
+| "Mow the lawn every 1st monday of the month" | none | none |
+| "Mow the lawn every monday in may" | none | none |
+| "Mow the lawn every monday until 1 May" | none | none |
+| "Mow the lawn every monday by friday" | none | none |
+| "Mow the lawn every monday or friday" | none | none |
+| "Mow the lawn every monday to friday" | none | none |
+| "Mow the lawn every mon-fri" | none | none |
+| "Mow the lawn every mon - fri" | none | none |
+| "Mow the lawn every monday and" | none | none |
+| "Mow the lawn every monday, every friday" | none | none |
+| "Mow the lawn every monday 9am and friday" | none | none |
+| "Mow the lawn every week" | none | none |
+| "Mow the lawn every weekend" | none | none |
+| "Mow the lawn every month" | none | none |
+| "Mow the lawn on the 1st of every month" | none | none |
+| "Meditate every morning" | none | none |
+| "Pay the premium every year" | none | none |
+| "Pay the premium every 1 May" | none | none |
+| "Pay the premium every 32nd" | none | none |
+| "Pay the premium every 5" | none | none |
+| "Stretch every day at 9" | none | none |
+| "Prepare for every monday" | none | none |
+| "Run almost every day" | none | none |
+| "Water every plant every sunday" | none | none |
+| "Read “Alone Every Day”" | none | none |
+| "Join the every day club" | none | none |
+| "every sunday" | none | none |
 
 ## Times
 

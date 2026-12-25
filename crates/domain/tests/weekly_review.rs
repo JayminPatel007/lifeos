@@ -334,11 +334,27 @@ fn goal(of: &LifeAspiration, status: GoalStatus) -> Goal {
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
         None,
         None,
+        None,
     )
 }
 
 fn project(of: &Goal, status: ProjectStatus) -> Project {
     Project::restore(ProjectId::new(), of.id(), title("Train"), date(31), status)
+}
+
+#[test]
+fn a_review_asks_for_fixes_until_its_week_is_over_or_the_next_one_while_it_is_open() {
+    let mut review = WeeklyReview::empty(week());
+    let days = [10, 17, 18, 24, 25].map(date);
+    assert_eq!(
+        days.map(|today| review.asks_for_fixes(today)),
+        [true, true, true, true, false]
+    );
+    review.complete();
+    assert_eq!(
+        days.map(|today| review.asks_for_fixes(today)),
+        [true, true, false, false, false]
+    );
 }
 
 #[test]
@@ -351,10 +367,12 @@ fn names_active_aspirations_with_no_active_goal_and_active_projects_with_no_open
         goal(&only_done_goal, GoalStatus::Completed),
         goal(&healthy, GoalStatus::Active),
         goal(&healthy, GoalStatus::NotStarted),
+        goal(&resting, GoalStatus::Active),
     ];
     let stalled = project(&goals[1], ProjectStatus::Active);
     let moving = project(&goals[1], ProjectStatus::Active);
     let paused = project(&goals[1], ProjectStatus::OnHold);
+    let asks_nothing = project(&goals[3], ProjectStatus::Active);
     let without_goal = [&lonely, &only_done_goal].map(|a| (a.id(), a.title().clone()));
     let without_action = [(stalled.id(), stalled.title().clone())];
     let open_actions: OpenActionCounts = [(moving.id(), 2), (paused.id(), 0)].into();
@@ -366,7 +384,7 @@ fn names_active_aspirations_with_no_active_goal_and_active_projects_with_no_open
             entries: &[],
             aspirations: &[lonely, only_done_goal, healthy, resting],
             goals: &goals,
-            projects: &[stalled, moving, paused],
+            projects: &[stalled, moving, paused, asks_nothing],
             open_actions: &open_actions,
             duo_cycle: None,
             trackers: &TrackerLineup::restore(Vec::new()),

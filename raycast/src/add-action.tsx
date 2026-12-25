@@ -66,6 +66,9 @@ export function AddActionForm({ project }: { project?: Titled }) {
           <Form.Dropdown.Item key={id} value={id} title={title} />
         ))}
       </Form.Dropdown>
+      {projects?.ok && choices.length === 0 && (
+        <Form.Description text="A Project links an Action to a Goal. Add one and activate it in Goals and Projects." />
+      )}
       {projects?.ok === false && (
         <Form.Description title="No Projects" text={projects.error.message} />
       )}

@@ -74,6 +74,7 @@ const CALLS: &[(&str, Use)] = &[
     ("PlanRoutines", By(&["action move", "today"])),
     // Alignment
     ("CreateAspiration", By(&["aspiration create"])),
+    ("SetAspirationActivity", By(&["aspiration status", "undo"])),
     ("CreateGoal", By(&["goal create"])),
     ("EditGoal", By(&["goal edit"])),
     ("SetGoalTracker", By(&["goal tracker"])),
@@ -82,6 +83,7 @@ const CALLS: &[(&str, Use)] = &[
     ("SetGoalStatus", By(&["goal status"])),
     ("DropGoal", By(&["goal status"])),
     ("DropProject", By(&["project status"])),
+    ("DropRoutine", By(&["routine drop"])),
     ("TakeBackDrop", By(&["undo"])),
     ("ListAspirations", By(&["aspiration list"])),
     ("GetAspirationDashboard", By(&["aspiration show"])),
@@ -120,6 +122,11 @@ const CALLS: &[(&str, Use)] = &[
     ),
     ("GetPillars", By(&["pillars edit", "pillars show"])),
     ("SetPillars", By(&["pillars edit"])),
+    (
+        "GetGuidingPrinciples",
+        By(&["principles edit", "principles show"]),
+    ),
+    ("SetGuidingPrinciples", By(&["principles edit"])),
     ("CreateRoutine", By(&["routine create"])),
     ("EditRoutine", By(&["routine edit"])),
     ("SetRoutineStatus", By(&["routine pause", "routine resume"])),
@@ -135,7 +142,24 @@ const CALLS: &[(&str, Use)] = &[
         By(&["day star", "day unstar", "day reflect"]),
     ),
     ("CreateDuoCycle", By(&["duo-cycle create", "undo"])),
-    ("ListDuoCycles", By(&["duo-cycle list"])),
+    (
+        "ListDuoCycles",
+        By(&[
+            "duo-cycle list",
+            "duo-cycle review show",
+            "duo-cycle review edit",
+            "duo-cycle review complete",
+            "duo-cycle review reopen",
+        ]),
+    ),
+    (
+        "SaveDuoCycleReview",
+        By(&[
+            "duo-cycle review edit",
+            "duo-cycle review complete",
+            "duo-cycle review reopen",
+        ]),
+    ),
     ("RemoveDuoCycle", By(&["duo-cycle remove"])),
     (
         "SaveDuoCycle",

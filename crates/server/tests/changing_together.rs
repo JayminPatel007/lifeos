@@ -88,7 +88,7 @@ impl Rig {
         self.alignment.create_goal(request).await.unwrap();
         let request = CreateRoutineRequest {
             id: routine.clone(),
-            goal_id: goal,
+            goal_id: Some(goal),
             title: title.into(),
             weekdays: vec![],
             month_day: None,

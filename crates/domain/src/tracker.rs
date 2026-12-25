@@ -158,6 +158,32 @@ impl TrackerEntry {
     pub fn value(&self) -> TrackedValue {
         self.value
     }
+
+    /// This entry as stored over `before`, the value its day had until then.
+    /// The same value again replaces nothing.
+    pub fn recorded_over(self, before: Option<TrackedValue>) -> RecordedEntry {
+        RecordedEntry {
+            entry: self,
+            replaced: before.filter(|before| *before != self.value),
+        }
+    }
+}
+
+/// A stored entry, with the other value that its day had before, if any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RecordedEntry {
+    entry: TrackerEntry,
+    replaced: Option<TrackedValue>,
+}
+
+impl RecordedEntry {
+    pub fn entry(&self) -> &TrackerEntry {
+        &self.entry
+    }
+
+    pub fn replaced(&self) -> Option<TrackedValue> {
+        self.replaced
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

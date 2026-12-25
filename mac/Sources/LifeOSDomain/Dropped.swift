@@ -14,13 +14,16 @@ public struct Dropped: Equatable, Sendable {
     }
     public let goal: Before<Goal, Goal.Status>?
     public let projects: [Before<Project, Project.Status>]
+    /// Only when it was dropped by itself. Under a dropped Goal it keeps its status.
+    public let routine: Before<Routine, Routine.Status>?
     public let actions: [Item]
     public init(
-        goal: Before<Goal, Goal.Status>? = nil, projects: [Before<Project, Project.Status>] = [], actions: [Item] = []
+        goal: Before<Goal, Goal.Status>? = nil, projects: [Before<Project, Project.Status>] = [],
+        routine: Before<Routine, Routine.Status>? = nil, actions: [Item] = []
     ) {
-        (self.goal, self.projects, self.actions) = (goal, projects, actions)
+        (self.goal, self.projects, self.routine, self.actions) = (goal, projects, routine, actions)
     }
 
     /// It was dropped already.
-    public var isEmpty: Bool { goal == nil && projects.isEmpty }
+    public var isEmpty: Bool { goal == nil && projects.isEmpty && routine == nil }
 }
