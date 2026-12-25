@@ -487,6 +487,17 @@ A menu opens under its button, and above it when it would leave the window. With
 | Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
 | Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |
 
+### Extensions
+
+A form, 520 wide, with a row for each extension: its name at weight 600, one sentence at 12.5 in `text_2`, and **On** and **Off** at the right. A switch works at once, and the choice is remembered. **Close** or Escape closes the form. An extension comes with LifeOS, adds to an app that is whole without it, and keeps no data of its own.
+
+**Shortcut hints**, on at first. After you do something with the mouse that has keys of its own, a line at the top center says so: "Next time: ⌘4 opens Knowledge". It is 34 high and 56 from the top: `panel`, 1 point `text_3`, radius 10. It stays for four seconds, takes no clicks and no keyboard, and is clear of **Undo**.
+
+- It is for the four zones, New Action, the search field, the checkbox and ⋯ of an Action in Day, **Drop** in its menu, the three buttons for several Actions, and the items of the Go and View menus.
+- A command of the palette that has a shortcut shows it too, also after Enter.
+- The same hint waits ten minutes before it shows again.
+- A key, or a press that comes from VoiceOver, shows none. **Add an Action** on a Project shows none either, because ⌘N does not choose the Project.
+
 ### Messages
 
 | Case | Look | Words |
@@ -1052,6 +1063,7 @@ The owner chose Signal.
 | **Undo** in the command palette | ⌘Z is shorter. It would be unclear whether it takes back typing or a change |
 | Matching loose letters in order, as other palettes do | In a try of 41 queries it put the wanted command first in 28, and whole words did in 41 |
 | Recently used commands first in the palette | Two or three letters may be enough. Use it for some weeks first |
+| Extensions from other people | They would need a stable interface and a limit on what they read, and LifeOS holds private texts. `lifeos` and Raycast are there for your own scripts |
 | Showing the server version | It means nothing to the person using it. Only trouble is shown |
 | A 720 × 520 minimum window | Seven days with titles do not fit |
 

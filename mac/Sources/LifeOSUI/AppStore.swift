@@ -88,6 +88,7 @@ public final class AppStore {
     private let clock: () -> Day
     private let saveTheme: (Theme) -> Void
     private let reminding: Reminding?
+    private let saveExtensions: (Set<Extension>) -> Void
     /// Whether you get a reminder at the time of each Action.
     public private(set) var isReminding: Bool
     /// Reminders are on, and macOS does not show them.
@@ -136,6 +137,12 @@ public final class AppStore {
     private var noticeTime: Task<Void, Never>?
 
     private(set) var theme: Theme
+    /// The extensions that are on.
+    private(set) var extensions: Set<Extension>
+    private(set) var hint: ShortcutHint?
+    @ObservationIgnored private var hintTime: Task<Void, Never>?
+    /// When each command last had its hint.
+    @ObservationIgnored private var taught: [PaletteCommand.ID: TimeInterval] = [:]
     private(set) var selected: ActionSelection?
     /// The selected Action. Of several, the one that the keyboard is on.
     var selection: RecordID<Action>? {
@@ -247,9 +254,11 @@ public final class AppStore {
 
     public init(
         repository: any LifeOSRepository, theme: Theme = .dark, saveTheme: @escaping (Theme) -> Void = { _ in },
+        extensions: Set<Extension> = [], saveExtensions: @escaping (Set<Extension>) -> Void = { _ in },
         reminding: Reminding? = nil, clock: @escaping () -> Day
     ) {
         (self.repository, self.clock, self.theme, self.saveTheme) = (repository, clock, theme, saveTheme)
+        (self.extensions, self.saveExtensions) = (extensions, saveExtensions)
         (self.reminding, isReminding) = (reminding, reminding?.isOn ?? false)
         let now = clock()
         today = now
@@ -330,6 +339,25 @@ public final class AppStore {
     func switchTheme() {
         theme = theme.isDark ? .light : .dark
         saveTheme(theme)
+    }
+
+    func turn(_ item: Extension, on isOn: Bool) {
+        if isOn { extensions.insert(item) } else { extensions.remove(item) }
+        saveExtensions(extensions)
+        if !extensions.contains(.shortcutHints) { hint = nil }
+    }
+    /// Shows the keys of a command. The same ones do not come back for ten minutes, or ticking off ten Actions shows them ten times.
+    func teach(_ id: PaletteCommand.ID, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        guard extensions.contains(.shortcutHints), let command = command(id, in: nil), let shortcut = command.shortcut,
+            taught[id].map({ now - $0 >= ShortcutHint.pause }) ?? true
+        else { return }
+        taught[id] = now
+        hint = ShortcutHint(text: "Next time: \(shortcut.text) \(shortcut.does)")
+        hintTime?.cancel()
+        hintTime = Task {
+            try? await Task.sleep(for: .seconds(ShortcutHint.shows))
+            if !Task.isCancelled { hint = nil }
+        }
     }
 
     /// The day that a new Action is for: the open day, or the first day of the open week, unless that has passed.

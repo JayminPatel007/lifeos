@@ -4,7 +4,7 @@ Press ⇧⌘P in the Mac app, type a few letters, and press Return to run a comm
 
 Two more things come with it. **Zen mode** hides what is around your work. **Extensions** are parts of the app that you can switch on and off. The first one, **Shortcut hints**, shows the shortcut when you do something without it.
 
-PR 1 and PR 2 are built, and the rest is not yet. When all of it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
+PR 1 to PR 3 are built, and the rest is not yet. When all of it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
 
 ## How it works for you
 
@@ -263,26 +263,27 @@ PR 1, PR 2, PR 3, PR 4, PR 5. Zen mode and the extensions need only the palette,
 
 **Build**
 
-- [ ] Add `enum Extension: String, CaseIterable` with its name, its sentence, and whether it is on at first.
-- [ ] Give `AppStore` the ones that are on, and a closure that saves them, as it has for the theme.
-- [ ] Add `--extensions` to the app, so that a scenario names its own and your choice stays. The other scenarios run with none.
-- [ ] Add the **Extensions** form.
-- [ ] Add `store.didByHand(_:)`. Each button in the table calls it in its own action, with its command. It does nothing if a key did it, if the last click is older than a second, if the extension is off, or if the hint showed in the last ten minutes.
-- [ ] Take the shortcut from the table of commands, so that a hint cannot name a wrong key. Space, Return, and Delete join that table.
-- [ ] Add a real mouse click to `AppDriver`. Its `press` goes through Accessibility, which is no click.
+- [x] Add `enum Extension: String, CaseIterable` with its name, its sentence, and whether it is on at first.
+- [x] Give `AppStore` the ones that are on, and a closure that saves them, as it has for the theme.
+- [x] Add `--extensions` to the app, so that a scenario names its own and your choice stays. The other scenarios run with none.
+- [x] Add the **Extensions** form.
+- [x] Add `store.didByHand(_:)`. Each button in the table calls it in its own action, with its command. It does nothing if a key did it, if the last click is older than a second, if the extension is off, or if the hint showed in the last ten minutes.
+- [x] Take the shortcut from the table of commands, so that a hint cannot name a wrong key. Space, Return, and Delete join that table.
+- [x] Add a real mouse click to `AppDriver`. Its `press` goes through Accessibility, which is no click.
 
 **You see:** click **Knowledge**, and "Next time: ⌘4 opens Knowledge" shows. Press ⌘4, and nothing shows.
 
 **Verify**
 
-- [ ] Unit: each row of the hint table, no hint for a key, none within ten minutes and one after it, and none while the extension is off.
-- [ ] Live: a new scenario, `scripts/mac-e2e.sh extensions`, passes with these steps.
-  - [ ] Click a zone, a checkbox, and an item of the View menu. Each shows its hint.
-  - [ ] Do the same with the keys. No hint shows.
-  - [ ] Press a zone through Accessibility, as VoiceOver does. No hint shows.
-  - [ ] Turn **Shortcut hints** off and click again. No hint shows, also after a restart.
-  - [ ] Drop an Action with the mouse. The hint and **Undo ⌘Z** both show, and neither covers the other.
-- [ ] Perf: measure `main` first. `scripts/perf.sh compare` says that no screen got worse with the extension on.
+- [x] Unit: each row of the hint table, no hint for a key, none within ten minutes and one after it, and none while the extension is off.
+- [x] Live: a new scenario, `scripts/mac-e2e.sh extensions`, passes with these steps.
+  - [x] Click a zone, a field, a checkbox, ⋯, and **Drop**. Each shows its hint.
+  - [ ] Click an item of the View menu. No scenario can: an app in the background has no menu bar. Try it by hand.
+  - [x] Do the same with the keys. No hint shows.
+  - [x] Press a zone through Accessibility, as VoiceOver does. No hint shows.
+  - [x] Turn **Shortcut hints** off and click again. No hint shows, also after a restart.
+  - [x] Drop an Action with the mouse. The hint and **Undo ⌘Z** both show, and neither covers the other.
+- [x] Perf: measure `main` first. `scripts/perf.sh compare` says that no screen got worse with the extension on. Measured on 2026-12-25 against 1.6.0: every screen stayed within 3%.
 
 ## PR 4. Commands for the selected Actions
 

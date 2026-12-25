@@ -86,6 +86,7 @@ public struct RootView: View {
         .covered(!store.panels.isEmpty)
         PanelLayer(store: store)
         if store.palette != nil { CommandPalette(store: store) }
+        if let hint = store.hint { ShortcutHintBar(hint: hint) }
     }
 }
 
@@ -110,7 +111,10 @@ private struct NavigationBar: View {
             ForEach(AppStore.Zone.allCases, id: \.self) { zone in
                 let isOn = zone == store.place.zone
                 Hovering { hovering in
-                    PlainButton { store.open(zone) } label: {
+                    PlainButton {
+                        store.open(zone)
+                        store.didByHand(zone.command)
+                    } label: {
                         Text(zone.rawValue).type(14, isOn ? 650 : 500)
                             .foregroundStyle(isOn || hovering ? theme.text : theme.text2).frame(height: 48)
                     }

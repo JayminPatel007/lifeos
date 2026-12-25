@@ -122,6 +122,7 @@ private struct SearchField: View {
         .padding(.horizontal, 12).frame(minWidth: 120, maxWidth: 240).frame(height: 36)
         .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
         .answers(.search, of: store) { isFocused = true }
+        .onChange(of: isFocused) { if isFocused { store.didClickInto(.search) } }
     }
 }
 

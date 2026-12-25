@@ -17,6 +17,7 @@ enum Dialog {
     case neuroBit(editing: NeuroBit?, topics: [RecordID<Topic>], title: String)
     case person(editing: Person?, name: String)
     case notable(Notable.Item, title: String, existing: Notable?)
+    case extensions
 
     /// Opens with a title that was typed in the field before it.
     var startsTyped: Bool {
@@ -50,6 +51,7 @@ struct DialogLayer: View {
                 case .person(let person, let name): PersonForm(store: store, editing: person, name: name)
                 case .notable(let item, let title, let existing):
                     NotableForm(store: store, item: item, title: title, existing: existing)
+                case .extensions: ExtensionsForm(store: store)
                 }
             }
         }
