@@ -3,6 +3,7 @@
 
 mod actions;
 mod alignment;
+mod backups;
 mod completions;
 mod coverage;
 mod day;

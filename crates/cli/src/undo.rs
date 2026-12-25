@@ -22,7 +22,7 @@ use crate::goal::GoalStatus;
 use crate::project::ProjectStatus;
 use crate::routine::RoutineStatus;
 use crate::server::Server;
-use crate::target::Target;
+use crate::target::{self, Target};
 use crate::text::OneLine;
 use crate::view::{ActionView, Answer, View};
 
@@ -121,13 +121,9 @@ impl LastChange {
     pub fn at(target: Target) -> Option<Self> {
         let folder = std::env::var_os("LIFEOS_UNDO_DIR")
             .map(PathBuf::from)
-            .or_else(|| {
-                let home = PathBuf::from(std::env::var_os("HOME")?);
-                Some(home.join("Library/Application Support/LifeOS/undo"))
-            })?;
-        let name = target.addr().to_string().replace(':', "-");
+            .or_else(|| Some(target::support_folder()?.join("undo")))?;
         Some(LastChange {
-            path: folder.join(format!("{name}.json")),
+            path: folder.join(format!("{}.json", target.file_name())),
         })
     }
 
@@ -232,7 +228,8 @@ pub async fn run(target: Target, server: &Server, today: NaiveDate) -> Result<An
         .ok_or_else(|| Error::Internal("there is no home folder to keep changes in".to_owned()))?;
     let Some(mut kept) = file.read()? else {
         return Err(refused(
-            "there is nothing to take back. `lifeos` has changed nothing here yet",
+            "there is nothing to take back. `lifeos` has changed nothing here yet, or nothing since \
+             a backup was restored",
         ));
     };
     let command = &kept.command;

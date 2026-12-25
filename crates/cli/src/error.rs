@@ -82,6 +82,8 @@ pub enum Refusal {
     NotAllowed,
     /// It changed after it was read.
     Stale,
+    /// The user said no on the screen.
+    Cancelled,
 }
 
 impl Error {
@@ -224,6 +226,7 @@ impl Error {
                 Refusal::Invalid => "invalid",
                 Refusal::NotAllowed => "refused",
                 Refusal::Stale => "stale",
+                Refusal::Cancelled => "cancelled",
             },
             Error::StarsTaken { .. } => "invalid",
             Error::Ambiguous { .. } => "ambiguous",

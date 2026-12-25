@@ -1,4 +1,5 @@
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 
 use chrono::NaiveDate;
 
@@ -25,6 +26,12 @@ impl Target {
         }
     }
 
+    /// The name of a file that belongs to this LifeOS and no other, without
+    /// its ending, such as "127.0.0.1-50151".
+    pub fn file_name(self) -> String {
+        self.addr().to_string().replace(':', "-")
+    }
+
     pub fn today(self, clock: &impl Clock) -> NaiveDate {
         match self {
             Target::At {
@@ -42,6 +49,12 @@ impl Target {
             Target::At { .. } => "Check the address, and that a LifeOS server is running there.",
         }
     }
+}
+
+/// Where `lifeos` finds the files of every LifeOS. None without a home folder.
+pub fn support_folder() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some(home.join("Library/Application Support/LifeOS"))
 }
 
 #[cfg(test)]
@@ -81,5 +94,6 @@ mod tests {
     fn prod_and_dev_have_the_documented_addresses() {
         assert_eq!(Target::Prod.addr().to_string(), "127.0.0.1:50151");
         assert_eq!(Target::Dev.addr().to_string(), "127.0.0.1:50051");
+        assert_eq!(Target::Prod.file_name(), "127.0.0.1-50151");
     }
 }

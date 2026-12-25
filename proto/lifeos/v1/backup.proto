@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package lifeos.v1;
+
+// Backs up an installed LifeOS, and restores a backup. The menu bar program
+// answers this one, because the server is stopped during a restore. It listens
+// on a socket file that only the user can open, named after the address of its
+// server: ~/Library/Application Support/LifeOS/sockets/127.0.0.1-50151.sock.
+//
+// It does one thing with the data at a time. While a backup or a restore runs,
+// another one fails with FAILED_PRECONDITION. So does whatever could not be
+// done. The data is then as it was, and the message says what to do.
+service BackupService {
+  // Every backup that LifeOS has, the newest first.
+  rpc ListBackups(ListBackupsRequest) returns (ListBackupsResponse);
+  // Answers when the backup is made, which most often takes a second.
+  rpc CreateBackup(CreateBackupRequest) returns (CreateBackupResponse);
+  // Asks the user on screen, always, and answers when the restore is over. No
+  // field may skip that question or answer it. See
+  // docs/adr/0003-the-menu-bar-program-answers-backup-calls.md.
+  //
+  // A caller that goes away does not end it. An id that no backup has fails
+  // with NOT_FOUND, and a path that is not an absolute one of a file with
+  // INVALID_ARGUMENT, before it asks.
+  rpc RestoreBackup(RestoreBackupRequest) returns (RestoreBackupResponse);
+}
+
+message Backup {
+  // The name of the file without its ending, such as "20261226-091200-daily".
+  string id = 1;
+  // RFC 3339 in the local time of the Mac, such as "2026-12-26T09:12:00+01:00".
+  string made_at = 2;
+  // "daily", "manual", "before-restore", or "before-" and the version that was
+  // installed next.
+  string reason = 3;
+  int64 bytes = 4;
+}
+
+message ListBackupsRequest {}
+
+message ListBackupsResponse {
+  repeated Backup backups = 1;
+}
+
+message CreateBackupRequest {}
+
+message CreateBackupResponse {
+  Backup backup = 1;
+}
+
+message RestoreBackupRequest {
+  oneof source {
+    // Of a backup that ListBackups has.
+    string id = 1;
+    // Of any other file on this Mac.
+    string path = 2;
+  }
+}
+
+message RestoreBackupResponse {
+  // The user chose Cancel, or did not answer for 5 minutes, or chose to go
+  // back when the app asked about unsaved text. Nothing changed.
+  bool cancelled = 1;
+  // How it was until the restore. Absent when it was cancelled.
+  Backup before_restore = 2;
+}

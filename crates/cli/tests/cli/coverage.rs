@@ -344,6 +344,10 @@ const CALLS: &[(&str, Use)] = &[
     ("EditNotable", By(&["notable edit"])),
     ("UnmarkNotable", By(&["notable unmark"])),
     ("ListNotables", By(&["notable list", "notable unmark"])),
+    // Backups
+    ("ListBackups", By(&["backup list", "backup restore"])),
+    ("CreateBackup", By(&["backup create"])),
+    ("RestoreBackup", By(&["backup restore"])),
     // Across the zones
     ("Search", By(&["search"])),
     ("FindByIdStart", Any("with the start of an id")),

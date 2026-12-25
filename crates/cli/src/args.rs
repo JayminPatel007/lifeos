@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::action::ActionCommand;
 use crate::annual_review::AnnualReviewCommand;
 use crate::aspiration::AspirationCommand;
+use crate::backup::BackupCommand;
 use crate::date::parse_date;
 use crate::day::DayCommand;
 use crate::duo_cycle::DuoCycleCommand;
@@ -190,6 +191,9 @@ pub enum Command {
     /// List, mark, edit, or unmark what mattered
     #[command(subcommand)]
     Notable(NotableCommand),
+    /// List the backups of an installed LifeOS, make one, or go back to one
+    #[command(subcommand)]
+    Backup(BackupCommand),
 }
 
 impl ServerArgs {
@@ -275,7 +279,10 @@ impl Invocation {
             | Command::Today
             | Command::Projects
             | Command::Undo
-            | Command::Search { .. } => false,
+            | Command::Search { .. }
+            // A backup changes no data. A restore changes all of it, and the
+            // menu bar program then deletes what an undo would take back.
+            | Command::Backup(_) => false,
             _ => !["list", "show", "values", "summary"]
                 .iter()
                 .any(|read| self.name.ends_with(&format!(" {read}"))),
@@ -445,6 +452,8 @@ mod tests {
             ("today", "today", false),
             ("undo", "undo", false),
             ("action list", "action list", false),
+            ("backup create", "backup create", false),
+            ("backup restore 20261226", "backup restore", false),
             (
                 "tracker summary --from today --to today",
                 "tracker summary",
