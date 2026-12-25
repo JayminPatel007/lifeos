@@ -17,7 +17,8 @@ for setting in LIFEOS_COMPOSE_PROJECT LIFEOS_COMPOSE_FILE LIFEOS_DB_PORT; do
   [[ -n ${!setting:-} ]] || die "$setting is not set. It says which LifeOS to use" 2
 done
 
-in_postgres() { docker compose -p "$LIFEOS_COMPOSE_PROJECT" -f "$LIFEOS_COMPOSE_FILE" exec -T "$@"; }
+alone=() # What starts docker, when a signal to this script's process group is not for docker
+in_postgres() { ${alone[@]+"${alone[@]}"} docker compose -p "$LIFEOS_COMPOSE_PROJECT" -f "$LIFEOS_COMPOSE_FILE" exec -T "$@"; }
 sql() { # <database> <statement>... Each statement is a transaction of its own.
   local database=$1 statement statements=()
   shift
@@ -74,6 +75,11 @@ restore() { # <file> <server binary>
     give_up "this version of LifeOS cannot use $1" "Choose another one"
   }
 
+  # When the menu bar program crashes, launchd starts it again, and that starts the server on the live data.
+  kill -0 "$PPID" 2>/dev/null || give_up "the program that asked for this restore is gone" "Restore the backup again"
+  # From here on, a request to stop waits. So the caller always learns whether the data was swapped.
+  trap '' TERM
+  alone=(perl -e 'setpgrp; exec @ARGV')
   # A database that someone is connected to cannot be renamed.
   sql postgres "SELECT pg_terminate_backend(pid, 5000) FROM pg_stat_activity
     WHERE datname IN ('lifeos', 'lifeos_restored')" >/dev/null &&
