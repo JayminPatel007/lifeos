@@ -261,6 +261,16 @@ package final class AppDriver {
         guard result == .success else { throw Failure("could not type into “\(name)”: error \(result.rawValue)") }
     }
 
+    /// Clicks with the mouse, through the app's own hook. `press` goes through Accessibility, as VoiceOver does.
+    package func click(_ name: String, role: String = kAXButtonRole) throws {
+        guard let window = openWindows().first.flatMap(frame), let area = frame(try find(name, role: role)) else {
+            throw Failure("“\(name)” has no place")
+        }
+        try "\(area.midX - window.minX) \(window.maxY - area.midY)"
+            .write(to: snapshotFile.appendingPathExtension("scroll"), atomically: true, encoding: .utf8)
+        kill(pid, SIGUSR2)
+    }
+
     /// Scrolls what is at a point, through the app's own hook.
     func scrollContent(atX x: Double, fromBottom y: Double, dx: Double, dy: Double) throws {
         try "\(x) \(y) \(dx) \(dy)".write(to: snapshotFile.appendingPathExtension("scroll"), atomically: true, encoding: .utf8)

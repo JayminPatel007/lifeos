@@ -103,7 +103,7 @@ stop() { # <pid file> <program>
 
 start_app() {
   nohup "$bin/LifeOS" --server "127.0.0.1:$(cat "$dir/port")" --today "$(cat "$dir/today")" --theme "$(cat "$dir/theme")" \
-    --background --snapshot "$dir/snapshot.png" </dev/null >>"$dir/app.log" 2>&1 &
+    --extensions "$dir/extensions.plist" --background --snapshot "$dir/snapshot.png" </dev/null >>"$dir/app.log" 2>&1 &
   echo $! >"$dir/app.pid"
   # The first screen loads from the server.
   sleep 1.5
