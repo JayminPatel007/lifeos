@@ -129,6 +129,13 @@ public struct WeekSnapshot: Equatable, Sendable {
         zip(monday.week, days).filter { !$1.reflection.isEmpty }.map { ($0, $1.reflection) }
     }
 
+    /// What there is to read in the review: "Notes, 1 reflection". Empty with neither.
+    public var written: String {
+        let days = reflections.count
+        return [review.notes.isEmpty ? "" : "Notes", days == 0 ? "" : "\(days) reflection\(days == 1 ? "" : "s")"]
+            .filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// What was done in the week for one Goal, or for none.
     public struct DoneWork: Equatable, Sendable {
         public struct Line: Equatable, Sendable {

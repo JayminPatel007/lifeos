@@ -905,6 +905,17 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(week.doneCount == 8)
 }
 
+@Test func aWeekSaysWhatItsReviewHasToRead() {
+    func written(_ notes: String, _ reflections: Int) -> String {
+        let monday = thursday.monday
+        let days = (0..<7).map { WeekSnapshot.DayRecord(reflection: $0 < reflections ? "Slept well." : "") }
+        return WeekSnapshot(
+            life: World().life(), monday: monday, review: WeeklyReview(week: monday, notes: notes), days: days, trackers: []).written
+    }
+    #expect(written("", 0) == "" && written("", 3) == "3 reflections")
+    #expect(written("The kids laughed.", 0) == "Notes" && written("The kids laughed.", 1) == "Notes, 1 reflection")
+}
+
 @Test func planningNextWeekLeadsToWhatHasNothingPlannedThere() {
     let w = World(), this = thursday.monday, next = this.adding(7), link = Action.Link.project(w.project.id)
     func finding(_ life: LifeData, _ week: Day) -> ReviewStep.Finding? { ReviewStep.planNextWeek.finding(in: life, for: WeeklyReview(week: week)) }

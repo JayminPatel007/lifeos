@@ -458,7 +458,7 @@ private struct WeekFooter: View {
     }
 
     private func content(isShort: Bool) -> some View {
-        let done = week.review.done.count, reflections = week.reflections.count
+        let done = week.review.done.count, written = week.written
         return HStack(spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Weekly review").type(14, 650)
@@ -470,9 +470,7 @@ private struct WeekFooter: View {
             ReviewSteps(store: store, week: week, isWide: false, isShort: isShort)
             VStack(spacing: 3) {
                 TextButton(title: "Open review") { store.openReview() }
-                if reflections > 0 {
-                    Text("\(reflections) reflection\(reflections == 1 ? "" : "s")").type(12.5).foregroundStyle(theme.text2)
-                }
+                if !written.isEmpty { Text(written).type(12.5).foregroundStyle(theme.text2) }
             }.fixedSize()
             ReviewButton(store: store, review: week.review).disabled(store.isUnreachable)
         }

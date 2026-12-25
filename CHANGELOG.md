@@ -54,6 +54,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- **Week** says under **Open review** that a weekly review has notes, such as “Notes” or “Notes, 1 reflection”. Before, it counted only the reflections, so a review with notes looked empty. ([#250])
 - A week that is over no longer says “1 to fix” in **Week** and in its review, because that count is of today. When you complete the review it goes with the end of the week, and otherwise one week later, so that you can still do the review on a Monday. `lifeos weekly-review show` leaves the counts out too, and with `--json` it has `asks_for_fixes`. ([#251])
 - A Goal’s card in **Day** is no longer amber when the Goal has something planned later this week. It says “Nothing today, next on Sat”, so that moving an Action to Saturday does not ask for it back. ([#253])
 - While you have no active Project, the Project list of New Action says “A Project links an Action to a Goal”, and has **Add a Project** under each Goal. The new Project is chosen for the Action, and what you typed stays. Without a Goal, the list leads to adding one. ([#254])
@@ -402,6 +403,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237
 [#248]: https://github.com/JayminPatel007/lifeos/issues/248
 [#249]: https://github.com/JayminPatel007/lifeos/issues/249
+[#250]: https://github.com/JayminPatel007/lifeos/issues/250
 [#251]: https://github.com/JayminPatel007/lifeos/issues/251
 [#253]: https://github.com/JayminPatel007/lifeos/issues/253
 [#254]: https://github.com/JayminPatel007/lifeos/issues/254

@@ -92,6 +92,7 @@ extension Scenario {
             let (this, next) = (try await notes(today.monday), try await notes(nextMonday))
             return this == "Fewer calls next week." && next.isEmpty
         }
+        try app.see("Notes, 3 reflections")
         try app.press("Plan next week")
         try await stored("the step on this week’s review") {
             try await repository.week(today.monday, in: life()).review.done.contains(.planNextWeek)
