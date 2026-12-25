@@ -93,20 +93,6 @@ extension AppStore {
         }
     }
 
-    public enum Command: Int { case focus, alignment, cycles, knowledge, newAction, theme, search }
-    public func perform(_ command: Command) {
-        guard command == .theme || mayLeaveForm() else { return }
-        switch command {
-        case .focus: open(.focus)
-        case .alignment: open(.alignment)
-        case .cycles: open(.cycles)
-        case .knowledge: open(.knowledge)
-        case .newAction: planAction()
-        case .theme: switchTheme()
-        case .search: startSearch()
-        }
-    }
-
     private func moveSelection(_ step: Int, extending: Bool) -> Bool {
         func next<T: Equatable>(_ items: [T], after current: T?) -> T? {
             guard let index = current.flatMap(items.firstIndex(of:)) else { return step > 0 ? items.first : items.last }

@@ -161,9 +161,6 @@ let store = AppStore(
 
 @MainActor final class CommandTarget: NSObject, NSMenuItemValidation {
     @objc func undo(_ item: NSMenuItem) { store.undo(in: window) }
-    @objc func zoomIn(_ item: NSMenuItem) { window.zoomIn() }
-    @objc func zoomOut(_ item: NSMenuItem) { window.zoomOut() }
-    @objc func showActualSize(_ item: NSMenuItem) { window.showActualSize() }
     @objc func toggleReminders(_ item: NSMenuItem) { Task { await store.setReminding(!store.isReminding) } }
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
@@ -171,14 +168,12 @@ let store = AppStore(
         case #selector(toggleReminders(_:)):
             item.state = store.isReminding ? .on : .off
             return true
-        case #selector(zoomIn(_:)): return window.canZoomIn
-        case #selector(zoomOut(_:)), #selector(showActualSize(_:)): return window.canZoomOut
+        case #selector(run(_:)): return id(of: item).flatMap { store.command($0, in: window) }?.applies ?? false
         default: return true
         }
     }
-    @objc func run(_ item: NSMenuItem) {
-        if let command = AppStore.Command(rawValue: item.tag) { store.perform(command) }
-    }
+    @objc func run(_ item: NSMenuItem) { if let id = id(of: item) { store.perform(id, in: window) } }
+    private func id(of item: NSMenuItem) -> PaletteCommand.ID? { item.representedObject as? PaletteCommand.ID }
 }
 let commands = CommandTarget()
 undoItem.target = commands
@@ -189,28 +184,23 @@ if store.canRemind {
     appMenu.insertItem(item, at: 0)
     appMenu.insertItem(.separator(), at: 1)
 }
+/// An item for a command, with the title and the key that the table has.
+@MainActor @discardableResult func addItem(for id: PaletteCommand.ID, to menu: NSMenu) -> NSMenuItem {
+    guard let command = store.command(id, in: nil) else { fatalError("the menus have a command that does not exist") }
+    let item = menu.addItem(
+        withTitle: command.menuTitle, action: #selector(CommandTarget.run(_:)), keyEquivalent: command.shortcut?.key ?? "")
+    (item.target, item.representedObject) = (commands, id)
+    return item
+}
 let goMenu = NSMenu(title: "Go")
-for (title, command, key) in [
-    ("Focus Zone", AppStore.Command.focus, "1"), ("Alignment Zone", .alignment, "2"), ("Cycles", .cycles, "3"),
-    ("Knowledge", .knowledge, "4"), ("Search", .search, "f"), ("New Action", .newAction, "n"),
-] {
-    let item = goMenu.addItem(withTitle: title, action: #selector(CommandTarget.run(_:)), keyEquivalent: key)
-    (item.target, item.tag) = (commands, command.rawValue)
-}
+for id in [PaletteCommand.ID.focus, .alignment, .cycles, .knowledge, .search, .newAction] { addItem(for: id, to: goMenu) }
 let viewMenu = NSMenu(title: "View")
-for (title, action, key) in [
-    ("Zoom In", #selector(CommandTarget.zoomIn(_:)), "+"), ("Zoom Out", #selector(CommandTarget.zoomOut(_:)), "-"),
-    ("Actual Size", #selector(CommandTarget.showActualSize(_:)), "0"),
-    // ⌘+ without Shift, where + is over =.
-    ("Zoom In", #selector(CommandTarget.zoomIn(_:)), "="),
-] {
-    let item = viewMenu.addItem(withTitle: title, action: action, keyEquivalent: key)
-    item.target = commands
-    (item.isHidden, item.allowsKeyEquivalentWhenHidden) = (key == "=", true)
-}
+for id in [PaletteCommand.ID.zoomIn, .zoomOut, .actualSize] { addItem(for: id, to: viewMenu) }
+// ⌘+ without Shift, where + is over =.
+let unshifted = addItem(for: .zoomIn, to: viewMenu)
+(unshifted.keyEquivalent, unshifted.isHidden, unshifted.allowsKeyEquivalentWhenHidden) = ("=", true, true)
 viewMenu.addItem(.separator())
-let themeItem = viewMenu.addItem(withTitle: "Switch Light and Dark", action: #selector(CommandTarget.run(_:)), keyEquivalent: "L")
-(themeItem.target, themeItem.tag) = (commands, AppStore.Command.theme.rawValue)
+addItem(for: .theme, to: viewMenu)
 for submenu in [viewMenu, goMenu] {
     let item = NSMenuItem()
     item.submenu = submenu
