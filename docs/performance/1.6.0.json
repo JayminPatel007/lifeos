@@ -1,0 +1,413 @@
+{
+  "about": {
+    "date": "2026-12-25",
+    "mac": "Apple M4 Pro",
+    "macos": "27.0.1",
+    "new": {
+      "commit": "0afb15e",
+      "name": "1.6.0"
+    },
+    "old": {
+      "commit": "854156a",
+      "name": "1.5.0"
+    },
+    "rounds": 3
+  },
+  "rows": [
+    {
+      "name": "All Notables",
+      "new": {
+        "median": 1.2203125,
+        "p95": 1.466666
+      },
+      "old": {
+        "median": 1.2151875,
+        "p95": 1.5255
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "All Topics",
+      "new": {
+        "median": 1.2572705,
+        "p95": 1.435792
+      },
+      "old": {
+        "median": 1.1694784999999999,
+        "p95": 1.451416
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Annual review",
+      "new": {
+        "median": 4.2295625,
+        "p95": 5.192459
+      },
+      "old": {
+        "median": 4.2251045000000005,
+        "p95": 5.223958
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Day, 520 Actions",
+      "new": {
+        "median": 1.7130420000000002,
+        "p95": 1.929791
+      },
+      "old": {
+        "median": 1.7330619999999999,
+        "p95": 1.867667
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Day, 520 Actions, half with a Project",
+      "new": {
+        "median": 1.9148749999999999,
+        "p95": 2.090875
+      },
+      "old": {
+        "median": 1.9418125000000002,
+        "p95": 2.084
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Life Aspiration, 20 Goals",
+      "new": {
+        "median": 1.1421459999999999,
+        "p95": 1.267458
+      },
+      "old": {
+        "median": 1.1264585,
+        "p95": 1.346917
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Notables of a year",
+      "new": {
+        "median": 0.8669789999999999,
+        "p95": 1.0137919999999998
+      },
+      "old": {
+        "median": 0.8657919999999999,
+        "p95": 1.018459
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Search ten months, \"e\"",
+      "new": {
+        "median": 6.263790999999999,
+        "p95": 7.878625
+      },
+      "old": {
+        "median": 6.0812295,
+        "p95": 7.543291
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Search ten months, \"no such\"",
+      "new": {
+        "median": 5.942084,
+        "p95": 8.133333
+      },
+      "old": {
+        "median": 5.6604790000000005,
+        "p95": 8.386291
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Search ten months, \"zurich\"",
+      "new": {
+        "median": 5.5152079999999994,
+        "p95": 7.168375
+      },
+      "old": {
+        "median": 5.467521,
+        "p95": 6.740458
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Search ten years, \"e\"",
+      "new": {
+        "median": 41.831,
+        "p95": 43.752542
+      },
+      "old": {
+        "median": 41.6946455,
+        "p95": 44.545333
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Search ten years, \"no such\"",
+      "new": {
+        "median": 36.748166499999996,
+        "p95": 40.008958
+      },
+      "old": {
+        "median": 37.0483545,
+        "p95": 42.037792
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Search ten years, \"zurich\"",
+      "new": {
+        "median": 36.797021,
+        "p95": 42.31275
+      },
+      "old": {
+        "median": 36.667771,
+        "p95": 39.504834
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Topic with 2,000 links around it",
+      "new": {
+        "median": 1.6489375000000002,
+        "p95": 1.889917
+      },
+      "old": {
+        "median": 1.605854,
+        "p95": 1.818375
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Weekly review",
+      "new": {
+        "median": 1.258333,
+        "p95": 1.5672080000000002
+      },
+      "old": {
+        "median": 1.275167,
+        "p95": 1.5538329999999998
+      },
+      "part": "server",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "lifeos --version",
+      "new": {
+        "median": 3.341271,
+        "p95": 3.913875
+      },
+      "old": {
+        "median": 3.1242085,
+        "p95": 3.743708
+      },
+      "part": "cli",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "lifeos status",
+      "new": {
+        "median": 3.9094585000000004,
+        "p95": 4.663792
+      },
+      "old": {
+        "median": 3.7419165000000003,
+        "p95": 4.581834
+      },
+      "part": "cli",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "lifeos today",
+      "new": {
+        "median": 8.053521,
+        "p95": 10.019917
+      },
+      "old": {
+        "median": 7.042896000000001,
+        "p95": 9.703958
+      },
+      "part": "cli",
+      "unit": "ms",
+      "verdict": "same"
+    },
+    {
+      "name": "Alignment Zone",
+      "new": {
+        "median": 46.036292,
+        "p95": 53.680166
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Day",
+      "new": {
+        "median": 90.039125,
+        "p95": 108.904541
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "DuoCycle",
+      "new": {
+        "median": 71.920083,
+        "p95": 87.698917
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Launch",
+      "new": {
+        "median": 304.3389549255371,
+        "p95": 311.83111264038087
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Life Aspiration",
+      "new": {
+        "median": 68.474875,
+        "p95": 79.450083
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Memory after every screen",
+      "new": {
+        "median": 234.456096,
+        "p95": 234.538016
+      },
+      "old": null,
+      "part": "app",
+      "unit": "mb",
+      "verdict": "new"
+    },
+    {
+      "name": "NeuroBits",
+      "new": {
+        "median": 40.873792,
+        "p95": 45.918
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "People",
+      "new": {
+        "median": 32.818125,
+        "p95": 37.761416
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Search",
+      "new": {
+        "median": 23.854666,
+        "p95": 28.7275
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Topics",
+      "new": {
+        "median": 37.071917,
+        "p95": 38.67
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Trackers",
+      "new": {
+        "median": 51.588375,
+        "p95": 61.941042
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Week",
+      "new": {
+        "median": 86.006208,
+        "p95": 102.862292
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    },
+    {
+      "name": "Year",
+      "new": {
+        "median": 49.766916,
+        "p95": 58.147417
+      },
+      "old": null,
+      "part": "app",
+      "unit": "ms",
+      "verdict": "new"
+    }
+  ]
+}
