@@ -134,6 +134,13 @@ extension GRPCRepository {
         }
     }
 
+    public func search(_ query: String) async throws(ServerRefusal) -> SearchResult {
+        try await ask {
+            let reply = try await searching.search(.with { $0.query = query }, options: Self.options)
+            return SearchResult(hits: try reply.hits.map(SearchResult.Hit.init), total: Int(reply.total))
+        }
+    }
+
     public func completedReviews(in cycle: DuoCycle) async throws(ServerRefusal) -> Set<Day> {
         try await ask {
             try await withThrowingTaskGroup(of: Day?.self) { [cycles] group in

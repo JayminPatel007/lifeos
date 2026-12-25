@@ -209,10 +209,22 @@ package final class AppDriver {
 
     /// Brings the app to the front, as a click on its window does, and then gives the front back.
     package func activate() throws {
+        // An app that is in front already is not told that it became active, so the Finder goes first.
+        if isInFront {
+            guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
+                throw Failure("the Finder is not running")
+            }
+            Self.bringToFront(AXUIElementCreateApplication(finder.processIdentifier))
+            try wait("the app to be in the background") { !isInFront }
+        }
         let previous = NSWorkspace.shared.frontmostApplication
         defer { previous?.activate() }
-        AXUIElementSetAttributeValue(element, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-        try wait("the app to be active") { attribute(element, kAXFrontmostAttribute) as? Bool == true }
+        Self.bringToFront(element)
+        try wait("the app to be active") { isInFront }
+    }
+    private var isInFront: Bool { attribute(element, kAXFrontmostAttribute) as? Bool == true }
+    private static func bringToFront(_ app: AXUIElement) {
+        AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
 
     /// Presses the red button of the window.

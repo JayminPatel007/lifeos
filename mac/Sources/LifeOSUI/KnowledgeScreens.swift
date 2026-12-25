@@ -16,23 +16,18 @@ struct KnowledgeScreen: View {
                     let notables = life.notables.count { $0.markedOn.year == remembered }
                     tab("Remembrance", notables, .remembrance(store.today.year), isOn: isRemembrance)
                     Spacer()
-                    SearchField(store: store, hits: hits(life, knowledge)).padding(.trailing, 6)
+                    SearchField(store: store).padding(.trailing, 6)
                     adder(life)
                 }
                 .padding(EdgeInsets(top: 6, leading: 24, bottom: 10, trailing: 24)).frame(height: 57)
                 .padding(.bottom, 1).overlay(alignment: .bottom) { theme.line.frame(height: 1) }
-                if store.search.allSatisfy(\.isWhitespace) { screen(life, knowledge) } else {
-                    SearchResults(store: store, hits: hits(life, knowledge))
-                }
+                if store.isSearching { SearchResults(store: store, life: life) } else { screen(life, knowledge) }
             }
         } else {
             Unloaded(store: store, what: "what you know") { BlockSkeleton() }
         }
     }
 
-    private func hits(_ life: LifeData, _ knowledge: KnowledgeData) -> [KnowledgeSearch.Hit] {
-        KnowledgeSearch(store.search, topics: life.topics, in: knowledge).hits
-    }
     private var isTopics: Bool {
         switch store.place {
         case .topics, .topic: true
@@ -105,6 +100,12 @@ extension NeuroBit.Kind {
     }
 }
 
+extension SearchResult.FoundAction {
+    fileprivate var glyph: Icon.Glyph {
+        completedOn != nil ? .check : droppedOn != nil ? .close : waitingSince != nil ? .hourglass : .action
+    }
+}
+
 // MARK: Search
 
 /// Return opens the first one found, and Escape ends the search.
@@ -112,12 +113,11 @@ private struct SearchField: View {
     @Environment(\.theme) private var theme
     @FocusState private var isFocused: Bool
     @Bindable var store: AppStore
-    let hits: [KnowledgeSearch.Hit]
     var body: some View {
         HStack(spacing: 9) {
             Icon(glyph: .search).foregroundStyle(theme.text3)
-            PlainField(name: "Search Knowledge", text: $store.search, prompt: "Search").type(13.5).focused($isFocused)
-                .onSubmit { if let first = hits.first { store.open(first) } }
+            PlainField(name: "Search", text: $store.search, prompt: "Search").type(13.5).focused($isFocused)
+                .onSubmit { Task { await store.openFirstFound() } }
         }
         .padding(.horizontal, 12).frame(minWidth: 120, maxWidth: 240).frame(height: 36)
         .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
@@ -129,31 +129,45 @@ private struct SearchField: View {
 private struct SearchResults: View {
     @Environment(\.theme) private var theme
     let store: AppStore
-    let hits: [KnowledgeSearch.Hit]
+    let life: LifeData
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Heading("Found", hits.count).padding(.leading, 10).padding(.bottom, 6)
-                if hits.isEmpty { Text("Nothing here has all of these words.").foregroundStyle(theme.text3).padding(.leading, 10) }
-                ForEach(hits) { row($0) }
+                if let failure = store.searchFailure {
+                    Text(failure).foregroundStyle(theme.error).padding(.leading, 10)
+                } else if let found = store.found {
+                    Heading("Found", found.total).padding(.leading, 10).padding(.bottom, 6)
+                    if found.hits.isEmpty { note("Nothing has all of these words.") }
+                    ForEach(found.hits) { row($0) }
+                    if found.hits.count < found.total {
+                        note("These are the first \(found.hits.count). Another word finds fewer.").padding(.top, 8)
+                    }
+                }
             }.padding(EdgeInsets(top: 14, leading: 14, bottom: 20, trailing: 14))
         }.scrollIndicators(.never)
     }
 
-    private func row(_ hit: KnowledgeSearch.Hit) -> some View {
-        let (glyph, what): (Icon.Glyph, String) =
+    private func note(_ text: String) -> some View { Text(text).foregroundStyle(theme.text3).padding(.leading, 10) }
+
+    private func row(_ hit: SearchResult.Hit) -> some View {
+        let (glyph, title, what): (Icon.Glyph, String, String) =
             switch hit.item {
-            case .topic: (.books, "Topic")
-            case .neuroBit(let bit): (bit.kind.glyph, bit.kind.name)
-            case .person: (.person, "Person")
-            case .interaction(let interaction, _): (.interaction, "Interaction, \(interaction.on.short(today: store.today))")
+            case .topic: (.books, hit.title, "Topic")
+            case .neuroBit(let id):
+                life.neuroBits.first { $0.id == id }.map { ($0.kind.glyph, hit.title, $0.kind.name) } ?? (.books, hit.title, "NeuroBit")
+            case .person: (.person, hit.title, "Person")
+            case .action(let action): (action.glyph, hit.title, action.name(today: store.today))
+            case .interaction(_, _, let day): (.interaction, hit.title, "Interaction, \(day.short(today: store.today))")
+            case .reflection(let day): (.text, "Reflection", day.short(today: store.today))
+            case .weeklyReview(let monday): (.text, "Weekly review", "Week of \(monday.short(today: store.today))")
+            case .annualReview(let year): (.text, "Annual review", String(year))
             }
         return Hovering { hovering in
-            PlainButton("\(hit.title), \(what)") { store.open(hit) } label: {
+            PlainButton("\(title), \(what)") { store.open(hit) } label: {
                 HStack(alignment: .top, spacing: 11) {
                     Icon(glyph: glyph, size: 16).foregroundStyle(theme.text3).frame(height: 18)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(hit.title).type(13.5, 600).frame(height: 18)
+                        Text(title).type(13.5, 600).frame(height: 18)
                         if !hit.excerpt.isEmpty { Text(hit.excerpt).foregroundStyle(theme.text2) }
                     }.lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                     Text(what).type(12.5).foregroundStyle(theme.text2).fixedSize().frame(height: 18)
@@ -979,7 +993,7 @@ private struct PeopleScreen: View {
             VStack(spacing: 0) { ForEach(about.open + about.done) { ActionLine(store: store, action: $0) } }
             Heading("Interactions", interactions.count).padding(.top, 12)
             NewInteraction(store: store, person: person)
-            if let failure = store.failure { ErrorLine(failure.message) }
+            if let failure = store.failure, !store.isRefused(.newTopic) { ErrorLine(failure.message) }
             if interactions.isEmpty { Text("No interactions yet. Add the first above.").foregroundStyle(theme.text3) }
             VStack(spacing: 0) {
                 ForEach(Array(interactions.enumerated()), id: \.element.id) { index, interaction in
@@ -1041,7 +1055,7 @@ private struct NewInteraction: View {
             if isBad { ErrorLine("Write a date up to today as YYYY-MM-DD.") }
             // Out of the way until there is something to give a Topic.
             if !draft.note.isEmpty || !draft.topics.isEmpty {
-                TopicPicker(topics: store.life?.topics ?? [], chosen: draft.topics) { draft.topics = draft.topics.toggling($0) }
+                TopicPicker(store: store, name: "interaction", chosen: draft.topics) { draft.topics = draft.topics.toggling($0) }
                 HStack {
                     Spacer()
                     TextButton(title: "Add", name: "Add interaction", action: add).disabled(isBad || store.isUnreachable)
@@ -1086,7 +1100,7 @@ private struct InteractionRow: View {
                         Field(
                             name: "Edited note", text: Binding(get: { draft?.note ?? "" }, set: { draft?.note = $0 }),
                             startsFocused: true, grows: true, submit: save)
-                        TopicPicker(topics: store.life?.topics ?? [], chosen: draft?.topics ?? []) { topic in
+                        TopicPicker(store: store, name: interaction.id.text, chosen: draft?.topics ?? []) { topic in
                             draft?.topics = (draft?.topics ?? []).toggling(topic)
                         }
                         HStack(spacing: 6) {

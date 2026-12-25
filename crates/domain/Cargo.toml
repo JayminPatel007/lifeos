@@ -7,5 +7,6 @@ publish.workspace = true
 [dependencies]
 chrono.workspace = true
 thiserror.workspace = true
+unicode-normalization.workspace = true
 uuid = { workspace = true, features = ["v7"] }
 url.workspace = true

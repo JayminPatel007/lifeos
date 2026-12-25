@@ -42,7 +42,7 @@ public final class AppStore {
     /// Typed text that only its own button or Return saves.
     struct KeptText { let name: String, value: Any, isTyped: Bool }
     /// Text whose save can be refused.
-    enum TypedText: Equatable { case newAction, form, kept(String), record(Place), action(RecordID<Action>) }
+    enum TypedText: Equatable { case newAction, newTopic, form, kept(String), record(Place), action(RecordID<Action>) }
     struct Failure {
         let subject: UUID?, message: String
         /// The failure goes once this text changes.
@@ -124,10 +124,27 @@ public final class AppStore {
     private(set) var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
     private(set) var bitFilter = NeuroBit.Filter.all
-    /// What is looked for in the Knowledge zone. While there is something, what was found takes the place of the screen.
-    var search = ""
+    /// What is looked for. While there is something, what was found takes the place of the screen.
+    var search = "" { didSet { if search != oldValue { look() } } }
+    var isSearching: Bool { !search.allSatisfy(\.isWhitespace) }
+    /// It stays until the server has found what is typed now.
+    private(set) var found: SearchResult?
+    private(set) var searchFailure: String?
+    @ObservationIgnored private var looking: Task<Void, Never>?
+    /// What is typed as the title of a new Topic, in the picker with this name.
+    struct NewTopic: Equatable {
+        let picker: String
+        var title = ""
+        /// Sent again after a lost answer, it makes the same Topic.
+        let id = RecordID<Topic>()
+        var hasTitle: Bool { !title.allSatisfy(\.isWhitespace) }
+    }
+    var newTopic: NewTopic? { didSet { if newTopic != oldValue { textChanged(.newTopic) } } }
+    /// A title that a form would lose if it were saved now.
+    var isNamingTopic: Bool { newTopic?.hasTitle == true }
     var dialog: Dialog? {
         didSet {
+            newTopic = nil
             if dialog != nil { dialogNumber += 1 }
             (isFormTyped, isAskingToDiscard) = (dialog?.startsTyped ?? false, false)
             textChanged(.form)
@@ -143,6 +160,7 @@ public final class AppStore {
     private(set) var panels: [Panel] = [] {
         // A list of choices takes no keyboard, so there is none to give back.
         didSet {
+            if panels.isEmpty, !oldValue.isEmpty, dialog == nil { newTopic = nil }
             guard let closed = oldValue.lazy.compactMap(\.action).first, !panels.contains(where: { $0.action == closed }) else { return }
             returnToList()
             Task { await saveTyped(in: closed) }
@@ -321,11 +339,44 @@ public final class AppStore {
         open(.knowledge)
         (search, keyRequest) = (started, .search)
     }
-    func open(_ hit: KnowledgeSearch.Hit) {
+    private func look() {
+        looking?.cancel()
+        guard isSearching else {
+            (looking, found, searchFailure) = (nil, nil, nil)
+            return
+        }
+        let query = search
+        looking = Task {
+            var result: SearchResult?, failure: String?
+            do throws(ServerRefusal) { result = try await repository.search(query) } catch { failure = error.message }
+            // Something else is typed by now.
+            guard !Task.isCancelled else { return }
+            (found, searchFailure) = (result ?? found, failure)
+        }
+    }
+    /// Waits for what is typed to be found.
+    func openFirstFound() async {
+        let query = search
+        await looking?.value
+        guard search == query, searchFailure == nil, let first = found?.hits.first else { return }
+        open(first)
+    }
+    func open(_ hit: SearchResult.Hit) {
         switch hit.item {
-        case .topic(let topic): go(.topic(topic.id))
-        case .neuroBit(let bit): open(bit.id)
-        case .person(let person), .interaction(_, let person): open(person.id)
+        case .topic(let topic): go(.topic(topic))
+        case .neuroBit(let bit): open(bit)
+        case .person(let person), .interaction(_, let person, _): open(person)
+        case .action(let action):
+            guard let life else { return }
+            open(life.day(listing: action))
+            select(action.id)
+        case .reflection(let day):
+            open(day)
+            isEndOfDayOpen = true
+        case .weeklyReview(let monday):
+            go(.week(monday))
+            openReview()
+        case .annualReview(let year): go(.annualReview(year))
         }
     }
 
@@ -360,11 +411,11 @@ public final class AppStore {
     }
     private func closeEverything() {
         if isReviewOpen { closeReview() }
-        (panels, dialog, isEndOfDayOpen, search) = ([], nil, false, "")
+        (panels, dialog, isEndOfDayOpen, search, newTopic) = ([], nil, false, "", nil)
     }
     /// Escape: closes the topmost thing. `false` when nothing was open.
     func closeTopmost() -> Bool {
-        if !panels.isEmpty { closePanel() } else if dialog != nil { leaveForm() } else if isEndOfDayOpen {
+        if newTopic != nil, !isAskingToDiscard { newTopic = nil } else if !panels.isEmpty { closePanel() } else if dialog != nil { leaveForm() } else if isEndOfDayOpen {
             isEndOfDayOpen = false
         } else if isReviewOpen { closeReview() } else if !search.isEmpty { search = "" } else if selection != nil { selection = nil } else { return false }
         return true
@@ -372,12 +423,12 @@ public final class AppStore {
 
     /// Closes the form, or asks first when that would lose something. Asking a second time goes on with the form.
     private func leaveForm() {
-        if isFormTyped { isAskingToDiscard.toggle() } else { dialog = nil }
+        if isFormTyped || isNamingTopic { isAskingToDiscard.toggle() } else { dialog = nil }
     }
     func keepEditing() { isAskingToDiscard = false }
     /// `false` when a form has to be answered first.
     func mayLeaveForm() -> Bool {
-        guard dialog != nil, isFormTyped else { return true }
+        guard dialog != nil, isFormTyped || isNamingTopic else { return true }
         isAskingToDiscard = true
         return false
     }
@@ -439,6 +490,7 @@ public final class AppStore {
             if let purpose { pillars = purpose }
             if let reviews { completedReviews = reviews }
             (isUnreachable, loadFailure, failedPings) = (false, nil, 0)
+            if isSearching { look() }
         } catch {
             guard mine == generation else { return }
             loadFailure = error.message
@@ -599,6 +651,21 @@ public final class AppStore {
         failure = problem.map { Failure(subject: nil, message: $0, text: text) }
     }
     private func newActionChanged() { textChanged(.newAction, problem: Title.problem(with: writtenAction.title)) }
+
+    /// Makes the Topic that was typed, and chooses it. One that is there already is only chosen.
+    func addTopic(choose: (RecordID<Topic>) -> Void) async {
+        guard let new = newTopic, !saving.contains(new.id.uuid) else { return }
+        guard new.hasTitle else { return newTopic = nil }
+        let topic = life?.topics.named(new.title) ?? Topic(id: new.id, title: new.title.trimmingCharacters(in: .whitespacesAndNewlines))
+        if topic.id == new.id {
+            let refusal = await change(new.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.create(topic) }
+            if let refusal { return refuse(refusal.message, about: new.id.uuid, typedIn: .newTopic) }
+        }
+        // The form may be gone by now, or another title typed.
+        guard newTopic == new else { return }
+        newTopic = nil
+        choose(topic.id)
+    }
 
     func addAction() async {
         failure = nil
@@ -1141,7 +1208,7 @@ public final class AppStore {
     }
     /// What only a person can finish.
     private var unsavable: [String] {
-        (dialog != nil && isFormTyped ? ["The open form"] : [])
+        (dialog != nil && (isFormTyped || isNamingTopic) ? ["The open form"] : [])
             + (draftTitle.allSatisfy(\.isWhitespace) ? [] : ["New Action: \(draftTitle)"])
             + kept.values.filter(\.isTyped).map(\.name).sorted()
     }

@@ -371,6 +371,7 @@ A `raised` track with 2 of padding. The chosen segment is `accent` with `on_acce
 
 - **Tag:** 24 high, radius 5, `raised`, weight 550. Click to open the Topic page.
 - **Picker:** 28 high, radius 6, with a 1 point `text_3` outline. When on, it is `accent` with a check. When five are on, the rest are disabled, with their outline in `line`, and the hint reads "5 of 5".
+- **New Topic** is last in every picker, on `raised` with a plus. It turns into a field of 180 × 28. Return makes the Topic and chooses it, and what else is typed in the form stays. The title of a Topic that is there already chooses that one. Escape leaves only the field. While a title is typed, the form cannot be saved and says "Press Return in the new Topic, or Escape.", so that the Topic is not left out. A description can be added on its page.
 
 ### Section tab
 
@@ -836,13 +837,24 @@ The side panel counts Notables by kind and links to the annual review. Clicking 
 
 For what you half remember. The build plan had left search out. There is no picture.
 
-**Field.** 120 to 240 wide and 36 high, with "Search", between the tabs and the way to add. ⌘F puts the cursor in it from any screen. While something is typed, what was found takes the place of the screen below. Return opens the first one. Escape, or going anywhere, ends the search.
+**Field.** 120 to 240 wide and 36 high, with "Search", between the tabs and the way to add. ⌘F puts the cursor in it from any screen. While something is typed, what was found takes the place of the screen below. Return opens the first one, and waits for it when the answer is not there yet. Escape, or going anywhere, ends the search.
 
-**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, and interactions. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions.
+**One search.** The server searches, so the app, `lifeos search`, and Raycast find the same in the same order. It reads every text for each search. That takes about 8 ms over ten months of a crowded life and 50 ms over ten years, so there is no index to keep.
 
-**What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. An interaction has its Person's name and "Interaction, 28 Jan", and opens the Person. Those with every word in the title come first, then by kind: Topics, NeuroBits, People, and interactions, newest first.
+**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles and notes of Actions of any day, interactions, reflections, the notes of weekly reviews, and the highlights, lessons, and focus of annual reviews. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them. The words "reflection" and "review" find only texts that have them.
 
-**Empty.** "Nothing here has all of these words."
+**What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. Those with every word in the title come first, then by kind:
+
+1. Topics, NeuroBits, and People, by title.
+2. Open Actions, the earliest Do Date first, then done and dropped ones, the latest first. The row says "Action, 29 Jan", "Action, waiting since 20 Jan", "Action, done 6 Jan", or "Action, dropped 6 Jan". It opens the day that lists the Action, with the Action selected. For one in the Backlog, or one that waits, that is today.
+3. Interactions, the latest first. The row has the Person's name and "Interaction, 28 Jan", and opens the Person.
+4. Reflections, weekly reviews, and annual reviews, the latest first. The row says "Reflection" and "17 Jan", "Weekly review" and "Week of 11 Jan", or "Annual review" and "2026". It opens the day with End of day open, the week with its review open, or the annual review.
+
+These are private texts, and `lifeos search` shows lines of them too. So the README leaves it out of what an AI agent may run without asking, and `--kind` keeps it to the kinds that are needed.
+
+One letter finds nearly everything, so only the first 200 show, and the count is of all. Below them it says "These are the first 200. Another word finds fewer."
+
+**Empty.** "Nothing has all of these words." If the search fails, the reason takes its place.
 
 ## 10. Behavior on every screen
 
@@ -873,7 +885,7 @@ For what you half remember. The build plan had left search out. There is no pict
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
 | ⌘N | Focus the New Action field in Day, from any screen. The day is the one that **Add an Action** would plan for (section 9.1) |
-| ⌘F | Search Knowledge, from any screen |
+| ⌘F | Search, from any screen |
 | ⌘⇧L | Switch between dark and light. The choice is remembered |
 | ⌘+, ⌘−, ⌘0 | Zoom in, zoom out, and the actual size (section 6). ⌘= zooms in too |
 

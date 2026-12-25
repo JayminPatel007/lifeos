@@ -50,6 +50,15 @@ extension Scenario {
             try await life().actions.first { $0.title.text == "Answer tester 141" }?.doDate == today.adding(1)
         }
 
+        app.key(53)
+        app.key(3, .maskCommand)
+        try app.type("e", into: "Search")
+        try app.see("Found, 299")
+        try shoot(app, "crowded-search")
+        try app.type("tester 290", into: "Search")
+        try app.press("Answer tester 290, Action, today")
+        try app.wait("the row that was found to come into sight") { try app.isInSight(row(290)) && app.isSelected(row(290)) }
+
         print("nine Life Aspirations")
         try app.press("Alignment Zone")
         try app.see("Pillars")

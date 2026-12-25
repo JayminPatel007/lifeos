@@ -6,6 +6,7 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::knowledge_service_client::KnowledgeServiceClient;
+use proto::lifeos::v1::search_service_client::SearchServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
 use proto::lifeos::v1::{
     ListActionsRequest, ListActionsResponse, ListActiveProjectsRequest, ListFocusRequest,
@@ -100,6 +101,10 @@ impl Server {
 
     pub fn knowledge(&self) -> KnowledgeServiceClient<Channel> {
         KnowledgeServiceClient::new(self.channel.clone())
+    }
+
+    pub fn search(&self) -> SearchServiceClient<Channel> {
+        SearchServiceClient::new(self.channel.clone())
     }
 
     pub async fn call<T>(

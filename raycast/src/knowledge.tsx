@@ -1,9 +1,12 @@
 import { Action, ActionPanel, Icon, List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { useState } from "react";
+import { ActionPage } from "./action-page.tsx";
 import { dateInWords } from "./dates.ts";
 import { NeuroBitActions, PersonActions } from "./knowledge-actions.tsx";
 import {
+  actionPlace,
+  entryPlace,
   FILTERS,
   filtered,
   found,
@@ -12,13 +15,15 @@ import {
   markOf,
   STAGE_TITLES,
   type Filter,
+  type Found,
 } from "./knowledge-model.ts";
-import { NeuroBitPage, PersonPage, TopicPage } from "./knowledge-pages.tsx";
+import { EntryPage, NeuroBitPage, PersonPage, TopicPage } from "./knowledge-pages.tsx";
 import {
   all,
   type ListedNeuroBit,
   type ListedPerson,
   type ListedTopic,
+  type ActionPlace,
   type NeuroBitKind,
   type Notable,
   type SearchHit,
@@ -30,6 +35,12 @@ const KIND_ICONS: Record<NeuroBitKind, Icon> = {
   media: Icon.Video,
   note: Icon.Pencil,
   document: Icon.Document,
+};
+
+const ACTION_ICONS: Record<ActionPlace["state"], Icon> = {
+  open: Icon.Circle,
+  done: Icon.CheckCircle,
+  dropped: Icon.XMarkCircle,
 };
 
 const readEverything = () =>
@@ -141,6 +152,27 @@ export default function SearchKnowledge() {
     />
   );
 
+  const actionItem = (found: Found["actions"][number]) => (
+    <List.Item
+      key={found.id}
+      icon={found.waiting_since ? Icon.Hourglass : ACTION_ICONS[found.state]}
+      title={found.title}
+      subtitle={found.excerpt}
+      accessories={[{ text: actionPlace(found) }]}
+      actions={
+        <ActionPanel>
+          <Action.Push
+            title="Open Action"
+            icon={Icon.Eye}
+            target={<ActionPage found={found} />}
+            onPop={revalidate}
+          />
+          {reload}
+        </ActionPanel>
+      }
+    />
+  );
+
   const interactionItem = ({ id, title, excerpt, person_id, on }: SearchHit) => (
     <List.Item
       key={id}
@@ -158,6 +190,26 @@ export default function SearchKnowledge() {
               onPop={revalidate}
             />
           )}
+          {reload}
+        </ActionPanel>
+      }
+    />
+  );
+
+  const entryItem = (hit: SearchHit) => (
+    <List.Item
+      key={`${hit.kind} ${hit.id}`}
+      icon={Icon.Paragraph}
+      title={hit.title}
+      subtitle={hit.excerpt}
+      accessories={[{ text: entryPlace(hit) }]}
+      actions={
+        <ActionPanel>
+          <Action.Push
+            title={`Open ${hit.title}`}
+            icon={Icon.Eye}
+            target={<EntryPage found={hit} />}
+          />
           {reload}
         </ActionPanel>
       }
@@ -192,9 +244,15 @@ export default function SearchKnowledge() {
         <List.Section title="People">
           {shown.people.map((person) => personItem(person, notables, excerptOf(person)))}
         </List.Section>
+        <List.Section title="Actions">
+          {filter === "all" && matches?.actions.map(actionItem)}
+        </List.Section>
         <List.Section title="Interactions">{talks.map(interactionItem)}</List.Section>
         <List.Section title="Topics">
           {shown.topics.map((topic) => topicItem(topic, excerptOf(topic)))}
+        </List.Section>
+        <List.Section title="Reflections and Reviews">
+          {filter === "all" && matches?.entries.map(entryItem)}
         </List.Section>
       </>
     );
@@ -207,7 +265,7 @@ export default function SearchKnowledge() {
       throttle
       onSearchTextChange={setQuery}
       navigationTitle={screenTitle("Search Knowledge")}
-      searchBarPlaceholder="Search titles, texts, and interactions"
+      searchBarPlaceholder="Search Knowledge, Actions, and what you wrote"
       searchBarAccessory={
         <List.Dropdown
           tooltip="Kind"

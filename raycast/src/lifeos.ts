@@ -14,6 +14,7 @@ export {
   PRIORITIES,
   timeProblem,
   titleProblem,
+  type ActionPlace,
   type ListedAction,
   type NewAction,
   type OpenAction,

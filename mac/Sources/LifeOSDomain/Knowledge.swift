@@ -11,6 +11,14 @@ public struct Topic: Identifiable, Equatable, Sendable {
     }
 }
 
+extension [Topic] {
+    /// The one that `title` names. Two cannot differ only in case.
+    public func named(_ title: String) -> Topic? {
+        let key = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return first { $0.title.lowercased() == key }
+    }
+}
+
 /// Something worth coming back to at the end of the year.
 public struct Notable: Identifiable, Equatable, Sendable {
     public static let maxNote = 200

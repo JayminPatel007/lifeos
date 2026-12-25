@@ -237,6 +237,7 @@ extension Scenario {
         try shoot(app, "goal-no-such-day")
         try app.type("1 May", into: "Target")
         try app.see("Saturday, 1 May")
+        try newTopic(app)
         app.key(53)
         try app.see(question)
         try shoot(app, "form-discard")
@@ -341,5 +342,30 @@ extension Scenario {
         try app.press("Quit without saving")
         try app.waitUntilQuit()
         print("  ok: the app quit without it")
+    }
+
+    /// A Topic that is missing, made in the form that needs it.
+    private func newTopic(_ app: AppDriver) throws {
+        print("a new Topic in a form")
+        let title = "Title of the new Topic"
+        try app.press("New Topic")
+        try app.wait("the cursor in the new Topic") { try app.isFocused(title) }
+        app.key(53)
+        try app.gone(title)
+        try app.press("New Topic")
+        try app.type("Spanish", into: title)
+        try app.see("Press Return in the new Topic, or Escape.")
+        try check(try !app.isEnabled("Create"), "a title that is only typed not to be left out of the Goal")
+        try shoot(app, "form-new-topic")
+        app.key(36)
+        try app.gone(title)
+        try app.wait("the new Topic to be chosen") { try app.isSelected("Spanish") }
+        try check(try app.text(in: "Title") == "Host Mum in May", "the form to keep what was typed")
+        try shoot(app, "form-new-topic-chosen")
+        try app.press("New Topic")
+        try app.type("cooking", into: title)
+        app.key(36)
+        try app.wait("the Topic of that name to be chosen") { try app.isSelected("Cooking") }
+        try app.see("2 of 5")
     }
 }

@@ -10,7 +10,7 @@ Commands and Root Search widgets. They run the [`lifeos` command line](../README
 - **Reflect** writes the reflection of today or an earlier day.
 - **DuoCycle** shows the week and the priorities, and marks one achieved or not. Start a DuoCycle in the app.
 - **Weekly Review** shows what this week or the week before brought. It names the Life Aspirations with no active Goal and the Projects with no next Action, and has the form for a new Goal or Action there. It checks off the steps, writes the notes, and completes or reopens the review.
-- **Search Knowledge** finds words in the titles and texts of NeuroBits, People, and Topics, and in interactions, and opens the page of each. It moves Media along, rates it, and marks a NeuroBit or a Person Notable.
+- **Search Knowledge** finds words in the titles and texts of NeuroBits, People, Topics, and Actions, in interactions, and in reflections and reviews, and opens the page of each. An Action says its day and whether it is done, dropped, or waiting, and its page completes or reopens it. A reflection or a review opens to read. The command moves Media along, rates it, and marks a NeuroBit or a Person Notable.
 - **Add NeuroBit** and **Log Interaction** are forms for quick capture. Media that you finished can be added with its rating.
 - The **Today** widget shows the first open Actions, starred ones first, and completes them.
 - The **Trackers** widget shows today's value of each active Tracker, and the **DuoCycle** widget shows the week and its priorities.

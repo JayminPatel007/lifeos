@@ -34,18 +34,29 @@ const openAction = titled.extend({
   topic_ids: z.array(z.string()),
 });
 
-const listedAction = titled.extend({
+/** Which day an Action is on, and what became of it. */
+export const actionPlace = z.object({
   state: z.enum(["open", "done", "dropped"]),
   do_date: z.string(),
+  waiting_since: z.string().nullable().default(null),
+  completed_on: z.string().nullable(),
+  dropped_on: z.string().nullable(),
+});
+
+const listedAction = titled.extend({
+  ...actionPlace.shape,
   time: z.string().nullable(),
+  note: z.string().default(""),
   priority: z.enum(PRIORITIES),
 });
+const listedActions = only("actions", z.array(listedAction));
 
 const action = only("action", titled);
 const day = only("day", z.object({ success: z.array(titled) }));
 
 export type OpenAction = z.infer<typeof openAction>;
 export type ListedAction = z.infer<typeof listedAction>;
+export type ActionPlace = z.infer<typeof actionPlace>;
 
 export interface NewAction {
   /** The same id and fields, sent twice, add one Action. */
@@ -73,11 +84,20 @@ export function actionCalls(run: Run) {
     /** The open Actions of a Project by Do Date. The CLI also lists what ended today. */
     projectActions: (projectId: string) =>
       run(
-        only("actions", z.array(listedAction)).transform((actions) =>
-          actions.filter(({ state }) => state === "open"),
-        ),
+        listedActions.transform((actions) => actions.filter(({ state }) => state === "open")),
         ["action", "list", "--project", projectId],
       ),
+    /** The Action that a search found. The CLI lists every open one, and what ended on a day. */
+    async action({ id, ...place }: { id: string } & ActionPlace): Promise<Answer<ListedAction>> {
+      const day = place.completed_on ?? place.dropped_on ?? place.do_date;
+      const listed = await run(listedActions, ["action", "list", "--from", day, "--to", day]);
+      if (!listed.ok) return listed;
+      const value = listed.value.find((action) => action.id === id);
+      const message = "It changed elsewhere. Go back and search again.";
+      return value
+        ? { ok: true, value }
+        : { ok: false, error: { kind: "refused", code: "not_found", message } };
+    },
     activeProjects: () => run(only("projects", z.array(titled)), ["projects"]),
     add: ({ id, title, doDate, priority, projectId }: NewAction) =>
       run(action, [

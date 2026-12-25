@@ -94,7 +94,7 @@ private struct DialogBox<Content: View>: View {
     var body: some View {
         Local(false) { $isSaving in
             let submit = {
-                guard canSave, !isSaving, !store.isUnreachable else { return }
+                guard canSave, !store.isNamingTopic, !isSaving, !store.isUnreachable else { return }
                 isSaving = true
                 Task {
                     let refusal = await save()
@@ -122,6 +122,8 @@ private struct DialogBox<Content: View>: View {
         HStack(spacing: 8) {
             if store.isRefused(.form), let failure = store.failure {
                 ErrorLine(failure.message)
+            } else if canSave, store.isNamingTopic {
+                Text("Press Return in the new Topic, or Escape.").type(12.5).foregroundStyle(theme.text2)
             } else if !canSave, !missing.isEmpty {
                 Text(missing).type(12.5).foregroundStyle(theme.text2)
             }
@@ -131,7 +133,7 @@ private struct DialogBox<Content: View>: View {
                 Text("Saving…").type(12.5).foregroundStyle(theme.text2).frame(height: 32)
             } else {
                 TextButton(title: verb, size: .page, isPrimary: true, action: submit)
-                    .disabled(!canSave || store.isUnreachable)
+                    .disabled(!canSave || store.isNamingTopic || store.isUnreachable)
             }
         }
         .padding(.top, 6)
@@ -299,8 +301,9 @@ private struct TopicsRow: View {
     let store: AppStore
     @Binding var topics: [RecordID<Topic>]
     var body: some View {
-        FormRow(label: "Topics", hint: topics.isEmpty ? "Optional, up to 5" : "\(topics.count) of 5") {
-            TopicPicker(topics: store.life?.topics ?? [], chosen: topics) { topics = topics.toggling($0) }.padding(.top, 4)
+        let isNaming = store.isNamingTopic
+        FormRow(label: "Topics", hint: isNaming ? "Return adds the new Topic." : topics.isEmpty ? "Optional, up to 5" : "\(topics.count) of 5") {
+            TopicPicker(store: store, name: "form", chosen: topics) { topics = topics.toggling($0) }.padding(.top, 4)
         }
     }
 }
@@ -561,9 +564,7 @@ private struct TopicForm: View {
     private struct Draft: Equatable { var title: String, details: String, id = RecordID<Topic>() }
     var body: some View {
         FormDraft(store, Draft(title: editing?.title ?? title, details: editing?.details ?? "")) { $draft in
-            let taken = store.life?.topics.first {
-                $0.id != editing?.id && $0.title.lowercased() == trimmed(draft.title).lowercased()
-            }
+            let taken = store.life?.topics.filter { $0.id != editing?.id }.named(draft.title)
             let error = taken.map { "Another Topic is named \($0.title)." } ?? Title.problem(with: draft.title)
             DialogBox(
                 store: store, title: editing == nil ? "New Topic" : "Edit Topic", verb: editing == nil ? "Create" : "Save",

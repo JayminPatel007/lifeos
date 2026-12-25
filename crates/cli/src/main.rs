@@ -96,7 +96,7 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
         Command::WeeklyReview(command) => command.run(&server, today).await?,
         Command::AnnualReview(command) => command.run(&server, today).await?,
         Command::Tracker(command) => command.run(&server, today).await?,
-        Command::Search { query } => query.run(&server).await?,
+        Command::Search { query, kinds } => search::run(&server, query, kinds).await?,
         Command::Topic(command) => command.run(&server, today).await?,
         Command::Neurobit(command) => command.run(&server).await?,
         Command::Person(command) => command.run(&server).await?,

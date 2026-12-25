@@ -8,8 +8,8 @@ use crate::{
     GoalId, GoalStatus, Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles,
     NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind,
     OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus,
-    Routine, RoutineId, Topic, TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup,
-    WeekStart, WeeklyReview, Year,
+    Routine, RoutineId, SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry, TrackerId,
+    TrackerLineup, WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -863,4 +863,12 @@ pub trait TrackerEntryRepository {
         &self,
         days: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<TrackerEntry>, Self::Error>> + Send;
+}
+
+/// Reads the texts of every aggregate that a search looks through.
+pub trait SearchRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// In any order.
+    fn entries(&self) -> impl Future<Output = Result<Vec<SearchEntry>, Self::Error>> + Send;
 }

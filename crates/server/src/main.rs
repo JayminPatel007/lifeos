@@ -8,6 +8,7 @@ mod app {
     pub mod neurobits;
     pub mod notables;
     pub mod people;
+    pub mod search;
     pub mod trackers;
     pub mod weekly_reviews;
 }
@@ -23,6 +24,7 @@ mod db {
     pub mod neurobits;
     pub mod notables;
     pub mod people;
+    pub mod search;
     pub mod trackers;
     pub mod weekly_reviews;
 }

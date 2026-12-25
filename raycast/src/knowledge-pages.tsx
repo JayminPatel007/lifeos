@@ -1,10 +1,11 @@
-/** The pages of a NeuroBit, a Person, and a Topic. Each reads itself, and opens what it links to. */
+/** The pages of a NeuroBit, a Person, a Topic, and a reflection or a review. Each reads itself, and opens what it links to. */
 
 import { Action, ActionPanel, Detail, Icon } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { dateInWords } from "./dates.ts";
 import { NeuroBitActions, PersonActions } from "./knowledge-actions.tsx";
 import {
+  entryMarkdown,
   KIND_TITLES,
   markOf,
   neurobitMarkdown,
@@ -12,8 +13,42 @@ import {
   STAGE_TITLES,
   topicMarkdown,
 } from "./knowledge-model.ts";
-import { all, type Notable, type Titled } from "./lifeos.ts";
+import { all, type Notable, type SearchHit, type Titled } from "./lifeos.ts";
 import { FailedDetail, lifeos, Reload, screenTitle } from "./screen.tsx";
+
+async function readEntry({ kind, id }: SearchHit) {
+  if (kind === "annual-review") return lifeos.annualReview(id);
+  return kind === "weekly-review" ? lifeos.reviewNotes(id) : lifeos.reflection(id);
+}
+
+/** A reflection or a review that a search found, to read. */
+export function EntryPage({ found }: { found: SearchHit }) {
+  const { data: answer, isLoading, revalidate } = usePromise(readEntry, [found]);
+  const { title } = found;
+
+  if (answer?.ok === false) {
+    return (
+      <FailedDetail
+        screen={title}
+        error={answer.error}
+        cannot={`Cannot show the ${title.toLowerCase()}`}
+        reload={revalidate}
+      />
+    );
+  }
+  return (
+    <Detail
+      isLoading={isLoading}
+      navigationTitle={screenTitle(title)}
+      markdown={answer && entryMarkdown(found, answer.value)}
+      actions={
+        <ActionPanel>
+          <Reload reload={revalidate} />
+        </ActionPanel>
+      }
+    />
+  );
+}
 
 export function NeuroBitPage({ id }: { id: string }) {
   const {

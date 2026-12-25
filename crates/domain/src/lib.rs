@@ -17,6 +17,7 @@ mod pillars;
 mod project;
 mod repository;
 mod routine;
+mod search;
 mod time_of_day;
 mod title;
 mod topic;
@@ -58,10 +59,11 @@ pub use repository::{
     DuoCycleSave, GoalRepository, InteractionInsert, InteractionRepository, InteractionUpdate,
     LifeAspirationRepository, NeuroBitInsert, NeuroBitRepository, NeuroBitSave, NotableInsert,
     NotableRepository, PersonInsert, PersonRepository, PersonSave, PillarsRepository,
-    ProjectRepository, RoutineRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
-    TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
+    ProjectRepository, RoutineRepository, SearchRepository, TopicInsert, TopicRepository,
+    TopicUpdate, TopicsSave, TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
+pub use search::{Found, NoWords, SearchEntry, SearchHit, SearchItem, SearchKind, SearchQuery};
 pub use time_of_day::{TimeOfDay, TimeOfDayError};
 pub use title::{Title, TitleError};
 pub use topic::{

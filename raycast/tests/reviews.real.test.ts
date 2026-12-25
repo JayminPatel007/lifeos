@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { save, settle, type Draft } from "../src/draft.ts";
+import { found } from "../src/knowledge-model.ts";
 import type { NewNeuroBit } from "../src/lifeos.ts";
 import { errorOf, startLifeOs, TODAY, valueOf } from "./real-server.ts";
 
@@ -275,6 +276,51 @@ test("a search finds a word in a text, also one that looks like a flag", async (
     [["neurobit", sent.id, sent.body]],
   );
   assert.deepEqual(valueOf(await lifeos.search("swimming")), []);
+});
+
+test("a found Action opens with its note, also when it is done", async () => {
+  const add = (title: string, ...flags: string[]): string =>
+    elsewhere("action", "add", title, ...flags).action.id;
+  const open = add("Send the invites", "--do", "2027-03-01", "--note", "Ask Omar\nfirst");
+  const done = add("Design the invites", "--do", "2027-01-04");
+  elsewhere("action", "complete", done, "--on", "2027-01-05");
+
+  const { actions } = found(
+    { neurobits: [], people: [], topics: [] },
+    valueOf(await lifeos.search("invites")),
+    "invites",
+  );
+
+  assert.deepEqual(
+    actions.map((action) => [action.id, action.state, action.excerpt]),
+    [
+      [open, "open", "Ask Omar first"],
+      [done, "done", ""],
+    ],
+  );
+  assert.equal(valueOf(await lifeos.action(actions[0]!)).note, "Ask Omar\nfirst");
+  assert.equal(valueOf(await lifeos.action(actions[1]!)).completed_on, "2027-01-05");
+});
+
+test("a found reflection and review open with their whole text", async () => {
+  const day = "2026-12-20";
+  valueOf(await lifeos.reflect(day, "No friends over.\nAgain.", 0));
+  valueOf(await lifeos.writeReviewNotes("2026-12-14", "Called two friends", 0));
+  elsewhere("annual-review", "edit", "2026", "--lessons", "See friends first");
+
+  const hits = valueOf(await lifeos.search("friends"));
+
+  assert.deepEqual(
+    hits.map(({ kind, id, title }) => [kind, id, title]),
+    [
+      ["reflection", day, "Reflection"],
+      ["weekly-review", "2026-12-14", "Weekly review"],
+      ["annual-review", "2026", "Annual review"],
+    ],
+  );
+  assert.equal(valueOf(await lifeos.reflection(hits[0]!.id)).text, "No friends over.\nAgain.");
+  assert.equal(valueOf(await lifeos.reviewNotes(hits[1]!.id)).text, "Called two friends");
+  assert.equal(valueOf(await lifeos.annualReview(hits[2]!.id)).lessons, "See friends first");
 });
 
 test("an interaction is logged once, and shows on the Person's page", async () => {

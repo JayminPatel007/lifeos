@@ -167,6 +167,16 @@ pub enum State {
     Dropped,
 }
 
+impl State {
+    pub fn of(completed_on: &Option<String>, dropped_on: &Option<String>) -> Self {
+        match (completed_on, dropped_on) {
+            (None, None) => State::Open,
+            (Some(_), _) => State::Done,
+            (None, Some(_)) => State::Dropped,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Timing {
@@ -293,11 +303,7 @@ impl FocusItem {
 impl ActionView {
     pub fn new(action: pb::Action) -> Result<Self, Error> {
         Ok(ActionView {
-            state: match (&action.completed_on, &action.dropped_on) {
-                (None, None) => State::Open,
-                (Some(_), _) => State::Done,
-                (None, Some(_)) => State::Dropped,
-            },
+            state: State::of(&action.completed_on, &action.dropped_on),
             priority: priority::from_proto(action.priority)
                 .map(priority::name)
                 .ok_or_else(|| Error::unreadable("an Action with an unknown priority"))?,

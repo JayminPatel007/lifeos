@@ -360,3 +360,34 @@ extension Lifeos_V1_NotableItem {
         }
     }
 }
+
+// MARK: Search
+
+extension SearchResult.Hit {
+    init(_ m: Lifeos_V1_SearchHit) throws {
+        let item: Item =
+            switch m.item {
+            case .topicID(let id): .topic(try RecordID(wire: id))
+            case .neurobitID(let id): .neuroBit(try RecordID(wire: id))
+            case .personID(let id): .person(try RecordID(wire: id))
+            case .action(let found): .action(try .init(found))
+            case .interaction(let found):
+                .interaction(
+                    try RecordID(wire: found.id), with: try RecordID(wire: found.personID), on: try Day(wire: found.on))
+            case .reflectionDay(let day): .reflection(try Day(wire: day))
+            case .reviewWeek(let monday): .weeklyReview(try Day(wire: monday))
+            case .reviewYear(let year): .annualReview(Int(year))
+            case nil: throw unreadable("something it found")
+            }
+        self.init(item: item, title: m.title, excerpt: m.excerpt)
+    }
+}
+extension SearchResult.FoundAction {
+    init(_ m: Lifeos_V1_FoundAction) throws {
+        self.init(
+            id: try RecordID(wire: m.id), doDate: try Day(wire: m.doDate),
+            completedOn: m.hasCompletedOn ? try Day(wire: m.completedOn) : nil,
+            droppedOn: m.hasDroppedOn ? try Day(wire: m.droppedOn) : nil,
+            waitingSince: m.hasWaitingSince ? try Day(wire: m.waitingSince) : nil)
+    }
+}

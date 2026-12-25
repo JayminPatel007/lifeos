@@ -6,6 +6,10 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **New Topic** is at the end of the Topics to choose from, in every form and menu of the app. It makes the Topic and chooses it, and the form keeps what you typed. ([#210])
+- Search finds what you wrote: reflections, the notes of weekly reviews, and annual reviews, each with its day, week, or year. This is so in the app, `lifeos search`, and Raycast. `lifeos search --kind action` keeps to one kind, so that an AI agent need not see private texts. ([#237])
+- The search field, which ⌘F opens, finds Actions too, by a word of the title or the note. Each says its day, and whether it is done, dropped, or waiting, and a click opens it on its day. ([#181])
+- `lifeos search` finds Actions too, of any day, by a word of the title or the note. It says of each whether it is open, waiting, done, or dropped, and on which day. **Search Knowledge** in Raycast lists them, and opens one to complete or reopen it. Install the Raycast extension again to use it with this version. ([#217])
 - LifeOS can remind you at the time of an Action with a notification of macOS. It is off until you choose **Remind me at the time of each Action**, in the ⋯ menu of an Action with a time or in the **LifeOS** menu, and macOS asks for permission then. A reminder follows its Action when you move it, and goes when you complete or drop it or mark it as waiting. Only the installed app gives them. ([#185])
 - New Action reads a day and a time at the end of the title, such as “Call the bank tomorrow at 3 pm”. The field shows what it read before you press Return, and a click on that keeps the words in the title. Words that belong to it stay, as in “Watch Freaky Friday”. [How LifeOS reads a date or a time](docs/dates.md#in-a-new-action) has the rule. ([#182])
 - An Action can have a deadline beside its Do Date. The row says “Due 5 Feb” when that is at most a week away or the Action is planned for after it, and “Was due 5 Feb” once it has passed. It is beside the time in the ⋯ menu, and `lifeos action deadline` sets it. ([#231])
@@ -286,6 +290,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#171]: https://github.com/JayminPatel007/lifeos/issues/171
 [#172]: https://github.com/JayminPatel007/lifeos/issues/172
 [#179]: https://github.com/JayminPatel007/lifeos/issues/179
+[#181]: https://github.com/JayminPatel007/lifeos/issues/181
 [#182]: https://github.com/JayminPatel007/lifeos/issues/182
 [#184]: https://github.com/JayminPatel007/lifeos/issues/184
 [#185]: https://github.com/JayminPatel007/lifeos/issues/185
@@ -294,9 +299,12 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
+[#210]: https://github.com/JayminPatel007/lifeos/issues/210
+[#217]: https://github.com/JayminPatel007/lifeos/issues/217
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
 [#231]: https://github.com/JayminPatel007/lifeos/issues/231
+[#237]: https://github.com/JayminPatel007/lifeos/issues/237
