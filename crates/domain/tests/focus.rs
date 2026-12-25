@@ -262,3 +262,28 @@ fn a_time_orders_actions_of_one_priority_and_day_and_survives_a_move() {
     moved.reschedule(tomorrow(), today()).unwrap();
     assert_eq!(moved.time(), Some(TimeOfDay::parse("15:30").unwrap()));
 }
+
+#[test]
+fn what_waits_is_in_a_list_of_its_own_and_never_in_the_backlog() {
+    let waiting = |title, do_date, since| {
+        let mut a = action(title, do_date, Priority::P2);
+        a.wait(since).unwrap();
+        a
+    };
+    let mut answered = waiting("answered", today(), yesterday());
+    answered.complete(today());
+    let actions = [
+        waiting("later", tomorrow(), today()),
+        waiting("overdue", yesterday(), yesterday()),
+        waiting("today", today(), today()),
+        action("mine", yesterday(), Priority::P2),
+        answered,
+    ];
+
+    let view = FocusView::build(actions, today());
+
+    assert_eq!(open_rows(&view), [("mine", Timing::Backlog)]);
+    let titles: Vec<_> = view.waiting.iter().map(|a| a.title().as_str()).collect();
+    assert_eq!(titles, ["overdue", "today", "later"]);
+    assert_eq!(completed_titles(&view), ["answered"]);
+}

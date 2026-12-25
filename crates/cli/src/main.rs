@@ -77,9 +77,12 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
         Command::Status => StatusView::new(server.ping().await?).into(),
         Command::Today => {
             server.plan_routines(today).await?;
-            let (focus, actions) =
-                tokio::try_join!(server.list_focus(today), server.list_actions(today, today))?;
-            TodayView::new(today, focus, &actions.open_success_ids)?.into()
+            let (focus, actions, people) = tokio::try_join!(
+                server.list_focus(today),
+                server.list_actions(today, today),
+                person::names(&server)
+            )?;
+            TodayView::new(today, focus, &actions.open_success_ids, people)?.into()
         }
         Command::Projects => ProjectsView::new(server.list_active_projects().await?).into(),
         Command::Action(command) => command.run(&server, today).await?,

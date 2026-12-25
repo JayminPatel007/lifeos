@@ -17,6 +17,14 @@ public protocol ActionRepository: Sendable {
     func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal)
     /// Without a time, clears it.
     func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal)
+    /// An empty one clears it.
+    func setNote(_ note: String, of action: RecordID<Action>) async throws(ServerRefusal)
+    /// Without a day, clears it.
+    func setDeadline(_ day: Day?, of action: RecordID<Action>) async throws(ServerRefusal)
+    /// `nil` when it is about nobody.
+    func setPerson(_ person: RecordID<Person>?, of action: RecordID<Action>) async throws(ServerRefusal)
+    /// `nil` when it waits for nobody. One that waits already keeps the earlier day.
+    func wait(_ action: RecordID<Action>, since day: Day?) async throws(ServerRefusal)
     /// A Do Date before `today` keeps the Action, and its star.
     func reschedule(_ id: RecordID<Action>, to day: Day, today: Day) async throws(ServerRefusal)
     /// `nil` unlinks the Action.

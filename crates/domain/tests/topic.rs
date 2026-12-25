@@ -2,8 +2,9 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Goal, GoalId, LifeAspirationId, Priority, Title,
-    Topic, TopicId, TopicPage, TopicSet, TopicSetError, TopicTitle, TopicTitleError,
+    Action, ActionDetails, ActionId, ActionLink, ActionState, Goal, GoalId, LifeAspirationId,
+    Priority, Title, Topic, TopicId, TopicPage, TopicSet, TopicSetError, TopicTitle,
+    TopicTitleError,
 };
 
 fn date(m: u32, d: u32) -> NaiveDate {
@@ -30,6 +31,7 @@ fn action(title: &str, do_date: NaiveDate, priority: Priority, state: ActionStat
         TopicSet::empty(),
         None,
         BTreeSet::new(),
+        ActionDetails::default(),
     )
 }
 

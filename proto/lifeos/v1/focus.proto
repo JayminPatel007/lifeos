@@ -10,7 +10,7 @@ service FocusService {
   // Stores a new open Action. A retry with the same id and fields returns the
   // stored Action. The same id with different fields fails with ALREADY_EXISTS.
   // A `project_id` that names no Project fails with NOT_FOUND, and so does a
-  // `neurobit_id` that names no NeuroBit.
+  // `neurobit_id` that names no NeuroBit or a `person_id` that names no Person.
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
@@ -29,6 +29,22 @@ service FocusService {
   // reopening the Action keep it. An unknown id or `neurobit_id` fails with
   // NOT_FOUND.
   rpc SetActionNeuroBit(SetActionNeuroBitRequest) returns (SetActionNeuroBitResponse);
+  // Sets the Person that an Action is about, whatever its state, or clears it
+  // when `person_id` is unset. Moving, completing, dropping, and reopening the
+  // Action keep it. An unknown id or `person_id` fails with NOT_FOUND.
+  rpc SetActionPerson(SetActionPersonRequest) returns (SetActionPersonResponse);
+  // Says that an open Action waits for someone else since the day `since`, or
+  // that it does not wait when `since` is unset. One that waits already keeps
+  // the earlier day. Moving the Action keeps the wait. Completing or dropping
+  // it ends the wait, and reopening it brings the wait back. An unknown id
+  // fails with NOT_FOUND. A `since` for a done or dropped Action fails with
+  // FAILED_PRECONDITION.
+  rpc SetActionWaiting(SetActionWaitingRequest) returns (SetActionWaitingResponse);
+  // Sets the deadline of an Action, whatever its state, or clears it when
+  // `deadline` is unset. It can be before the Do Date or in the past. Moving,
+  // completing, dropping, and reopening the Action keep it. An unknown id
+  // fails with NOT_FOUND.
+  rpc SetActionDeadline(SetActionDeadlineRequest) returns (SetActionDeadlineResponse);
   // Moves an open Action's Do Date to `to`. Moving it to the date it already
   // has succeeds and changes nothing. If its Do Date is `today` or later, it
   // leaves that day and loses its star. An earlier day keeps the Action and
@@ -41,6 +57,10 @@ service FocusService {
   // `time` is unset. A move to another day keeps the time. An unknown id
   // fails with NOT_FOUND.
   rpc SetActionTime(SetActionTimeRequest) returns (SetActionTimeResponse);
+  // Replaces an Action's note, whatever its state. The text is trimmed, and
+  // "" clears it. Moving, completing, dropping, and reopening the Action keep
+  // it. An unknown id fails with NOT_FOUND.
+  rpc SetActionNote(SetActionNoteRequest) returns (SetActionNoteResponse);
   // Changes an Action's title, whatever its state. An unknown id fails with
   // NOT_FOUND.
   rpc RenameAction(RenameActionRequest) returns (RenameActionResponse);
@@ -123,6 +143,17 @@ message Action {
   repeated string passed_days = 11;
   // The NeuroBit that the Action puts to use, beside its Project or Routine.
   optional string neurobit_id = 12;
+  // What the Action says beside its title, over any number of lines. "" when
+  // it has no note.
+  string note = 13;
+  // The Person that the Action is about, such as the one to call.
+  optional string person_id = 14;
+  // The day since which an open Action waits for someone else. Unset when it
+  // does not wait, and when it is done or dropped.
+  optional string waiting_since = 15;
+  // The last day on which doing it still counts. `do_date` is the day it is
+  // planned for.
+  optional string deadline = 16;
 }
 
 message CreateActionRequest {
@@ -134,6 +165,10 @@ message CreateActionRequest {
   optional string project_id = 5;
   // The NeuroBit the Action puts to use. Unset for none.
   optional string neurobit_id = 6;
+  // The Person the Action is about. Unset for none.
+  optional string person_id = 7;
+  // "15:30". Unset for none.
+  optional string time = 8;
 }
 
 message CreateActionResponse {
@@ -150,7 +185,7 @@ message FocusAction {
 }
 
 message ListFocusResponse {
-  // Open Backlog and Today Actions in Focus Zone order.
+  // Open Backlog and Today Actions in Focus Zone order, without those that wait.
   repeated FocusAction open = 1;
   // Actions completed on `today`, in the same order.
   repeated Action completed_today = 2;
@@ -160,6 +195,8 @@ message ListFocusResponse {
   // The title of each Routine that a listed Action belongs to, keyed by
   // routine id.
   map<string, string> routine_titles = 4;
+  // Every open Action that waits, whatever its Do Date, the longest wait first.
+  repeated Action waiting = 5;
 }
 
 message ListActionsRequest {
@@ -193,6 +230,15 @@ message SetActionTimeRequest {
 }
 
 message SetActionTimeResponse {
+  Action action = 1;
+}
+
+message SetActionNoteRequest {
+  string id = 1;
+  string note = 2;
+}
+
+message SetActionNoteResponse {
   Action action = 1;
 }
 
@@ -257,6 +303,36 @@ message SetActionNeuroBitRequest {
 }
 
 message SetActionNeuroBitResponse {
+  Action action = 1;
+}
+
+message SetActionPersonRequest {
+  string id = 1;
+  // Unset clears it.
+  optional string person_id = 2;
+}
+
+message SetActionPersonResponse {
+  Action action = 1;
+}
+
+message SetActionWaitingRequest {
+  string id = 1;
+  // Unset ends the wait.
+  optional string since = 2;
+}
+
+message SetActionWaitingResponse {
+  Action action = 1;
+}
+
+message SetActionDeadlineRequest {
+  string id = 1;
+  // Unset clears it.
+  optional string deadline = 2;
+}
+
+message SetActionDeadlineResponse {
   Action action = 1;
 }
 

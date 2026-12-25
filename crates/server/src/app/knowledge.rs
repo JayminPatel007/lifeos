@@ -123,6 +123,7 @@ impl<T: TopicRepository, A: ActionRepository, G: GoalRepository> Topics<T, A, G>
                 }
                 ActionUpdate::LinkMissing
                 | ActionUpdate::NeuroBitMissing(_)
+                | ActionUpdate::PersonMissing(_)
                 | ActionUpdate::RoutineDayTaken => {
                     return Err(storage("a Topic change kept the link and Do Date"));
                 }

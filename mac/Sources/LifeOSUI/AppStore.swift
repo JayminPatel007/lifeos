@@ -66,12 +66,24 @@ public final class AppStore {
         case drop(Dropped, Node)
     }
     /// Says where something went that left its place.
-    struct Notice { let text: String, canUndo: Bool }
+    struct Notice {
+        let text: String, canUndo: Bool
+        /// What was done was about a Person, so it may be an interaction to write down.
+        var toLog: Interaction?
+    }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
 
     private let repository: any LifeOSRepository
     private let clock: () -> Day
     private let saveTheme: (Theme) -> Void
+    private let reminding: Reminding?
+    /// Whether you get a reminder at the time of each Action.
+    public private(set) var isReminding: Bool
+    /// Reminders are on, and macOS does not show them.
+    private(set) var isReminderBlocked = false
+    @ObservationIgnored private var wantedReminders: [Reminder]?
+    @ObservationIgnored private var lastReplacing: Task<Void, Never>?
+    @ObservationIgnored private var ticks = 0
     private var generation = 0
     @ObservationIgnored private var newestLoad: Task<Void, Never>?
     private var failedPings = 0
@@ -140,10 +152,23 @@ public final class AppStore {
     private(set) var isReviewOpen = false
     private(set) var keyRequest: KeyRequest?
 
-    var draftTitle = "" { didSet { if draftTitle != oldValue { newActionChanged() } } }
+    var draftTitle = "" {
+        didSet {
+            guard draftTitle != oldValue else { return }
+            if draftTitle.isEmpty { keptTitle = "" }
+            newActionChanged()
+        }
+    }
+    /// The start of the title whose words all stay in it.
+    private var keptTitle = ""
+    /// What adding would make of the title.
+    var writtenAction: WrittenAction { WrittenAction(draftTitle, keeping: keptTitle, today: today) }
+    /// Leaves the day and the time that were read in the title.
+    func keepTitle() { keptTitle = draftTitle }
     var draftPriority = Priority.p2 { didSet { newActionChanged() } }
     var draftProject: RecordID<Project>? { didSet { newActionChanged() } }
     var draftNeuroBit: RecordID<NeuroBit>? { didSet { newActionChanged() } }
+    var draftPerson: RecordID<Person>? { didSet { newActionChanged() } }
     private var reflections = Drafts<DailyEntry>()
     private var weeklyNotes = Drafts<WeeklyReview>()
     private var annualTexts = Drafts<AnnualReview>()
@@ -165,9 +190,10 @@ public final class AppStore {
 
     public init(
         repository: any LifeOSRepository, theme: Theme = .dark, saveTheme: @escaping (Theme) -> Void = { _ in },
-        clock: @escaping () -> Day
+        reminding: Reminding? = nil, clock: @escaping () -> Day
     ) {
         (self.repository, self.clock, self.theme, self.saveTheme) = (repository, clock, theme, saveTheme)
+        (self.reminding, isReminding) = (reminding, reminding?.isOn ?? false)
         let now = clock()
         today = now
         place = .day(now)
@@ -254,8 +280,16 @@ public final class AppStore {
     func planAction(using bit: NeuroBit) {
         planAction()
         let named = life?.neuroBits.first { $0.id == draftNeuroBit }?.title
-        if draftTitle.allSatisfy(\.isWhitespace) || draftTitle == named { draftTitle = bit.title }
+        if draftTitle.allSatisfy(\.isWhitespace) || draftTitle == named {
+            draftTitle = bit.title
+            keepTitle()
+        }
         draftNeuroBit = bit.id
+    }
+    /// Opens Day with an Action ready that is about `person`.
+    func planAction(about person: RecordID<Person>) {
+        planAction()
+        draftPerson = person
     }
     func plan(_ goal: Goal, by step: NextStep) {
         switch step {
@@ -397,6 +431,7 @@ public final class AppStore {
             // A newer load, or another screen, has taken over.
             guard mine == generation else { return }
             self.life = life
+            remind(of: life)
             if let day { show(day, takingTheirs) }
             if let weekly { show(weekly.open, reviewed: weekly.reviewed, takingTheirs) }
             if let yearly { show(yearly, takingTheirs) }
@@ -453,11 +488,54 @@ public final class AppStore {
                 await saveActionDrafts()
             }
             if wasGone { await load() }
+            await followReminders()
         } catch {
             // One lost ping is a blip, not an outage.
             failedPings += 1
             if failedPings >= 3 { isUnreachable = true }
         }
+    }
+
+    // MARK: Reminders
+
+    /// Whether this app can give reminders at all.
+    public var canRemind: Bool { reminding != nil }
+
+    /// Turns reminders on or off. macOS asks for permission the first time they are turned on.
+    public func setReminding(_ isOn: Bool) async {
+        guard let reminding else { return }
+        (isReminding, isReminderBlocked, wantedReminders) = (isOn, false, nil)
+        reminding.save(isOn)
+        if let life { remind(of: life) }
+        await reminders()
+        guard isReminding == isOn else { return }
+        let blocked = "macOS holds the reminders back. Allow them in System Settings, under Notifications."
+        say(isReminderBlocked ? blocked : isOn ? "Reminders are on" : "Reminders are off", canUndo: false)
+    }
+    /// Ends once the center has the latest ones.
+    func reminders() async { await lastReplacing?.value }
+    /// One at a time, so that what was asked for last stays.
+    private func remind(of life: LifeData) {
+        guard let reminding else { return }
+        let wanted = isReminding ? Reminder.all(for: life.actions, today: life.today, now: reminding.now()) : []
+        // Off since the start, so there is nothing to take back.
+        guard wanted != wantedReminders, isReminding || wantedReminders != nil || lastReplacing != nil else { return }
+        wantedReminders = wanted
+        let before = lastReplacing, isOn = isReminding
+        lastReplacing = Task {
+            await before?.value
+            if isOn {
+                let isAllowed = await reminding.center.isAllowed()
+                if isReminding { isReminderBlocked = !isAllowed }
+            }
+            await reminding.center.replace(with: wanted)
+        }
+    }
+    /// Once a minute, for what `lifeos` or Raycast changed while the app is not in front.
+    private func followReminders() async {
+        ticks += 1
+        guard isReminding, ticks.isMultiple(of: 60) else { return }
+        if let life = try? await repository.life(today: today, week: today.monday) { remind(of: life) }
     }
 
     /// Shows what another client stored while the app was in the background.
@@ -520,16 +598,19 @@ public final class AppStore {
         guard isRefused(text) else { return }
         failure = problem.map { Failure(subject: nil, message: $0, text: text) }
     }
-    private func newActionChanged() { textChanged(.newAction, problem: Title.problem(with: draftTitle)) }
+    private func newActionChanged() { textChanged(.newAction, problem: Title.problem(with: writtenAction.title)) }
 
     func addAction() async {
         failure = nil
+        let written = writtenAction, doDate = written.day ?? day
         let title: Title
-        do { title = try Title(draftTitle) } catch { return refuse(error.reason, typedIn: .newAction) }
+        do { title = try Title(written.title) } catch { return refuse(error.reason, typedIn: .newAction) }
         forgetTyping()
+        var details = Action.Details()
+        details.person = draftPerson
         let action = Action(
-            title: title, doDate: day, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
-            neuroBit: draftNeuroBit)
+            title: title, doDate: doDate, priority: draftPriority, link: draftProject.map { .project($0) } ?? .none,
+            neuroBit: draftNeuroBit, time: written.time, details: details)
         let refusal = await save(action.id.uuid) { (repository, _) async throws(ServerRefusal) in
             try await repository.create(action)
         }
@@ -537,9 +618,11 @@ public final class AppStore {
             // Its Action has no row yet, so the header says it.
             refuse(refusal.message, typedIn: .newAction)
         } else {
-            (draftTitle, draftPriority, draftProject, draftNeuroBit) = ("", .p2, nil, nil)
+            (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
             remember(.actions([.init(action: action, back: [.drop(on: today)])]))
+            // It has no row on the open day.
+            if doDate != day { say("Added to \(name(of: doDate))", canUndo: true) }
         }
     }
 
@@ -568,14 +651,37 @@ public final class AppStore {
         }
         guard refusal == nil, let step else { return refusal }
         remember(step)
+        let toLog = interaction(from: change, to: id)
         switch change {
         case .move(let day): say("Moved to \(name(of: day))", canUndo: true)
         case .drop: say("Dropped", canUndo: true)
         // It is on that day now, not on this one.
-        case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true)
+        case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true, toLog: toLog)
+        case .complete where toLog != nil: say("Done", canUndo: true, toLog: toLog)
+        case .wait(since: .some):
+            let whom = life.flatMap { life in life.actions.first { $0.id == id }.flatMap(life.person) }
+            say(whom.map { "Waiting on \($0.name)" } ?? "Waiting", canUndo: true)
         default: notice = nil
         }
         return nil
+    }
+
+    /// What there is to write down once an Action about a Person is done. It starts with the title.
+    private func interaction(from change: ActionChange, to id: RecordID<Action>) -> Interaction? {
+        guard case .complete(let day) = change, let action = life?.actions.first(where: { $0.id == id }),
+            let person = life?.person(of: action)
+        else { return nil }
+        return Interaction(person: person.id, on: day, note: action.title.text)
+    }
+    /// Opens the Person with `interaction` ready to add. What is already typed there stays.
+    func log(_ interaction: Interaction) {
+        guard let person = life?.people.first(where: { $0.id == interaction.person }) else { return }
+        notice = nil
+        open(person.id)
+        let key = InteractionDraft.name(for: person) + person.id.text
+        guard kept[key]?.isTyped != true else { return }
+        let draft = InteractionDraft(date: interaction.on == today ? nil : interaction.on.iso, note: interaction.note)
+        keep(.init(name: InteractionDraft.name(for: person), value: draft, isTyped: true), as: key)
     }
 
     /// Completes, reopens, or restores. On a past day, it is about that day.
@@ -618,7 +724,7 @@ public final class AppStore {
         }
     }
 
-    /// Stars or unstars. In the Backlog, it brings the Action to today with a star.
+    /// Stars or unstars. For one of an earlier day, it brings the Action to today with a star.
     func toggleStar(_ action: Action) async {
         await inTurn { [self] in await toggleStarNow(action) }.value
     }
@@ -626,7 +732,7 @@ public final class AppStore {
         failure = nil
         guard let before = snapshot?.entry else { return }
         var entry = before
-        let comesToday = action.isOverdue(on: today)
+        let comesToday = action.isOpen && action.doDate < today
         do throws(DailyEntry.Refused) {
             try entry.toggleStar(comesToday ? action.moved(to: today, today: today) : action)
         } catch {
@@ -791,8 +897,8 @@ public final class AppStore {
     private func forgetSteps() { (steps, notice) = ([], nil) }
 
     /// Shows `text` for five seconds. ⌘Z goes on working after that.
-    private func say(_ text: String, canUndo: Bool) {
-        notice = Notice(text: text, canUndo: canUndo)
+    private func say(_ text: String, canUndo: Bool, toLog: Interaction? = nil) {
+        notice = Notice(text: text, canUndo: canUndo, toLog: toLog)
         noticeTime?.cancel()
         noticeTime = Task {
             try? await Task.sleep(for: .seconds(5))
@@ -975,17 +1081,14 @@ public final class AppStore {
         } catch { typedNumbers[key]?.error = error.reason }
     }
 
-    func titleText(of action: Action) -> String { actionDrafts[action.id]?.title ?? action.title.text }
-    func timeText(of action: Action) -> String { actionDrafts[action.id]?.time ?? action.time?.text ?? "" }
-    func typeTitle(_ text: String, of action: Action) {
-        // A field also sets its text when the keyboard leaves it.
-        guard text != titleText(of: action) else { return }
-        actionDrafts[action.id, default: ActionDraft()].title = text
-        textChanged(.action(action.id))
+    /// What `field` in the menu of `action` shows.
+    func typedText(in field: ActionDraft.Field, of action: Action) -> String {
+        actionDrafts[action.id]?[field] ?? field.text(of: action)
     }
-    func typeTime(_ text: String, of action: Action) {
-        guard text != timeText(of: action) else { return }
-        actionDrafts[action.id, default: ActionDraft()].time = text
+    func type(_ text: String, in field: ActionDraft.Field, of action: Action) {
+        // A field also sets its text when the keyboard leaves it.
+        guard text != typedText(in: field, of: action) else { return }
+        actionDrafts[action.id, default: ActionDraft()][field] = text
         textChanged(.action(action.id))
     }
 
@@ -995,14 +1098,14 @@ public final class AppStore {
         // Closing the menu and what closed it both ask for this. The second finds nothing left to change.
         while saving.contains(id.uuid) { await end(of: id.uuid) }
         guard let draft = actionDrafts[id], let action = life?.actions.first(where: { $0.id == id }) else { return nil }
-        for change in draft.changes(to: action) {
+        for change in draft.changes(to: action, today: today) {
             guard let refusal = await applyNow(change, to: id) else { continue }
             if refusal.reason == .unreachable { textWaitsForServer = true }
             failure?.text = .action(id)
             return refusal
         }
         // It may have been typed in meanwhile.
-        if let stored = life?.actions.first(where: { $0.id == id }) { actionDrafts[id] = actionDrafts[id]?.unsaved(in: stored) }
+        if let stored = life?.actions.first(where: { $0.id == id }) { actionDrafts[id] = actionDrafts[id]?.unsaved(in: stored, today: today) }
         return nil
     }
     private func saveActionDrafts() async { for id in actionDrafts.keys { await saveTyped(in: id) } }
@@ -1033,7 +1136,7 @@ public final class AppStore {
     private var unsavedInMenus: [String] {
         actionDrafts.flatMap { id, draft in
             let title = life?.actions.first { $0.id == id }?.title.text ?? "an Action"
-            return (draft.title == nil ? [] : ["Title of \(title)"]) + (draft.time == nil ? [] : ["Time of \(title)"])
+            return draft.fields.map { "\($0.rawValue) of \(title)" }
         }.sorted()
     }
     /// What only a person can finish.

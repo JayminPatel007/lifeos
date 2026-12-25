@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionError, ActionId, ActionLink, ActionState, NeuroBitId, Priority, ProjectId, Title,
-    TopicSet,
+    Action, ActionDetails, ActionError, ActionId, ActionLink, ActionState, NeuroBitId, PersonId,
+    Priority, ProjectId, Title, TopicSet,
 };
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -66,6 +66,88 @@ fn a_created_action_is_open_with_the_given_fields() {
 }
 
 #[test]
+fn a_note_is_trimmed_and_stays_whatever_becomes_of_the_action() {
+    let mut a = open_action(date(2027, 1, 11));
+    assert_eq!(a.note(), "");
+
+    a.set_note("  Ask about:\n- pricing \n");
+    a.reschedule(date(2027, 1, 12), date(2027, 1, 11)).unwrap();
+    a.drop_on(date(2027, 1, 11)).unwrap();
+    a.reopen();
+    a.complete(date(2027, 1, 12));
+    assert_eq!(a.note(), "Ask about:\n- pricing");
+
+    a.set_note(" \n ");
+    assert_eq!(a.note(), "");
+}
+
+#[test]
+fn an_action_keeps_the_person_it_is_about_and_a_retry_names_the_same_one() {
+    let mut a = open_action(date(2027, 1, 11));
+    let without = a.clone();
+    let priya = PersonId::new();
+    assert_eq!(a.person(), None);
+
+    a.set_person(Some(priya));
+    assert!(!a.matches_creation(&without));
+    assert!(a.matches_creation(&a.clone()));
+    a.drop_on(date(2027, 1, 11)).unwrap();
+    a.reopen();
+    a.complete(date(2027, 1, 11));
+    assert_eq!(a.person(), Some(priya));
+
+    a.set_person(None);
+    assert_eq!(a.person(), None);
+}
+
+#[test]
+fn an_action_waits_from_the_first_day_until_it_stops() {
+    let (monday, tuesday) = (date(2027, 1, 11), date(2027, 1, 12));
+    let mut a = open_action(monday);
+    assert_eq!(a.waiting_since(), None);
+
+    a.wait(tuesday).unwrap();
+    a.wait(date(2027, 1, 20)).unwrap();
+    assert_eq!(a.waiting_since(), Some(tuesday), "it waits already");
+    a.wait(monday).unwrap();
+    assert_eq!(a.waiting_since(), Some(monday), "it began before");
+    a.reschedule(tuesday, monday).unwrap();
+    assert_eq!(a.waiting_since(), Some(monday), "a move keeps it");
+
+    a.stop_waiting();
+    assert_eq!(a.waiting_since(), None);
+}
+
+#[test]
+fn only_an_open_action_waits() {
+    let day = date(2027, 1, 11);
+    let mut a = open_action(day);
+    a.wait(day).unwrap();
+
+    a.complete(day);
+    assert_eq!(a.waiting_since(), None);
+    assert_eq!(a.wait(day), Err(ActionError::AlreadyDone));
+    a.reopen();
+    assert_eq!(a.waiting_since(), Some(day), "as it was before");
+    a.drop_on(day).unwrap();
+    assert_eq!(a.waiting_since(), None);
+    assert_eq!(a.wait(day), Err(ActionError::Dropped));
+}
+
+#[test]
+fn a_deadline_stays_when_the_do_date_goes_past_it() {
+    let (monday, friday) = (date(2027, 1, 11), date(2027, 1, 15));
+    let mut a = open_action(monday);
+    a.set_deadline(Some(friday));
+
+    a.reschedule(date(2027, 1, 18), monday).unwrap();
+    assert_eq!(a.deadline(), Some(friday));
+    a.complete(date(2027, 1, 18));
+    a.set_deadline(None);
+    assert_eq!(a.deadline(), None);
+}
+
+#[test]
 fn a_restored_action_keeps_its_stored_fields() {
     let id = ActionId::new();
     let done = ActionState::Done {
@@ -83,6 +165,7 @@ fn a_restored_action_keeps_its_stored_fields() {
         TopicSet::empty(),
         None,
         BTreeSet::new(),
+        ActionDetails::default(),
     );
     assert_eq!(
         fields(&a),

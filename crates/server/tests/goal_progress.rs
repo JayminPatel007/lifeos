@@ -213,7 +213,7 @@ async fn what_was_last_done_is_found_however_long_ago() {
             do_date: "2026-01-05".into(),
             priority: Priority::P1.into(),
             project_id: project.cloned(),
-            neurobit_id: None,
+            ..CreateActionRequest::default()
         };
         focus.create_action(action).await.unwrap();
         if let Some(on) = done {

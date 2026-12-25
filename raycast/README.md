@@ -3,7 +3,7 @@
 Commands and Root Search widgets. They run the [`lifeos` command line](../README.md#use-the-command-line), so the extension has no rules of its own.
 
 - **Add Action** adds an Action with a Do Date, a priority, and a Project.
-- **Today** lists the Backlog and today's Actions. It completes, moves, stars, and drops them, and changes their title, priority, time, Project, NeuroBit, and Topics. The star of a Backlog Action brings it to today.
+- **Today** lists the Backlog and today's Actions. It completes, moves, stars, and drops them, and changes their title, priority, time, Project, NeuroBit, and Topics. The star of a Backlog Action brings it to today. An Action with a note has a mark, with the note as its tooltip, and one about a Person has theirs. What waits for someone else is under **Waiting**, and **Mark Waiting** puts it there.
 - **Goals and Projects** lists your Goals by Life Aspiration. A Goal opens with its Projects and Routines. You can create and edit all three, and change their status. **Show Actions** on a Project lists its open Actions, and adds and completes them.
 - **Routines** adds a Routine to today, and pauses, resumes, creates, and edits Routines.
 - **Log Trackers** shows today's value of each active Tracker, and records or clears it.

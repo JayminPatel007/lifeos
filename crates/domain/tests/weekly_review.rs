@@ -2,12 +2,12 @@ use std::collections::{BTreeSet, HashMap};
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Activity, DailyEntry, Decimal, Decimals, DuoCycle,
-    DuoCycleId, DuoPriority, Goal, GoalId, GoalStatus, LifeAspiration, LifeAspirationId,
-    OpenActionCounts, Priority, Project, ProjectId, ProjectStatus, ReviewStep, ScaleValue,
-    StarredAction, Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind,
-    TrackerLineup, TrackerName, TrackerSummary, TrackerTally, Unit, WeekData, WeekRollup,
-    WeekStart, WeeklyReview, WeeklyReviewError,
+    Action, ActionDetails, ActionId, ActionLink, ActionState, Activity, DailyEntry, Decimal,
+    Decimals, DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId, GoalStatus, LifeAspiration,
+    LifeAspirationId, OpenActionCounts, Priority, Project, ProjectId, ProjectStatus, ReviewStep,
+    ScaleValue, StarredAction, Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId,
+    TrackerKind, TrackerLineup, TrackerName, TrackerSummary, TrackerTally, Unit, WeekData,
+    WeekRollup, WeekStart, WeeklyReview, WeeklyReviewError,
 };
 
 /// Monday 2027-01-11 to Sunday 2027-01-17.
@@ -198,6 +198,7 @@ fn action(name: &str, do_date: NaiveDate, completed_on: Option<NaiveDate>) -> Ac
         TopicSet::empty(),
         None,
         BTreeSet::new(),
+        ActionDetails::default(),
     )
 }
 

@@ -168,6 +168,8 @@ public struct Day: Hashable, Comparable, Sendable {
             ? "\(monday.dayOfMonth)–\(sunday.dayOfMonth) \(sunday.monthName)"
             : "\(monday.dayOfMonth) \(monday.monthName) – \(sunday.dayOfMonth) \(sunday.monthName)"
     }
+    /// "28 Jan 2027", which is read as the same day whatever today is.
+    public var shortWithYear: String { "\(short) \(year)" }
     /// "Wed"
     public var weekdayShort: String { String(Self.weekdays[weekday].prefix(3)) }
 

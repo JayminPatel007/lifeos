@@ -29,18 +29,22 @@ public struct DayPlan: Equatable, Sendable {
     public struct Section: Equatable, Sendable {
         public enum When: Sendable { case past, today, coming }
         public enum Kind: Hashable, Sendable {
-            case success(When), backlog, today, completed, planned, notDone, dropped
+            case success(When), backlog, today, waiting, completed, planned, notDone, dropped
         }
         public let kind: Kind
         public let actions: [Action]
         /// How many of them were done by the end of the day.
         public let done: Int
 
+        /// What is counted, and serves a Goal on this day. Neither what waits nor what was dropped does.
+        public var isCounted: Bool { kind != .waiting && kind != .dropped }
+
         public var title: String {
             switch kind {
             case .success(let when): when == .today ? "Today a success if" : "A success if"
             case .backlog: "Backlog"
             case .today: "Today"
+            case .waiting: "Waiting"
             case .completed: "Completed"
             case .planned: "Planned"
             case .notDone: "Not done"
@@ -99,10 +103,10 @@ public struct DayPlan: Equatable, Sendable {
 
     /// Every row, dropped ones included.
     public var actions: [Action] { sections.flatMap(\.actions) }
-    /// The day's Actions, without the ones dropped on it. What the screen counts.
+    /// The day's Actions, without what waits and what was dropped on it. What the screen counts.
     public var counted: [Action] { Self.counted(sections) }
     private static func counted(_ sections: [Section]) -> [Action] {
-        sections.filter { $0.kind != .dropped }.flatMap(\.actions)
+        sections.filter(\.isCounted).flatMap(\.actions)
     }
 
     /// What is selected after a change. When the selected Action has left the list,
@@ -161,7 +165,12 @@ public struct DayPlan: Equatable, Sendable {
         let success = section(
             .success(s.day == s.today ? .today : s.day < s.today ? .past : .coming),
             ordered(starred.filter { !isDone($0) }) + ordered(starred.filter(isDone)))
-        let otherOpen = ordered(open.filter { !s.entry.isStarred($0.id) })
+        let others = open.filter { !s.entry.isStarred($0.id) }
+        // Today has every one, whatever its Do Date. Another day has its own, and a past one those that waited by then.
+        let waits = { (a: Action) in s.day < s.today ? a.isWaiting(on: s.day) : a.isWaiting }
+        let waiting = section(
+            .waiting, (s.day == s.today ? s.life.waiting : ordered(others.filter(waits))).filter { !s.entry.isStarred($0.id) })
+        let otherOpen = ordered(others.filter { !waits($0) })
         let otherDone = ordered(done.filter { !s.entry.isStarred($0.id) })
         let dropped = section(.dropped, ordered(s.life.dropped(on: s.day)))
         let all: [Section]
@@ -173,16 +182,18 @@ public struct DayPlan: Equatable, Sendable {
                 section(.today, otherOpen),
                 // What mattered most on its day comes first.
                 section(.backlog, overdue.filter(wasStarred) + overdue.filter { !wasStarred($0) }),
+                waiting,
                 section(.completed, otherDone),
                 dropped,
             ]
         } else if s.day > s.today {
-            all = [success, section(.planned, otherOpen)]
+            all = [success, section(.planned, otherOpen), waiting]
         } else {
             all = [
                 success,
                 section(.completed, otherDone),
                 section(.notDone, otherOpen),
+                waiting,
                 dropped,
             ]
         }
@@ -191,7 +202,9 @@ public struct DayPlan: Equatable, Sendable {
 
     /// `mine` are the Actions of the day that serve `goal`.
     private static func status(_ s: DaySnapshot, _ goal: Goal, _ mine: [Action]) -> String {
+        let waiting = s.day == s.today ? s.life.waiting.count { a in s.life.serves(a, goal) && !mine.contains { $0.id == a.id } } : 0
         if mine.isEmpty {
+            if waiting > 0 { return "Nothing today, \(waiting) waiting" }
             guard s.day == s.today else { return "Nothing this day" }
             guard let last = s.life.lastDone(for: goal)?.completedOn else { return "Nothing today" }
             return last < s.today.monday
@@ -200,9 +213,9 @@ public struct DayPlan: Equatable, Sendable {
         if s.day > s.today { return "\(mine.count) planned" }
         let done = mine.count { $0.isDone(by: s.day) }
         if s.day < s.today { return done == 0 ? "Nothing done" : "\(done) done" }
-        if done == mine.count { return "\(done) done today" }
+        if done == mine.count, waiting == 0 { return "\(done) done today" }
         let overdue = mine.count { $0.isOverdue(on: s.today) }
-        return [(mine.count - done - overdue, "today"), (overdue, "overdue"), (done, "done")]
+        return [(mine.count - done - overdue, "today"), (overdue, "overdue"), (done, "done"), (waiting, "waiting")]
             .filter { $0.0 > 0 }.map { "\($0) \($1)" }.joined(separator: ", ")
     }
 }

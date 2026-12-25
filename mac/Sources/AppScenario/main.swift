@@ -3,7 +3,7 @@ import Foundation
 import LifeOSDomain
 import LifeOSServer
 
-// AppScenario <dark|light|changes|editing|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|first-use> <server binary> <app binary> <database URL> <screenshot directory>
+// AppScenario <dark|light|changes|editing|details|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|first-use> <server binary> <app binary> <database URL> <screenshot directory>
 // Run it with scripts/mac-e2e.sh, which also makes the databases.
 let arguments = CommandLine.arguments
 guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server> <app> <database> <screenshots>") }
@@ -22,12 +22,12 @@ guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server>
         repository = try GRPCRepository(host: "127.0.0.1", port: server.port)
     }
 
-    func open(_ theme: String = "dark", on day: Day? = nil, zoom: Int = 100) throws -> AppDriver {
+    func open(_ theme: String = "dark", on day: Day? = nil, zoom: Int = 100, reminders: URL? = nil) throws -> AppDriver {
         let app = try AppDriver(
             binary: arguments[3],
             arguments: [
                 "--server", "127.0.0.1:\(server.port)", "--today", (day ?? today).iso, "--theme", theme, "--zoom", "\(zoom)",
-            ])
+            ] + (reminders.map { ["--reminders", $0.path] } ?? []))
         apps.append(app)
         return app
     }
@@ -62,6 +62,7 @@ do {
     case "dark", "light": try await scenario.screens(arguments[1])
     case "changes": try await scenario.changes()
     case "editing": try await scenario.editing()
+    case "details": try await scenario.details()
     case "past-days": try await scenario.pastDays()
     case "goals": try await scenario.goals()
     case "planning": try await scenario.planning()

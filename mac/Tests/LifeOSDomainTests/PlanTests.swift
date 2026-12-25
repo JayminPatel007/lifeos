@@ -270,6 +270,48 @@ private struct World {
     #expect(status(done) == "1 done today")
 }
 
+@Test func aDeadlineSpeaksUpWhenItIsNearOrThePlanIsPastIt() {
+    func call(_ deadline: Int?, doDate: Int = 0, done: Day? = nil) -> Action.DeadlineCall? {
+        var details = Action.Details()
+        details.deadline = deadline.map(thursday.adding)
+        let action = Action(title: try! Title("x"), doDate: thursday.adding(doDate), priority: .p2, completedOn: done, details: details)
+        return action.deadlineCall(on: thursday)
+    }
+    #expect(call(nil) == nil && call(8) == nil)
+    #expect(call(7) == .due(thursday.adding(7)) && call(0) == .due(thursday))
+    #expect(call(20, doDate: 21) == .due(thursday.adding(20)), "it is planned for after it")
+    #expect(call(20, doDate: 20) == nil)
+    #expect(call(-1) == .missed(thursday.adding(-1)))
+    #expect(call(0, done: thursday) == nil)
+}
+
+@Test func whatWaitsIsNotLateAndNotCounted() {
+    let w = World(), link = Action.Link.project(w.project.id), tuesday = thursday.adding(-2)
+    func waiting(_ title: String, on day: Day, since: Day, done: Day? = nil) -> Action {
+        var details = Action.Details()
+        details.waitingSince = since
+        return Action(title: try! Title(title), doDate: day, priority: .p2, completedOn: done, link: link, details: details)
+    }
+    let late = waiting("late", on: tuesday, since: thursday.adding(-1)), coming = waiting("coming", on: thursday.adding(4), since: tuesday)
+    let star = waiting("star", on: thursday, since: thursday), answered = waiting("answered", on: tuesday, since: tuesday, done: thursday)
+    #expect(!late.isOverdue(on: thursday) && !answered.isWaiting)
+
+    let today = w.plan([late, coming, star, answered, action("mine")], starred: [star])
+    #expect(today.sections.map(\.kind) == [.success(.today), .today, .waiting, .completed])
+    #expect(today.sections[2].actions == [coming, late], "the longest wait first")
+    #expect(today.counted.map(\.title.text) == ["star", "mine", "answered"])
+    #expect(today.cards.first { $0.goal == w.run }?.status == "1 today, 1 done, 2 waiting")
+    #expect(w.plan([late]).cards.first { $0.goal == w.run }?.status == "Nothing today, 1 waiting")
+
+    #expect(w.plan(day: coming.doDate, [late, coming]).sections.map(\.actions) == [[coming]])
+    #expect(w.plan(day: tuesday, [late]).sections.map(\.kind) == [.notDone], "it did not wait yet")
+    #expect(w.plan(day: tuesday, [waiting("x", on: tuesday, since: tuesday)]).sections.map(\.kind) == [.waiting])
+
+    let life = w.life([late])
+    #expect(life.overdue.isEmpty && !life.isUnplanned(w.run))
+    #expect(week(w.life([waiting("x", on: tuesday, since: tuesday)])).rows[1].cells[1].missed.isEmpty)
+}
+
 @Test func otherDaysHaveTheirOwnSections() {
     let w = World(), wednesday = thursday.adding(-1)
     let done = action("done", on: wednesday, done: wednesday), open = action("open", on: wednesday)
@@ -978,7 +1020,7 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
     let project = RecordID<Project>(), topic = RecordID<Topic>(), noon = TimeOfDay(written: "12:00")
     let open = Action(title: try Title("a"), doDate: thursday, priority: .p2, link: .project(project), time: noon)
     let done = action("b", done: thursday), gone = dropped("c"), wednesday = thursday.adding(-1)
-    let friday = thursday.adding(1)
+    let friday = thursday.adding(1), priya = RecordID<Person>()
     let cases: [(ActionChange, Action, [ActionChange])] = [
         (.complete(on: thursday), open, [.reopen]), (.complete(on: friday), gone, [.reopen, .drop(on: thursday)]),
         (.complete(on: friday), done, []), (.complete(on: wednesday), done, [.reopen, .complete(on: thursday)]),
@@ -990,6 +1032,9 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
         (.setTime(nil), open, [.setTime(noon)]), (.setTime(nil), done, []),
         (.link(nil), open, [.link(project)]), (.link(project), done, [.link(nil)]), (.link(nil), done, []),
         (.toggle(topic), open, [.toggle(topic)]),
+        (.setPerson(priya), done, [.setPerson(nil)]), (.setPerson(nil), open, []),
+        (.setDeadline(friday), done, [.setDeadline(nil)]), (.setDeadline(nil), open, []),
+        (.wait(since: wednesday), open, [.wait(since: nil)]), (.wait(since: nil), open, []),
     ]
     for (change, action, back) in cases { #expect(change.undone(for: action) == back, "\(change)") }
     let move = ActionChange.move(to: friday)

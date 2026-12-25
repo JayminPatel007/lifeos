@@ -217,6 +217,9 @@ struct NoticeBar: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(notice.text)
+            if let interaction = notice.toLog {
+                TextButton(title: "Log interaction") { store.log(interaction) }
+            }
             if notice.canUndo {
                 TextButton(title: "Undo ⌘Z", name: "Undo") { Task { await store.undo() } }.disabled(store.isUnreachable)
             }
@@ -273,17 +276,16 @@ private struct DayHeader: View {
             PlainField(name: "New Action", text: $store.draftTitle, prompt: "New Action").type(13.5)
                 .focused($isTyping)
                 .onSubmit { Task { await store.addAction() } }
+            whenRead
             if let bit = store.life?.neuroBits.first(where: { $0.id == store.draftNeuroBit }) {
-                PlainButton("Leave out \(bit.title)") { store.draftNeuroBit = nil } label: {
-                    HStack(spacing: 6) {
-                        Icon(glyph: bit.kind.glyph)
-                        Text(bit.title).type(12.5, 550).lineLimit(1).truncationMode(.tail)
-                        Icon(glyph: .close, size: 11).foregroundStyle(theme.text2)
-                    }
-                    .padding(.horizontal, 8).frame(maxWidth: 190).frame(height: 24)
-                    .background(theme.panel, in: .rect(cornerRadius: 5))
+                draftTag(bit.title, bit.kind.glyph, "The Action is for \(bit.title). Click to leave that out.") {
+                    store.draftNeuroBit = nil
                 }
-                .fixedSize().help("The Action is for \(bit.title). Click to leave that out.")
+            }
+            if let person = store.life?.people.first(where: { $0.id == store.draftPerson }) {
+                draftTag(person.name, .person, "The Action is about \(person.name). Click to leave that out.") {
+                    store.draftPerson = nil
+                }
             }
             InlineSelect(
                 store: store, name: "Priority", chosen: store.draftPriority.name,
@@ -299,6 +301,36 @@ private struct DayHeader: View {
         .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))
         .answers(.newAction, of: store) { isTyping = true }
         .disabled(store.isUnreachable)
+    }
+
+    /// The day and the time that adding would take out of the title.
+    @ViewBuilder private var whenRead: some View {
+        let written = store.writtenAction, today = store.today
+        let day = written.day.map { $0 == today ? "Today" : "\($0.weekdayShort) \($0.short(today: today))" }
+        let parts = [day, written.time?.text].compactMap { $0 }
+        if !parts.isEmpty {
+            let when = parts.joined(separator: ", ")
+            draftTag(
+                when, .clock, "It is added as “\(written.title)”, for \(when). Click to keep the words in the title.",
+                name: "\(when), keep it in the title"
+            ) { store.keepTitle() }
+        }
+    }
+
+    /// Something that the new Action will have, with an × to leave it out.
+    private func draftTag(
+        _ title: String, _ glyph: Icon.Glyph, _ help: String, name: String? = nil, leaveOut: @escaping () -> Void
+    ) -> some View {
+        PlainButton(name ?? "Leave out \(title)", action: leaveOut) {
+            HStack(spacing: 6) {
+                Icon(glyph: glyph)
+                Text(title).type(12.5, 550).lineLimit(1).truncationMode(.tail)
+                Icon(glyph: .close, size: 11).foregroundStyle(theme.text2)
+            }
+            .padding(.horizontal, 8).frame(maxWidth: 190).frame(height: 24)
+            .background(theme.panel, in: .rect(cornerRadius: 5))
+        }
+        .fixedSize().help(help)
     }
 }
 
@@ -334,14 +366,14 @@ private struct ActionRow: View {
                     Text(failure.message).type(12.5).foregroundStyle(theme.error)
                         .lineLimit(1).truncationMode(.tail).layoutPriority(1).help(failure.message)
                 }
-                if let bit = snapshot.life.neuroBit(of: action) {
-                    PlainButton("Open \(bit.title)") { store.open(bit.id) } label: {
-                        Icon(glyph: bit.kind.glyph, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
-                    }.help(bit.title)
-                }
+                if !action.note.isEmpty { noteMark }
+                if let bit = snapshot.life.neuroBit(of: action) { mark(bit.title, bit.kind.glyph) { store.open(bit.id) } }
+                if let person = snapshot.life.person(of: action) { mark(person.name, .person) { store.open(person.id) } }
+                if let since = action.waitingSince { wait(since) }
                 if let time = action.time {
                     Text(time.text).type(13.5).monospacedDigit().foregroundStyle(theme.text2).fixedSize()
                 }
+                if let call = action.deadlineCall(on: store.today) { deadline(call) }
                 if snapshot.day == store.today, action.isOverdue(on: store.today) {
                     Text(action.doDate.short).type(13.5).foregroundStyle(theme.attention)
                 }
@@ -366,6 +398,37 @@ private struct ActionRow: View {
         }
     }
 
+    /// Opens what the Action names.
+    private func mark(_ title: String, _ glyph: Icon.Glyph, open: @escaping () -> Void) -> some View {
+        PlainButton("Open \(title)", action: open) {
+            Icon(glyph: glyph, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
+        }.help(title)
+    }
+
+    private func deadlineText(_ call: Action.DeadlineCall) -> String {
+        switch call {
+        case .due(let day): day == store.today ? "Due today" : "Due \(day.short(today: store.today))"
+        case .missed(let day): "Was due \(day.short(today: store.today))"
+        }
+    }
+    /// It starts with "Due", because the overdue Do Date beside it is a day too.
+    private func deadline(_ call: Action.DeadlineCall) -> some View {
+        let isMissed = if case .missed = call { true } else { false }
+        return Text(deadlineText(call)).type(12.5, 600).foregroundStyle(isMissed ? theme.error : theme.attention).fixedSize()
+            .accessibilityHidden(true)
+    }
+
+    private func wait(_ since: Day) -> some View {
+        let since = "since \(since.short(today: store.today))"
+        return HStack(spacing: 4) {
+            Icon(glyph: .hourglass)
+            Text(since).type(12.5).fixedSize()
+        }
+        .foregroundStyle(theme.text2)
+        .help("Waiting \(snapshot.life.person(of: action).map { "on \($0.name) " } ?? "")\(since)")
+        .accessibilityHidden(true)
+    }
+
     private var title: some View {
         Button { store.select(action.id) } label: {
             let isOver = isDone || action.isDropped
@@ -380,6 +443,10 @@ private struct ActionRow: View {
         .help(action.title.text)
         .accessibilityLabel(
             [action.title.text, action.time.map { "at \($0.text)" }, action.priority.name, goal.map { "serves \($0.title)" },
+             snapshot.life.person(of: action).map { "about \($0.name)" },
+             action.waitingSince.map { "waiting since \($0.short(today: store.today))" },
+             action.deadlineCall(on: store.today).map { deadlineText($0) },
+             action.note.isEmpty ? nil : "has a note",
              action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -423,12 +490,27 @@ private struct ActionRow: View {
         }
     }
 
+    private func openMenu(under frame: CGRect) {
+        store.selection = action.id
+        store.show(.action(action.id), under: frame)
+    }
+
+    /// Its tooltip is the note. A click opens the menu, which has all of it.
+    @ViewBuilder private var noteMark: some View {
+        let mark = Icon(glyph: .text, size: 15).foregroundStyle(theme.text2).frame(width: 18, height: 22)
+        if store.hasMenu(action) {
+            Placed { frame in
+                PlainButton("Note of \(action.title.text)", action: { openMenu(under: frame()) }) { mark }
+            }
+            .help(action.note)
+        } else {
+            mark.help(action.note).accessibilityElement().accessibilityLabel("Note: \(action.note)")
+        }
+    }
+
     private var menu: some View {
         Placed { frame in
-            let open = {
-                store.selection = action.id
-                store.show(.action(action.id), under: frame())
-            }
+            let open = { openMenu(under: frame()) }
             PlainButton("More for \(action.title.text)", action: open) {
                 Icon(glyph: .dots, size: 16).foregroundStyle(theme.text)
                     .frame(width: 24, height: 22).background(theme.panel, in: .rect(cornerRadius: 5))

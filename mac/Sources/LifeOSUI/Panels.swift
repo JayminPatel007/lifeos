@@ -237,30 +237,44 @@ private struct ActionMenu: View {
     let store: AppStore
     let life: LifeData
     let action: Action
-    private struct TimeState { var isSubmitted: Bool, saved: String? = nil }
+    private struct TypedState { var submitted: Set<ActionDraft.Field>, saved: [ActionDraft.Field: String] = [:] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             PanelHeading(title: "Title")
             title
+            note
             if !action.isDone {
                 PanelHeading(title: "Move to").padding(.top, 5)
                 MoveTo(store: store, except: action.doDate) { day in Task { await store.move(action, to: day) } }
-                time.padding(.top, 5)
+                timeAndDeadline.padding(.top, 5)
             }
-            PanelHeading(title: "Priority").padding(.top, 5)
-            SelectField(
-                store: store, name: "Priority of \(action.title.text)", chosen: action.priority.name,
-                choices: Priority.allCases.map { priority in
-                    Choice(title: priority.name, isOn: priority == action.priority) { change(.prioritize(priority)) }
-                })
-            PanelHeading(title: "Project").padding(.top, 5)
-            project
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 9) {
+                    PanelHeading(title: "Priority")
+                    SelectField(
+                        store: store, name: "Priority of \(action.title.text)", chosen: action.priority.name,
+                        choices: Priority.allCases.map { priority in
+                            Choice(title: priority.name, isOn: priority == action.priority) { change(.prioritize(priority)) }
+                        })
+                }.frame(width: 108)
+                VStack(alignment: .leading, spacing: 9) {
+                    PanelHeading(title: "Project")
+                    project
+                }
+            }.padding(.top, 5)
             PanelHeading(title: "Topics", count: "\(action.topics.count) of \(Topic.maxPerItem)").padding(.top, 5)
             TopicPicker(topics: life.topics, chosen: action.topics) { change(.toggle($0)) }
             if let failure = store.failure, failure.subject == action.id.uuid { ErrorLine(failure.message) }
             theme.line.frame(height: 1).padding(.horizontal, -14).padding(.top, 4)
             VStack(spacing: 0) {
+                if !life.people.isEmpty { person }
+                if action.isOpen {
+                    let whom = life.person(of: action).map { " on \($0.name)" } ?? ""
+                    MenuRow(store: store, glyph: .hourglass, title: action.isWaiting ? "Stop waiting\(whom)" : "Mark waiting\(whom)") {
+                        change(.wait(since: action.isWaiting ? nil : store.today))
+                    }
+                }
                 if !life.neuroBits.isEmpty { neuroBit }
                 if let day = action.missedDay(before: store.today) {
                     MenuRow(store: store, glyph: .check, title: "Done on \(day.short(today: store.today))") {
@@ -278,56 +292,130 @@ private struct ActionMenu: View {
 
     /// Return saves it, and the menu stays open. So does any other change, and closing the menu.
     @ViewBuilder private var title: some View {
-        let text = store.titleText(of: action)
+        let text = store.typedText(in: .title, of: action)
         let problem = Title.problem(with: text), written = try? Title(text)
+        // It grows, so that a long title can be read in full.
         Field(
-            name: "Title of \(action.title.text)", text: Binding(get: { text }, set: { store.typeTitle($0, of: action) }),
-            prompt: action.title.text, isInvalid: problem != nil, height: 30, startsFocused: action.isDone
+            name: "Title of \(action.title.text)", text: binding(.title), prompt: action.title.text, isInvalid: problem != nil,
+            height: 30, startsFocused: action.isDone, grows: true
         ) { Task { await store.saveTyped(in: action.id) } }
         if let problem { ErrorLine(problem) } else if let written, written != action.title {
             Text("Press Return to save.").type(12.5).foregroundStyle(theme.text2)
         }
     }
 
-    /// Saves as the title does. An empty field clears it.
-    private var time: some View {
+    /// Under the title without a heading, so that the menu still fits the window. It saves when the keyboard leaves it, too.
+    private var note: some View {
+        TextArea(
+            name: "Note of \(action.title.text)", text: binding(.note), prompt: "Note", lines: 1, mostLines: 8,
+            leave: { Task { await store.saveTyped(in: action.id) } })
+    }
+
+    private func binding(_ field: ActionDraft.Field) -> Binding<String> {
+        Binding(get: { store.typedText(in: field, of: action) }, set: { store.type($0, in: field, of: action) })
+    }
+
+    /// Beside each other, so that the menu still fits the window.
+    private var timeAndDeadline: some View {
+        let fields: [ActionDraft.Field] = [.time, .deadline]
         // Text that is still here from the last time the menu was open could not be saved.
-        Local(TimeState(isSubmitted: !ActionDraft.isTime(store.timeText(of: action)))) { $state in
-            let text = store.timeText(of: action), written = TimeOfDay(written: text)
-            let isWrong = state.isSubmitted && !ActionDraft.isTime(text)
+        let left = fields.filter { problem(in: $0) != nil }
+        return Local(TypedState(submitted: Set(left))) { $state in
             VStack(alignment: .leading, spacing: 9) {
-                PanelHeading(title: "Time")
-                Field(
-                    name: "Time of \(action.title.text)",
-                    text: Binding(get: { text }, set: { store.typeTime($0, of: action) }),
-                    prompt: "None. Such as 15:30 or 3:30 pm", isInvalid: isWrong, height: 30,
-                    status: state.saved == text ? "Saved" : nil
-                ) {
-                    guard ActionDraft.isTime(text) else { return state.isSubmitted = true }
-                    Task { if await store.saveTyped(in: action.id) == nil { state.saved = written?.text ?? "" } }
+                HStack(alignment: .top, spacing: 10) {
+                    typed(.time, prompt: "Such as 15:30", $state)
+                    typed(.deadline, prompt: "Such as 1 May", $state)
                 }
-                if isWrong { ErrorLine("Such as 15:30 or 3:30 pm.") } else if let written, written != action.time {
-                    Text("\(written.halfDayText). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
+                ForEach(fields, id: \.self) { reading(of: $0, isSubmitted: state.submitted.contains($0)) }
+                reminder
+                if let deadline = action.deadline, action.isOpen, action.doDate > deadline {
+                    Text("It is planned for after its deadline.").type(12.5).foregroundStyle(theme.attention)
                 }
             }
         }
     }
+    /// Offers reminders where the first one would be, and says when macOS holds them back.
+    @ViewBuilder private var reminder: some View {
+        if store.canRemind, action.isOpen, !action.isWaiting, action.time != nil, action.doDate >= store.today {
+            if !store.isReminding {
+                TextButton(title: "Remind me at the time of each Action", glyph: .bell) { Task { await store.setReminding(true) } }
+            } else if store.isReminderBlocked {
+                Text("macOS holds the reminders back. Allow them in System Settings, under Notifications.")
+                    .type(12.5).foregroundStyle(theme.attention).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+    private func problem(in field: ActionDraft.Field) -> String? {
+        ActionDraft.problem(with: store.typedText(in: field, of: action), in: field, today: store.today)
+    }
+
+    /// Saves as the title does. An empty field clears it.
+    private func typed(_ field: ActionDraft.Field, prompt: String, _ state: Binding<TypedState>) -> some View {
+        let isWrong = state.wrappedValue.submitted.contains(field) && problem(in: field) != nil
+        let isSaved = state.wrappedValue.saved[field] == store.typedText(in: field, of: action)
+        return VStack(alignment: .leading, spacing: 9) {
+            PanelHeading(title: field.rawValue)
+            Field(
+                name: "\(field.rawValue) of \(action.title.text)", text: binding(field), prompt: prompt, isInvalid: isWrong,
+                height: 30, status: isSaved ? "Saved" : nil
+            ) { submit(field, state) }
+        }
+    }
+    private func submit(_ field: ActionDraft.Field, _ state: Binding<TypedState>) {
+        guard problem(in: field) == nil else {
+            state.wrappedValue.submitted.insert(field)
+            return
+        }
+        Task {
+            guard await store.saveTyped(in: action.id) == nil else { return }
+            let stored = store.life?.actions.first { $0.id == action.id } ?? action
+            state.wrappedValue.saved[field] = field.text(of: stored)
+        }
+    }
+
+    /// Under both fields: what is wrong, or what Return would save, in words.
+    @ViewBuilder private func reading(of field: ActionDraft.Field, isSubmitted: Bool) -> some View {
+        let text = store.typedText(in: field, of: action)
+        if let problem = problem(in: field) {
+            if isSubmitted { ErrorLine(problem) }
+        } else if text != field.text(of: action), let words = words(for: text, in: field) {
+            Text("\(words). Press Return to save.").type(12.5).foregroundStyle(theme.text2)
+        }
+    }
+    private func words(for text: String, in field: ActionDraft.Field) -> String? {
+        if field == .time { return TimeOfDay(written: text)?.halfDayText }
+        return (try? Day(written: text, today: store.today))?.long(today: store.today)
+    }
+
+    private var neuroBit: some View {
+        pick("NeuroBit", life.neuroBit(of: action)?.kind.glyph ?? .books, action.neuroBit, from: life.neuroBits.map { ($0.id, $0.title) }) {
+            change(.use($0))
+        }
+    }
+    private var person: some View {
+        pick("Person", .person, action.person, from: life.people.map { ($0.id, $0.name) }) { change(.setPerson($0)) }
+    }
 
     /// A row and not a field, so that the menu still fits the smallest window.
-    private var neuroBit: some View {
-        let used = life.neuroBit(of: action)
-        let choices =
-            [Choice(title: "No NeuroBit", isOn: used == nil) { change(.use(nil)) }]
-            + life.neuroBits.map { bit in Choice(title: bit.title, isOn: bit.id == used?.id) { change(.use(bit.id)) } }
-        return MenuButton(name: "NeuroBit of \(action.title.text)") { store.show(.choices(choices), under: $0) } label: {
+    private func pick<Item>(
+        _ kind: String, _ glyph: Icon.Glyph, _ chosen: RecordID<Item>?, from all: [(id: RecordID<Item>, title: String)],
+        choose: @escaping (RecordID<Item>?) -> Void
+    ) -> some View {
+        let title = all.first { $0.id == chosen }?.title
+        return MenuButton(name: "\(kind) of \(action.title.text)") { frame in
+            let choices =
+                [Choice(title: "No \(kind)", isOn: chosen == nil) { choose(nil) }]
+                + all.map { item in Choice(title: item.title, isOn: item.id == chosen) { choose(item.id) } }
+            store.show(.choices(choices), under: frame)
+        } label: {
             HStack(spacing: 8) {
-                Icon(glyph: used?.kind.glyph ?? .books)
-                Text(used?.title ?? "Choose a NeuroBit").lineLimit(1).truncationMode(.tail)
+                Icon(glyph: glyph)
+                Text(title ?? "Choose a \(kind)").lineLimit(1).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Icon(glyph: .down)
             }.frame(minHeight: 28)
         }
-        .accessibilityValue(used?.title ?? "none")
+        .accessibilityValue(title ?? "none")
     }
 
     @ViewBuilder private var project: some View {
@@ -376,7 +464,7 @@ private struct MenuRow: View {
         } label: {
             HStack(spacing: 8) {
                 Icon(glyph: glyph)
-                Text(title)
+                Text(title).lineLimit(1).truncationMode(.tail)
             }.frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
         }
     }

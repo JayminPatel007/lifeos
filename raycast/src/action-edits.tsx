@@ -27,13 +27,26 @@ export function ActionEdits({ action, reload }: { action: OpenAction; reload: ()
   return (
     <>
       <ActionPanel.Section>
-        <Star action={action} edit={edit} />
+        {action.timing && <Star action={action} edit={edit} />}
         <Action.PickDate
           title="Move to Day…"
           type={Action.PickDate.Type.Date}
           shortcut={{ modifiers: ["cmd", "shift"], key: "t" }}
           onChange={(day) => day && edit("Moved", () => lifeos.move(id, day))}
         />
+        {action.waiting_since ? (
+          <Action
+            title="Stop Waiting"
+            icon={Icon.Hourglass}
+            onAction={() => edit("No longer waiting", () => lifeos.resume(id))}
+          />
+        ) : (
+          <Action
+            title="Mark Waiting"
+            icon={Icon.Hourglass}
+            onAction={() => edit("Waiting", () => lifeos.wait(id))}
+          />
+        )}
       </ActionPanel.Section>
       <ActionPanel.Section>
         <Action.Push

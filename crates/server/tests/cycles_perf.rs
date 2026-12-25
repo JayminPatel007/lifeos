@@ -367,7 +367,7 @@ async fn seed_year(url: &str) -> Seeded {
                 project_id: i
                     .is_multiple_of(4)
                     .then(|| projects[i / 4 % projects.len()].clone()),
-                neurobit_id: None,
+                ..CreateActionRequest::default()
             })
             .await
             .expect("seed CreateAction");

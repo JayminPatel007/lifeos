@@ -5,10 +5,12 @@
 # development  50051   55432     lifeos-ppv
 # prod         50151   55433     lifeos-prod
 # rehearsal    50152   55434     lifeos-rehearsal
+#
+# Only prod gives reminders, so that one Mac never gives the same one twice.
 instance=${LIFEOS_INSTANCE:-prod}
 case $instance in
-prod) name="LifeOS" server_port=50151 db_port=55433 ;;
-rehearsal) name="LifeOS Rehearsal" server_port=50152 db_port=55434 ;;
+prod) name="LifeOS" server_port=50151 db_port=55433 reminds=true ;;
+rehearsal) name="LifeOS Rehearsal" server_port=50152 db_port=55434 reminds=false ;;
 *) echo "error: LIFEOS_INSTANCE is prod or rehearsal, not $instance" >&2; exit 2 ;;
 esac
 project="lifeos-$instance"

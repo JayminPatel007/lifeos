@@ -84,6 +84,8 @@ public struct LifeData: Equatable, Sendable {
     public let topics: [Topic]
     /// By title, for the names of the ones that Actions put to use.
     public let neuroBits: [NeuroBitSummary]
+    /// By name, for the ones that Actions are about.
+    public let people: [Person]
     /// Newest first.
     public let notables: [Notable]
     /// For each Project and Routine, the Action that was done last, latest first.
@@ -101,13 +103,13 @@ public struct LifeData: Equatable, Sendable {
     public init(
         today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycle: DuoCycle? = nil,
         nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [],
-        neuroBits: [NeuroBitSummary] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
+        neuroBits: [NeuroBitSummary] = [], people: [Person] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
             (today, alignment, actions, duoCycle, nextDuoCycle)
         (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
-        (self.lastDone, self.recentTrackers, self.neuroBits) = (lastDone, recentTrackers, neuroBits)
+        (self.lastDone, self.recentTrackers, self.neuroBits, self.people) = (lastDone, recentTrackers, neuroBits, people)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
         var byGoal: [RecordID<Goal>: [Action]] = [:], byProject: [RecordID<Project>: [Action]] = [:]
         for action in actions.sorted(by: { ($0.doDate, $0.priority, $0.title.text) < ($1.doDate, $1.priority, $1.title.text) }) {
@@ -133,6 +135,12 @@ public struct LifeData: Equatable, Sendable {
     /// Open Actions of a past day. One that a Routine with days has brought
     /// again since is left out, so that missed days do not pile up, also when the newer one was dropped.
     public var overdue: [Action] { actions.filter { $0.isOverdue(on: today) && !hasComeAgain($0, by: today) } }
+
+    /// Every open Action that waits for someone else, whatever its Do Date, the longest wait first.
+    public var waiting: [Action] {
+        let ordered = Self.inOrder(actions.filter(\.isWaiting))
+        return Dictionary(grouping: ordered) { $0.waitingSince! }.sorted { $0.key < $1.key }.flatMap(\.value)
+    }
 
     /// Whether a Routine with days has brought `action` again since, up to `day`.
     private func hasComeAgain(_ action: Action, by day: Day) -> Bool {
@@ -166,9 +174,9 @@ public struct LifeData: Equatable, Sendable {
 
     public func serves(_ action: Action, _ goal: Goal) -> Bool { served[action.id] == goal.id }
 
-    /// Open Actions for `goal` from today on, by day.
+    /// Open Actions for `goal` from today on, by day. One that waits is a plan too, also after its Do Date.
     public func planned(for goal: Goal) -> [Action] {
-        (openByGoal[goal.id] ?? []).filter { $0.doDate >= today }
+        (openByGoal[goal.id] ?? []).filter { $0.doDate >= today || $0.isWaiting }
     }
     /// Open Actions of `project`, by day, overdue ones included.
     public func open(in project: Project) -> [Action] {
@@ -241,6 +249,8 @@ public struct LifeData: Equatable, Sendable {
     }
     /// The NeuroBit that `action` puts to use.
     public func neuroBit(of action: Action) -> NeuroBitSummary? { neuroBits.first { $0.id == action.neuroBit } }
+    /// Whom `action` is about.
+    public func person(of action: Action) -> Person? { people.first { $0.id == action.person } }
 
     // MARK: What is missing
 

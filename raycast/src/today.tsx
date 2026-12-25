@@ -7,7 +7,7 @@ import { Empty, lifeos, Reload, screenTitle } from "./screen.tsx";
 import { change, complete } from "./toasts.ts";
 
 export default function Today() {
-  const { data: today, isLoading, revalidate } = usePromise(lifeos.today);
+  const { data: today, isLoading, revalidate } = usePromise(lifeos.todayAndWaiting);
   const open = today?.ok ? today.value : [];
 
   async function moveToTomorrow({ id, title }: OpenAction) {
@@ -45,6 +45,14 @@ export default function Today() {
       subtitle={(action.project ?? action.routine)?.title}
       accessories={[
         ...(action.timing === "backlog" ? [{ text: action.do_date, tooltip: "Do Date" }] : []),
+        ...(action.note ? [{ icon: Icon.Text, tooltip: action.note }] : []),
+        ...(action.person ? [{ icon: Icon.Person, tooltip: action.person.title }] : []),
+        ...(action.deadline
+          ? [{ text: action.deadline, icon: Icon.Flag, tooltip: "Deadline" }]
+          : []),
+        ...(action.waiting_since
+          ? [{ text: action.waiting_since, icon: Icon.Hourglass, tooltip: "Waiting since" }]
+          : []),
         ...(action.time ? [{ text: action.time, icon: Icon.Clock }] : []),
         { tag: action.priority, tooltip: "Priority" },
       ]}
@@ -88,6 +96,7 @@ export default function Today() {
       <List.Section title="Today">
         {open.filter((a) => a.timing === "today").map(item)}
       </List.Section>
+      <List.Section title="Waiting">{open.filter((a) => a.waiting_since).map(item)}</List.Section>
     </List>
   );
 }

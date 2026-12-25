@@ -121,7 +121,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | Command | Does |
 | --- | --- |
 | `lifeos status` | Says whether LifeOS answers, and its version |
-| `lifeos today` | Lists the Backlog, today's Actions, and what is done today, each with its id |
+| `lifeos today` | Lists the Backlog, today's Actions, what waits for someone else, and what is done today, each with its id |
 | `lifeos projects` | Lists the Active Projects, each with its id |
 | `lifeos action add "Buy milk"` | Adds an Action. `--do` sets the Do Date, `--time` the time, `--priority` the priority, and `--project` the Project |
 | `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names |
@@ -132,8 +132,12 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action rename <id> "Buy oat milk"` | Changes an Action's title |
 | `lifeos action priority <id> p1` | Changes its priority |
 | `lifeos action time <id> 3pm` | Sets its time of day, or clears it with `--no-time` |
+| `lifeos action deadline <id> friday` | Sets the last day on which it still counts, beside its Do Date, or clears it with `--no-deadline` |
+| `lifeos action note <id> "Ask about pricing"` | Writes its note. `--append` adds a paragraph, and `''` clears it |
 | `lifeos action link <id> --project <id>` | Links it to a Project, or to none with `--no-project` |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use, or clears it with `--no-neurobit` |
+| `lifeos action person <id> <person-id>` | Sets the Person it is about, or clears it with `--no-person` |
+| `lifeos action wait <id>` | Says that it waits for someone else, since `--since` or today. `resume <id>` ends the wait |
 | `lifeos routine add-today <id>` | Puts a Routine on today's list |
 | `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
 | `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |
@@ -191,7 +195,7 @@ Every command needs exactly one of these, so that nothing changes your own data 
 - `--dev` for the development server
 - `--server <ip:port>` for any other server, such as one for a test. `--today <date>` then sets the day it takes as today.
 
-A date is `today`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. A day to plan for, such as in `--do`, `action move --to`, `--target`, or `--start`, can also be a weekday: `monday` is the first one from today on, and `'next monday'` is the one in next week. A day in the past can also be `yesterday`. A day something was done, such as in `lifeos action complete --on`, takes only `today`, `yesterday`, or a full date. A time is `15:30`, `3pm`, or `'3:30 pm'`. The answer has the full date. [docs/dates.md](docs/dates.md) says how each is read.
+A date is `today`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. A day to plan for, such as in `--do`, `action move --to`, `action deadline`, `--target`, or `--start`, can also be a weekday: `monday` is the first one from today on, and `'next monday'` is the one in next week. A day in the past can also be `yesterday`. A day something was done, such as in `lifeos action complete --on`, takes only `today`, `yesterday`, or a full date. A time is `15:30`, `3pm`, or `'3:30 pm'`. The answer has the full date. [docs/dates.md](docs/dates.md) says how each is read.
 
 `lifeos action add --help` lists the priorities.
 

@@ -392,6 +392,8 @@ struct TextArea: View {
     @Binding var text: String
     var prompt = ""
     var lines = 4
+    /// With more, it scrolls.
+    var mostLines: Int?
     /// Takes all the height there is, and scrolls.
     var fills = false
     var isReadOnly = false
@@ -405,7 +407,7 @@ struct TextArea: View {
                 Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 // Has the height that the text needs, which the editor then fills.
-                Text(text + " ").lineSpacing(3).padding(.vertical, 10).padding(.horizontal, 12)
+                Text(text + " ").lineLimit(mostLines).lineSpacing(3).padding(.vertical, 10).padding(.horizontal, 12)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: CGFloat(lines) * 20 + 20, alignment: .topLeading).hidden()
             }

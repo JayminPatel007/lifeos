@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use chrono::NaiveDate;
 use domain::{
-    Action, ActionId, ActionLink, ActionState, Activity, AnnualReflection, AnnualReview,
-    AspirationDashboard, DailyEntry, DayRollup, Decimal, Decimals, DuoCycle, DuoCycleId,
-    DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus, Interaction, InteractionId,
-    LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit, NeuroBitId,
-    NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable, NotableEntry, NotableId, NotableItem,
-    NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
+    Action, ActionDetails, ActionId, ActionLink, ActionState, Activity, AnnualReflection,
+    AnnualReview, AspirationDashboard, DailyEntry, DayRollup, Decimal, Decimals, DuoCycle,
+    DuoCycleId, DuoPriority, FocusView, Goal, GoalId, GoalSection, GoalStatus, Interaction,
+    InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, MediaStage, MediaState, NeuroBit,
+    NeuroBitId, NeuroBitKind, NeuroBitSegment, NeuroBitSummary, Notable, NotableEntry, NotableId,
+    NotableItem, NotableKind, NotableNote, Person, PersonId, PersonName, PersonPage, PillarText,
     PillarsAndPurpose, Priority, Project, ProjectHealth, ProjectId, ProjectStatus, Rating,
     ReflectionText, ReviewStep, Routine, RoutineId, RoutineStatus, ScaleValue, StarredAction,
     TimeOfDay, Timing, Title, Topic, TopicId, TopicLinkCounts, TopicPage, TopicSet, TopicTitle,
@@ -1225,6 +1225,7 @@ fn create_request(action: &Action) -> pb::CreateActionRequest {
             ActionLink::Project(id) => Some(Uuid::from(id).to_string()),
         },
         neurobit_id: action.neurobit().map(|bit| Uuid::from(bit).to_string()),
+        ..pb::CreateActionRequest::default()
     }
 }
 
@@ -1235,6 +1236,8 @@ fn parse_focus_view(response: pb::ListFocusResponse) -> Result<(FocusView, LinkT
             .into_iter()
             .map(parse_focus_row)
             .collect::<Result<_, _>>()?,
+        // This client does not list them.
+        waiting: Vec::new(),
         completed_today: response
             .completed_today
             .into_iter()
@@ -1307,6 +1310,8 @@ fn parse_action(action: pb::Action) -> Result<Action, String> {
             .iter()
             .map(|day| parse_date(day))
             .collect::<Result<_, _>>()?,
+        // This client shows none of them.
+        ActionDetails::default(),
     ))
 }
 

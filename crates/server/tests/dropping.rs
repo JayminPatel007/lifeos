@@ -149,7 +149,7 @@ impl Rig {
             do_date: do_date.into(),
             priority: Priority::P1.into(),
             project_id: Some(project.to_owned()),
-            neurobit_id: None,
+            ..CreateActionRequest::default()
         };
         self.focus.create_action(request).await.unwrap();
         id

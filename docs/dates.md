@@ -47,9 +47,77 @@ The app also reads a date with the name of its month, such as "1 May 2027", "May
 
 `lifeos` also reads `yesterday`, and `+2d` as two days after today. Which words it takes depends on what the day is for, so that a word for the wrong side of today is an error and not a wrong date. A full date works everywhere.
 
-- **A day to plan for**, such as `action add --do`, `action move --to`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
+- **A day to plan for**, such as `action add --do`, `action move --to`, `action deadline`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
 - **A day something was done**, which is `--on` of `action complete`, `tracker record`, `tracker clear`, and `interaction`, takes only `today` and `yesterday`.
 - **Any other day**, such as `day show` or `--week`, may be past or coming. It takes every word but a weekday, because `monday` on a Tuesday could be meant either way.
+
+## In a new Action
+
+The New Action field of the app takes a day and a time out of the title, and shows them in the field before Return adds the Action. A click on them keeps the words in the title. The `lifeos` command does not read titles. It has `--do` and `--time`.
+
+A word that is taken by mistake changes what you wrote, and a day that is left in the title is easy to see. So only this is read:
+
+- **At the end of the title**, a day, a time, or both in either order, written as on this page. An "on" before the day and an "at" before the time go with them.
+- **Before the end**, one time after "at", unless the end has a day or a time.
+
+The words stay in the title when:
+
+- The word before them needs them, such as "by", "until", "for", "every", "this", "the", or "in", or there is only a dash between.
+- There are two days or two times, as in a list or a range.
+- It is one word with a capital after another word with a capital, as in "Freaky Friday". The first word of the title does not count, and an "on" before the day or a time after it makes it a day.
+- They are in quotes.
+- The day has passed, or its month does not have it.
+- Nothing else would be left, or only "Plan", "Prepare", or "Review".
+- It is `sat`, `sun`, or `wed`, which are words of their own. After "on" they are days.
+
+On 2027-01-28, a Thursday:
+
+| Typed | Title | Day | Time |
+| --- | --- | --- | --- |
+| "Call the bank tomorrow" | "Call the bank" | 2027-01-29 | none |
+| "Call the bank today" | "Call the bank" | 2027-01-28 | none |
+| "Send the invoice monday" | "Send the invoice" | 2027-02-01 | none |
+| "Send the invoice on Monday" | "Send the invoice" | 2027-02-01 | none |
+| "Send the invoice next friday" | "Send the invoice" | 2027-02-05 | none |
+| "Dentist Friday" | "Dentist" | 2027-01-29 | none |
+| "Mum arrives 12 March" | "Mum arrives" | 2027-03-12 | none |
+| "Mum arrives on Sat, 1 May 2027" | "Mum arrives" | 2027-05-01 | none |
+| "Renew the lease 2027-05-01" | "Renew the lease" | 2027-05-01 | none |
+| "Dentist at 16:30" | "Dentist" | none | 16:30 |
+| "Dentist 3.30 pm" | "Dentist" | none | 15:30 |
+| "Dentist friday 9 am" | "Dentist" | 2027-01-29 | 09:00 |
+| "Dentist at 3pm on friday" | "Dentist" | 2027-01-29 | 15:00 |
+| "Dinner with Priya Friday 8pm" | "Dinner with Priya" | 2027-01-29 | 20:00 |
+| "Call Priya on Monday" | "Call Priya" | 2027-02-01 | none |
+| "Call Priya about the crash at 12:00 urgent" | "Call Priya about the crash urgent" | none | 12:00 |
+| "Watch Freaky Friday on 1 May" | "Watch Freaky Friday" | 2027-05-01 | none |
+| "Brunch on sun" | "Brunch" | 2027-01-31 | none |
+| "Read chapter 1 2:00" | "Read chapter 1" | none | 02:00 |
+| "Read Friday Night Lights" | "Read Friday Night Lights" | none | none |
+| "Plan May budget" | "Plan May budget" | none | none |
+| "Watch Freaky Friday" | "Watch Freaky Friday" | none | none |
+| "Buy a USA Today" | "Buy a USA Today" | none | none |
+| "Watch “Dinner on Friday”" | "Watch “Dinner on Friday”" | none | none |
+| "Send the draft by friday" | "Send the draft by friday" | none | none |
+| "Water the plants every monday" | "Water the plants every monday" | none | none |
+| "Write the plan for tomorrow" | "Write the plan for tomorrow" | none | none |
+| "Ask about this friday" | "Ask about this friday" | none | none |
+| "Book the hall thursday or friday" | "Book the hall thursday or friday" | none | none |
+| "Book the hall thursday friday" | "Book the hall thursday friday" | none | none |
+| "Party 5 pm - 7 pm" | "Party 5 pm - 7 pm" | none | none |
+| "Party from 5 pm to 7 pm" | "Party from 5 pm to 7 pm" | none | none |
+| "Plan tomorrow" | "Plan tomorrow" | none | none |
+| "Friday" | "Friday" | none | none |
+| "at 5 pm" | "at 5 pm" | none | none |
+| "Get some sun" | "Get some sun" | none | none |
+| "Pay the bill 31 Feb" | "Pay the bill 31 Feb" | none | none |
+| "Sort photos 2026-05-01" | "Sort photos 2026-05-01" | none | none |
+| "Renew passport March 2027" | "Renew passport March 2027" | none | none |
+| "Run 5.30" | "Run 5.30" | none | none |
+| "Ask who I am" | "Ask who I am" | none | none |
+| "Compare the logs at 9:00 and at 10:00 again" | "Compare the logs at 9:00 and at 10:00 again" | none | none |
+
+A name that looks like a day or a time, such as "Read John 3:16", is still taken. The field shows it, and a click puts it back.
 
 ## Times
 

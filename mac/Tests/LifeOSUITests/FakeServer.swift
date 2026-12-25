@@ -13,6 +13,7 @@ actor FakeServer {
     private(set) var cycle: DuoCycle?
     private(set) var trackers: [Tracker]
     private(set) var bits: [NeuroBit]
+    private(set) var people: [Person]
     private(set) var entries: [Day: DailyEntry]
     private(set) var values: [Day: [RecordID<Tracker>: TrackedValue]] = [:]
 
@@ -22,10 +23,10 @@ actor FakeServer {
     init(
         today: Day, alignment: Alignment = Alignment(aspirations: [], goals: [], projects: [], routines: []),
         actions: [Action] = [], cycle: DuoCycle? = nil, trackers: [Tracker] = [], bits: [NeuroBit] = [],
-        entries: [DailyEntry] = []
+        people: [Person] = [], entries: [DailyEntry] = []
     ) {
         (self.today, self.alignment, self.actions) = (today, alignment, actions)
-        (self.cycle, self.trackers, self.bits) = (cycle, trackers, bits)
+        (self.cycle, self.trackers, self.bits, self.people) = (cycle, trackers, bits, people)
         self.entries = Dictionary(uniqueKeysWithValues: entries.map { ($0.date, $0) })
     }
 
@@ -61,7 +62,7 @@ extension FakeServer: ScreenReader {
     func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
         await arrive(.life)
         return LifeData(
-            today: today, alignment: alignment, actions: actions, duoCycle: cycle, trackers: trackers)
+            today: today, alignment: alignment, actions: actions, duoCycle: cycle, trackers: trackers, people: people)
     }
     func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
         DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day), values: values[day] ?? [:])
@@ -69,7 +70,7 @@ extension FakeServer: ScreenReader {
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot { throw refusal }
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
     func knowledge() async throws(ServerRefusal) -> KnowledgeData {
-        KnowledgeData(neuroBits: bits, people: [], interactions: [])
+        KnowledgeData(neuroBits: bits, people: people, interactions: [])
     }
     func completedReviews(in cycle: DuoCycle) async throws(ServerRefusal) -> Set<Day> { [] }
 }
@@ -130,17 +131,40 @@ extension FakeServer: ActionRepository {
     }
     func planRoutines(today: Day) async throws(ServerRefusal) {}
     func create(_ action: Action) async throws(ServerRefusal) { actions.append(action) }
-    func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
+    func complete(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) {
+        try change(id) {
+            Action(id: id, title: $0.title, doDate: $0.doDate, priority: $0.priority, completedOn: day, time: $0.time, details: $0.details)
+        }
+    }
     func reopen(_ id: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
     func drop(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
     func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal) {
         await arrive(.rename)
         if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
-        try change(id) { Action(id: id, title: title, doDate: $0.doDate, priority: $0.priority, time: $0.time) }
+        try change(id) { Action(id: id, title: title, doDate: $0.doDate, priority: $0.priority, time: $0.time, details: $0.details) }
     }
     func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal) { throw refusal }
     func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) {
-        try change(action) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: time) }
+        try change(action) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: time, details: $0.details) }
+    }
+    func setPerson(_ person: RecordID<Person>?, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try describe(action) { $0.person = person }
+    }
+    func setNote(_ note: String, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try describe(action) { $0.note = note }
+    }
+    func wait(_ action: RecordID<Action>, since day: Day?) async throws(ServerRefusal) {
+        try describe(action) { $0.waitingSince = day }
+    }
+    func setDeadline(_ day: Day?, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try describe(action) { $0.deadline = day }
+    }
+    private func describe(_ id: RecordID<Action>, _ edit: (inout Action.Details) -> Void) throws(ServerRefusal) {
+        try change(id) {
+            var details = $0.details
+            edit(&details)
+            return Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: $0.time, details: details)
+        }
     }
     private func change(_ id: RecordID<Action>, _ edit: (Action) -> Action) throws(ServerRefusal) {
         guard let index = actions.firstIndex(where: { $0.id == id }) else { throw refusal }

@@ -3,8 +3,8 @@ use std::ops::RangeInclusive;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionError, ActionId, ActionInsert, ActionLink, ActionRepository, ActionUpdate,
-    DailyEntryRepository, FocusView, LinkTitles, NeuroBitId, Priority, ProjectId, RoutineError,
-    RoutineId, RoutineRepository, TimeOfDay, Title,
+    DailyEntryRepository, FocusView, LinkTitles, NeuroBitId, PersonId, Priority, ProjectId,
+    RoutineError, RoutineId, RoutineRepository, TimeOfDay, Title,
 };
 
 /// How many times a change reloads an Action that another request changed
@@ -30,6 +30,8 @@ pub enum FocusError {
     RoutineNotFound(RoutineId),
     #[error("no NeuroBit with id {}", uuid::Uuid::from(*.0))]
     NeuroBitNotFound(NeuroBitId),
+    #[error("no Person with id {}", uuid::Uuid::from(*.0))]
+    PersonNotFound(PersonId),
     #[error(transparent)]
     Action(#[from] ActionError),
     #[error(transparent)]
@@ -49,24 +51,18 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         }
     }
 
-    /// Idempotent on `id`. A retry with the same fields returns the stored
-    /// Action, whatever its state is now.
-    pub async fn create_action(
-        &self,
-        id: ActionId,
-        title: Title,
-        do_date: NaiveDate,
-        priority: Priority,
-        link: ActionLink,
-        neurobit: Option<NeuroBitId>,
-    ) -> Result<Action, FocusError> {
-        let mut action = Action::create(id, title, do_date, priority, link);
-        action.use_neurobit(neurobit);
+    /// Stores a new Action. Idempotent on its id: a retry with the same fields
+    /// returns the stored Action, whatever its state is now.
+    pub async fn create_action(&self, action: Action) -> Result<Action, FocusError> {
+        let id = action.id();
         match self.actions.insert(&action).await.map_err(storage)? {
             ActionInsert::Stored => return Ok(action),
-            ActionInsert::LinkMissing => return Err(link_missing(link)),
+            ActionInsert::LinkMissing => return Err(link_missing(action.link())),
             ActionInsert::NeuroBitMissing(bit) => return Err(FocusError::NeuroBitNotFound(bit)),
-            ActionInsert::RoutineDayTaken => return Err(FocusError::RoutineDayTaken(do_date)),
+            ActionInsert::PersonMissing(person) => return Err(FocusError::PersonNotFound(person)),
+            ActionInsert::RoutineDayTaken => {
+                return Err(FocusError::RoutineDayTaken(action.do_date()));
+            }
             ActionInsert::IdTaken => {}
         }
         let stored = self
@@ -103,6 +99,7 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             ActionInsert::Stored => Ok(action),
             ActionInsert::LinkMissing => Err(FocusError::RoutineNotFound(routine)),
             ActionInsert::NeuroBitMissing(bit) => Err(FocusError::NeuroBitNotFound(bit)),
+            ActionInsert::PersonMissing(person) => Err(FocusError::PersonNotFound(person)),
             ActionInsert::IdTaken | ActionInsert::RoutineDayTaken => self
                 .actions
                 .routine_action_on(routine, today)
@@ -133,6 +130,9 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
                 }
                 ActionInsert::NeuroBitMissing(bit) => {
                     return Err(FocusError::NeuroBitNotFound(bit));
+                }
+                ActionInsert::PersonMissing(person) => {
+                    return Err(FocusError::PersonNotFound(person));
                 }
                 ActionInsert::IdTaken => return Err(FocusError::AlreadyExists(action.id())),
             }
@@ -223,6 +223,57 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         .await
     }
 
+    /// Sets or clears the Person the Action is about, whatever its state.
+    pub async fn set_action_person(
+        &self,
+        id: ActionId,
+        person: Option<PersonId>,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.set_person(person);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Makes an open Action wait since a day, or ends its wait.
+    pub async fn set_action_waiting(
+        &self,
+        id: ActionId,
+        since: Option<NaiveDate>,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| match since {
+            Some(since) => action.wait(since),
+            None => {
+                action.stop_waiting();
+                Ok(())
+            }
+        })
+        .await
+    }
+
+    /// Sets or clears the deadline, whatever the state of the Action.
+    pub async fn set_action_deadline(
+        &self,
+        id: ActionId,
+        deadline: Option<NaiveDate>,
+    ) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.set_deadline(deadline);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Replaces the note, whatever the state of the Action.
+    pub async fn set_action_note(&self, id: ActionId, note: &str) -> Result<Action, FocusError> {
+        self.change(id, |action| {
+            action.set_note(note);
+            Ok(())
+        })
+        .await
+    }
+
     /// Sets or clears the time of day, on an open or a done Action.
     pub async fn set_action_time(
         &self,
@@ -271,6 +322,9 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
                 ActionUpdate::LinkMissing => return Err(link_missing(action.link())),
                 ActionUpdate::NeuroBitMissing(bit) => {
                     return Err(FocusError::NeuroBitNotFound(bit));
+                }
+                ActionUpdate::PersonMissing(person) => {
+                    return Err(FocusError::PersonNotFound(person));
                 }
                 ActionUpdate::RoutineDayTaken => {
                     return Err(FocusError::RoutineDayTaken(action.do_date()));
@@ -329,7 +383,10 @@ mod tests {
     use std::convert::Infallible;
     use std::sync::Mutex;
 
-    use domain::{ActionState, DailyEntry, DailyEntrySave, LifeAspirationId, Routine, WeekStart};
+    use domain::{
+        ActionDetails, ActionState, DailyEntry, DailyEntrySave, LifeAspirationId, Routine,
+        WeekStart,
+    };
 
     use super::*;
 
@@ -377,6 +434,7 @@ mod tests {
         ActionLink,
         Option<NeuroBitId>,
         Option<TimeOfDay>,
+        ActionDetails,
     ) {
         (
             a.title().clone(),
@@ -386,6 +444,7 @@ mod tests {
             a.link(),
             a.neurobit(),
             a.time(),
+            a.details().clone(),
         )
     }
 

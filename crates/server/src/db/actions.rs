@@ -3,9 +3,9 @@ use std::ops::RangeInclusive;
 
 use chrono::{NaiveDate, NaiveTime};
 use domain::{
-    Action, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState, ActionUpdate,
-    DailyEntry, DailyEntrySave, GoalId, LinkTitles, NeuroBitId, Priority, ProjectId, RoutineId,
-    TimeOfDay, Title, TopicId, WeekStart,
+    Action, ActionDetails, ActionId, ActionInsert, ActionLink, ActionRepository, ActionState,
+    ActionUpdate, DailyEntry, DailyEntrySave, GoalId, LinkTitles, NeuroBitId, PersonId, Priority,
+    ProjectId, RoutineId, TimeOfDay, Title, TopicId, WeekStart,
 };
 use sqlx::postgres::PgQueryResult;
 use sqlx::{PgConnection, PgExecutor, PgPool};
@@ -19,8 +19,9 @@ macro_rules! action_columns {
     () => {
         "a.id, a.title, a.do_date, a.priority, a.completed_on, a.project_id, a.routine_id, \
          a.do_time, ARRAY(SELECT l.topic_id FROM action_topics l WHERE l.action_id = a.id \
-         ORDER BY l.topic_id), a.dropped_on, \
-         ARRAY(SELECT p.day FROM action_passed_days p WHERE p.action_id = a.id), a.neurobit_id"
+         ORDER BY l.topic_id) AS topic_ids, a.dropped_on, \
+         ARRAY(SELECT p.day FROM action_passed_days p WHERE p.action_id = a.id) AS passed_days, \
+         a.neurobit_id, a.note, a.person_id, a.waiting_since, a.deadline"
     };
 }
 
@@ -35,6 +36,9 @@ const STAR_ON_DAY: &str = "daily_entry_stars_action_on_day";
 
 /// The foreign key from an Action to the NeuroBit it puts to use.
 const NEUROBIT: &str = "actions_neurobit";
+
+/// The foreign key from an Action to the Person it is about.
+const PERSON: &str = "actions_person";
 
 pub struct PgActions {
     pool: PgPool,
@@ -52,38 +56,34 @@ pub enum DbError {
     },
 }
 
-/// id, title, do_date, priority, completed_on, project_id, routine_id, do_time,
-/// topic ids, dropped_on, passed days, neurobit_id.
-type ActionRow = (
-    Uuid,
-    String,
-    NaiveDate,
-    String,
-    Option<NaiveDate>,
-    Option<Uuid>,
-    Option<Uuid>,
-    Option<NaiveTime>,
-    Vec<Uuid>,
-    Option<NaiveDate>,
-    Vec<NaiveDate>,
-    Option<Uuid>,
-);
-/// An `ActionRow` and the title of the Project or Routine it links to.
-type FocusRow = (
-    Uuid,
-    String,
-    NaiveDate,
-    String,
-    Option<NaiveDate>,
-    Option<Uuid>,
-    Option<Uuid>,
-    Option<NaiveTime>,
-    Vec<Uuid>,
-    Option<NaiveDate>,
-    Vec<NaiveDate>,
-    Option<Uuid>,
-    Option<String>,
-);
+/// One stored Action, as `action_columns!` reads it.
+#[derive(sqlx::FromRow)]
+struct ActionRow {
+    id: Uuid,
+    title: String,
+    do_date: NaiveDate,
+    priority: String,
+    completed_on: Option<NaiveDate>,
+    project_id: Option<Uuid>,
+    routine_id: Option<Uuid>,
+    do_time: Option<NaiveTime>,
+    topic_ids: Vec<Uuid>,
+    dropped_on: Option<NaiveDate>,
+    passed_days: Vec<NaiveDate>,
+    neurobit_id: Option<Uuid>,
+    note: String,
+    person_id: Option<Uuid>,
+    waiting_since: Option<NaiveDate>,
+    deadline: Option<NaiveDate>,
+}
+
+#[derive(sqlx::FromRow)]
+struct FocusRow {
+    #[sqlx(flatten)]
+    action: ActionRow,
+    /// The title of the Project or Routine it links to.
+    link_title: Option<String>,
+}
 
 impl PgActions {
     pub fn new(pool: PgPool) -> Self {
@@ -110,13 +110,14 @@ impl ActionRepository for PgActions {
     /// the Routine's day are checked, so a taken id wins over both.
     async fn insert(&self, action: &Action) -> Result<ActionInsert, DbError> {
         debug_assert!(action.topics().is_empty(), "a new Action has no Topics");
-        debug_assert!(action.time().is_none(), "a new Action has no time");
+        debug_assert!(action.note().is_empty(), "a new Action has no note");
         debug_assert!(action.state() == ActionState::Open, "a new Action is open");
         let (project, routine) = link_columns(action.link());
         let result = sqlx::query(
             "INSERT INTO actions \
-             (id, title, do_date, priority, project_id, routine_id, neurobit_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
+             (id, title, do_date, priority, project_id, routine_id, neurobit_id, person_id, \
+              do_time) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(action.id()))
         .bind(action.title().as_str())
@@ -125,6 +126,8 @@ impl ActionRepository for PgActions {
         .bind(project)
         .bind(routine)
         .bind(action.neurobit().map(Uuid::from))
+        .bind(action.person().map(Uuid::from))
+        .bind(action.time().map(TimeOfDay::time))
         .execute(&self.pool)
         .await;
         Ok(match written(result, action)? {
@@ -132,6 +135,7 @@ impl ActionRepository for PgActions {
             Written::Rows(_) => ActionInsert::IdTaken,
             Written::LinkMissing => ActionInsert::LinkMissing,
             Written::NeuroBitMissing(bit) => ActionInsert::NeuroBitMissing(bit),
+            Written::PersonMissing(person) => ActionInsert::PersonMissing(person),
             Written::RoutineDayTaken => ActionInsert::RoutineDayTaken,
         })
     }
@@ -196,11 +200,12 @@ impl ActionRepository for PgActions {
         let rows: Vec<FocusRow> = sqlx::query_as(concat!(
             "SELECT ",
             action_columns!(),
-            ", COALESCE(p.title, r.title) \
+            ", COALESCE(p.title, r.title) AS link_title \
              FROM actions a \
              LEFT JOIN projects p ON p.id = a.project_id \
              LEFT JOIN routines r ON r.id = a.routine_id \
-             WHERE (a.completed_on IS NULL AND a.dropped_on IS NULL AND a.do_date <= $1) \
+             WHERE (a.completed_on IS NULL AND a.dropped_on IS NULL \
+             AND (a.do_date <= $1 OR a.waiting_since IS NOT NULL)) \
              OR a.completed_on = $1"
         ))
         .bind(today)
@@ -208,36 +213,9 @@ impl ActionRepository for PgActions {
         .await?;
         let mut actions = Vec::with_capacity(rows.len());
         let mut link_titles = LinkTitles::new();
-        for (
-            id,
-            title,
-            do_date,
-            priority,
-            completed_on,
-            project,
-            routine,
-            time,
-            topics,
-            dropped_on,
-            passed_days,
-            neurobit,
-            link_title,
-        ) in rows
-        {
-            let action = parse_row((
-                id,
-                title,
-                do_date,
-                priority,
-                completed_on,
-                project,
-                routine,
-                time,
-                topics,
-                dropped_on,
-                passed_days,
-                neurobit,
-            ))?;
+        for FocusRow { action, link_title } in rows {
+            let id = action.id;
+            let action = parse_row(action)?;
             if let Some(link_title) = link_title {
                 let link_title = Title::parse(&link_title).map_err(|e| DbError::BadRow {
                     id,
@@ -540,11 +518,11 @@ async fn update_row(
     let result = sqlx::query(
         "UPDATE actions SET title = $2, do_date = $3, priority = $4, completed_on = $5, \
          project_id = $6, routine_id = $7, do_time = $8, dropped_on = $9, \
-         neurobit_id = $10 \
+         neurobit_id = $10, note = $11, person_id = $12, waiting_since = $13, deadline = $14 \
          WHERE id = $1 \
          AND (title, do_date, priority, completed_on, project_id, routine_id, do_time, \
-         dropped_on, neurobit_id) \
-         IS NOT DISTINCT FROM ($11, $12, $13, $14, $15, $16, $17, $18, $19)",
+         dropped_on, neurobit_id, note, person_id, waiting_since, deadline) \
+         IS NOT DISTINCT FROM ($15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)",
     )
     .bind(Uuid::from(action.id()))
     .bind(action.title().as_str())
@@ -556,6 +534,10 @@ async fn update_row(
     .bind(action.time().map(TimeOfDay::time))
     .bind(dropped_on(action.state()))
     .bind(action.neurobit().map(Uuid::from))
+    .bind(action.note())
+    .bind(action.person().map(Uuid::from))
+    .bind(action.details().waiting_since)
+    .bind(action.deadline())
     .bind(loaded.title().as_str())
     .bind(loaded.do_date())
     .bind(priority_column(loaded.priority()))
@@ -565,6 +547,10 @@ async fn update_row(
     .bind(loaded.time().map(TimeOfDay::time))
     .bind(dropped_on(loaded.state()))
     .bind(loaded.neurobit().map(Uuid::from))
+    .bind(loaded.note())
+    .bind(loaded.person().map(Uuid::from))
+    .bind(loaded.details().waiting_since)
+    .bind(loaded.deadline())
     .execute(executor)
     .await;
     Ok(match written(result, action)? {
@@ -572,6 +558,7 @@ async fn update_row(
         Written::Rows(_) => ActionUpdate::Stale,
         Written::LinkMissing => ActionUpdate::LinkMissing,
         Written::NeuroBitMissing(bit) => ActionUpdate::NeuroBitMissing(bit),
+        Written::PersonMissing(person) => ActionUpdate::PersonMissing(person),
         Written::RoutineDayTaken => ActionUpdate::RoutineDayTaken,
     })
 }
@@ -583,6 +570,8 @@ enum Written {
     LinkMissing,
     /// The NeuroBit the Action puts to use is not stored.
     NeuroBitMissing(NeuroBitId),
+    /// The Person the Action is about is not stored.
+    PersonMissing(PersonId),
     /// The Routine already has another Action on the Do Date. The id is
     /// never the clash: an INSERT skips a taken id and an UPDATE keeps it.
     RoutineDayTaken,
@@ -597,11 +586,12 @@ fn written(
         Err(sqlx::Error::Database(e)) => e,
         Err(e) => return Err(e.into()),
     };
-    match (error.constraint(), action.neurobit()) {
+    match (error.constraint(), action.neurobit(), action.person()) {
         // A star still names the Action on the day it is leaving, so the
         // daily entry changed since it was loaded: the write is stale.
-        (Some(STAR_ON_DAY), _) => Ok(Written::Rows(0)),
-        (Some(NEUROBIT), Some(bit)) => Ok(Written::NeuroBitMissing(bit)),
+        (Some(STAR_ON_DAY), _, _) => Ok(Written::Rows(0)),
+        (Some(NEUROBIT), Some(bit), _) => Ok(Written::NeuroBitMissing(bit)),
+        (Some(PERSON), _, Some(person)) => Ok(Written::PersonMissing(person)),
         _ if error.is_foreign_key_violation() => Ok(Written::LinkMissing),
         _ if error.is_unique_violation() => Ok(Written::RoutineDayTaken),
         _ => Err(sqlx::Error::Database(error).into()),
@@ -610,54 +600,47 @@ fn written(
 
 /// The one place a stored row becomes an `Action`. A row the domain rejects
 /// is an error for the request, not a panic.
-fn parse_row(
-    (
-        id,
-        title,
-        do_date,
-        priority,
-        completed_on,
-        project,
-        routine,
-        time,
-        topics,
-        dropped_on,
-        passed_days,
-        neurobit,
-    ): ActionRow,
-) -> Result<Action, DbError> {
+fn parse_row(row: ActionRow) -> Result<Action, DbError> {
+    let id = row.id;
     let bad = |field, reason: String| DbError::BadRow { id, field, reason };
-    let title = Title::parse(&title).map_err(|e| bad("title", e.to_string()))?;
-    let priority =
-        parse_priority(&priority).ok_or_else(|| bad("priority", format!("{priority:?}")))?;
-    let state = match (completed_on, dropped_on) {
+    let title = Title::parse(&row.title).map_err(|e| bad("title", e.to_string()))?;
+    let priority = parse_priority(&row.priority)
+        .ok_or_else(|| bad("priority", format!("{:?}", row.priority)))?;
+    let state = match (row.completed_on, row.dropped_on) {
         (None, None) => ActionState::Open,
         (Some(completed_on), None) => ActionState::Done { completed_on },
         (None, Some(dropped_on)) => ActionState::Dropped { dropped_on },
         (Some(_), Some(_)) => return Err(bad("state", "both done and dropped".into())),
     };
-    let link = match (project, routine) {
+    let link = match (row.project_id, row.routine_id) {
         (None, None) => ActionLink::None,
         (Some(project), None) => ActionLink::Project(ProjectId::from(project)),
         (None, Some(routine)) => ActionLink::Routine(RoutineId::from(routine)),
         (Some(_), Some(_)) => return Err(bad("link", "both a Project and a Routine".into())),
     };
-    let topics = topic_set(topics).map_err(|reason| bad("topics", reason))?;
-    let time = time
+    let topics = topic_set(row.topic_ids).map_err(|reason| bad("topics", reason))?;
+    let time = row
+        .do_time
         .map(TimeOfDay::try_from)
         .transpose()
         .map_err(|e| bad("do_time", e.to_string()))?;
     Ok(Action::restore(
         id.into(),
         title,
-        do_date,
+        row.do_date,
         priority,
         state,
         link,
-        neurobit.map(NeuroBitId::from),
+        row.neurobit_id.map(NeuroBitId::from),
         topics,
         time,
-        BTreeSet::from_iter(passed_days),
+        BTreeSet::from_iter(row.passed_days),
+        ActionDetails {
+            note: row.note,
+            person: row.person_id.map(PersonId::from),
+            waiting_since: row.waiting_since,
+            deadline: row.deadline,
+        },
     ))
 }
 

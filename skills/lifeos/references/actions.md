@@ -13,17 +13,22 @@ Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for a
 | `lifeos action rename <id> '<title>'` | Changes its title |
 | `lifeos action priority <id> <priority>` | Changes its priority |
 | `lifeos action time <id> <time>` | Sets its time of day, such as `15:30`, `3pm`, or `'3:30 pm'`. `--no-time` in place of the time clears it |
+| `lifeos action deadline <id> <date>` | Sets the last day on which doing it still counts. `--no-deadline` in place of the date clears it |
+| `lifeos action note <id> '<text>'` | Writes its note, over any number of lines. `--file <path>` in place of the text reads a file, or stdin with `-`. `--append` adds a paragraph to what is there. `''` clears it |
 | `lifeos action link <id> --project <id>` | Links it to a Project. `--no-project` unlinks it. Either takes it away from its Routine |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use. `--no-neurobit` in place of the id clears it |
+| `lifeos action person <id> <person-id>` | Sets the Person it is about, from `lifeos person list`. `--no-person` in place of the id clears it |
+| `lifeos action wait <id>` | Says that it waits for someone else since today, or since `--since <date>`. It leaves the Backlog and the day for `waiting` |
+| `lifeos action resume <id>` | Says that it waits for no one, so that it is the user's to do again |
 | `lifeos routine add-today <routine-id>` | Puts an Active Routine on today's list. `--priority <p>` sets the priority. A repeat adds nothing |
 
-`action add` takes `--do <date>`, `--priority <p>` (default `p2`), `--time <time>`, `--project <id>`, `--neurobit <id>`, and `--topic <id>`, which can be repeated.
+`action add` takes `--do <date>`, `--priority <p>` (default `p2`), `--time <time>`, `--deadline <date>`, `--note '<text>'` or `--note-file <path>`, `--project <id>`, `--neurobit <id>`, `--person <id>`, and `--topic <id>`, which can be repeated.
 
 A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `reminder`.
 
 ## Answers
 
-`today` prints this. `completed_today` has the same items, with a `null` `timing` and no `starred`.
+`today` prints this. `waiting` has the same items, with a `null` `timing` and the day in `waiting_since`, whatever their `do_date`. `completed_today` has them with a `null` `timing` and no `starred`.
 
 ```json
 {
@@ -36,6 +41,9 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
       "state": "open",
       "do_date": "2027-01-11",
       "time": "15:30",
+      "deadline": "2027-01-15",
+      "note": "- Ask Ana for the logs",
+      "waiting_since": null,
       "priority": "p1",
       "completed_on": null,
       "dropped_on": null,
@@ -44,19 +52,25 @@ A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `remind
       "project": { "id": "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", "title": "Open Fieldnote to customers" },
       "routine": null,
       "neurobit_id": null,
+      "person": { "id": "0198b1c2-2222-7a10-9c44-5a1f0e6b2d71", "title": "Ana Silva" },
       "topic_ids": []
     }
   ],
+  "waiting": [],
   "completed_today": []
 }
 ```
 
-- `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, and `topics` with their titles, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
-- Every change prints the changed `action`, with `project_id`, `routine_id`, `neurobit_id`, and `topic_ids`.
+- `action list` prints `from`, `to`, and `actions` by Do Date. Each has `project`, `routine`, `neurobit`, `person`, and `topics` with their titles, and no `timing`. To answer about some days, such as next week, use `--days-only`. One done or dropped on those days is listed too, whatever its `do_date`.
+- Every change prints the changed `action`, with `project_id`, `routine_id`, `neurobit_id`, `person_id`, and `topic_ids`.
 - `projects` prints `projects`, each with `id` and `title`.
 
 ## Rules
 
-- `action add` with `--time` or `--topic` can add the Action and then fail. The error then says that the Action was added. Correct the command and run it again with `--id <action_id>`.
+- `action add` with `--time`, `--deadline`, `--note`, or `--topic` can add the Action and then fail. The error then says that the Action was added. Correct the command and run it again with `--id <action_id>`.
+- Put details in the `note` and keep the title short. A plain `action note` replaces the note, so use `--append` to add to one.
+- The `do_date` is when the user plans to do it, and the `deadline` is when it is too late. For "due Friday" or "by Friday", set the deadline, and ask or choose the Do Date by itself. Tell the user when an open Action has a `deadline` that is near, or a `do_date` after it.
+- When the user has done their part and someone else has to answer, use `action wait`, not a move to another day. Set the Person too, because that says on whom it waits.
+- When an Action is about a Person, link them with `--person`. Completing it logs no interaction. If the user did talk to them, offer to add one with `lifeos interaction add`.
 - For an Action that is not on `today`, find its id with `action list`.
 - An open Action of a day that has passed is in the Backlog. Move it to today when the user wants to do it now.

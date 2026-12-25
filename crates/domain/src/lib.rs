@@ -26,7 +26,7 @@ mod weekdays;
 mod weekly_review;
 mod year;
 
-pub use action::{Action, ActionError, ActionLink, ActionState, Priority};
+pub use action::{Action, ActionDetails, ActionError, ActionLink, ActionState, Priority};
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
 pub use annual_review::{
     AnnualReflection, AnnualReview, AnnualReviewError, ReflectionText, ReflectionTextError,

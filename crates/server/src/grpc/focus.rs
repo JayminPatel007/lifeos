@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
+use chrono::NaiveDate;
 use domain::{
-    ActionId, ActionLink, ActionState, NeuroBitId, Priority, ProjectId, RoutineId, TimeOfDay,
-    Timing, Title,
+    Action, ActionId, ActionLink, ActionState, NeuroBitId, PersonId, Priority, ProjectId,
+    RoutineId, TimeOfDay, Timing, Title,
 };
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::focus_service_server::FocusService;
@@ -43,11 +44,13 @@ impl FocusService for Focus {
         let priority = parse_priority(req.priority)?;
         let link = parse_link(req.project_id.as_deref())?;
         let neurobit = parse_neurobit(req.neurobit_id.as_deref())?;
-        let action = self
-            .zone
-            .create_action(id, title, do_date, priority, link, neurobit)
-            .await
-            .map_err(status)?;
+        let person = parse_person(req.person_id.as_deref())?;
+        let time = parse_time(req.time.as_deref())?;
+        let mut action = Action::create(id, title, do_date, priority, link);
+        action.set_time(time);
+        action.use_neurobit(neurobit);
+        action.set_person(person);
+        let action = self.zone.create_action(action).await.map_err(status)?;
         Ok(Response::new(pb::CreateActionResponse {
             action: Some(to_proto(&action)),
         }))
@@ -82,6 +85,7 @@ impl FocusService for Focus {
                     timing: timing_to_proto(*timing).into(),
                 })
                 .collect(),
+            waiting: view.waiting.iter().map(to_proto).collect(),
             completed_today: view.completed_today.iter().map(to_proto).collect(),
             project_titles,
             routine_titles,
@@ -170,14 +174,76 @@ impl FocusService for Focus {
     ) -> Result<Response<pb::SetActionTimeResponse>, Status> {
         let req = request.into_inner();
         let id = parse_id(&req.id)?;
-        let time = req
-            .time
-            .as_deref()
-            .map(TimeOfDay::parse)
-            .transpose()
-            .map_err(|e| invalid("time", e))?;
+        let time = parse_time(req.time.as_deref())?;
         let action = self.zone.set_action_time(id, time).await.map_err(status)?;
         Ok(Response::new(pb::SetActionTimeResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_person(
+        &self,
+        request: Request<pb::SetActionPersonRequest>,
+    ) -> Result<Response<pb::SetActionPersonResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let person = parse_person(req.person_id.as_deref())?;
+        let action = self
+            .zone
+            .set_action_person(id, person)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionPersonResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_waiting(
+        &self,
+        request: Request<pb::SetActionWaitingRequest>,
+    ) -> Result<Response<pb::SetActionWaitingResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let since = parse_optional_date("since", req.since.as_deref())?;
+        let action = self
+            .zone
+            .set_action_waiting(id, since)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionWaitingResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_deadline(
+        &self,
+        request: Request<pb::SetActionDeadlineRequest>,
+    ) -> Result<Response<pb::SetActionDeadlineResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let deadline = parse_optional_date("deadline", req.deadline.as_deref())?;
+        let action = self
+            .zone
+            .set_action_deadline(id, deadline)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionDeadlineResponse {
+            action: Some(to_proto(&action)),
+        }))
+    }
+
+    async fn set_action_note(
+        &self,
+        request: Request<pb::SetActionNoteRequest>,
+    ) -> Result<Response<pb::SetActionNoteResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_id(&req.id)?;
+        let action = self
+            .zone
+            .set_action_note(id, &req.note)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetActionNoteResponse {
             action: Some(to_proto(&action)),
         }))
     }
@@ -287,6 +353,7 @@ fn status(e: FocusError) -> Status {
         FocusError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
         FocusError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         FocusError::NeuroBitNotFound(_) => Status::not_found(format!("neurobit_id: {e}")),
+        FocusError::PersonNotFound(_) => Status::not_found(format!("person_id: {e}")),
         FocusError::Action(_) | FocusError::Routine(_) | FocusError::RoutineDayTaken(_) => {
             Status::failed_precondition(e.to_string())
         }
@@ -310,6 +377,24 @@ fn parse_link(project_id: Option<&str>) -> Result<ActionLink, Status> {
 
 fn parse_neurobit(raw: Option<&str>) -> Result<Option<NeuroBitId>, Status> {
     raw.map(|raw| parse_uuid("neurobit_id", raw).map(NeuroBitId::from))
+        .transpose()
+}
+
+fn parse_time(raw: Option<&str>) -> Result<Option<TimeOfDay>, Status> {
+    raw.map(TimeOfDay::parse)
+        .transpose()
+        .map_err(|e| invalid("time", e))
+}
+
+fn parse_optional_date(
+    field: &'static str,
+    raw: Option<&str>,
+) -> Result<Option<NaiveDate>, Status> {
+    raw.map(|raw| parse_date(field, raw)).transpose()
+}
+
+fn parse_person(raw: Option<&str>) -> Result<Option<PersonId>, Status> {
+    raw.map(|raw| parse_uuid("person_id", raw).map(PersonId::from))
         .transpose()
 }
 
@@ -350,7 +435,7 @@ fn timing_to_proto(timing: Timing) -> pb::Timing {
     }
 }
 
-pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
+pub(super) fn to_proto(action: &Action) -> pb::Action {
     pb::Action {
         id: Uuid::from(action.id()).to_string(),
         title: action.title().as_str().to_owned(),
@@ -374,6 +459,10 @@ pub(super) fn to_proto(action: &domain::Action) -> pb::Action {
         },
         neurobit_id: action.neurobit().map(|bit| Uuid::from(bit).to_string()),
         topic_ids: topic_ids(action.topics()),
+        note: action.note().to_owned(),
+        person_id: action.person().map(|person| Uuid::from(person).to_string()),
+        waiting_since: action.waiting_since().map(format_date),
+        deadline: action.deadline().map(format_date),
         time: action.time().map(|t| t.to_string()),
         passed_days: action
             .passed_days()

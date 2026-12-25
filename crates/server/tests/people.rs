@@ -678,7 +678,7 @@ async fn list_topics_counts_linked_goals_actions_neurobits_and_people() {
                 do_date: TODAY.into(),
                 priority: Priority::P2.into(),
                 project_id: None,
-                neurobit_id: None,
+                ..CreateActionRequest::default()
             })
             .await
             .expect("CreateAction succeeds");

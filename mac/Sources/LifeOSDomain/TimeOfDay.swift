@@ -23,6 +23,8 @@ public struct TimeOfDay: Comparable, Hashable, Sendable {
         self.init(hour: hour, minute: match.2.flatMap { Int($0) } ?? 0)
     }
 
+    public var hour: Int { minutes / 60 }
+    public var minute: Int { minutes % 60 }
     /// "15:30"
     public var text: String { "\(minutes < 600 ? "0" : "")\(minutes / 60):\(paddedMinute)" }
     /// "3:30 pm"

@@ -72,6 +72,8 @@ pub struct TodayView {
     pub date: NaiveDate,
     /// In Focus Zone order.
     pub open: Vec<FocusItem>,
+    /// What waits for someone else, whatever its Do Date, the longest wait first.
+    pub waiting: Vec<FocusItem>,
     pub completed_today: Vec<FocusItem>,
 }
 
@@ -80,13 +82,15 @@ pub struct TodayView {
 pub struct FocusItem {
     #[serde(flatten)]
     pub action: ActionView,
-    /// Absent for a done Action, which is in neither.
+    /// Absent for one that waits or is done, which is in neither.
     pub timing: Option<Timing>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starred: Option<bool>,
     pub project: Option<Titled>,
     pub routine: Option<Titled>,
     pub neurobit_id: Option<String>,
+    /// The title is the Person's name.
+    pub person: Option<Titled>,
     pub topic_ids: Vec<String>,
 }
 
@@ -113,8 +117,13 @@ pub enum Change {
     Renamed,
     Prioritized,
     Timed,
+    Noted,
     Linked,
     NeuroBitSet,
+    DeadlineSet,
+    PersonSet,
+    Waits,
+    Resumed,
     TopicsSet,
     PutOnToday,
 }
@@ -127,6 +136,7 @@ pub struct ChangedAction {
     pub project_id: Option<String>,
     pub routine_id: Option<String>,
     pub neurobit_id: Option<String>,
+    pub person_id: Option<String>,
     pub topic_ids: Vec<String>,
 }
 
@@ -138,7 +148,13 @@ pub struct ActionView {
     pub state: State,
     pub do_date: String,
     pub time: Option<String>,
+    /// The last day on which doing it still counts.
+    pub deadline: Option<String>,
     pub priority: &'static str,
+    /// Over any number of lines, or `""`.
+    pub note: String,
+    /// The day an open Action began to wait for someone else.
+    pub waiting_since: Option<String>,
     pub completed_on: Option<String>,
     pub dropped_on: Option<String>,
 }
@@ -166,15 +182,18 @@ pub struct Titled {
 }
 
 impl TodayView {
-    /// `starred` holds the ids of the open success Actions.
+    /// `starred` holds the ids of the open success Actions, and `people` every
+    /// Person's name.
     pub fn new(
         date: NaiveDate,
         focus: pb::ListFocusResponse,
         starred: &[String],
+        people: HashMap<String, String>,
     ) -> Result<Self, Error> {
         let titles = LinkTitles {
             projects: focus.project_titles,
             routines: focus.routine_titles,
+            people,
         };
         Ok(TodayView {
             date,
@@ -196,6 +215,14 @@ impl TodayView {
                         .ok_or_else(|| Error::unreadable("an item without its Action"))?;
                     let starred = starred.contains(&action.id);
                     FocusItem::new(action, Some(timing), Some(starred), &titles)
+                })
+                .collect::<Result<_, _>>()?,
+            waiting: focus
+                .waiting
+                .into_iter()
+                .map(|action| {
+                    let starred = starred.contains(&action.id);
+                    FocusItem::new(action, None, Some(starred), &titles)
                 })
                 .collect::<Result<_, _>>()?,
             completed_today: focus
@@ -229,6 +256,7 @@ impl ChangedView {
                 project_id: action.project_id.clone(),
                 routine_id: action.routine_id.clone(),
                 neurobit_id: action.neurobit_id.clone(),
+                person_id: action.person_id.clone(),
                 topic_ids: action.topic_ids.clone(),
                 action: ActionView::new(action)?,
             },
@@ -239,6 +267,7 @@ impl ChangedView {
 struct LinkTitles {
     projects: HashMap<String, String>,
     routines: HashMap<String, String>,
+    people: HashMap<String, String>,
 }
 
 impl FocusItem {
@@ -252,6 +281,7 @@ impl FocusItem {
             project: linked(action.project_id.as_ref(), &titles.projects)?,
             routine: linked(action.routine_id.as_ref(), &titles.routines)?,
             neurobit_id: action.neurobit_id.clone(),
+            person: linked(action.person_id.as_ref(), &titles.people)?,
             topic_ids: action.topic_ids.clone(),
             action: ActionView::new(action)?,
             timing,
@@ -275,6 +305,9 @@ impl ActionView {
             title: action.title,
             do_date: action.do_date,
             time: action.time,
+            deadline: action.deadline,
+            note: action.note,
+            waiting_since: action.waiting_since,
             completed_on: action.completed_on,
             dropped_on: action.dropped_on,
         })

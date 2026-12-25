@@ -3,7 +3,7 @@ use std::fmt::Write;
 
 use chrono::{Datelike, Days, NaiveDate};
 use clap::{Args, Subcommand};
-use domain::{ActionId, NeuroBitId, Priority, ProjectId, TimeOfDay, Title, TopicId};
+use domain::{ActionId, NeuroBitId, PersonId, Priority, ProjectId, TimeOfDay, Title, TopicId};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
@@ -12,6 +12,8 @@ use crate::alignment;
 use crate::args::parse_id;
 use crate::date::{Day, parse_coming_day, parse_date, parse_day, parse_past_day};
 use crate::error::Error;
+use crate::long_text::{LongText, TextOrFile, long_text_args};
+use crate::person;
 use crate::priority;
 use crate::project;
 use crate::server::Server;
@@ -115,6 +117,17 @@ pub enum ActionCommand {
         #[arg(long)]
         no_time: bool,
     },
+    /// Write or clear the note of an Action
+    Note {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        #[command(flatten)]
+        note: TextOrFile,
+        /// Add the text as a paragraph after what is there
+        #[arg(long)]
+        append: bool,
+    },
     /// Link an Action to a Project, or to none
     ///
     /// Either replaces the link of an Action that belongs to a Routine.
@@ -146,6 +159,54 @@ pub enum ActionCommand {
         #[arg(long)]
         no_neurobit: bool,
     },
+    /// Set or clear the last day on which doing an Action still counts
+    ///
+    /// The Do Date, which `move` changes, is the day you plan to do it.
+    Deadline {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// today, tomorrow, a weekday such as friday, +2d, or YYYY-MM-DD
+        #[arg(value_parser = parse_coming_day)]
+        #[arg(
+            required_unless_present = "no_deadline",
+            conflicts_with = "no_deadline"
+        )]
+        deadline: Option<Day>,
+        /// Clear it
+        #[arg(long)]
+        no_deadline: bool,
+    },
+    /// Set or clear the Person that an Action is about
+    Person {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// An id from `lifeos person list`
+        #[arg(value_parser = parse_id::<PersonId>)]
+        #[arg(required_unless_present = "no_person", conflicts_with = "no_person")]
+        person: Option<PersonId>,
+        /// Clear it
+        #[arg(long)]
+        no_person: bool,
+    },
+    /// Say that an open Action waits for someone else
+    ///
+    /// It leaves the Backlog and the day's list for the list of what waits.
+    Wait {
+        /// An id from `lifeos today`
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+        /// The day it began to wait: today, yesterday, or an earlier YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
+        since: Day,
+    },
+    /// Say that an Action waits for no one, so that it is yours to do again
+    Resume {
+        /// The id of the Action
+        #[arg(value_parser = parse_id::<ActionId>)]
+        id: ActionId,
+    },
     /// Change the Topics that an Action links to
     Topics {
         /// The id of the Action
@@ -173,12 +234,20 @@ pub struct NewAction {
     /// The time of day it is for, such as 15:30, 3pm, or '3:30 pm'
     #[arg(long, value_name = "TIME", value_parser = parse_time)]
     time: Option<TimeOfDay>,
+    #[command(flatten)]
+    note: NoteText,
     /// The Project it belongs to, with an id from `lifeos projects`
     #[arg(long, value_name = "ID", value_parser = parse_id::<ProjectId>)]
     project: Option<ProjectId>,
     /// The NeuroBit it puts to use
     #[arg(long, value_name = "ID", value_parser = parse_id::<NeuroBitId>)]
     neurobit: Option<NeuroBitId>,
+    /// The last day on which doing it still counts, written as for `--do`
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
+    deadline: Option<Day>,
+    /// The Person it is about, with an id from `lifeos person list`
+    #[arg(long, value_name = "ID", value_parser = parse_id::<PersonId>)]
+    person: Option<PersonId>,
     /// A Topic it links to. Repeat it for more, up to 5
     #[arg(long = "topic", value_name = "ID", value_parser = parse_id::<TopicId>)]
     topics: Vec<TopicId>,
@@ -186,6 +255,8 @@ pub struct NewAction {
     #[arg(long, value_name = "UUID", value_parser = parse_id::<ActionId>)]
     id: Option<ActionId>,
 }
+
+long_text_args!(NoteText, note, note_file);
 
 impl ActionCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
@@ -253,6 +324,15 @@ impl ActionCommand {
             ActionCommand::Time { id, time, .. } => {
                 changed(Change::Timed, set_time(server, id, time).await?)
             }
+            ActionCommand::Note { id, note, append } => {
+                let note = note.read()?;
+                let stored = match append {
+                    true => find(server, id, today).await?.note,
+                    false => String::new(),
+                };
+                let note = LongText::over(note, &stored, append);
+                changed(Change::Noted, set_note(server, id, note).await?)
+            }
             ActionCommand::Link { id, project, .. } => {
                 let reply = server.call(focus.link_action(pb::LinkActionRequest {
                     id: Uuid::from(id).to_string(),
@@ -266,6 +346,27 @@ impl ActionCommand {
                     neurobit_id: neurobit.map(|id| Uuid::from(id).to_string()),
                 }));
                 changed(Change::NeuroBitSet, reply.await?.action)
+            }
+            ActionCommand::Deadline { id, deadline, .. } => {
+                let deadline = deadline.map(|day| day.date(today));
+                changed(
+                    Change::DeadlineSet,
+                    set_deadline(server, id, deadline).await?,
+                )
+            }
+            ActionCommand::Person { id, person, .. } => {
+                let reply = server.call(focus.set_action_person(pb::SetActionPersonRequest {
+                    id: Uuid::from(id).to_string(),
+                    person_id: person.map(|id| Uuid::from(id).to_string()),
+                }));
+                changed(Change::PersonSet, reply.await?.action)
+            }
+            ActionCommand::Wait { id, since } => {
+                let since = Some(since.date(today));
+                changed(Change::Waits, set_waiting(server, id, since).await?)
+            }
+            ActionCommand::Resume { id } => {
+                changed(Change::Resumed, set_waiting(server, id, None).await?)
             }
             ActionCommand::Topics { id, topics } => {
                 let topic_ids = match topics.flags.whole_set() {
@@ -283,8 +384,9 @@ impl ActionCommand {
 }
 
 impl NewAction {
-    /// The create takes no time and no Topics, so each needs a call after it.
+    /// The create takes no deadline, no note, and no Topics, so each needs a call after it.
     async fn add(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
+        let note = self.note.read()?.unwrap_or_default();
         let id = self.id.unwrap_or_else(ActionId::new);
         let request = pb::CreateActionRequest {
             id: Uuid::from(id).to_string(),
@@ -293,14 +395,29 @@ impl NewAction {
             priority: priority::to_proto(self.priority).into(),
             project_id: self.project.map(|id| Uuid::from(id).to_string()),
             neurobit_id: self.neurobit.map(|id| Uuid::from(id).to_string()),
+            person_id: self.person.map(|id| Uuid::from(id).to_string()),
+            time: self.time.map(|time| time.to_string()),
         };
         let mut action = server
             .call(server.focus().create_action(request))
             .await
             .map_err(|e| e.of_create("Action", id))?
             .action;
-        if self.time.is_some() {
+        // A run that finishes an earlier one can bring another time.
+        let time = self.time.map(|time| time.to_string());
+        if time.is_some() && action.as_ref().is_some_and(|stored| stored.time != time) {
             action = set_time(server, id, self.time)
+                .await
+                .map_err(|e| e.after_add(id))?;
+        }
+        if self.deadline.is_some() {
+            let deadline = self.deadline.map(|day| day.date(today));
+            action = set_deadline(server, id, deadline)
+                .await
+                .map_err(|e| e.after_add(id))?;
+        }
+        if !note.trim().is_empty() {
+            action = set_note(server, id, note)
                 .await
                 .map_err(|e| e.after_add(id))?;
         }
@@ -323,6 +440,49 @@ async fn set_time(
         time: time.map(|time| time.to_string()),
     };
     let reply = server.call(server.focus().set_action_time(request)).await?;
+    Ok(reply.action)
+}
+
+async fn set_deadline(
+    server: &Server,
+    id: ActionId,
+    deadline: Option<NaiveDate>,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionDeadlineRequest {
+        id: Uuid::from(id).to_string(),
+        deadline: deadline.map(|day| day.to_string()),
+    };
+    let reply = server
+        .call(server.focus().set_action_deadline(request))
+        .await?;
+    Ok(reply.action)
+}
+
+async fn set_waiting(
+    server: &Server,
+    id: ActionId,
+    since: Option<NaiveDate>,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionWaitingRequest {
+        id: Uuid::from(id).to_string(),
+        since: since.map(|day| day.to_string()),
+    };
+    let reply = server
+        .call(server.focus().set_action_waiting(request))
+        .await?;
+    Ok(reply.action)
+}
+
+async fn set_note(
+    server: &Server,
+    id: ActionId,
+    note: String,
+) -> Result<Option<pb::Action>, Error> {
+    let request = pb::SetActionNoteRequest {
+        id: Uuid::from(id).to_string(),
+        note,
+    };
+    let reply = server.call(server.focus().set_action_note(request)).await?;
     Ok(reply.action)
 }
 
@@ -397,11 +557,12 @@ fn is_open(action: &pb::Action) -> bool {
 async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
     let (mut alignment, mut neurobits, mut topics) =
         (server.alignment(), server.knowledge(), server.knowledge());
-    let (actions, alignment, neurobits, topics) = tokio::try_join!(
+    let (actions, alignment, neurobits, topics, people) = tokio::try_join!(
         server.list_actions(filter.from, filter.to),
         server.call(alignment.list_alignment(pb::ListAlignmentRequest {})),
         server.call(neurobits.list_neuro_bit_summaries(pb::ListNeuroBitSummariesRequest {})),
         server.call(topics.list_topics(pb::ListTopicsRequest {})),
+        person::names(server),
     )?;
     if let Some(id) = filter.project {
         alignment::find(
@@ -425,6 +586,7 @@ async fn list(server: &Server, filter: Filter) -> Result<Answer, Error> {
             .filter_map(|summary| summary.topic)
             .map(|topic| (topic.id, topic.title))
             .collect(),
+        people,
     };
     let mut listed = Vec::new();
     for action in actions.actions {
@@ -450,6 +612,7 @@ struct Titles {
     routines: HashMap<String, String>,
     neurobits: HashMap<String, String>,
     topics: HashMap<String, String>,
+    people: HashMap<String, String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -474,6 +637,8 @@ struct ListedAction {
     project: Option<Titled>,
     routine: Option<Titled>,
     neurobit: Option<Titled>,
+    /// The title is the Person's name.
+    person: Option<Titled>,
     topics: Vec<Titled>,
 }
 
@@ -483,6 +648,7 @@ impl ListedAction {
             project: linked(action.project_id.as_ref(), &titles.projects)?,
             routine: linked(action.routine_id.as_ref(), &titles.routines)?,
             neurobit: linked(action.neurobit_id.as_ref(), &titles.neurobits)?,
+            person: linked(action.person_id.as_ref(), &titles.people)?,
             topics: (action.topic_ids.iter())
                 .map(|id| titled(id, &titles.topics))
                 .collect::<Result<_, _>>()?,
@@ -513,6 +679,7 @@ impl View for ActionsView {
             project,
             routine,
             neurobit,
+            person,
             topics,
         } in &self.actions
         {
@@ -532,16 +699,26 @@ impl View for ActionsView {
                 State::Done => text += "  [done]",
                 State::Dropped => text += "  [dropped]",
             }
+            if let Some(deadline) = &action.deadline {
+                text += &format!("  [due {deadline}]");
+            }
+            if let Some(since) = &action.waiting_since {
+                text += &format!("  [waiting since {since}]");
+            }
             let links = [
                 ("Project", project),
                 ("Routine", routine),
                 ("NeuroBit", neurobit),
+                ("Person", person),
             ];
             let links = links
                 .into_iter()
                 .filter_map(|(kind, link)| link.as_ref().map(|link| (kind, link)));
             for (kind, link) in links.chain(topics.iter().map(|topic| ("Topic", topic))) {
                 text += &format!("  [{kind}: {}]", OneLine(&link.title));
+            }
+            if !action.note.is_empty() {
+                text += "  [note]";
             }
             text.push('\n');
         }

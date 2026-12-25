@@ -91,6 +91,8 @@ extension GRPCRepository {
                     // Only a Project can be chosen. A Routine adds its own Actions.
                     if case .project(let project) = action.link { $0.projectID = project.text }
                     if let bit = action.neuroBit { $0.neurobitID = bit.text }
+                    if let person = action.person { $0.personID = person.text }
+                    if let time = action.time { $0.time = time.text }
                 }, options: Self.options)
         }
     }
@@ -141,6 +143,12 @@ extension GRPCRepository {
         }
     }
 
+    public func setNote(_ note: String, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionNote(.with { ($0.id, $0.note) = (action.text, note) }, options: Self.options)
+        }
+    }
+
     public func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) {
         try await ask {
             _ = try await focus.linkAction(
@@ -157,6 +165,36 @@ extension GRPCRepository {
                 .with {
                     $0.id = action.text
                     if let bit { $0.neurobitID = bit.text }
+                }, options: Self.options)
+        }
+    }
+
+    public func setPerson(_ person: RecordID<Person>?, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionPerson(
+                .with {
+                    $0.id = action.text
+                    if let person { $0.personID = person.text }
+                }, options: Self.options)
+        }
+    }
+
+    public func setDeadline(_ day: Day?, of action: RecordID<Action>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionDeadline(
+                .with {
+                    $0.id = action.text
+                    if let day { $0.deadline = day.iso }
+                }, options: Self.options)
+        }
+    }
+
+    public func wait(_ action: RecordID<Action>, since day: Day?) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.setActionWaiting(
+                .with {
+                    $0.id = action.text
+                    if let day { $0.since = day.iso }
                 }, options: Self.options)
         }
     }

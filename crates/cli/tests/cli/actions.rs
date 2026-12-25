@@ -51,10 +51,14 @@ async fn add_stores_every_field() {
                 "state": "open",
                 "do_date": TOMORROW,
                 "time": null,
+                "deadline": null,
+                "note": "",
+                "waiting_since": null,
                 "priority": "p1",
                 "project_id": project_id,
                 "routine_id": null,
                 "neurobit_id": null,
+                "person_id": null,
                 "topic_ids": [],
                 "completed_on": null,
                 "dropped_on": null,
@@ -300,8 +304,19 @@ async fn each_field_of_an_action_changes_alone() {
             json!("Buy trail shoes"),
         ),
         (&["priority", &id, "p1"], "priority", json!("p1")),
+        (
+            &["note", &id, "For the race"],
+            "note",
+            json!("For the race"),
+        ),
         (&["time", &id, "08:05"], "time", json!("08:05")),
         (&["time", &id, "--no-time"], "time", Value::Null),
+        (
+            &["deadline", &id, "friday"],
+            "deadline",
+            json!("2027-01-15"),
+        ),
+        (&["deadline", &id, "--no-deadline"], "deadline", Value::Null),
         (
             &["link", &id, "--project", &other_project],
             "project_id",
@@ -325,6 +340,109 @@ async fn each_field_of_an_action_changes_alone() {
 
         assert_eq!(changed["action"], action, "{command:?}");
     }
+}
+
+#[tokio::test]
+async fn an_action_names_the_person_it_is_about() {
+    let life = LifeOs::start().await;
+    let person = |name: &str| {
+        let created = life.json(&["person", "create", name]);
+        created["person"]["id"].as_str().unwrap().to_owned()
+    };
+    let (priya, omar) = (person("Priya Nair"), person("Omar"));
+
+    let added = life.json(&["action", "add", "Ask about pricing", "--person", &priya]);
+
+    assert_eq!(added["action"]["person_id"], json!(priya));
+    let id = id_of(&added);
+    let named = json!({ "id": priya, "title": "Priya Nair" });
+    assert_eq!(life.json(&["today"])["open"][0]["person"], named);
+    assert_eq!(
+        life.json(&["action", "list"])["actions"][0]["person"],
+        named
+    );
+    for list in [&["today"] as &[&str], &["action", "list"]] {
+        let text = life.run(list).stdout;
+        let line = "Ask about pricing  [Person: Priya Nair]\n";
+        assert!(text.contains(line), "{text}");
+    }
+    let changed = life.json(&["action", "person", &id, &omar]);
+    assert_eq!(changed["action"]["person_id"], json!(omar));
+    let cleared = life.json(&["action", "person", &id, "--no-person"]);
+    assert_eq!(cleared["action"]["person_id"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_action_that_waits_has_a_list_of_its_own() {
+    let life = LifeOs::start().await;
+    let id = id_of(&life.json(&["action", "add", "Hear from the landlord"]));
+
+    let waiting = life.json(&["action", "wait", &id, "--since", "2027-01-08"]);
+
+    assert_eq!(waiting["action"]["waiting_since"], "2027-01-08");
+    let today = life.json(&["today"]);
+    assert_eq!(today["open"], json!([]));
+    assert_eq!(today["waiting"][0]["id"], json!(id));
+    assert_eq!(today["waiting"][0]["timing"], Value::Null);
+    let text = life.run(&["today"]).stdout;
+    assert!(text.contains("\nWaiting (1)\n"), "{text}");
+    assert!(
+        text.contains("the landlord  [since 2027-01-08]\n"),
+        "{text}"
+    );
+    let text = life.run(&["action", "list"]).stdout;
+    assert!(text.contains("  [waiting since 2027-01-08]\n"), "{text}");
+    let future = life.run(&["action", "wait", &id, "--since", "tomorrow"]);
+    assert_eq!(future.exit, 2, "{}", future.stderr);
+
+    let resumed = life.json(&["action", "resume", &id]);
+    assert_eq!(resumed["action"]["waiting_since"], Value::Null);
+    let today = life.json(&["today"]);
+    assert_eq!(today["open"][0]["id"], json!(id));
+    assert_eq!(today["waiting"], json!([]));
+}
+
+#[tokio::test]
+async fn a_deadline_stands_beside_the_do_date() {
+    let life = LifeOs::start().await;
+
+    let added = life.json(&["action", "add", "Send the tax return", "--deadline", "+2d"]);
+
+    assert_eq!(added["action"]["do_date"], TODAY);
+    assert_eq!(added["action"]["deadline"], "2027-01-13");
+    for list in [&["today"] as &[&str], &["action", "list"]] {
+        let text = life.run(list).stdout;
+        assert!(text.contains("tax return  [due 2027-01-13]\n"), "{text}");
+    }
+    let id = id_of(&added);
+    let moved = life.json(&["action", "move", &id, "--to", "2027-01-20"]);
+    assert_eq!(moved["action"]["deadline"], "2027-01-13");
+}
+
+#[tokio::test]
+async fn a_note_is_written_added_to_and_cleared() {
+    let life = LifeOs::start().await;
+    let ask = "- Ask about pricing";
+
+    let added = life.json(&["action", "add", "Call Priya", "--note", ask]);
+
+    assert_eq!(added["action"]["note"], ask);
+    let id = id_of(&added);
+    assert_eq!(life.json(&["today"])["open"][0]["note"], ask);
+    assert!(life.run(&["today"]).stdout.contains("Call Priya  [note]"));
+    let list = life.run(&["action", "list"]).stdout;
+    assert!(list.contains("Call Priya  [note]"), "{list}");
+    life.json(&["action", "complete", &id]);
+    let longer = life.json(&["action", "note", &id, "And dates.", "--append"]);
+    assert_eq!(
+        longer["action"]["note"],
+        "- Ask about pricing\n\nAnd dates."
+    );
+    assert_eq!(
+        life.run(&["action", "note", &id, ""]).stdout,
+        format!("\"Call Priya\" has no note now.\nId: {id}\n")
+    );
+    assert_eq!(life.json(&["today"])["completed_today"][0]["note"], "");
 }
 
 #[tokio::test]
@@ -476,6 +594,8 @@ async fn a_half_done_add_says_that_the_action_exists() {
     // The message says to repeat it with the id, corrected.
     let whole = life.json(&[&add as &[&str], &[&topic_id, "--id", id]].concat());
     assert_eq!(whole["action"]["topic_ids"], json!([topic_id]));
+    let later = ["action", "add", "Buy shoes", "--time", "16:00", "--id", id];
+    assert_eq!(life.json(&later)["action"]["time"], "16:00");
     assert_eq!(titles(&life.json(&["today"])["open"]), ["Buy shoes"]);
 }
 

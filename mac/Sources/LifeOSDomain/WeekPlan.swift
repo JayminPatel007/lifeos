@@ -132,7 +132,7 @@ public struct WeekPlan: Equatable, Sendable {
         func row(_ kind: Row.Kind, _ includes: (Action) -> Bool) -> Row {
             let cells = days.enumerated().map { index, day -> Cell in
                 let done = life.done(on: day).filter(includes), open = life.open(on: day).filter(includes)
-                if day < today { return Cell(done: done, missed: LifeData.inOrder(open), overdue: [], chips: []) }
+                if day < today { return Cell(done: done, missed: LifeData.inOrder(open.filter { !$0.isWaiting(on: day) }), overdue: [], chips: []) }
                 let starred = s.days[index].success
                 let ordered = LifeData.inOrder(open)
                 return Cell(
