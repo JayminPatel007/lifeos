@@ -7,6 +7,7 @@ import LifeOSServer
 // One step in an app that scripts/user-test.sh started. That script documents the commands.
 // AppSession check
 // AppSession seed <port> <today> <month|crowded|long>
+// AppSession menu <pid> [item]    prints the menu of a menu bar icon, or presses an item in it
 // AppSession <pid> <snapshot file> <look|press|fill|type|key|scroll> <arguments>
 
 let keyCodes: [String: CGKeyCode] = [
@@ -61,6 +62,13 @@ func run(_ arguments: [String]) async throws {
             let life = SampleLife(rawValue: arguments[3])
         else { break }
         return try await life.fill(GRPCRepository(host: "127.0.0.1", port: port), today: today)
+    case "menu":
+        guard arguments.count == 2 || arguments.count == 3, let pid = pid_t(arguments[1]) else { break }
+        let icon = try MenuBarIcon(pid: pid)
+        if arguments.count == 3 { return try icon.press(arguments[2]) }
+        return try icon.items().forEach {
+            print(String(repeating: "  ", count: $0.level) + $0.title + ($0.isEnabled ? "" : " (off)"))
+        }
     default: break
     }
     guard arguments.count >= 3, let pid = pid_t(arguments[0]) else { throw Failure("usage: see scripts/user-test.sh") }
