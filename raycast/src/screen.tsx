@@ -32,17 +32,19 @@ export function Reload({ reload }: { reload: () => void }) {
   );
 }
 
+export function OpenSettings() {
+  return (
+    <Action title="Open Extension Settings" icon={Icon.Gear} onAction={openExtensionPreferences} />
+  );
+}
+
 /** The actions of a screen with nothing on it. */
 export function EmptyActions({ reload, children }: { reload: () => void; children?: ReactNode }) {
   return (
     <ActionPanel>
       {children}
       <Reload reload={reload} />
-      <Action
-        title="Open Extension Settings"
-        icon={Icon.Gear}
-        onAction={openExtensionPreferences}
-      />
+      <OpenSettings />
     </ActionPanel>
   );
 }
