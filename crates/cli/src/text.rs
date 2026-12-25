@@ -98,7 +98,11 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
     let title = OneLine(&action.title);
     let do_date = &action.do_date;
     let what = match change {
-        Change::Added => format!("Added \"{title}\" for {do_date}, {}.", action.priority),
+        Change::Added => {
+            let at = action.time.as_ref().map(|time| format!(" at {time}"));
+            let at = at.unwrap_or_default();
+            format!("Added \"{title}\" for {do_date}{at}, {}.", action.priority)
+        }
         Change::Completed => format!("Completed \"{title}\"{}.", on(&action.completed_on)),
         Change::Reopened => format!("Reopened \"{title}\", for {do_date}."),
         Change::Moved => format!("Moved \"{title}\" to {do_date}."),

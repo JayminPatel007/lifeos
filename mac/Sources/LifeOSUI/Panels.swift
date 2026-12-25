@@ -208,15 +208,17 @@ private struct MoveTo: View {
             if monday != store.today.adding(1) { button("\(monday.weekdayShort) \(monday.short)", monday) }
         }
         Local(DateDraft()) { $draft in
-            let day = Day(written: draft.text, today: store.today)
+            let reading = Result { () throws(Day.Unreadable) in try Day(written: draft.text, today: store.today) }
+            let day = try? reading.get()
             // Half a date is not a mistake until Return.
             let isWrong = draft.isSubmitted && day == nil
             Field(
-                name: "Move to date", text: $draft.text, prompt: "A date, such as today or 1 May", isInvalid: isWrong,
+                name: "Move to date", text: $draft.text, prompt: "A date, such as Friday or 1 May", isInvalid: isWrong,
                 height: 30, startsFocused: true
             ) { if let day { move(day) } else { draft.isSubmitted = true } }
-            if isWrong { ErrorLine(dateExample) } else if let day {
-                Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
+            switch reading {
+            case .success(let day): Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
+            case .failure(let why): if isWrong { ErrorLine(why.reason) }
             }
         }
     }

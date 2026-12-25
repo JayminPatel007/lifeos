@@ -25,6 +25,7 @@ mod search;
 mod server;
 mod target;
 mod text;
+mod time;
 mod topic;
 mod topic_flags;
 mod tracker;

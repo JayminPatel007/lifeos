@@ -10,7 +10,7 @@ use uuid::Uuid;
 use crate::alignment;
 use crate::args::{parse_id, word};
 use crate::aspiration;
-use crate::date::{Day, parse_day};
+use crate::date::{Day, parse_coming_day};
 use crate::error::Error;
 use crate::project::ProjectView;
 use crate::routine::RoutineView;
@@ -91,8 +91,8 @@ pub struct NewGoal {
     /// The Life Aspiration it serves, with an id from `lifeos aspiration list`
     #[arg(long, value_name = "ID", value_parser = parse_id::<LifeAspirationId>)]
     aspiration: LifeAspirationId,
-    /// The day to reach it by: today, tomorrow, or YYYY-MM-DD
-    #[arg(long, value_name = "DATE", value_parser = parse_day)]
+    /// The day to reach it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Day,
     /// A UUID for the new Goal. A repeat with the same id and fields adds nothing
     #[arg(long, value_name = "UUID", value_parser = parse_id::<GoalId>)]
@@ -105,8 +105,8 @@ pub struct GoalEdit {
     /// The new title, in quotes
     #[arg(long, value_parser = Title::parse)]
     title: Option<Title>,
-    /// The new day to reach it by: today, tomorrow, or YYYY-MM-DD
-    #[arg(long, value_name = "DATE", value_parser = parse_day)]
+    /// The new day to reach it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Option<Day>,
     /// The Life Aspiration it serves now
     #[arg(long, value_name = "ID", value_parser = parse_id::<LifeAspirationId>)]

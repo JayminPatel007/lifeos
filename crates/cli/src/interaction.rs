@@ -8,7 +8,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use crate::args::parse_id;
-use crate::date::{Day, parse_day};
+use crate::date::{Day, parse_day, parse_past_day};
 use crate::error::Error;
 use crate::long_text::{LongText, long_text_args};
 use crate::person;
@@ -38,8 +38,8 @@ pub enum InteractionCommand {
         /// The Person's id, from `lifeos person list`
         #[arg(value_name = "PERSON_ID", value_parser = parse_id::<PersonId>)]
         person: PersonId,
-        /// The day of it: today or an earlier YYYY-MM-DD
-        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
+        /// The day of it: today, yesterday, or an earlier YYYY-MM-DD
+        #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_past_day)]
         on: Day,
         #[command(flatten)]
         note: NoteText,
@@ -63,8 +63,8 @@ pub enum InteractionCommand {
 #[derive(Debug, PartialEq, Eq, Args)]
 #[group(required = true, multiple = true, args = ["on", "note", "note_file"], args = TOPIC_FLAGS)]
 pub struct InteractionEdit {
-    /// The day of it: today or an earlier YYYY-MM-DD
-    #[arg(long, value_name = "DATE", value_parser = parse_day)]
+    /// The day of it: today, yesterday, or an earlier YYYY-MM-DD
+    #[arg(long, value_name = "DATE", value_parser = parse_past_day)]
     on: Option<Day>,
     #[command(flatten)]
     note: NoteText,

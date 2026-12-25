@@ -12,12 +12,12 @@ Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for a
 | `lifeos action drop <id>` | Drops an open Action. Nothing is deleted |
 | `lifeos action rename <id> '<title>'` | Changes its title |
 | `lifeos action priority <id> <priority>` | Changes its priority |
-| `lifeos action time <id> <HH:MM>` | Sets its time of day. `--no-time` in place of the time clears it |
+| `lifeos action time <id> <time>` | Sets its time of day, such as `15:30`, `3pm`, or `'3:30 pm'`. `--no-time` in place of the time clears it |
 | `lifeos action link <id> --project <id>` | Links it to a Project. `--no-project` unlinks it. Either takes it away from its Routine |
 | `lifeos action neurobit <id> <neurobit-id>` | Sets the NeuroBit it puts to use. `--no-neurobit` in place of the id clears it |
 | `lifeos routine add-today <routine-id>` | Puts an Active Routine on today's list. `--priority <p>` sets the priority. A repeat adds nothing |
 
-`action add` takes `--do <date>`, `--priority <p>` (default `p2`), `--time <HH:MM>`, `--project <id>`, `--neurobit <id>`, and `--topic <id>`, which can be repeated.
+`action add` takes `--do <date>`, `--priority <p>` (default `p2`), `--time <time>`, `--project <id>`, `--neurobit <id>`, and `--topic <id>`, which can be repeated.
 
 A priority is `urgent`, `scheduled`, `p1`, `p2`, `p3`, `p4`, `quick`, or `reminder`.
 

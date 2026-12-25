@@ -132,6 +132,34 @@ async fn an_action_is_completed_reopened_moved_and_dropped() {
 }
 
 #[tokio::test]
+async fn a_day_and_a_time_are_taken_as_people_say_them() {
+    let life = LifeOs::start().await;
+    let add = ["action", "add", "Plan", "--do", "friday", "--time", "3pm"];
+    let added = life.run(&add);
+    assert!(
+        (added.stdout).starts_with("Added \"Plan\" for 2027-01-15 at 15:00, p2.\n"),
+        "{added:?}"
+    );
+    let id = id_of(&life.json(&["action", "add", "Dentist", "--do", "monday"]));
+
+    for (to, day) in [
+        ("+2d", "2027-01-13"),
+        ("next monday", "2027-01-18"),
+        ("Thu", "2027-01-14"),
+    ] {
+        let moved = life.json(&["action", "move", &id, "--to", to]);
+        assert_eq!(moved["action"]["do_date"], day, "{to}");
+    }
+    let timed = life.json(&["action", "time", &id, "3:30 pm"]);
+    assert_eq!(timed["action"]["time"], "15:30");
+    let done = life.run(&["action", "complete", &id, "--on", "yesterday"]);
+    assert_eq!(
+        done.stdout,
+        format!("Completed \"Dentist\" on {YESTERDAY}.\nId: {id}\n")
+    );
+}
+
+#[tokio::test]
 async fn each_change_says_what_it_did() {
     let life = LifeOs::start().await;
     let id = id_of(&life.json(&["action", "add", "Buy milk"]));

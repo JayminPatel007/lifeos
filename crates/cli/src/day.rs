@@ -20,7 +20,7 @@ use crate::view::{Answer, Titled, View, iso_date, titled};
 pub enum DayCommand {
     /// Show a day's success Actions and its reflection
     Show {
-        /// today, tomorrow, or YYYY-MM-DD
+        /// today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(value_name = "DATE", default_value = "today", value_parser = parse_day)]
         date: Day,
     },
@@ -29,7 +29,7 @@ pub enum DayCommand {
         /// The id of an Action that is on that day
         #[arg(value_parser = parse_id::<ActionId>)]
         id: ActionId,
-        /// The day: today, tomorrow, or YYYY-MM-DD
+        /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
     },
@@ -38,7 +38,7 @@ pub enum DayCommand {
         /// The id of the Action
         #[arg(value_parser = parse_id::<ActionId>)]
         id: ActionId,
-        /// The day: today, tomorrow, or YYYY-MM-DD
+        /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
     },
@@ -58,7 +58,7 @@ pub enum DayCommand {
         /// Add the text as a paragraph after what is there
         #[arg(long)]
         append: bool,
-        /// The day: today, tomorrow, or YYYY-MM-DD
+        /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
         /// Save only if the entry still has this version, from `lifeos day show --json`

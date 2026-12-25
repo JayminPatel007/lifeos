@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { dateOf, isoDate } from "../src/cli.ts";
 import { changedFields } from "../src/fields.ts";
@@ -43,10 +44,13 @@ test("a day keeps its date through a date picker", () => {
   }
 });
 
-test("a time is HH:MM or empty", () => {
-  for (const time of ["", " ", "00:00", "15:30", " 23:59 "]) {
+test("a time is what docs/dates.md says, or empty", () => {
+  const page = readFileSync(new URL("../../docs/dates.md", import.meta.url), "utf8");
+  const listed = [...page.matchAll(/^\| `([^`]+)` \|/gm)].map(([, time]) => time);
+  assert.ok(listed.length > 5);
+  for (const time of [...listed, "", " ", "00:00", " 23:59 "]) {
     assert.equal(timeProblem(time), undefined, time);
   }
-  for (const time of ["9:30", "24:00", "15.30", "15:60", "3 pm"])
+  for (const time of ["3", "24:00", "15:60", "15:30 pm", "0 am", "soon"])
     assert.ok(timeProblem(time), time);
 });
