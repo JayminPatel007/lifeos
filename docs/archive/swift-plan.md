@@ -1,6 +1,6 @@
 # Moving the client to Swift, in the new design
 
-The egui client becomes a native Mac app in `mac/`, drawn as [`design.md`](design.md) describes. The Rust server, the gRPC contract, and the database stay. This plan replaces section 14 of the design, "Building it in egui".
+The egui client becomes a native Mac app in `mac/`, drawn as [`design.md`](../design.md) describes. The Rust server, the gRPC contract, and the database stay. This plan replaces section 14 of the design, "Building it in egui".
 
 ## Decisions
 
@@ -36,7 +36,7 @@ Each step is a commit that leaves the app working. A step is done when its rules
 - [x] **7. Year**, annual review, and Trackers.
 - [x] **8. Knowledge.** Topics, a Topic, NeuroBits, People, Remembrance.
 - [x] **9. Speed.** With 20 Goals, 100 Projects, and 200 Actions, Week and a Life Aspiration open in 0.3 s in an optimized build. Day takes 0.5 to 0.6 s when it lists every one of the Actions due by then, nearly all of it in SwiftUI.
-- [ ] **10. Remove the egui client**, `crates/client` and `crates/e2e`, and update the README. This waits for the owner's word, because it deletes the working client and its tests.
+- [x] **10. Remove the egui client**, `crates/client` and `crates/e2e`, and update the README. The owner agreed on 2026-12-25.
 
 ## Risks
 

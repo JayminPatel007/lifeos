@@ -7,9 +7,7 @@ LifeOS is a Mac app modeled on August Bradley's PPV Pro. It has two processes:
 
 `lifeos`, in `crates/cli`, is a command line for the same server. See [Use the command line](#use-the-command-line).
 
-The first client, an egui window in `crates/client`, still works. It goes away in the last step of [docs/swift-plan.md](docs/swift-plan.md).
-
-The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in [GLOSSARY.md](GLOSSARY.md). The design of every screen is in [docs/design.md](docs/design.md). The build plan is in [docs/plan.md](docs/plan.md).
+The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in [GLOSSARY.md](GLOSSARY.md). The design of every screen is in [docs/design.md](docs/design.md). The finished build plans are in [docs/archive](docs/archive/).
 
 ## Prerequisites
 
@@ -89,8 +87,6 @@ The app needs no `DATABASE_URL`. Only the server talks to Postgres.
 | `⌘N` | Add an Action |
 | `⌘F` | Search |
 | `⇧⌘L` | Switch between dark and light |
-
-To start the egui client instead, run `cargo run -p client`.
 
 ### 5. Stop everything
 
@@ -280,14 +276,6 @@ The Mac scenarios drive the real app against the real server and save screenshot
 scripts/mac-e2e.sh
 ```
 
-Each egui scenario starts the real `server` binary, drives the client's `App` with `egui_kittest`, and saves screenshots to `artifacts/e2e/<scenario>/`. The scenarios are the files in `crates/e2e/tests/`. Run one with:
-
-```sh
-scripts/e2e.sh focus_zone
-```
-
-The script starts Postgres, builds the server, runs the scenario, and lists the screenshots.
-
 To see whether a change made something slower, compare the current commit with the last release. [docs/performance](docs/performance/README.md) has the report of each release.
 
 ```sh
@@ -316,14 +304,12 @@ crates/cli/         the lifeos command line
 crates/perf/        compares the speed of two builds, and writes the report of a release
 mac/                the Swift app, its rules, and its end-to-end scenarios
 raycast/            the Raycast extension, which runs lifeos
-crates/client/      the egui client, to be removed
-crates/e2e/         end-to-end scenarios for the egui client
 skills/lifeos/      the skill that tells AI agents how to use lifeos
 scripts/dev.sh      runs the development app
 scripts/release.sh  releases main as the installed app
 scripts/perf.sh     measures two builds in turns, before and after a release
 scripts/mac-e2e.sh  runs the Mac scenarios
 scripts/user-test.sh  lets agents use the app, for the /user-test skill
-scripts/e2e.sh      runs one egui scenario
-docs/               the design, the plans, and research notes
+docs/               the design, the decisions, and research notes
+docs/archive/       plans that are finished
 ```
