@@ -68,7 +68,8 @@ async fn admin_execute(sql: String) -> Result<(), sqlx::Error> {
     admin.close().await
 }
 
-/// The `server` binary as a child process, listening on `addr`.
+/// The `server` binary as a child process, listening on `addr`. It is the one
+/// that `LIFEOS_SERVER_BIN` names, such as an older release, or else this build's.
 pub struct ServerProcess {
     _child: KillOnDrop,
     pub addr: SocketAddr,
@@ -76,7 +77,9 @@ pub struct ServerProcess {
 
 impl ServerProcess {
     pub fn start(database_url: &str) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_server"))
+        let binary = std::env::var_os("LIFEOS_SERVER_BIN")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_server").into());
+        let mut child = Command::new(binary)
             .args(["serve", "--addr", "127.0.0.1:0"])
             .env("DATABASE_URL", database_url)
             .stdout(Stdio::piped())

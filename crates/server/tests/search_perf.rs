@@ -12,6 +12,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{ServerProcess, TestDatabase};
+use perf::{Latency, Part, assert_within, record};
 use prost::Message;
 use proto::lifeos::v1::SearchRequest;
 use proto::lifeos::v1::search_service_client::SearchServiceClient;
@@ -90,15 +91,10 @@ async fn a_search_of_ten_years_is_within_budget() {
                 (total, bytes) = (found.total as usize, found.encoded_len());
                 assert!(total >= least, "{query:?} found {total}");
             }
-            took.sort();
-            let at = |pct: usize| took[(took.len() * pct).div_ceil(100) - 1];
-            println!(
-                "{life}, {query:?}: found {total}, {bytes} bytes, p50 {:.1?}, p95 {:.1?}, max {:.1?}",
-                at(50),
-                at(95),
-                at(100)
-            );
-            assert!(at(95) <= P95_BUDGET, "{:?} is over budget", at(95));
+            record(Part::Server, &format!("Search {life}, {query:?}"), &took);
+            let took = Latency::of(&took);
+            println!("{life}, {query:?}: found {total}, {bytes} bytes, {took}");
+            assert_within(P95_BUDGET, took.p95, "Search p95");
         }
     }
 }

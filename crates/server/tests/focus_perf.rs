@@ -12,6 +12,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{ServerProcess, TestDatabase, create_projects};
+use perf::{Latency, Part, assert_within, record};
 use prost::Message;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::system_service_client::SystemServiceClient;
@@ -43,27 +44,19 @@ const EMPTY_DAY: &str = "2000-01-01";
 #[ignore = "perf probe; run with --release --ignored --nocapture"]
 async fn list_focus_p95_with_1000_actions_is_within_budget() {
     let full = probe(false).await;
-    assert!(
-        full.p95 <= P95_BUDGET,
-        "ListFocus p95 {:?} is over the {P95_BUDGET:?} budget",
-        full.p95
-    );
+    assert_within(P95_BUDGET, full.p95, "ListFocus p95");
 }
 
 #[tokio::test]
 #[ignore = "perf probe; run with --release --ignored --nocapture"]
 async fn list_focus_p95_with_half_of_1000_actions_linked_is_within_budget() {
     let full = probe(true).await;
-    assert!(
-        full.p95 <= LINKED_P95_BUDGET,
-        "ListFocus p95 {:?} is over the {LINKED_P95_BUDGET:?} budget",
-        full.p95
-    );
+    assert_within(LINKED_P95_BUDGET, full.p95, "ListFocus p95");
 }
 
 /// Seeds 1,000 Actions, every other one linked to one of 10 Projects when
 /// `linked`, then times ListFocus. Returns the full ListFocus summary.
-async fn probe(linked: bool) -> Summary {
+async fn probe(linked: bool) -> Latency {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
     let url = format!("http://{}", server.addr);
@@ -143,40 +136,15 @@ async fn probe(linked: bool) -> Summary {
          {expected_open} returned with {expected_linked} linked ({full_bytes} bytes), \
          {CALLS} calls after {WARMUP} warmup"
     );
-    let full = Summary::of(full);
+    let name = if linked {
+        "Day, 520 Actions, half with a Project"
+    } else {
+        "Day, 520 Actions"
+    };
+    record(Part::Server, name, &full);
+    let full = Latency::of(&full);
     println!("  ListFocus, {expected_open} rows: {full}");
-    println!("  ListFocus, 0 rows:   {}", Summary::of(empty));
-    println!("  Ping (SELECT 1):     {}", Summary::of(ping));
+    println!("  ListFocus, 0 rows:   {}", Latency::of(&empty));
+    println!("  Ping (SELECT 1):     {}", Latency::of(&ping));
     full
-}
-
-struct Summary {
-    p50: Duration,
-    p95: Duration,
-    max: Duration,
-}
-
-impl Summary {
-    fn of(mut samples: Vec<Duration>) -> Self {
-        samples.sort();
-        let at = |pct: usize| samples[(samples.len() * pct).div_ceil(100) - 1];
-        Summary {
-            p50: at(50),
-            p95: at(95),
-            max: at(100),
-        }
-    }
-}
-
-impl std::fmt::Display for Summary {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let ms = |d: Duration| d.as_secs_f64() * 1e3;
-        write!(
-            f,
-            "p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
-            ms(self.p50),
-            ms(self.p95),
-            ms(self.max)
-        )
-    }
 }

@@ -23,5 +23,6 @@ tonic.workspace = true
 uuid = { workspace = true, features = ["v7"] }
 
 [dev-dependencies]
+perf.workspace = true
 sqlx.workspace = true
 uuid = { workspace = true, features = ["v4"] }

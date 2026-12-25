@@ -16,6 +16,7 @@ eframe = "0.38.1"
 egui = "0.38.1"
 egui_kittest = { version = "0.38.1", features = ["wgpu", "snapshot", "eframe"] }
 domain = { path = "crates/domain" }
+perf = { path = "crates/perf" }
 proto = { path = "crates/proto" }
 prost = "0.14.6"
 protox = "0.10.0"

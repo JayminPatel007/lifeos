@@ -89,6 +89,8 @@ public final class AppStore {
     @ObservationIgnored private var ticks = 0
     private var generation = 0
     @ObservationIgnored private var newestLoad: Task<Void, Never>?
+    /// The load of the screen that was opened last.
+    @ObservationIgnored private(set) var opening: Task<Void, Never>?
     private var failedPings = 0
     private var lastPlace: [Zone: Place] = [:]
     /// The week that Week showed last. A new day starts at its own week again.
@@ -141,7 +143,7 @@ public final class AppStore {
     /// It stays until the server has found what is typed now.
     private(set) var found: SearchResult?
     private(set) var searchFailure: String?
-    @ObservationIgnored private var looking: Task<Void, Never>?
+    @ObservationIgnored private(set) var looking: Task<Void, Never>?
     /// What is typed as the title of a new Topic, in the picker with this name.
     struct NewTopic: Equatable {
         let picker: String
@@ -254,7 +256,7 @@ public final class AppStore {
         if case .week(let monday) = self.place { lastWeek = monday }
         self.place = place
         (selection, node, failure, conflict, loadFailure, unmarked, keyRequest) = (nil, nil, nil, nil, nil, nil, nil)
-        Task { await load() }
+        opening = Task { await load() }
     }
     func open(_ day: Day) { go(.day(day)) }
     /// Week, at the week of the open day, or else where it was left. From Week itself, at this week.

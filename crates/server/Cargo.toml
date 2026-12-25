@@ -15,6 +15,7 @@ tonic.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+perf.workspace = true
 prost.workspace = true
 proto.workspace = true
 sqlx.workspace = true

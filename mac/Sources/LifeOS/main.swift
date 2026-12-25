@@ -13,19 +13,20 @@ enum Installed {
     static let reminds = Bundle.main.object(forInfoDictionaryKey: "LifeOSReminds") as? Bool ?? false
 }
 
-/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--background] [--snapshot file.png] [--reminders file.txt]
+/// LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--background] [--snapshot file.png] [--reminders file.txt] [--time-screens file]
 ///
 /// `--today` fixes the date, `--background` never takes focus, and
 /// `--snapshot` writes the window's content on SIGUSR1, and scrolls on SIGUSR2.
 /// `--reminders` writes the reminders to a file in place of giving them.
-/// Scenarios and the user-test skill use these.
+/// `--time-screens` opens every screen a few times, adds how long each took to a file, and quits.
+/// Scenarios, scripts/perf.sh, and the user-test skill use these.
 struct Options {
     var host = "127.0.0.1", port = Installed.serverPort
     var today: Day?
     var theme: Theme?
     var zoom: Zoom?
     var background = false
-    var snapshot: URL?, reminders: URL?
+    var snapshot: URL?, reminders: URL?, screenTimes: URL?
     /// Another server, or another date, has other Actions than the ones to be reminded of.
     var isOrdinary = true
 
@@ -49,6 +50,7 @@ struct Options {
                 guard let percent = Int(value) else { return nil }
                 zoom = Zoom(percent: percent)
             case "--snapshot": snapshot = URL(fileURLWithPath: value)
+            case "--time-screens": screenTimes = URL(fileURLWithPath: value)
             case "--reminders": reminders = URL(fileURLWithPath: value)
             default: return nil
             }
@@ -71,7 +73,7 @@ func localTime() -> TimeOfDay {
 
 guard let options = Options(Array(CommandLine.arguments.dropFirst())) else {
     FileHandle.standardError.write(
-        Data("usage: LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent]\n".utf8))
+        Data("usage: LifeOS [--server ip:port] [--today YYYY-MM-DD] [--theme dark|light] [--zoom percent] [--time-screens file]\n".utf8))
     exit(1)
 }
 
@@ -236,6 +238,13 @@ let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
 
 Task {
     await store.load()
+    if let file = options.screenTimes {
+        do { try await timeScreens(of: store, in: window, to: file) } catch {
+            FileHandle.standardError.write(Data("error: \(error)\n".utf8))
+            exit(1)
+        }
+        exit(0)
+    }
     while true {
         try? await Task.sleep(for: .seconds(1))
         await store.tick()

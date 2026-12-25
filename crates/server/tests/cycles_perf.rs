@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{Datelike, Days, NaiveDate};
 use common::{ServerProcess, TestDatabase, define_tracker, record_value};
+use perf::{Latency, Part, assert_within, record};
 use prost::Message;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
@@ -126,15 +127,15 @@ async fn weekly_review_p95_over_a_seeded_year_is_within_budget() {
          {CALLS} calls after {WARMUP} warmup",
         projects.len()
     );
-    let full = Summary::of(full);
+    record(Part::Server, "Weekly review", &full);
+    let full = Latency::of(&full);
     println!("  Weekly review, a seeded week:     {full}");
-    println!("  Weekly review, a week of no rows: {}", Summary::of(empty));
-    println!("  Ping (SELECT 1):                  {}", Summary::of(ping));
-    assert!(
-        full.p95 <= P95_BUDGET,
-        "GetWeeklyReview p95 {:?} is over the {P95_BUDGET:?} budget",
-        full.p95
+    println!(
+        "  Weekly review, a week of no rows: {}",
+        Latency::of(&empty)
     );
+    println!("  Ping (SELECT 1):                  {}", Latency::of(&ping));
+    assert_within(P95_BUDGET, full.p95, "GetWeeklyReview p95");
 }
 
 #[tokio::test]
@@ -254,15 +255,15 @@ async fn annual_review_p95_over_a_seeded_year_is_within_budget() {
          in the year of {ACTIONS}, {NOTABLES} Notables, 52 weekly reviews, {DUO_CYCLES} \
          DuoCycles, {TRACKERS} Trackers with {days_in_2027} values each; a full year is {full_bytes} bytes; {CALLS} calls after {WARMUP} warmup"
     );
-    let full = Summary::of(full);
+    record(Part::Server, "Annual review", &full);
+    let full = Latency::of(&full);
     println!("  Annual review, the seeded year:   {full}");
-    println!("  Annual review, a year of no rows: {}", Summary::of(empty));
-    println!("  Ping (SELECT 1):                  {}", Summary::of(ping));
-    assert!(
-        full.p95 <= P95_BUDGET,
-        "GetAnnualReview p95 {:?} is over the {P95_BUDGET:?} budget",
-        full.p95
+    println!(
+        "  Annual review, a year of no rows: {}",
+        Latency::of(&empty)
     );
+    println!("  Ping (SELECT 1):                  {}", Latency::of(&ping));
+    assert_within(P95_BUDGET, full.p95, "GetAnnualReview p95");
 }
 
 /// The clients that seeded the year, and the ids the annual probe builds on.
@@ -455,36 +456,5 @@ async fn seed_year(url: &str) -> Seeded {
         projects,
         actions,
         resting_goals,
-    }
-}
-
-struct Summary {
-    p50: Duration,
-    p95: Duration,
-    max: Duration,
-}
-
-impl Summary {
-    fn of(mut samples: Vec<Duration>) -> Self {
-        samples.sort();
-        let at = |pct: usize| samples[(samples.len() * pct).div_ceil(100) - 1];
-        Summary {
-            p50: at(50),
-            p95: at(95),
-            max: at(100),
-        }
-    }
-}
-
-impl std::fmt::Display for Summary {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let ms = |d: Duration| d.as_secs_f64() * 1e3;
-        write!(
-            f,
-            "p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
-            ms(self.p50),
-            ms(self.p95),
-            ms(self.max)
-        )
     }
 }

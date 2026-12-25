@@ -45,6 +45,8 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `zoom` | The keys that change the size, and that nothing is cut off at the largest size in the smallest window, on every screen and in its menus and forms |
 | `first-use` | Empty screens, and building a life from nothing |
 
+`speed` is not among them: [`scripts/perf.sh`](../docs/performance/README.md) runs it to time the app.
+
 They need Accessibility permission for your terminal, in System Settings > Privacy & Security, and an unlocked screen.
 
 ## Simulated users

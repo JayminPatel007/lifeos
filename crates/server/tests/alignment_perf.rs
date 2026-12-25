@@ -13,6 +13,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::{ServerProcess, TestDatabase};
+use perf::{Latency, Part, assert_within, record};
 use prost::Message;
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
@@ -187,50 +188,16 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
         GOALS * PROJECTS_PER_GOAL,
         GOALS * ROUTINES_PER_GOAL
     );
-    let full = Summary::of(full);
+    record(Part::Server, "Life Aspiration, 20 Goals", &full);
+    let full = Latency::of(&full);
     println!("  Dashboard, 20 Goals + 100 Projects + 20 Routines: {full}");
     println!(
         "  Dashboard, 0 Goals:                                {}",
-        Summary::of(empty)
+        Latency::of(&empty)
     );
     println!(
         "  Ping (SELECT 1):                                   {}",
-        Summary::of(ping)
+        Latency::of(&ping)
     );
-    assert!(
-        full.p95 <= P95_BUDGET,
-        "GetAspirationDashboard p95 {:?} is over the {P95_BUDGET:?} budget",
-        full.p95
-    );
-}
-
-struct Summary {
-    p50: Duration,
-    p95: Duration,
-    max: Duration,
-}
-
-impl Summary {
-    fn of(mut samples: Vec<Duration>) -> Self {
-        samples.sort();
-        let at = |pct: usize| samples[(samples.len() * pct).div_ceil(100) - 1];
-        Summary {
-            p50: at(50),
-            p95: at(95),
-            max: at(100),
-        }
-    }
-}
-
-impl std::fmt::Display for Summary {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let ms = |d: Duration| d.as_secs_f64() * 1e3;
-        write!(
-            f,
-            "p50 {:.2} ms, p95 {:.2} ms, max {:.2} ms",
-            ms(self.p50),
-            ms(self.p95),
-            ms(self.max)
-        )
-    }
+    assert_within(P95_BUDGET, full.p95, "GetAspirationDashboard p95");
 }

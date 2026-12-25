@@ -288,6 +288,12 @@ scripts/e2e.sh focus_zone
 
 The script starts Postgres, builds the server, runs the scenario, and lists the screenshots.
 
+To see whether a change made something slower, compare the current commit with the last release. [docs/performance](docs/performance/README.md) has the report of each release.
+
+```sh
+scripts/perf.sh compare
+```
+
 ## Troubleshooting
 
 | Problem | Fix |
@@ -307,6 +313,7 @@ crates/domain/      the pure domain model, with no I/O
 crates/proto/       code generated from the .proto files
 crates/server/      the server binary: application services, Postgres repositories, gRPC services, migrations
 crates/cli/         the lifeos command line
+crates/perf/        compares the speed of two builds, and writes the report of a release
 mac/                the Swift app, its rules, and its end-to-end scenarios
 raycast/            the Raycast extension, which runs lifeos
 crates/client/      the egui client, to be removed
@@ -314,6 +321,7 @@ crates/e2e/         end-to-end scenarios for the egui client
 skills/lifeos/      the skill that tells AI agents how to use lifeos
 scripts/dev.sh      runs the development app
 scripts/release.sh  releases main as the installed app
+scripts/perf.sh     measures two builds in turns, before and after a release
 scripts/mac-e2e.sh  runs the Mac scenarios
 scripts/user-test.sh  lets agents use the app, for the /user-test skill
 scripts/e2e.sh      runs one egui scenario

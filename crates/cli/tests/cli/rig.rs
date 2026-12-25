@@ -209,8 +209,11 @@ pub fn undo_folder() -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join("undo")
 }
 
+/// Runs the `lifeos` that `LIFEOS_BIN` names, such as an older release, or else this build's.
 pub fn lifeos_command(args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lifeos"));
+    let binary =
+        std::env::var_os("LIFEOS_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_lifeos").into());
+    let mut command = Command::new(binary);
     command
         .args(args)
         .env("LIFEOS_UNDO_DIR", undo_folder())
