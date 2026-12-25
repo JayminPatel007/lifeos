@@ -16,7 +16,8 @@ macro_rules! goal_columns {
     () => {
         "g.id, g.aspiration_id, g.title, g.target, g.status, \
          ARRAY(SELECT l.topic_id FROM goal_topics l WHERE l.goal_id = g.id \
-         ORDER BY l.topic_id), g.created_on, g.tracker_id, g.reach_hundredths, g.starts_on"
+         ORDER BY l.topic_id), g.created_on, g.tracker_id, g.reach_hundredths, g.starts_on, \
+         g.dropped_on"
     };
 }
 
@@ -72,6 +73,7 @@ type GoalRow = (
     NaiveDate,
     Option<Uuid>,
     Option<i64>,
+    Option<NaiveDate>,
     Option<NaiveDate>,
 );
 
@@ -146,20 +148,23 @@ impl LifeAspirationRepository for PgAspirations {
     }
 }
 
-/// Stores the status and the start over the one that is still `loaded`. `false` when it is not.
+/// Stores the status, the start, and the day of a drop over the one that is still `loaded`. `false` when it is not.
 pub async fn store_goal_status(
     executor: impl PgExecutor<'_>,
     goal: &Goal,
     loaded: GoalStatus,
 ) -> Result<bool, sqlx::Error> {
-    let result =
-        sqlx::query("UPDATE goals SET status = $2, starts_on = $4 WHERE id = $1 AND status = $3")
-            .bind(Uuid::from(goal.id()))
-            .bind(goal_status_column(goal.status()))
-            .bind(goal_status_column(loaded))
-            .bind(goal.starts_on())
-            .execute(executor)
-            .await?;
+    let result = sqlx::query(
+        "UPDATE goals SET status = $2, starts_on = $4, dropped_on = $5 \
+         WHERE id = $1 AND status = $3",
+    )
+    .bind(Uuid::from(goal.id()))
+    .bind(goal_status_column(goal.status()))
+    .bind(goal_status_column(loaded))
+    .bind(goal.starts_on())
+    .bind(goal.dropped_on())
+    .execute(executor)
+    .await?;
     Ok(result.rows_affected() == 1)
 }
 
@@ -649,7 +654,19 @@ fn counts(rows: Vec<(Uuid, i64)>) -> OpenActionCounts {
 }
 
 fn parse_goal(
-    (id, aspiration, title, target, status, topics, created_on, tracker, reach, starts_on): GoalRow,
+    (
+        id,
+        aspiration,
+        title,
+        target,
+        status,
+        topics,
+        created_on,
+        tracker,
+        reach,
+        starts_on,
+        dropped_on,
+    ): GoalRow,
 ) -> Result<Goal, DbError> {
     const KIND: &str = "Goal";
     let title = parse_title(KIND, id, &title)?;
@@ -679,6 +696,7 @@ fn parse_goal(
         created_on,
         tracker.map(|tracker| GoalMeasure::restore(tracker.into(), reach)),
         starts_on,
+        dropped_on,
     ))
 }
 

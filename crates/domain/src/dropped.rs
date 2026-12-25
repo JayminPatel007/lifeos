@@ -59,7 +59,7 @@ impl Branch {
         let mut dropped = Dropped::default();
         if let Some(goal) = &mut self.goal {
             let before = goal.status();
-            goal.change_status(GoalStatus::Dropped)?;
+            goal.drop_on(on)?;
             if before == GoalStatus::Dropped {
                 return Ok(dropped);
             }

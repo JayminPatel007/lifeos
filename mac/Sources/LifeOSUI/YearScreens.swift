@@ -432,6 +432,13 @@ struct AnnualReviewScreen: View {
             ForEach(goals) { goal in
                 fact(goal.title, year.life.alignment.aspiration(of: goal)?.title ?? "", isBold: false)
             }
+            let dropped = year.goalsDropped.compactMap(year.life.alignment.goal)
+            if !dropped.isEmpty {
+                Heading("Goals dropped", dropped.count).foregroundStyle(theme.text2).padding(.top, 4)
+                ForEach(dropped) { goal in
+                    fact(goal.title, year.life.alignment.aspiration(of: goal)?.title ?? "", isBold: false).foregroundStyle(theme.text2)
+                }
+            }
             Heading("DuoCycles", year.begunCycles.count).padding(.top, 9)
             ForEach(year.begunCycles) { cycle in
                 MenuButton(name: "\(cycle.range), \(cycle.score)") {

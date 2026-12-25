@@ -218,6 +218,7 @@ fn goal(status: GoalStatus) -> Goal {
         day(4),
         None,
         None,
+        None,
     )
 }
 

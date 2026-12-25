@@ -164,6 +164,7 @@ fn goal_from(
         date(2027, 1, 4),
         None,
         starts_on,
+        None,
     )
 }
 

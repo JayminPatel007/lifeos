@@ -236,7 +236,7 @@ pub trait GoalRepository {
     /// Stores a new Goal, which has no Topics yet.
     fn insert(&self, goal: &Goal) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
 
-    /// Stores `goal`'s status and start only if the stored status is still `loaded`,
+    /// Stores `goal`'s status, start, and day of a drop only if the stored status is still `loaded`,
     /// the one it was loaded with. Returns `false` and changes nothing when
     /// another write got there first.
     fn save_status(

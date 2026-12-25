@@ -366,6 +366,16 @@ message CompletedGoal {
   string target = 3;
 }
 
+// A Dropped Goal as the year's roll-up shows it.
+message YearDroppedGoal {
+  string id = 1;
+  string title = 2;
+  string target = 3;
+  // The day it was dropped, which places the Goal in a year. Unset for one
+  // that was dropped before LifeOS kept the day. Its target places that one.
+  optional string dropped_on = 4;
+}
+
 // A DuoCycle that starts in the year.
 message YearDuoCycle {
   DuoCycle duo_cycle = 1;
@@ -400,6 +410,8 @@ message YearRollup {
   repeated TrackerYear trackers = 7;
   // The Monday that `weeks` counts from, when it is not the year's first.
   optional string weeks_since = 8;
+  // Dropped Goals of the year, by the day that places each, then title.
+  repeated YearDroppedGoal goals_dropped = 9;
 }
 
 // One Tracker over a year.

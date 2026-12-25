@@ -162,7 +162,8 @@ test("the screens offer each status that the server takes, and no other", async 
   const goalStatuses = Object.keys(GOAL_CHANGES) as Goal["status"][];
   for (const from of goalStatuses) {
     for (const to of goalStatuses.filter((status) => status !== from)) {
-      sql(`UPDATE goals SET status = '${from.replace("-", "_")}' WHERE id = '${GOAL}'`);
+      const status = from.replace("-", "_");
+      sql(`UPDATE goals SET status = '${status}', dropped_on = NULL WHERE id = '${GOAL}'`);
       const offered = GOAL_CHANGES[from].some((change) => change.to === to);
       assert.equal((await lifeos.setGoalStatus(GOAL, to)).ok, offered, `Goal ${from} to ${to}`);
     }

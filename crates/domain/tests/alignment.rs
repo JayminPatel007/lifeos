@@ -30,6 +30,7 @@ fn goal(of: &LifeAspiration, title: &str, target: NaiveDate, status: GoalStatus)
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
         None,
         None,
+        None,
     )
 }
 

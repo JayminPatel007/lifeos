@@ -32,6 +32,7 @@ fn goal_in(status: GoalStatus) -> Goal {
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
         None,
         None,
+        None,
     )
 }
 
@@ -294,4 +295,22 @@ fn a_goal_names_at_most_one_tracker_whatever_its_status() {
             );
         }
     }
+}
+
+#[test]
+fn a_goal_keeps_the_day_it_was_dropped_until_it_is_no_longer_dropped() {
+    let (first, later) = (date(2027, 2, 1), date(2027, 3, 1));
+    let mut g = goal_in(Active);
+    g.drop_on(first).unwrap();
+    g.drop_on(later).unwrap();
+    assert_eq!(g.dropped_on(), Some(first));
+    assert_eq!(g.ended_on(), first);
+
+    g.take_back_drop(NotStarted).unwrap();
+    assert_eq!((g.status(), g.dropped_on()), (NotStarted, None));
+
+    g.drop_on(later).unwrap();
+    g.change_status(Active).unwrap();
+    assert_eq!(g.dropped_on(), None);
+    assert_eq!(g.ended_on(), g.target());
 }

@@ -262,6 +262,12 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         .await
         .expect("SetGoalStatus succeeds");
 
+    let aspiration = life.json(&["aspiration", "list"])["aspirations"][0]["id"].take();
+    let create = ["goal", "create", "Send a newsletter", "--aspiration"];
+    let of = [aspiration.as_str().unwrap(), "--target", "2028-06-30"];
+    let newsletter = life.json(&[&create as &[&str], &of].concat())["goal"]["id"].take();
+    life.json(&["goal", "status", newsletter.as_str().unwrap(), "dropped"]);
+
     let shown = life.json(&[ANNUAL, "show"]);
 
     assert_eq!(
@@ -282,6 +288,12 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         json!({
             "actions_completed": 1,
             "goals_completed": [{ "id": goal, "title": "Run a 10K", "target": "2027-06-30" }],
+            "goals_dropped": [{
+                "id": newsletter,
+                "title": "Send a newsletter",
+                "target": "2028-06-30",
+                "dropped_on": TODAY,
+            }],
             "duo_cycles": [{
                 "id": cycle,
                 "start": TODAY,
@@ -344,6 +356,11 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         "Annual review of 2027, open",
         "Next year's focus",
         "Weekly reviews completed: 1 of 52",
+        "Dropped Goals",
+        &format!(
+            "  {}  2027-01-11  Send a newsletter",
+            newsletter.as_str().unwrap()
+        ),
         "DuoCycle from 2027-01-11, 1 of 1 achieved",
         "  1  Run  [achieved]  [Goal: Run a 10K]",
     ] {

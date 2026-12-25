@@ -120,6 +120,16 @@ fn rollup_to_proto(rollup: &YearRollup) -> pb::YearRollup {
                 target: format_date(g.target()),
             })
             .collect(),
+        goals_dropped: rollup
+            .goals_dropped
+            .iter()
+            .map(|g| pb::YearDroppedGoal {
+                id: Uuid::from(g.id()).to_string(),
+                title: g.title().as_str().to_owned(),
+                target: format_date(g.target()),
+                dropped_on: g.dropped_on().map(format_date),
+            })
+            .collect(),
         duo_cycles: rollup
             .duo_cycles
             .iter()

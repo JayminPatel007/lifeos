@@ -277,6 +277,13 @@ extension Scenario {
         try await record("Ran", "2026-03-30", [.yesNo(false), .yesNo(true)])
         try await record("Ran", "2026-10-01", (0..<9).map { .yesNo($0 % 3 == 0) })
         try await record("Sleep", "2026-10-01", (0..<9).map { .number($0 < 5 ? "7" : "6.5") })
+        // Dropped in 2026, although its target is a year later.
+        let fieldnote = goals.first { $0.title == "Open Fieldnote to customers" }!
+        let newsletter = Goal(
+            id: RecordID(), aspiration: fieldnote.aspiration, title: "Send a weekly newsletter", target: Day(iso: "2027-09-30")!,
+            status: .notStarted, createdOn: Day(iso: "2026-06-01")!)
+        try await repository.create(newsletter)
+        try await repository.drop(newsletter.id, on: Day(iso: "2026-11-02")!)
         try app.press("Year")
         try app.press("Show 2026")
         try app.see("DuoCycles, 2 in 2026")
@@ -298,6 +305,8 @@ extension Scenario {
         try app.see("Call Mum every Sunday")
         try shoot(app, "past-cycle-annual")
         app.key(53)
+        try app.see("Goals dropped, 1")
+        try app.see("Send a weekly newsletter")
         print("what a month of a Tracker is from")
         try app.see("March, 1 of 2 days")
         try app.see("October, 3 of 9 days")

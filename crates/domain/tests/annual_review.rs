@@ -215,6 +215,7 @@ fn goal(name: &str, target: NaiveDate, status: GoalStatus) -> Goal {
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
         None,
         None,
+        None,
     )
 }
 
@@ -322,6 +323,30 @@ fn a_goal_counts_when_completed_with_its_target_date_in_the_year() {
         .map(|g| g.title().as_str())
         .collect();
     assert_eq!(titles, ["Learn to swim", "Run a 10K"]);
+}
+
+#[test]
+fn a_dropped_goal_counts_in_the_year_it_was_dropped_or_else_of_its_target() {
+    let dropped = |name, target, on| {
+        let mut goal = goal(name, target, GoalStatus::Active);
+        goal.drop_on(on).unwrap();
+        goal
+    };
+    let goals = [
+        dropped("Send a newsletter", date(2028, 6, 30), date(2027, 9, 1)),
+        dropped("Learn to swim", date(2027, 6, 30), date(2028, 1, 1)),
+        goal("Read 20 books", date(2027, 3, 1), GoalStatus::Dropped),
+        goal("Climb a 5.10", date(2026, 3, 1), GoalStatus::Dropped),
+        goal("Run a 10K", date(2027, 6, 30), GoalStatus::Completed),
+    ];
+
+    let rollup = rollup_2027(YearData {
+        goals: &goals,
+        ..no_data()
+    });
+
+    let titles = rollup.goals_dropped.iter().map(|g| g.title().as_str());
+    assert!(titles.eq(["Read 20 books", "Send a newsletter"]));
 }
 
 #[test]

@@ -679,7 +679,7 @@ Until its first day, a DuoCycle can move to another Monday, and its form has **R
 - **A Goal not started** is a dashed outline, from its start when it has one.
 - **A completed Goal** is a check at its target date, because the app keeps no completion date.
 - **The label** has the title, target, and "after 2 more DuoCycles". It goes inside the ribbon in `on_hue` when the ribbon is over 400 long. Otherwise it is 10 to the right of its mark, or 10 to the left where there is no room on the right. Outside a ribbon it covers no mark and does not cross today's line: early in the year, where neither side has room, the label of a completed Goal starts 12 past that line. A label too long for every place loses the end of what follows the title, down to 80, and then the end of the title.
-- **Dropped Goals** are not shown.
+- **Dropped Goals** are not shown, because Year is about where each Life Aspiration lands. The annual review lists them.
 
 **Footer, 86 high.** Goals completed, priorities achieved in the DuoCycles that have begun (left out when none has), weekly reviews complete, Notables, and **Open** for the annual review. The reviews are out of the year's weeks. In the year that LifeOS was first used, they are out of the weeks from the first one with anything in it, "28 of 40 weekly reviews, since 30 Mar", so that the weeks before do not look missed. A year before that has no such count. Clicking Notables opens Remembrance for that year.
 
@@ -687,7 +687,7 @@ Until its first day, a DuoCycle can move to another Monday, and its form has **R
 
 ![Annual review](design/annual.png)
 
-The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only. Without one, **Set a focus for 2027** is there too, unless the year is over. If the review that it opens is complete, a line over the field says to reopen it. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, DuoCycles, Notables by kind, and Trackers. A DuoCycle opens as in Year. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A bar says on hover and for VoiceOver what it stands for: "March, 1 of 2 days", "March, 7.0 h, average of 25 days", or "March, 3.3 of 5, average of 25 days". One from fewer than 7 days with a value is paler, `text_3` at 70%, because one good day can make it the tallest. A complete review is read-only, with **Reopen**.
+The left column has Highlights, Lessons, and Next year's focus. Above them, "Focus for 2027" shows what the review of the year before set, read-only. Without one, **Set a focus for 2027** is there too, unless the year is over. If the review that it opens is complete, a line over the field says to reopen it. Each of the three is six lines, growing with the text up to 10,000 characters. Text saves on leaving the field, and on leaving the screen or the year. "Not saved yet" and "Saved" are in the header. The side panel has the year's totals, with the same count of weekly reviews, completed Goals, "Goals dropped 1" in `text_2` with the ones you let go that year and only when there are some, DuoCycles, Notables by kind, and Trackers. A DuoCycle opens as in Year. A Tracker shows its average, or "yes on 18 of 24 days", and 12 monthly bars of 9 wide and at most 26 high. A bar says on hover and for VoiceOver what it stands for: "March, 1 of 2 days", "March, 7.0 h, average of 25 days", or "March, 3.3 of 5, average of 25 days". One from fewer than 7 days with a value is paler, `text_3` at 70%, because one good day can make it the tallest. A complete review is read-only, with **Reopen**.
 
 ### 9.5 Alignment Zone: Overview
 
@@ -964,7 +964,7 @@ Most of the design uses data the client already has. These reads are new. Editin
 | The title and kind of every NeuroBit, without its text | Day (rows, Action menu, New Action) |
 | The name of every Person | Day (rows, Action menu, New Action) |
 
-An Action has one new stored text, its note, and two new stored days, since when it waits and its deadline. A Goal has one new stored number, the one to reach. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
+An Action has one new stored text, its note, and two new stored days, since when it waits and its deadline. A Goal has one new stored number, the one to reach, and one new stored day, the one it was dropped on. Four links are new stored fields: the Tracker that a Goal names, the NeuroBit that an Action puts to use, the Person that an Action is about, and the Topics of an interaction. "Things to fix" is computed on read: a Life Aspiration with no active Goal, an active Project with no open Action, and an active Goal with no planned Action.
 
 ## 12. Decided against
 

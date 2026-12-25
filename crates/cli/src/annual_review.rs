@@ -249,6 +249,7 @@ impl From<pb::AnnualReview> for ReviewView {
 struct RollupView {
     actions_completed: u32,
     goals_completed: Vec<GoalView>,
+    goals_dropped: Vec<DroppedGoalView>,
     duo_cycles: Vec<CycleView>,
     weekly_reviews_completed: u32,
     /// From the first week with anything in it.
@@ -264,6 +265,14 @@ struct GoalView {
     id: String,
     title: String,
     target: String,
+}
+
+#[derive(Debug, Serialize)]
+struct DroppedGoalView {
+    #[serde(flatten)]
+    goal: GoalView,
+    /// Not there for one that was dropped before LifeOS kept the day.
+    dropped_on: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -304,6 +313,16 @@ impl RollupView {
                     id: goal.id,
                     title: goal.title,
                     target: goal.target,
+                })
+                .collect(),
+            goals_dropped: (rollup.goals_dropped.into_iter())
+                .map(|goal| DroppedGoalView {
+                    goal: GoalView {
+                        id: goal.id,
+                        title: goal.title,
+                        target: goal.target,
+                    },
+                    dropped_on: goal.dropped_on,
                 })
                 .collect(),
             duo_cycles: (rollup.duo_cycles.into_iter())
@@ -403,6 +422,13 @@ impl RollupView {
             text += "\nCompleted Goals\n";
             for goal in &self.goals_completed {
                 text += &format!("  {}  {}  {}\n", goal.id, goal.target, OneLine(&goal.title));
+            }
+        }
+        if !self.goals_dropped.is_empty() {
+            text += "\nDropped Goals\n";
+            for DroppedGoalView { goal, dropped_on } in &self.goals_dropped {
+                let day = dropped_on.as_ref().unwrap_or(&goal.target);
+                text += &format!("  {}  {day}  {}\n", goal.id, OneLine(&goal.title));
             }
         }
         for cycle in &self.duo_cycles {

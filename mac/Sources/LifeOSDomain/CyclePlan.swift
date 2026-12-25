@@ -245,6 +245,8 @@ public struct YearSnapshot: Equatable, Sendable {
     public let focus: String
     public let actionsCompleted: Int
     public let goalsCompleted: [RecordID<Goal>]
+    /// The ones let go in the year. One from before LifeOS kept that day is in the year of its target.
+    public let goalsDropped: [RecordID<Goal>]
     public let reviewsCompleted: Int
     /// The weeks that there was something to review in.
     public let weeks: Int
@@ -253,11 +255,11 @@ public struct YearSnapshot: Equatable, Sendable {
     public let trackers: [TrackerYear]
     public init(
         life: LifeData, review: AnnualReview, focus: String = "", actionsCompleted: Int, goalsCompleted: [RecordID<Goal>],
-        reviewsCompleted: Int, weeks: Int, weeksSince: Day? = nil, trackers: [TrackerYear]
+        goalsDropped: [RecordID<Goal>] = [], reviewsCompleted: Int, weeks: Int, weeksSince: Day? = nil, trackers: [TrackerYear]
     ) {
         (self.life, self.review, self.actionsCompleted, self.goalsCompleted) =
             (life, review, actionsCompleted, goalsCompleted)
-        self.focus = focus
+        (self.focus, self.goalsDropped) = (focus, goalsDropped)
         (self.reviewsCompleted, self.weeks, self.trackers) = (reviewsCompleted, weeks, trackers)
         self.weeksSince = weeksSince
     }

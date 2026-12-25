@@ -116,6 +116,7 @@ extension GRPCRepository {
                 focus: before,
                 actionsCompleted: Int(rollup.actionsCompleted),
                 goalsCompleted: try rollup.goalsCompleted.map { try RecordID(wire: $0.id) },
+                goalsDropped: try rollup.goalsDropped.map { try RecordID(wire: $0.id) },
                 reviewsCompleted: Int(rollup.weeklyReviewsCompleted), weeks: Int(rollup.weeks),
                 weeksSince: rollup.hasWeeksSince ? try Day(wire: rollup.weeksSince) : nil,
                 trackers: try rollup.trackers.map {

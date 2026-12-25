@@ -169,6 +169,7 @@ Each takes a year right after its name, as in `annual-review show 2026`. `edit` 
 
 - `actions_completed`, and `weekly_reviews_completed` out of the year's `weeks`. In the year that LifeOS was first used, `weeks` counts from the first week with anything in it, and `weeks_since` is its Monday. It is `null` in a later year
 - `goals_completed`, each with `id`, `title`, and `target`. A Goal is in the year of its target date
+- `goals_dropped`, the same with `dropped_on`, the day that puts it in this year. It is `null` for one from before LifeOS kept that day, which is in the year of its target. Name them only when the user asks what they let go of
 - `duo_cycles` that start in the year, each with its `priorities` and how many are `achieved`
 - `notables`, a `count` for each `kind`
 - `trackers`, as in a weekly review, each with the averages of its 12 `months`. A month with no value is `null`. For a Yes/No Tracker, a month is the share of yes days, such as `0.67`. `month_days` says how many days with a value each month is from. Do not call a month the best on a few days

@@ -15,12 +15,13 @@ use proto::lifeos::v1::tracker_kind::Kind;
 use proto::lifeos::v1::{
     AnnualReview, CompleteActionRequest, CompletedGoal, CreateActionRequest,
     CreateAspirationRequest, CreateDuoCycleRequest, CreateGoalRequest, CreateProjectRequest,
-    DropActionRequest, DuoCycle, DuoPriority, GetAnnualReviewRequest, GoalStatus,
-    MarkNotableRequest, MonthAverage, NotableCount, NotableItem, NotableKind, NumberKind, Priority,
-    SaveAnnualReviewRequest, SaveDailyEntryRequest, SaveWeeklyReviewRequest, ScaleKind,
-    SetGoalStatusRequest, Tracker, TrackerSummary, TrackerYear, YearDuoCycle, YearRollup,
-    YesNoKind,
+    DropActionRequest, DropGoalRequest, Dropped, DuoCycle, DuoPriority, GetAnnualReviewRequest,
+    GoalStatus, MarkNotableRequest, MonthAverage, NotableCount, NotableItem, NotableKind,
+    NumberKind, Priority, SaveAnnualReviewRequest, SaveDailyEntryRequest, SaveWeeklyReviewRequest,
+    ScaleKind, SetGoalStatusRequest, TakeBackDropRequest, Tracker, TrackerSummary, TrackerYear,
+    YearDroppedGoal, YearDuoCycle, YearRollup, YesNoKind,
 };
+use sqlx::{Connection, PgConnection};
 use tonic::Code;
 use tonic::transport::Channel;
 use uuid::Uuid;
@@ -169,6 +170,7 @@ async fn the_roll_up_of_a_seeded_year_matches_every_count() {
                 title: "Run a 10K".into(),
                 target: "2027-06-30".into(),
             }],
+            goals_dropped: vec![],
             duo_cycles: vec![YearDuoCycle {
                 duo_cycle: Some(seeded.duo_cycle),
                 achieved: 2,
@@ -284,6 +286,82 @@ async fn the_roll_up_of_a_seeded_year_matches_every_tracker_summary_and_month() 
 }
 
 #[tokio::test]
+async fn a_dropped_goal_is_in_the_year_that_it_was_dropped_in() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let aspiration = Uuid::now_v7().to_string();
+    c.alignment
+        .create_aspiration(CreateAspirationRequest {
+            id: aspiration.clone(),
+            title: "Work".into(),
+            why: String::new(),
+        })
+        .await
+        .expect("CreateAspiration");
+    let newsletter = create_goal(&mut c, &aspiration, "Newsletter", "2028-06-30").await;
+    let older = create_goal(&mut c, &aspiration, "Podcast", "2028-05-31").await;
+    let let_go = |id: &str, title: &str, target: &str, dropped_on: Option<&str>| YearDroppedGoal {
+        id: id.into(),
+        title: title.into(),
+        target: target.into(),
+        dropped_on: dropped_on.map(Into::into),
+    };
+    let newsletter_on = |day| let_go(&newsletter, "Newsletter", "2028-06-30", Some(day));
+
+    let dropped = drop_goal(&mut c, &newsletter, "2027-09-01").await;
+    // A second drop is a retry, and the day stays.
+    drop_goal(&mut c, &newsletter, "2027-10-01").await;
+    assert_eq!(
+        goals_dropped(&mut c, YEAR).await,
+        [newsletter_on("2027-09-01")]
+    );
+    assert_eq!(goals_dropped(&mut c, 2028).await, []);
+
+    let undo = TakeBackDropRequest { dropped };
+    c.alignment
+        .take_back_drop(undo)
+        .await
+        .expect("TakeBackDrop");
+    assert_eq!(goals_dropped(&mut c, YEAR).await, []);
+
+    drop_goal(&mut c, &newsletter, "2027-11-01").await;
+    set_goal_status(&mut c, &newsletter, GoalStatus::Active).await;
+    assert_eq!(goals_dropped(&mut c, YEAR).await, []);
+    drop_goal(&mut c, &newsletter, "2027-12-01").await;
+    assert_eq!(
+        goals_dropped(&mut c, YEAR).await,
+        [newsletter_on("2027-12-01")]
+    );
+
+    // As one that was dropped before LifeOS kept the day.
+    drop_goal(&mut c, &older, "2027-12-02").await;
+    let mut sql = PgConnection::connect(&db.url()).await.unwrap();
+    sqlx::query("UPDATE goals SET dropped_on = NULL WHERE title = 'Podcast'")
+        .execute(&mut sql)
+        .await
+        .unwrap();
+    assert_eq!(goals_dropped(&mut c, YEAR).await.len(), 1);
+    assert_eq!(
+        goals_dropped(&mut c, 2028).await,
+        [let_go(&older, "Podcast", "2028-05-31", None)]
+    );
+}
+
+async fn drop_goal(c: &mut Clients, id: &str, today: &str) -> Option<Dropped> {
+    let request = DropGoalRequest {
+        goal_id: id.into(),
+        today: today.into(),
+    };
+    let reply = c.alignment.drop_goal(request).await.expect("DropGoal");
+    reply.into_inner().dropped
+}
+
+async fn goals_dropped(c: &mut Clients, year: i32) -> Vec<YearDroppedGoal> {
+    get(&mut c.cycles, year).await.1.goals_dropped
+}
+
+#[tokio::test]
 async fn an_empty_year_reads_at_version_0_with_an_empty_roll_up() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
@@ -297,6 +375,7 @@ async fn an_empty_year_reads_at_version_0_with_an_empty_roll_up() {
         YearRollup {
             actions_completed: 0,
             goals_completed: vec![],
+            goals_dropped: vec![],
             duo_cycles: vec![],
             weekly_reviews_completed: 0,
             weeks: 53,
