@@ -51,6 +51,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- While you have no active Project, the Project list of New Action says “A Project links an Action to a Goal”, and has **Add a Project** under each Goal. The new Project is chosen for the Action, and what you typed stays. Without a Goal, the list leads to adding one. ([#254])
 - A week with hundreds of Actions opens faster, in about 0.12 s and not 0.2 s with 200 of them.
 - **Add an Action** in the weekly review takes the Action and its day right there, so the review stays open. ([#199])
 - A priority of a DuoCycle can name a Goal that is not started. The list marks it, and the DuoCycle says “Not started” for it. ([#203])
@@ -396,6 +397,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237
 [#248]: https://github.com/JayminPatel007/lifeos/issues/248
 [#249]: https://github.com/JayminPatel007/lifeos/issues/249
+[#254]: https://github.com/JayminPatel007/lifeos/issues/254
 [#257]: https://github.com/JayminPatel007/lifeos/issues/257
 [#258]: https://github.com/JayminPatel007/lifeos/issues/258
 [#259]: https://github.com/JayminPatel007/lifeos/issues/259

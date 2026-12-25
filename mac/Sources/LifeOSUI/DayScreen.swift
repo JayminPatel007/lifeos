@@ -361,7 +361,7 @@ private struct DayHeader: View {
             InlineSelect(
                 store: store, name: "Project",
                 chosen: alignment?.projects.first { $0.id == store.draftProject && $0.isActive }?.title ?? "No project",
-                choices: alignment.map { Choice.projects($0, chosen: store.draftProject) { store.draftProject = $0 } } ?? [])
+                choices: alignment.map { Choice.projects(store, $0, chosen: store.draftProject) { store.linkNewAction(to: $0) } } ?? [])
         }
         .padding(.horizontal, 12).frame(minWidth: 200, maxWidth: .infinity).frame(height: 36)
         .modifier(FieldBox(isFocused: isTyping, isInvalid: store.isRefused(.newAction)))

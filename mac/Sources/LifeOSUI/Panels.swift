@@ -4,6 +4,8 @@ import SwiftUI
 struct Choice: Identifiable {
     let id = UUID()
     let title: String
+    /// Why it is there, in a line above it.
+    var reason = ""
     /// At the right, and always whole.
     var note = ""
     var isOn = false
@@ -12,12 +14,16 @@ struct Choice: Identifiable {
     let run: @MainActor () -> Void
     struct Goal: Equatable { let title: String, hue: Hue? }
 
-    /// "No project", then the Projects under their Goals.
+    /// "No project", then the Projects under their Goals, or how to get the first one.
     @MainActor static func projects(
-        _ alignment: LifeOSDomain.Alignment, chosen: RecordID<Project>?, choose: @escaping @MainActor (RecordID<Project>?) -> Void
+        _ store: AppStore, _ alignment: LifeOSDomain.Alignment, chosen: RecordID<Project>?,
+        choose: @escaping @MainActor (RecordID<Project>?) -> Void
     ) -> [Choice] {
-        [Choice(title: "No project", isOn: chosen == nil) { choose(nil) }]
-            + alignment.projectGroups(with: chosen).flatMap { group in
+        let none = Choice(title: "No project", isOn: chosen == nil) { choose(nil) }
+        let groups = alignment.projectGroups(with: chosen)
+        if groups.isEmpty { return [none] + firstProjects(store, alignment, choose: choose) }
+        return [none]
+            + groups.flatMap { group in
                 group.projects.map { project in
                     Choice(
                         title: project.title, isOn: project.id == chosen,
@@ -25,6 +31,31 @@ struct Choice: Identifiable {
                     ) { choose(project.id) }
                 }
             }
+    }
+    @MainActor private static func firstProjects(
+        _ store: AppStore, _ alignment: LifeOSDomain.Alignment, choose: @escaping @MainActor (RecordID<Project>?) -> Void
+    ) -> [Choice] {
+        var choices = alignment.firstProjects.map { step in
+            switch step {
+            case .activate(let project, let goal):
+                Choice(title: "Activate \(project.title)", goal: Goal(title: goal.title, hue: alignment.hue(of: goal))) {
+                    Task { await store.activate(project, then: choose) }
+                }
+            case .addProject(let goal):
+                Choice(title: "Add a Project", goal: Goal(title: goal.title, hue: alignment.hue(of: goal))) {
+                    store.closePanels()
+                    store.dialog = .project(goal, editing: nil, choose: choose)
+                }
+            case .addGoal(let aspiration):
+                Choice(title: "Add a Goal", goal: Goal(title: aspiration.title, hue: alignment.hue(of: aspiration.id))) {
+                    store.closePanels()
+                    store.dialog = .goal(aspiration, editing: nil)
+                }
+            }
+        }
+        if choices.isEmpty { choices = [Choice(title: "Add a Life Aspiration") { store.go(.overview) }] }
+        choices[0].reason = "A Project links an Action to a Goal"
+        return choices
     }
     /// "No Goal", then the ones that something new can be for.
     @MainActor static func goals(
@@ -265,9 +296,14 @@ private struct ChoiceList: View {
 
     var body: some View {
         let height =
-            CGFloat(choices.count) * Self.row + CGFloat(choices.indices.count(where: startsGoal)) * Self.heading + 12
+            CGFloat(choices.count) * Self.row
+            + CGFloat(choices.indices.count(where: startsGoal) + choices.count { !$0.reason.isEmpty }) * Self.heading + 12
         let rows = LazyVStack(spacing: 0) {
             ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                if !choice.reason.isEmpty {
+                    Text(choice.reason).type(12.5).foregroundStyle(theme.text2).padding(.horizontal, 10).padding(.top, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.heading)
+                }
                 if let goal = choice.goal, startsGoal(index) {
                     HStack(spacing: 8) {
                         Circle().fill(theme.hue(goal.hue)).frame(width: 8, height: 8)
@@ -296,7 +332,7 @@ private struct ChoiceList: View {
         }
         .padding(6)
         Group { if height > Self.mostHeight { ScrollView { rows }.frame(height: Self.mostHeight) } else { rows } }
-            .frame(width: choices.contains { $0.goal != nil || !$0.note.isEmpty } ? 280 : 236)
+            .frame(width: choices.contains { $0.goal != nil || !$0.note.isEmpty || !$0.reason.isEmpty } ? 280 : 236)
     }
 }
 
@@ -606,7 +642,7 @@ private struct ActionMenu: View {
             SelectField(
                 store: store, name: "Project of \(action.title.text)",
                 chosen: life.alignment.projects.first { $0.id == current }?.title ?? "No project",
-                choices: Choice.projects(life.alignment, chosen: current) { change(.link($0)) })
+                choices: Choice.projects(store, life.alignment, chosen: current) { change(.link($0)) })
         }
     }
 }

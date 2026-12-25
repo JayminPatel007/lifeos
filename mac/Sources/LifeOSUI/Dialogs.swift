@@ -3,7 +3,9 @@ import SwiftUI
 
 /// The forms. Each is a dialog over the open screen.
 enum Dialog {
-    case goal(LifeAspiration, editing: Goal?), project(Goal, editing: Project?)
+    case goal(LifeAspiration, editing: Goal?)
+    /// `choose` links something to a new one, which is then active at once.
+    case project(Goal, editing: Project?, choose: (@MainActor (RecordID<Project>) -> Void)? = nil)
     /// A new one starts with the Goal, the title and the days, if any.
     case routine(Goal?, editing: Routine?, title: String = "", days: RoutineDays = .none)
     /// A new one starts on `start`, or after the last one there is.
@@ -34,7 +36,7 @@ struct DialogLayer: View {
             Group {
                 switch dialog {
                 case .goal(let aspiration, let goal): GoalForm(store: store, aspiration: aspiration, editing: goal)
-                case .project(let goal, let project): ProjectForm(store: store, goal: goal, editing: project)
+                case .project(let goal, let project, let choose): ProjectForm(store: store, goal: goal, editing: project, choose: choose)
                 case .routine(let goal, let routine, let title, let days):
                     RoutineForm(store: store, goal: goal, editing: routine, title: title, days: days)
                 case .duoCycle(let cycle, let start): DuoCycleForm(store: store, editing: cycle, start: start)
@@ -356,6 +358,7 @@ private struct ProjectForm: View {
     let store: AppStore
     let goal: Goal
     let editing: Project?
+    let choose: (@MainActor (RecordID<Project>) -> Void)?
     private struct Draft: Equatable { var title, target: String, id: RecordID<Project> }
     private var draft: Draft {
         Draft(title: editing?.title ?? "", target: editing?.target.iso ?? "", id: editing?.id ?? RecordID())
@@ -371,9 +374,15 @@ private struct ProjectForm: View {
                 guard let title, let target else { return nil }
                 let project = Project(
                     id: draft.id, goal: goal.id, title: title.text, target: target, status: editing?.status ?? .planned)
-                return await store.change { (repository, _) async throws(ServerRefusal) in
+                let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(project) } else { try await repository.save(project) }
+                    if choose != nil { try await repository.set(.active, of: project.id) }
                 }
+                if refusal == nil, let choose {
+                    store.dialog = nil
+                    choose(project.id)
+                }
+                return refusal
             } content: { submit in
                 Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
                 FormRow(label: "Title", error: Title.problem(with: draft.title)) {

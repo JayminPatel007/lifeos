@@ -191,6 +191,10 @@ public enum Hue: Int, CaseIterable, Sendable {
 
 /// What every Action is for: Actions belong to Projects and Routines, those
 /// to Goals, and Goals to Life Aspirations.
+public enum FirstProject: Equatable, Sendable {
+    case activate(Project, Goal), addProject(Goal), addGoal(LifeAspiration)
+}
+
 public struct Alignment: Equatable, Sendable {
     /// In creation order.
     public let aspirations: [LifeAspiration]
@@ -256,6 +260,15 @@ public struct Alignment: Equatable, Sendable {
             ProjectGroup(
                 goal: goal, projects: projects.filter { $0.goal == goal.id && ($0.isActive || $0.id == current) })
         }.filter { !$0.projects.isEmpty }
+    }
+
+    /// What gets an Action to serve a Goal while no Project is active, by Goal. Without a Goal, what comes before one.
+    public var firstProjects: [FirstProject] {
+        let goals = goalsToChoose()
+        if goals.isEmpty { return aspirations.filter(\.isActive).map { .addGoal($0) } }
+        return goals.flatMap { goal in
+            projects.filter { $0.goal == goal.id && $0.status == .planned }.map { .activate($0, goal) } + [.addProject(goal)]
+        }
     }
 
     /// Whether `routine` will bring something on `day`, today or later, when it is one of its days. It stands still

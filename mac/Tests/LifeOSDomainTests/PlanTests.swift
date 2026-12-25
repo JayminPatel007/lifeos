@@ -617,6 +617,27 @@ private struct World {
     #expect(gaps(isPlanned: false).isEmpty, "the row of its Goal has a button already")
 }
 
+@Test func theFirstProjectOfAnActionIsUnderAGoalThatIsNotOver() {
+    let health = LifeAspiration(id: RecordID(), title: "Health", isActive: true)
+    let old = LifeAspiration(id: RecordID(), title: "Old", isActive: false)
+    func goal(_ title: String, _ status: Goal.Status) -> Goal {
+        Goal(id: RecordID(), aspiration: health.id, title: title, target: thursday.adding(120), status: status, createdOn: thursday)
+    }
+    func project(_ goal: Goal, _ status: Project.Status) -> Project {
+        Project(id: RecordID(), goal: goal.id, title: "Shoes", target: thursday.adding(30), status: status)
+    }
+    func first(_ aspirations: [LifeAspiration], _ goals: [Goal] = [], _ projects: [Project] = []) -> [FirstProject] {
+        Alignment(aspirations: aspirations, goals: goals, projects: projects, routines: []).firstProjects
+    }
+    let walk = goal("Walk", .active), swim = goal("Swim", .notStarted), run = goal("Run", .completed)
+    let planned = project(walk, .planned)
+    #expect(first([old]).isEmpty)
+    #expect(first([old, health], [run]) == [.addGoal(health)])
+    #expect(
+        first([health], [run, swim, walk], [planned, project(walk, .completed), project(walk, .onHold)])
+            == [.activate(planned, walk), .addProject(walk), .addProject(swim)])
+}
+
 @Test func aRoutineWithoutAGoalIsUpkeep() {
     let w = World(), friday = thursday.adding(1), next = Day(iso: "2027-02-04")!
     func bins(_ status: Routine.Status = .active, days: [Int] = [4, 5], startsOn: Day? = nil) -> Routine {

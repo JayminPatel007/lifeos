@@ -320,6 +320,18 @@ public final class AppStore {
         draftProject = project?.id
         keyRequest = .newAction
     }
+    /// Goes on with the New Action that is being typed.
+    func linkNewAction(to project: RecordID<Project>?) {
+        draftProject = project
+        keyRequest = .newAction
+    }
+    /// An Action can only be for an active Project.
+    func activate(_ project: Project, then choose: (RecordID<Project>) -> Void) async {
+        let refusal = await change(project.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(.active, of: project.id)
+        }
+        if let refusal { refuse(refusal.message, typedIn: .newAction) } else { choose(project.id) }
+    }
     /// Opens Day with an Action ready that puts `bit` to use. It starts with the name of `bit`, unless something is typed.
     func planAction(using bit: NeuroBit) {
         planAction()
