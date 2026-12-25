@@ -369,6 +369,14 @@ extension GRPCRepository {
         }
     }
 
+    @discardableResult public func drop(_ routine: RecordID<Routine>, on day: Day) async throws(ServerRefusal) -> Dropped {
+        try await ask {
+            try Dropped(
+                try await alignment.dropRoutine(
+                    .with { ($0.routineID, $0.today) = (routine.text, day.iso) }, options: Self.options).dropped)
+        }
+    }
+
     public func takeBack(_ dropped: Dropped) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.takeBackDrop(.with { $0.dropped = .init(dropped) }, options: Self.options)
@@ -385,8 +393,7 @@ extension GRPCRepository {
     public func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.setRoutineStatus(
-                .with { ($0.routineID, $0.status) = (routine.text, status == .active ? .active : .paused) },
-                options: Self.options)
+                .with { ($0.routineID, $0.status) = (routine.text, .init(status)) }, options: Self.options)
         }
     }
 

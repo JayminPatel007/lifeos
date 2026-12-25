@@ -435,6 +435,7 @@ struct AspirationScreen: View {
                     context.tick(end, y - 8, y + 8, isLate ? attention : color)
                 }
             case .routine(let routine):
+                guard routine.status != .dropped else { continue }
                 guard isActive || !dots(of: routine, life, calendar).isEmpty else {
                     if isLive { context.line(438, target, y: y, color, dotted: true) }
                     continue
@@ -734,8 +735,12 @@ struct AspirationScreen: View {
                             }
                         ] + routine.changes.map { change in
                             Verb(title: change.verb) {
-                                save(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                                    try await repository.set(change.status, of: routine.id)
+                                if change.status == .dropped {
+                                    Task { await store.drop(routine) }
+                                } else {
+                                    save(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                                        try await repository.set(change.status, of: routine.id)
+                                    }
                                 }
                             }
                         }, id: routine.id.uuid
@@ -754,7 +759,7 @@ struct AspirationScreen: View {
     private func routineState(_ state: LifeData.RoutineState) -> String {
         switch state {
         case .waiting, .resting, .starts: state.text.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? ""
-        case .paused: "Paused"
+        case .paused, .dropped: state.text ?? ""
         case .notAdded, .added, .done: "Active"
         }
     }

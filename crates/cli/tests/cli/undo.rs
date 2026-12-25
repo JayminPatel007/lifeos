@@ -238,6 +238,55 @@ async fn a_dropped_goal_comes_back_with_all_that_went_along() {
 }
 
 #[tokio::test]
+async fn a_dropped_routine_comes_back_as_it_was() {
+    let life = LifeOs::start().await;
+    let garden = life.json(&["aspiration", "create", "Garden"])["aspiration"]["id"].take();
+    let create = [
+        "goal",
+        "create",
+        "Grow beans",
+        "--aspiration",
+        garden.as_str().unwrap(),
+        "--target",
+        "2027-06-30",
+    ];
+    let goal = life.json(&create)["goal"]["id"].take();
+    let create = [
+        "routine",
+        "create",
+        "Water",
+        "--goal",
+        goal.as_str().unwrap(),
+    ];
+    let id = life.json(&create)["routine"]["id"].take();
+    let id = id.as_str().unwrap();
+    let action = life.json(&["routine", "add-today", id])["action"]["id"].take();
+    let action = action.as_str().unwrap();
+    star(&life, action);
+    life.json(&["routine", "pause", id]);
+
+    life.json(&["routine", "drop", id]);
+    let undone = life.json(&["undo"])["undone"].take();
+
+    let back = json!({ "id": id, "title": "Water", "status": "paused" });
+    assert_eq!(undone["routine"], back);
+    assert_eq!(undone["actions"][0]["id"], action);
+    assert_eq!(undone["actions"][0]["starred"], true);
+    let status = || life.json(&["routine", "show", id])["routine"]["status"].take();
+    assert_eq!(status(), "paused");
+
+    life.json(&["routine", "drop", id]);
+    let text = life.run(&["undo"]).stdout;
+    let line = format!("Took back `lifeos routine drop`.\n  {id}  Routine: Water  [paused]\n");
+    assert!(text.starts_with(&line), "{text}");
+
+    life.json(&["routine", "drop", id]);
+    elsewhere(&life, &["routine", "resume", id]);
+    refuses(&life, "the Routine is not dropped any more");
+    assert_eq!(status(), "active");
+}
+
+#[tokio::test]
 async fn a_life_aspiration_is_active_again() {
     let life = LifeOs::start().await;
     let id = life.json(&["aspiration", "create", "Garden"])["aspiration"]["id"].take();

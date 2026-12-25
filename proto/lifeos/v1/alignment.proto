@@ -59,12 +59,17 @@ service AlignmentService {
   // nothing. A Completed one fails with FAILED_PRECONDITION. NOT_FOUND when the
   // Project is not stored.
   rpc DropProject(DropProjectRequest) returns (DropProjectResponse);
+  // Drops a Routine that is Active or Paused, with each of its Actions that is
+  // open, and returns what TakeBackDrop needs. All of it is dropped, or
+  // nothing. What was done stays done. Dropping a Dropped Routine succeeds and
+  // lets go of nothing. NOT_FOUND when the Routine is not stored.
+  rpc DropRoutine(DropRoutineRequest) returns (DropRoutineResponse);
   // Brings back what a drop let go of, each as it was before, and an Action
   // with the star it had while its day has room. All of it comes back, or
   // nothing. This is the only way back to NotStarted and Planned. What is no
   // longer dropped stays as it is, so a retry changes nothing. An Action stays
   // dropped when its Routine has another one on that day now. NOT_FOUND when
-  // the Goal or a Project is not stored.
+  // the Goal, a Project, or the Routine is not stored.
   rpc TakeBackDrop(TakeBackDropRequest) returns (TakeBackDropResponse);
   // Every aspiration, oldest first.
   rpc ListAspirations(ListAspirationsRequest) returns (ListAspirationsResponse);
@@ -88,7 +93,9 @@ service AlignmentService {
   // not stored.
   rpc EditRoutine(EditRoutineRequest) returns (EditRoutineResponse);
   // Pauses or resumes a Routine. Setting the current status succeeds and
-  // changes nothing. NOT_FOUND when the Routine is not stored.
+  // changes nothing. A Dropped Routine can only become ACTIVE, and PAUSED fails
+  // with FAILED_PRECONDITION. INVALID_ARGUMENT for DROPPED, which is what
+  // DropRoutine does. NOT_FOUND when the Routine is not stored.
   rpc SetRoutineStatus(SetRoutineStatusRequest) returns (SetRoutineStatusResponse);
   // Changes a Project's status, like SetGoalStatus. NOT_FOUND when the
   // Project is not stored. INVALID_ARGUMENT for DROPPED, which is what
@@ -257,6 +264,9 @@ message Dropped {
   repeated DroppedProject projects = 2;
   // Each was open.
   repeated DroppedAction actions = 3;
+  // Set only when the Routine itself was dropped, because a Routine keeps its
+  // status when its Goal is dropped.
+  DroppedRoutine routine = 4;
 }
 
 message DroppedGoal {
@@ -269,6 +279,12 @@ message DroppedProject {
   string project_id = 1;
   // PLANNED, ACTIVE, or ON_HOLD.
   ProjectStatus status = 2;
+}
+
+message DroppedRoutine {
+  string routine_id = 1;
+  // ACTIVE or PAUSED.
+  RoutineStatus status = 2;
 }
 
 message DroppedAction {
@@ -297,6 +313,17 @@ message DropProjectRequest {
 
 message DropProjectResponse {
   Project project = 1;
+  Dropped dropped = 2;
+}
+
+message DropRoutineRequest {
+  string routine_id = 1;
+  // The day it is dropped, in the client's calendar.
+  string today = 2;
+}
+
+message DropRoutineResponse {
+  Routine routine = 1;
   Dropped dropped = 2;
 }
 
@@ -388,6 +415,7 @@ enum RoutineStatus {
   ROUTINE_STATUS_UNSPECIFIED = 0;
   ROUTINE_STATUS_ACTIVE = 1;
   ROUTINE_STATUS_PAUSED = 2;
+  ROUTINE_STATUS_DROPPED = 3;
 }
 
 message Routine {

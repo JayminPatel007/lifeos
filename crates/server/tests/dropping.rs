@@ -1,4 +1,4 @@
-//! Dropping a Goal or a Project, and taking the drop back, through the real `server` binary
+//! Dropping a Goal, a Project, or a Routine, and taking the drop back, through the real `server` binary
 //! and the gRPC client only.
 
 mod common;
@@ -12,10 +12,11 @@ use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     AddRoutineTodayRequest, CompleteActionRequest, CreateActionRequest, CreateAspirationRequest,
     CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest, DropActionRequest,
-    DropGoalRequest, DropGoalResponse, DropProjectRequest, DropProjectResponse, Dropped,
-    DroppedGoal, GetDailyEntryRequest, GoalStatus, ListActionsRequest, ListAlignmentRequest,
-    Priority, ProjectStatus, SaveDailyEntryRequest, SetGoalStatusRequest, SetProjectStatusRequest,
-    TakeBackDropRequest,
+    DropGoalRequest, DropGoalResponse, DropProjectRequest, DropProjectResponse, DropRoutineRequest,
+    DropRoutineResponse, Dropped, DroppedGoal, EditRoutineRequest, GetDailyEntryRequest,
+    GoalStatus, ListActionsRequest, ListAlignmentRequest, PlanRoutinesRequest, Priority,
+    ProjectStatus, RoutineStatus, SaveDailyEntryRequest, SetGoalStatusRequest,
+    SetProjectStatusRequest, SetRoutineStatusRequest, TakeBackDropRequest,
 };
 use sqlx::migrate::Migrate;
 use sqlx::{Connection, PgConnection};
@@ -169,6 +170,23 @@ impl Rig {
         };
         self.alignment.create_routine(request).await.unwrap();
         id
+    }
+
+    async fn set_routine(&mut self, id: &str, status: RoutineStatus) -> Result<(), Status> {
+        let request = SetRoutineStatusRequest {
+            routine_id: id.to_owned(),
+            status: status.into(),
+        };
+        self.alignment.set_routine_status(request).await.map(drop)
+    }
+
+    async fn drop_routine(&mut self, id: &str) -> Result<DropRoutineResponse, Status> {
+        let request = DropRoutineRequest {
+            routine_id: id.to_owned(),
+            today: TODAY.into(),
+        };
+        let reply = self.alignment.drop_routine(request).await?;
+        Ok(reply.into_inner())
     }
 
     /// The Action that the Routine has on `day` then.
@@ -473,6 +491,115 @@ async fn a_project_status_that_cannot_be_dropped_is_refused() {
 }
 
 #[tokio::test]
+async fn a_routine_and_its_open_actions_come_back_as_they_were() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    for before in [RoutineStatus::Active, RoutineStatus::Paused] {
+        let routine = rig.routine(&goal).await;
+        let done = rig.add_routine(&routine, "2027-01-26").await;
+        let complete = CompleteActionRequest {
+            id: done,
+            on: "2027-01-26".into(),
+        };
+        rig.focus.complete_action(complete).await.unwrap();
+        let missed = rig.add_routine(&routine, "2027-01-27").await;
+        let run = rig.add_routine(&routine, TODAY).await;
+        rig.set_routine(&routine, before).await.unwrap();
+        rig.star(TODAY, &[&run]).await;
+        let was = rig.everything().await;
+
+        let reply = rig.drop_routine(&routine).await.unwrap();
+
+        assert_eq!(reply.routine.unwrap().status(), RoutineStatus::Dropped);
+        let dropped = reply.dropped.unwrap();
+        assert_eq!(dropped.routine.as_ref().unwrap().status(), before);
+        let went: Vec<_> = (dropped.actions.iter())
+            .map(|action| (action.action_id.clone(), action.star))
+            .collect();
+        assert_eq!(went, [(missed, None), (run, Some(0))]);
+        assert_eq!(rig.stars(TODAY).await, [""; 0]);
+        let again = rig.drop_routine(&routine).await.unwrap().dropped.unwrap();
+        assert_eq!(again, Dropped::default(), "a second drop drops nothing");
+
+        // The second is a retry.
+        for _ in 0..2 {
+            rig.take_back(&dropped).await.unwrap();
+            assert_eq!(rig.everything().await, was);
+        }
+        rig.star(TODAY, &[]).await;
+    }
+}
+
+#[tokio::test]
+async fn a_routine_dropped_by_itself_stays_so_when_its_goal_comes_back() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    let (gone, runs) = (rig.routine(&goal).await, rig.routine(&goal).await);
+    rig.add_routine(&gone, TODAY).await;
+    let first = rig.drop_routine(&gone).await.unwrap().dropped.unwrap();
+    let kept = rig.add_routine(&runs, TODAY).await;
+    let was = rig.everything().await;
+
+    let dropped = rig.drop_goal(&goal).await.unwrap().dropped.unwrap();
+
+    assert_eq!(dropped.routine, None);
+    assert_eq!(dropped.actions[0].action_id, kept);
+    assert_eq!(dropped.actions.len(), 1);
+    rig.take_back(&dropped).await.unwrap();
+    assert_eq!(rig.everything().await, was);
+
+    rig.take_back(&first).await.unwrap();
+    assert_ne!(rig.everything().await, was);
+}
+
+#[tokio::test]
+async fn a_dropped_routine_brings_nothing_until_it_is_resumed() {
+    let mut rig = Rig::start().await;
+    let goal = rig.goal(GoalStatus::Active).await;
+    let routine = rig.routine(&goal).await;
+    let edit = EditRoutineRequest {
+        routine_id: routine.clone(),
+        title: "Morning run".into(),
+        weekdays: (1..=7).collect(),
+        month_day: None,
+        starts_on: None,
+    };
+    rig.alignment.edit_routine(edit).await.unwrap();
+    let dropped = rig.drop_routine(&routine).await.unwrap().dropped.unwrap();
+    let plan = PlanRoutinesRequest {
+        today: TODAY.into(),
+    };
+
+    let was = rig.everything().await;
+    rig.focus.plan_routines(plan.clone()).await.unwrap();
+    assert_eq!(rig.everything().await, was);
+    let add = AddRoutineTodayRequest {
+        routine_id: routine.clone(),
+        action_id: new_id(),
+        today: TODAY.into(),
+        priority: Priority::P1.into(),
+    };
+    let refused = rig.focus.add_routine_today(add).await.unwrap_err();
+    assert_eq!(refused.message(), "a Dropped Routine makes no Actions");
+
+    let refused = rig.set_routine(&routine, RoutineStatus::Paused).await;
+    assert_eq!(refused.unwrap_err().code(), Code::FailedPrecondition);
+    let refused = rig.set_routine(&routine, RoutineStatus::Dropped).await;
+    assert_eq!(refused.unwrap_err().code(), Code::InvalidArgument);
+    let refused = rig.drop_routine(&new_id()).await.unwrap_err();
+    assert_eq!(refused.code(), Code::NotFound);
+
+    rig.set_routine(&routine, RoutineStatus::Active)
+        .await
+        .unwrap();
+    rig.focus.plan_routines(plan).await.unwrap();
+    let active = rig.everything().await;
+    assert_ne!(active, was);
+    rig.take_back(&dropped).await.unwrap();
+    assert_eq!(rig.everything().await, active, "it is no longer dropped");
+}
+
+#[tokio::test]
 async fn a_drop_that_fails_midway_changes_nothing() {
     let mut rig = Rig::start().await;
     let goal = rig.goal(GoalStatus::Active).await;
@@ -523,9 +650,9 @@ async fn a_goal_with_a_thousand_actions_drops_within_the_time_of_a_request() {
     assert!(took < Duration::from_secs(2), "both took {took:?}");
 }
 
-/// The Projects from before the migration keep their statuses.
+/// The Projects and Routines from before the migrations keep their statuses.
 #[tokio::test]
-async fn the_dropped_project_migration_keeps_what_was_stored_before_it() {
+async fn the_migrations_of_dropping_keep_what_was_stored_before_them() {
     static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
     let db = TestDatabase::create().await;
     let mut sql = PgConnection::connect(&db.url()).await.unwrap();
@@ -542,7 +669,9 @@ async fn the_dropped_project_migration_keeps_what_was_stored_before_it() {
          FROM life_aspirations; \
          INSERT INTO projects (id, goal_id, title, target, status) \
          SELECT gen_random_uuid(), g.id, s, '2027-06-30', s FROM goals g, \
-         unnest(ARRAY['planned', 'active', 'on_hold', 'completed']) s",
+         unnest(ARRAY['planned', 'active', 'on_hold', 'completed']) s; \
+         INSERT INTO routines (id, goal_id, title, status) \
+         SELECT gen_random_uuid(), g.id, s, s FROM goals g, unnest(ARRAY['active', 'paused']) s",
     )
     .execute(&mut sql)
     .await
@@ -553,7 +682,17 @@ async fn the_dropped_project_migration_keeps_what_was_stored_before_it() {
     let mut alignment = AlignmentServiceClient::connect(url).await.unwrap();
     let all = alignment.list_alignment(ListAlignmentRequest {}).await;
 
-    let projects = all.unwrap().into_inner().projects;
+    let all = all.unwrap().into_inner();
+    let mut routines: Vec<_> = (all.routines.iter())
+        .map(|routine| (routine.title.as_str(), routine.status()))
+        .collect();
+    routines.sort();
+    let expected = [
+        ("active", RoutineStatus::Active),
+        ("paused", RoutineStatus::Paused),
+    ];
+    assert_eq!(routines, expected);
+    let projects = all.projects;
     let mut kept: Vec<_> = (projects.iter())
         .map(|project| (project.title.as_str(), project.status()))
         .collect();

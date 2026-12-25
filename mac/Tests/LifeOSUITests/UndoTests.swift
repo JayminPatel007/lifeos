@@ -121,7 +121,11 @@ private let swim = Goal(
     status: .notStarted, createdOn: Day(iso: "2026-12-14")!)
 private let pool = Project(
     id: RecordID(), goal: swim.id, title: "Find a pool", target: Day(iso: "2027-03-31")!, status: .planned)
-private func alignment() -> Alignment { Alignment(aspirations: [health], goals: [swim], projects: [pool], routines: []) }
+private let stretch = Routine(
+    id: RecordID(), goal: swim.id, title: "Stretch", status: .paused, createdOn: Day(iso: "2026-12-14")!)
+private func alignment() -> Alignment {
+    Alignment(aspirations: [health], goals: [swim], projects: [pool], routines: [stretch])
+}
 
 @MainActor @Test func aDroppedGoalComesBackAsItWas() async throws {
     let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
@@ -231,6 +235,21 @@ private func alignment() -> Alignment { Alignment(aspirations: [health], goals: 
         #expect(await server.actions.filter(\.isOpen).count == count)
         #expect(store.node == .project(pool.id))
     }
+}
+
+@MainActor @Test func aDroppedRoutineComesBackAsItWasWithItsActions() async throws {
+    let action = Action(title: try Title("Stretch"), doDate: thursday, priority: .p2, link: .routine(stretch.id))
+    let server = FakeServer(today: thursday, alignment: alignment(), actions: [action]), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(stretch)
+    #expect(await server.alignment.routines.first?.status == .dropped)
+    #expect(await server.actions.first?.isDropped == true)
+    #expect(store.notice?.text == "Dropped, with 1 Action")
+    await store.undo()
+    #expect(await server.alignment.routines.first?.status == .paused)
+    #expect(await server.actions.first?.isOpen == true)
+    #expect(store.node == .routine(stretch.id))
 }
 
 @MainActor @Test func undoWaitsForADropThatStillSaves() async throws {

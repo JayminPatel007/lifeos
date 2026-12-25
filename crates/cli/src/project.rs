@@ -197,7 +197,7 @@ impl ProjectCommand {
                     let left = Left::by_drop(reply.dropped.as_ref());
                     (
                         reply.project,
-                        reply.dropped.map(DroppedView::of_project),
+                        reply.dropped.map(DroppedView::of_actions),
                         left,
                     )
                 } else {

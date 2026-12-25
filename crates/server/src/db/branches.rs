@@ -3,11 +3,13 @@ use std::iter::zip;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionId, Branch, BranchRepository, DailyEntry, DailyEntrySave, Dropped, GoalId,
-    GoalRepository, ProjectId, ProjectRepository,
+    GoalRepository, ProjectId, ProjectRepository, RoutineId, RoutineRepository,
 };
 use sqlx::PgPool;
 
-use crate::db::alignment::{PgGoals, PgProjects, store_goal_status, store_project_status};
+use crate::db::alignment::{
+    PgGoals, PgProjects, PgRoutines, store_goal_status, store_project_status, store_routine_status,
+};
 use crate::db::{actions, alignment, cycles};
 
 pub struct PgBranches {
@@ -50,6 +52,7 @@ impl BranchRepository for PgBranches {
         Ok(Some(Branch {
             goal: Some(goal),
             projects: alignment::projects_of_goal(&self.pool, id).await?,
+            routine: None,
             entries: self.entries_of(&actions).await?,
             actions,
         }))
@@ -63,6 +66,21 @@ impl BranchRepository for PgBranches {
         Ok(Some(Branch {
             goal: None,
             projects: vec![project],
+            routine: None,
+            entries: self.entries_of(&actions).await?,
+            actions,
+        }))
+    }
+
+    async fn of_routine(&self, id: RoutineId) -> Result<Option<Branch>, DbError> {
+        let Some(routine) = PgRoutines::new(self.pool.clone()).get(id).await? else {
+            return Ok(None);
+        };
+        let actions = actions::open_of_routine(&self.pool, id).await?;
+        Ok(Some(Branch {
+            goal: None,
+            projects: vec![],
+            routine: Some(routine),
             entries: self.entries_of(&actions).await?,
             actions,
         }))
@@ -73,12 +91,17 @@ impl BranchRepository for PgBranches {
             Some((id, _)) => PgGoals::new(self.pool.clone()).get(id).await?,
             None => None,
         };
+        let routine = match dropped.routine {
+            Some((id, _)) => PgRoutines::new(self.pool.clone()).get(id).await?,
+            None => None,
+        };
         let projects: Vec<ProjectId> = dropped.projects.iter().map(|(id, _)| *id).collect();
         let ids: Vec<ActionId> = dropped.actions.iter().map(|action| action.id).collect();
         let actions = actions::reopenable(&self.pool, &ids).await?;
         Ok(Branch {
             goal,
             projects: alignment::projects_among(&self.pool, &projects).await?,
+            routine,
             entries: self.entries_of(&actions).await?,
             actions,
         })
@@ -121,6 +144,12 @@ impl BranchRepository for PgBranches {
             {
                 return Ok(false);
             }
+        }
+        if let (Some(routine), Some(loaded)) = (&branch.routine, &loaded.routine)
+            && routine.status() != loaded.status()
+            && !store_routine_status(&mut *tx, routine, loaded.status()).await?
+        {
+            return Ok(false);
         }
         if !actions::store_drops(&mut *tx, &branch.actions, &loaded.actions).await? {
             return Ok(false);

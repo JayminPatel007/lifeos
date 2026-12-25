@@ -299,6 +299,21 @@ pub async fn store_project_status(
     Ok(result.rows_affected() == 1)
 }
 
+/// Like `store_goal_status`.
+pub async fn store_routine_status(
+    executor: impl PgExecutor<'_>,
+    routine: &Routine,
+    loaded: RoutineStatus,
+) -> Result<bool, sqlx::Error> {
+    let result = sqlx::query("UPDATE routines SET status = $2 WHERE id = $1 AND status = $3")
+        .bind(Uuid::from(routine.id()))
+        .bind(routine_status_column(routine.status()))
+        .bind(routine_status_column(loaded))
+        .execute(executor)
+        .await?;
+    Ok(result.rows_affected() == 1)
+}
+
 pub async fn projects_of_goal(pool: &PgPool, goal: GoalId) -> Result<Vec<Project>, DbError> {
     let rows: Vec<ChildRow> = sqlx::query_as(
         "SELECT id, goal_id, title, target, status FROM projects WHERE goal_id = $1 ORDER BY id",
@@ -526,13 +541,8 @@ impl RoutineRepository for PgRoutines {
         child_insert(result)
     }
 
-    async fn save_status(&self, routine: &Routine) -> Result<(), DbError> {
-        sqlx::query("UPDATE routines SET status = $2 WHERE id = $1")
-            .bind(Uuid::from(routine.id()))
-            .bind(routine_status_column(routine.status()))
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+    async fn save_status(&self, routine: &Routine, loaded: RoutineStatus) -> Result<bool, DbError> {
+        Ok(store_routine_status(&self.pool, routine, loaded).await?)
     }
 
     async fn save_details(&self, routine: &Routine) -> Result<(), DbError> {
@@ -781,6 +791,7 @@ fn routine_status_column(status: RoutineStatus) -> &'static str {
     match status {
         RoutineStatus::Active => "active",
         RoutineStatus::Paused => "paused",
+        RoutineStatus::Dropped => "dropped",
     }
 }
 
@@ -788,6 +799,7 @@ fn parse_routine_status(column: &str) -> Option<RoutineStatus> {
     Some(match column {
         "active" => RoutineStatus::Active,
         "paused" => RoutineStatus::Paused,
+        "dropped" => RoutineStatus::Dropped,
         _ => return None,
     })
 }

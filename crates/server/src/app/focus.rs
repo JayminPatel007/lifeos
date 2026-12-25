@@ -629,7 +629,11 @@ mod tests {
             unreachable!()
         }
 
-        async fn save_status(&self, _: &Routine) -> Result<(), Infallible> {
+        async fn save_status(
+            &self,
+            _: &Routine,
+            _: domain::RoutineStatus,
+        ) -> Result<bool, Infallible> {
             unreachable!()
         }
 

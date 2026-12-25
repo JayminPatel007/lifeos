@@ -178,7 +178,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
             "Health that lasts\nId: {health_id}\n\nWhy\nFor the children\n\nGoals (1)\n  \
              {goal_id}  2027-06-30  active       Run a 10K\n    \
              Project  {project_id}  2027-03-31  active     Build a base  [open Actions: 1]\n    \
-             Routine  {routine_id}  active  mon,fri                      Morning run\n"
+             Routine  {routine_id}  active   mon,fri                      Morning run\n"
         )
     );
 }
@@ -492,7 +492,7 @@ async fn a_monthly_routine_comes_on_its_day_and_says_so() {
     assert_eq!(titles(&life.json(&["today"])["open"]), ["Pay rent"]);
     let list = life.run(&["routine", "list"]).stdout;
     assert!(
-        list.contains("active  every month on day 31        Close the books"),
+        list.contains("active   every month on day 31        Close the books"),
         "{list}"
     );
     let id = rent["id"].as_str().unwrap();
@@ -780,6 +780,37 @@ async fn a_dropped_project_names_the_open_actions_that_went_with_it() {
 }
 
 #[tokio::test]
+async fn a_dropped_routine_names_the_open_actions_that_went_with_it() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let create = ["routine", "create", "Morning run", "--goal", &goal];
+    let routine = id_of(&life.json(&create), "routine");
+    let drop = ["routine", "drop", &routine];
+    let added = life.json(&["routine", "add-today", &routine]);
+    let run = id_of(&added, "action");
+    life.json(&["day", "star", &run]);
+
+    let dropped = life.json(&drop);
+
+    assert_eq!(dropped["routine"]["status"], "dropped");
+    let went = json!({ "action_ids": [run], "star_lost_ids": [run] });
+    assert_eq!(dropped["dropped"], went);
+    let list = life.run(&["routine", "list"]).stdout;
+    assert!(list.contains("  dropped  "), "{list}");
+
+    // Resumed, it comes alone.
+    life.json(&["routine", "resume", &routine]);
+    assert_eq!(life.json(&["today"])["open"], json!([]));
+    let says = "The Routine \"Morning run\" is dropped now.";
+    assert_eq!(life.run(&drop).stdout, format!("{says}\nId: {routine}\n"));
+    life.json(&["routine", "resume", &routine]);
+    life.json(&["routine", "add-today", &routine]);
+    let says = "The Routine \"Morning run\" is dropped now, with 1 Action.";
+    assert_eq!(life.run(&drop).stdout, format!("{says}\nId: {routine}\n"));
+}
+
+#[tokio::test]
 async fn a_dropped_goal_names_what_went_with_it() {
     let life = LifeOs::start().await;
     let health = create_aspiration(&life, "Health");
@@ -927,6 +958,9 @@ async fn a_refusal_says_what_is_wrong() {
     let health = create_aspiration(&life, "Health");
     let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
     let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let create = ["routine", "create", "Lesson", "--goal", &goal];
+    let gone = id_of(&life.json(&create), "routine");
+    life.json(&["routine", "drop", &gone]);
     let id = &Uuid::new_v4().to_string();
     let target = "2027-06-30";
     let before = life.json(&["aspiration", "show", &health]);
@@ -992,6 +1026,11 @@ async fn a_refusal_says_what_is_wrong() {
             &["routine", "pause", id],
             "not_found",
             "routine_id: no Routine has id",
+        ),
+        (
+            &["routine", "pause", &gone],
+            "refused",
+            "a Dropped Routine cannot become Paused",
         ),
         (
             &[

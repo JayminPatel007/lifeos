@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionId, ActionState, DailyEntry, Goal, GoalError, GoalId, GoalStatus, Project,
-    ProjectError, ProjectId, ProjectStatus,
+    ProjectError, ProjectId, ProjectStatus, Routine, RoutineError, RoutineId, RoutineStatus,
 };
 
 /// What one drop let go of, with the status that each had before, so that the
@@ -11,6 +11,9 @@ use crate::{
 pub struct Dropped {
     pub goal: Option<(GoalId, GoalStatus)>,
     pub projects: Vec<(ProjectId, ProjectStatus)>,
+    /// Only when the Routine itself was dropped. One under a dropped Goal
+    /// keeps its status.
+    pub routine: Option<(RoutineId, RoutineStatus)>,
     /// Each was open.
     pub actions: Vec<DroppedAction>,
 }
@@ -29,6 +32,8 @@ pub enum DropError {
     Goal(#[from] GoalError),
     #[error(transparent)]
     Project(#[from] ProjectError),
+    #[error(transparent)]
+    Routine(#[from] RoutineError),
 }
 
 /// What one drop reaches, or what taking it back does. These are aggregates of
@@ -38,6 +43,8 @@ pub enum DropError {
 pub struct Branch {
     pub goal: Option<Goal>,
     pub projects: Vec<Project>,
+    /// The Routine to drop or bring back, and never one under `goal`.
+    pub routine: Option<Routine>,
     pub actions: Vec<Action>,
     /// The entry of every day that one of `actions` is due on.
     pub entries: Vec<DailyEntry>,
@@ -45,8 +52,9 @@ pub struct Branch {
 
 impl Branch {
     /// Drops the Goal, and with it each of its Projects that can be dropped
-    /// and each Action that is open. Without a Goal, drops the Project and its
-    /// open Actions. One that is dropped already lets go of nothing.
+    /// and each Action that is open. Without a Goal, drops the Project or the
+    /// Routine, and its open Actions. One that is dropped already lets go of
+    /// nothing.
     pub fn drop_on(&mut self, on: NaiveDate) -> Result<Dropped, DropError> {
         let mut dropped = Dropped::default();
         if let Some(goal) = &mut self.goal {
@@ -66,6 +74,13 @@ impl Branch {
             project.change_status(ProjectStatus::Dropped)?;
             if before != ProjectStatus::Dropped {
                 dropped.projects.push((project.id(), before));
+            }
+        }
+        if let Some(routine) = &mut self.routine {
+            let before = routine.status();
+            routine.change_status(RoutineStatus::Dropped)?;
+            if before != RoutineStatus::Dropped {
+                dropped.routine = Some((routine.id(), before));
             }
         }
         if dropped != Dropped::default() {
@@ -111,6 +126,9 @@ impl Branch {
             if let Some((_, before)) = dropped.projects.iter().find(|(was, _)| *was == id) {
                 project.take_back_drop(*before)?;
             }
+        }
+        if let (Some(routine), Some((_, before))) = (&mut self.routine, dropped.routine) {
+            routine.take_back_drop(before)?;
         }
         // By place, so that each star finds the ones before it in theirs.
         let mut actions = dropped.actions.clone();

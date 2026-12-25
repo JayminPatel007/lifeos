@@ -1419,6 +1419,12 @@ public final class AppStore {
             try await repository.drop(project.id, on: today)
         }
     }
+    /// Drops a Routine with its open Actions, so that ⌘Z can bring all of them back.
+    func drop(_ routine: Routine) async {
+        await drop(.routine(routine.id)) { (repository, today) async throws(ServerRefusal) in
+            try await repository.drop(routine.id, on: today)
+        }
+    }
     /// In turn, because it can take stars, which changes days that may be being saved.
     private func drop(_ node: Node, _ work: @escaping (LifeOSRepository, Day) async throws(ServerRefusal) -> Dropped) async {
         await inTurn { [self] in

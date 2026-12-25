@@ -211,6 +211,26 @@ extension Scenario {
         try check(try await stars(today) == starred, "every star to be where it was")
         try app.see("Project, Active, target 28 Feb")
 
+        print("dropping a Routine, and thinking again")
+        let strength = "Strength session"
+        func routine() async throws -> Routine? { try await life().alignment.routines.first { $0.title == strength } }
+        try app.press("Add \(strength) today")
+        try app.press("Routine \(strength)")
+        try app.see("Added for today")
+        try app.press("Drop, \(strength)")
+        try await stored("it as dropped") { try await routine()?.status == .dropped }
+        try await stored("its Action as dropped") { try await action(strength)?.droppedOn == today }
+        try app.see("Dropped, with 1 Action")
+        try app.see("Routine, Dropped, added by hand")
+        try app.gone("Add \(strength) today")
+        try shoot(app, "editing-routine-dropped")
+        undo()
+        try await stored("it as active") { try await routine()?.status == .active }
+        try await stored("its Action as open") { try await action(strength)?.isOpen == true }
+        try app.see("Added for today")
+        try app.press("Drop, \(strength)")
+        try app.see("Resume, \(strength)")
+
         print("dropping a Goal with all that is under it, and thinking again")
         func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
         let run = "Run a 10K under 60 minutes"
@@ -235,6 +255,7 @@ extension Scenario {
         try await stored("it as active") { try await goal(run)?.status == .active }
         let now = try await everything()
         try check(now.0 == was.0 && now.1 == was.1, "every Project and Action to be as it was")
+        try check(try await routine()?.status == .dropped, "the Routine that was dropped before to stay so")
         try check(try await stars(today) == starred, "every star to be where it was")
         try shoot(app, "editing-goal-undone-day")
         try app.press("Alignment Zone")
@@ -280,7 +301,7 @@ extension Scenario {
         try app.see("\(home), inactive")
         try app.press("\(health), 2 to fix")
         try app.press("Make inactive, \(health)")
-        try app.see("Inactive, and 2 Routines stop with it")
+        try app.see("Inactive, and 1 Routine stops with it")
         try app.see("Stopped with the Life Aspiration")
         try app.see("It asks for nothing until then.")
         try check(!app.isShowing("Nothing planned"), "no Goal in it to ask for a plan")

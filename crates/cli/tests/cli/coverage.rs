@@ -83,6 +83,7 @@ const CALLS: &[(&str, Use)] = &[
     ("SetGoalStatus", By(&["goal status"])),
     ("DropGoal", By(&["goal status"])),
     ("DropProject", By(&["project status"])),
+    ("DropRoutine", By(&["routine drop"])),
     ("TakeBackDrop", By(&["undo"])),
     ("ListAspirations", By(&["aspiration list"])),
     ("GetAspirationDashboard", By(&["aspiration show"])),

@@ -15,7 +15,7 @@ const project = titled.extend({
   target: z.string(),
 });
 const routine = titled.extend({
-  status: z.enum(["active", "paused"]),
+  status: z.enum(["active", "paused", "dropped"]),
   days: z.array(z.enum(WEEKDAYS)),
   /** The day of every month it comes instead, or the last one of a shorter month. */
   month_day: z.number().nullable(),
@@ -160,6 +160,7 @@ export function alignmentCalls(run: Run) {
       ]),
     pauseRoutine: (id: string) => run(changedRoutine, ["routine", "pause", id]),
     resumeRoutine: (id: string) => run(changedRoutine, ["routine", "resume", id]),
+    dropRoutine: (id: string) => run(changedRoutine, ["routine", "drop", id]),
     /** Adds nothing when the Routine is on today's list already. */
     addRoutineToday: (id: string) => run(only("action", titled), ["routine", "add-today", id]),
   };

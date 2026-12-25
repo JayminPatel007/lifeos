@@ -233,6 +233,21 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn drop_routine(
+        &self,
+        request: Request<pb::DropRoutineRequest>,
+    ) -> Result<Response<pb::DropRoutineResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("routine_id", &req.routine_id)?;
+        let today = parse_date("today", &req.today)?;
+        let (routine, dropped) =
+            (self.zone.drop_routine(id.into(), today).await).map_err(status)?;
+        Ok(Response::new(pb::DropRoutineResponse {
+            routine: Some(routine_to_proto(&routine)),
+            dropped: Some(dropped_to_proto(&dropped)),
+        }))
+    }
+
     async fn take_back_drop(
         &self,
         request: Request<pb::TakeBackDropRequest>,
@@ -364,6 +379,9 @@ impl AlignmentService for Alignment {
         let req = request.into_inner();
         let id = parse_uuid("routine_id", &req.routine_id)?;
         let to = parse_routine_status(req.status)?;
+        if to == RoutineStatus::Dropped {
+            return Err(invalid("status", "DropRoutine drops a Routine"));
+        }
         let routine = self
             .zone
             .set_routine_status(id.into(), to)
@@ -414,9 +432,10 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         AlignmentError::TrackerNotFound(_) => Status::not_found(format!("tracker_id: {e}")),
         AlignmentError::Goal(GoalError::StartsAfterTarget) => invalid("starts_on", e),
-        AlignmentError::Goal(_) | AlignmentError::Project(_) | AlignmentError::Drop(_) => {
-            Status::failed_precondition(e.to_string())
-        }
+        AlignmentError::Goal(_)
+        | AlignmentError::Project(_)
+        | AlignmentError::Routine(_)
+        | AlignmentError::Drop(_) => Status::failed_precondition(e.to_string()),
         AlignmentError::Measure(_) => invalid("number_to_reach", e),
         AlignmentError::Pillars(_) => invalid("pillars", e),
         AlignmentError::StalePillars(_) => Status::aborted(format!("expected_version: {e}")),
@@ -505,6 +524,10 @@ fn dropped_to_proto(dropped: &Dropped) -> pb::Dropped {
                 star: action.star.map(|place| place as u32),
             })
             .collect(),
+        routine: dropped.routine.map(|(id, before)| pb::DroppedRoutine {
+            routine_id: Uuid::from(id).to_string(),
+            status: routine_status_to_proto(before).into(),
+        }),
     }
 }
 
@@ -517,6 +540,10 @@ fn parse_dropped(dropped: pb::Dropped) -> Result<Dropped, Status> {
         let id = parse_uuid("dropped.projects.project_id", &project.project_id)?;
         Ok((id.into(), parse_project_status(project.status)?))
     });
+    let routine = dropped.routine.map(|routine| {
+        let id = parse_uuid("dropped.routine.routine_id", &routine.routine_id)?;
+        Ok::<_, Status>((id.into(), parse_routine_status(routine.status)?))
+    });
     let actions = dropped.actions.iter().map(|action| {
         let id = parse_uuid("dropped.actions.action_id", &action.action_id)?;
         let star = action.star.map(|place| place as usize);
@@ -528,6 +555,7 @@ fn parse_dropped(dropped: pb::Dropped) -> Result<Dropped, Status> {
     Ok(Dropped {
         goal: goal.transpose()?,
         projects: projects.collect::<Result<_, Status>>()?,
+        routine: routine.transpose()?,
         actions: actions.collect::<Result<_, Status>>()?,
     })
 }
@@ -634,7 +662,16 @@ fn parse_routine_status(raw: i32) -> Result<RoutineStatus, Status> {
         }
         pb::RoutineStatus::Active => RoutineStatus::Active,
         pb::RoutineStatus::Paused => RoutineStatus::Paused,
+        pb::RoutineStatus::Dropped => RoutineStatus::Dropped,
     })
+}
+
+fn routine_status_to_proto(status: RoutineStatus) -> pb::RoutineStatus {
+    match status {
+        RoutineStatus::Active => pb::RoutineStatus::Active,
+        RoutineStatus::Paused => pb::RoutineStatus::Paused,
+        RoutineStatus::Dropped => pb::RoutineStatus::Dropped,
+    }
 }
 
 fn routine_days(weekdays: Vec<u32>, month_day: Option<u32>) -> Result<RoutineDays, Status> {
@@ -652,11 +689,7 @@ fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
         id: Uuid::from(routine.id()).to_string(),
         goal_id: Uuid::from(routine.goal()).to_string(),
         title: routine.title().as_str().to_owned(),
-        status: match routine.status() {
-            RoutineStatus::Active => pb::RoutineStatus::Active,
-            RoutineStatus::Paused => pb::RoutineStatus::Paused,
-        }
-        .into(),
+        status: routine_status_to_proto(routine.status()).into(),
         weekdays: routine.days().weekdays().iso_numbers().collect(),
         month_day: routine.days().month_day().map(MonthDay::number),
         created_on: format_date(routine.created_on()),

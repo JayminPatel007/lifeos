@@ -436,6 +436,20 @@ pub async fn open_of_project(pool: &PgPool, project: ProjectId) -> Result<Vec<Ac
     rows.into_iter().map(parse_row).collect()
 }
 
+/// The open Actions that link to `routine`, by Do Date.
+pub async fn open_of_routine(pool: &PgPool, routine: RoutineId) -> Result<Vec<Action>, DbError> {
+    let rows: Vec<ActionRow> = sqlx::query_as(concat!(
+        "SELECT ",
+        action_columns!(),
+        " FROM actions a WHERE a.routine_id = $1 \
+         AND a.completed_on IS NULL AND a.dropped_on IS NULL ORDER BY a.do_date, a.id"
+    ))
+    .bind(Uuid::from(routine))
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter().map(parse_row).collect()
+}
+
 /// The open Actions that link to a Project or a Routine of `goal`, by Do Date.
 pub async fn open_of_goal(pool: &PgPool, goal: GoalId) -> Result<Vec<Action>, DbError> {
     let rows: Vec<ActionRow> = sqlx::query_as(concat!(

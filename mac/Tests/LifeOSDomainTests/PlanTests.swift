@@ -386,6 +386,7 @@ private struct World {
     #expect(state(.active, .active) { [action("R", on: thursday, Action.Link.routine($0.id))] } == (.added, true))
     #expect(state(.active, .active) { [action("R", done: thursday, Action.Link.routine($0.id))] } == (.done, true))
     #expect(state(.active, .paused) == (.paused, false))
+    #expect(state(.active, .dropped) == (.dropped, false) && state(.dropped, .dropped) == (.dropped, false))
     #expect(state(.notStarted) == (.waiting(.notStarted), false))
     #expect(LifeData.RoutineState.waiting(.notStarted).text == "Starts with the Goal")
     #expect(LifeData.RoutineState.waiting(.completed).text == "Stopped with the Goal")
@@ -560,6 +561,24 @@ private struct World {
     let day = DayPlan(DaySnapshot(life: after, day: today, entry: DailyEntry(date: today)))
     #expect(day.withoutGoal.isEmpty && day.cards.isEmpty && day.counted == [kept])
     for step in ReviewStep.allCases { #expect(step.finding(in: after, week: today.monday)?.count ?? 0 == 0) }
+}
+
+@Test func aDroppedRoutineAsksForNothingAndDoesNotCome() {
+    let w = World(), planned = action("next", on: thursday.adding(3), .project(w.project.id))
+    func routine(_ title: String, _ status: Routine.Status, _ days: [Int] = []) -> Routine {
+        Routine(
+            id: RecordID(), goal: w.run.id, title: title, status: status, days: .weekly(Weekdays(iso: days)),
+            createdOn: thursday.adding(-60))
+    }
+    let friday = thursday.adding(1), gone = routine("Lesson", .dropped, [5]), byHand = routine("Money check", .dropped)
+    let kept = routine("Stretch", .paused)
+    let life = w.life([planned], projects: [w.project], routines: [gone, byHand, kept])
+    #expect(life.plannedCount(on: friday) == 0)
+    #expect(w.life([planned], routines: [routine("Lesson", .active, [5])]).plannedCount(on: friday) == 1)
+    #expect(life.gaps(.aspiration(w.health.id)).map(\.title) == ["Sleep"], "it was not done for weeks")
+    #expect(AspirationPlan(life, w.health).goals[1].children.map(\.title) == ["Plan", "Stretch", "Lesson", "Money check"])
+    #expect(w.life(projects: [], routines: [gone]).nextStep(for: w.run) == .addProject, "what was let go of is not offered")
+    #expect([gone, kept, routine("Run", .active)].map { $0.changes.map(\.verb) } == [["Resume"], ["Resume", "Drop"], ["Pause", "Drop"]])
 }
 
 @Test func aCountOpensOnlyWhatItCounts() {

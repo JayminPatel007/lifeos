@@ -4,8 +4,8 @@ use domain::{
     Goal, GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalRepository, GoalStatus,
     LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
     PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
-    ProjectStatus, Routine, RoutineDays, RoutineId, RoutineRepository, RoutineStatus, Title,
-    TrackerId, TrackerRepository,
+    ProjectStatus, Routine, RoutineDays, RoutineError, RoutineId, RoutineRepository, RoutineStatus,
+    Title, TrackerId, TrackerRepository,
 };
 use uuid::Uuid;
 
@@ -44,6 +44,8 @@ pub enum AlignmentError {
     Measure(#[from] GoalMeasureError),
     #[error(transparent)]
     Project(#[from] ProjectError),
+    #[error(transparent)]
+    Routine(#[from] RoutineError),
     #[error(transparent)]
     Drop(#[from] DropError),
     #[error(transparent)]
@@ -308,6 +310,9 @@ where
                     return Err(AlignmentError::ProjectNotFound(*id));
                 }
             }
+            if let (Some((id, _)), None) = (dropped.routine, &loaded.routine) {
+                return Err(AlignmentError::RoutineNotFound(id));
+            }
             let mut branch = loaded.clone();
             branch.take_back(dropped)?;
             if self
@@ -476,25 +481,59 @@ where
         Ok(routine)
     }
 
-    /// Pauses or resumes. Either works from either status, so the last
-    /// write wins and a retry lands once.
+    /// Drops the Routine with its open Actions. Dropping a Dropped one lets go
+    /// of nothing.
+    pub async fn drop_routine(
+        &self,
+        id: RoutineId,
+        today: NaiveDate,
+    ) -> Result<(Routine, Dropped), AlignmentError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let loaded = self.branches.of_routine(id).await.map_err(storage)?;
+            let loaded = loaded.ok_or(AlignmentError::RoutineNotFound(id))?;
+            let mut branch = loaded.clone();
+            let dropped = branch.drop_on(today)?;
+            if self
+                .branches
+                .save(&branch, &loaded)
+                .await
+                .map_err(storage)?
+            {
+                let routine = branch.routine.ok_or(AlignmentError::RoutineNotFound(id))?;
+                return Ok((routine, dropped));
+            }
+        }
+        Err(storage(KEPT_CHANGING))
+    }
+
+    /// Pauses or resumes. Checks the change like `set_goal_status`, against the
+    /// stored status at save time.
     pub async fn set_routine_status(
         &self,
         id: RoutineId,
         to: RoutineStatus,
     ) -> Result<Routine, AlignmentError> {
-        let mut routine = self
-            .routines
-            .get(id)
-            .await
-            .map_err(storage)?
-            .ok_or(AlignmentError::RoutineNotFound(id))?;
-        match to {
-            RoutineStatus::Active => routine.resume(),
-            RoutineStatus::Paused => routine.pause(),
+        loop {
+            let mut routine = self
+                .routines
+                .get(id)
+                .await
+                .map_err(storage)?
+                .ok_or(AlignmentError::RoutineNotFound(id))?;
+            let loaded = routine.status();
+            routine.change_status(to)?;
+            if loaded == to {
+                return Ok(routine);
+            }
+            if self
+                .routines
+                .save_status(&routine, loaded)
+                .await
+                .map_err(storage)?
+            {
+                return Ok(routine);
+            }
         }
-        self.routines.save_status(&routine).await.map_err(storage)?;
-        Ok(routine)
     }
 
     pub async fn pillars(&self) -> Result<PillarsAndPurpose, AlignmentError> {

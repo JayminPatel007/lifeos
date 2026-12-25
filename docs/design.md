@@ -465,7 +465,7 @@ A menu opens under its button, and above it when it would leave the window. With
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
-| An Action left the list, a Goal or Project was dropped, a Life Aspiration was made inactive or active, or a DuoCycle was removed | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", "Dropped, with 1 Project and 3 Actions", "Inactive, and 2 Routines stop with it", or "Active again", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
+| An Action left the list, a Goal, Project, or Routine was dropped, a Life Aspiration was made inactive or active, or a DuoCycle was removed | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", "Dropped, with 1 Project and 3 Actions", "Inactive, and 2 Routines stop with it", or "Active again", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -580,7 +580,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 **Log interaction.** When an Action about a Person is completed, "Done" shows for five seconds with **Log interaction** and **Undo ⌘Z**. The first opens the Person with the title as what you talked about, ready to change, and the day it was done. It adds nothing until you press Return there, because not every Action about someone is a talk with them. What was already typed there stays.
 
-**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, the drop of a Goal or a Project and the change of a Life Aspiration to inactive or active (section 9.6), and the removal of a DuoCycle (section 9.3). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and what **Move all…** there moved, and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
+**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, the drop of a Goal, a Project, or a Routine, and the change of a Life Aspiration to inactive or active (section 9.6), and the removal of a DuoCycle (section 9.3). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and what **Move all…** there moved, and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
 
 **End of day panel.** 660 wide, above the footer at the right, for today and past days. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
@@ -719,7 +719,8 @@ The first tab. It has no time strip.
 | Active Routine of a Goal that is not active | Quiet, like a paused one, and with no **Add today**. "Starts with the Goal" before the Goal is active, and "Stopped with the Goal" after. "Starts 1 Mar" when the day is known, by the later start of the two |
 | Active Routine of an active Goal, when the Life Aspiration is inactive | The same, with "Stopped with the Life Aspiration" |
 | Planned, On hold, or Paused | Dotted line and its status in `text_3` |
-| Completed or Dropped | Its status in `text_3`, no line. After the other Projects, completed ones first |
+| Completed or Dropped Project | Its status in `text_3`, no line. After the other Projects, completed ones first |
+| Dropped Routine | "Dropped" in `text_3`, no line to the target, because it does not come back. After the other Routines |
 | Goal | A 3 point tick across all its rows at the target, with the date |
 
 **Add one** opens Day on today with the New Action field focused and the Project already chosen.
@@ -737,8 +738,9 @@ The first tab. It has no time strip.
 | Project | Active | Edit, Hold, Complete, Drop |
 | Project | On hold | Edit, Activate, Drop |
 | Project | Completed or Dropped | Edit, Activate |
-| Routine | Active | Edit, Pause |
-| Routine | Paused | Edit, Resume |
+| Routine | Active | Edit, Pause, Drop |
+| Routine | Paused | Edit, Resume, Drop |
+| Routine | Dropped | Edit, Resume |
 
 **Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Project has **Actions**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put notable and Topics behind a ⋯ button.
 
@@ -746,7 +748,7 @@ The first tab. It has no time strip.
 
 **A start.** The forms of a Goal and of a Routine have an optional **Starts** under the target and the days. Beside the empty field of a Goal, **After this DuoCycle** fills in the day after this DuoCycle, or **With the next DuoCycle** the first day of the next one once it is planned. The Goal becomes active by itself, with no question on the day, because you already decided, and because LifeOS may be closed then. Until that day the Goal and its Routines say "Starts 1 Mar", and what the Routines will bring shows from there on. A Goal that has begun has no **Starts** in its form.
 
-**Dropping a Goal or a Project.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. Either takes along what is unfinished under it, so that nothing asks for work on what you let go. For a Project, that is its open Actions, also those of the Backlog. For a Goal, it is its Projects that are planned, active, or on hold, and the open Actions of all its Projects and Routines. A Routine keeps its status, and says "Stopped with the Goal". "Dropped, with 1 Project and 3 Actions" says what went, and the day lists the Actions under Dropped. The missed Actions of a Routine that has come again since are dropped too. The count and the day leave them out, because no list had them (section 9.1). One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts the one Goal or Project, and brings back nothing that went with it.
+**Dropping a Goal, a Project, or a Routine.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. Each takes along what is unfinished under it, so that nothing asks for work on what you let go. For a Project or a Routine, that is its open Actions, also those of the Backlog. For a Goal, it is its Projects that are planned, active, or on hold, and the open Actions of all its Projects and Routines. A Routine under a dropped Goal keeps its status, and says "Stopped with the Goal". One that you dropped before says "Dropped", also after the Goal is back. "Dropped, with 1 Project and 3 Actions" says what went, and the day lists the Actions under Dropped. The missed Actions of a Routine that has come again since are dropped too. The count and the day leave them out, because no list had them (section 9.1). One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts the one Goal or Project, **Resume** the one Routine, and neither brings back what went with it.
 
 **No Goals.** "No Goal serves this yet", "What would make “A home people visit” truer by the end of the year?", **Add a Goal**, and **Make inactive**. When it is inactive: "This Life Aspiration is inactive", "“A home people visit” asks for nothing until you make it active.", **Add a Goal**, and **Make active**, which is then the primary one.
 
@@ -920,7 +922,7 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 | Space | Complete, reopen, or restore the selected Action, or press the focused button. With several selected, complete them |
 | Enter | Submit a form, or open the menu of the selected Action. With several selected, open **Move to…** |
 | Delete | Drop the selected Actions |
-| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal or Project, the change of a Life Aspiration to inactive or active, or the removal of a DuoCycle |
+| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal, Project, or Routine, the change of a Life Aspiration to inactive or active, or the removal of a DuoCycle |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |

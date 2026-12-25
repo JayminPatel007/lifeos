@@ -4,8 +4,8 @@ use serde::Serialize;
 use crate::error::Error;
 use crate::project::ProjectStatus;
 
-/// What a drop took along. LifeOS brings none of it back when the Goal or the
-/// Project starts again, so an answer names each one.
+/// What a drop took along. LifeOS brings none of it back when the Goal, the
+/// Project, or the Routine starts again, so an answer names each one.
 #[derive(Debug, Serialize)]
 pub struct DroppedView {
     /// Only for a Goal.
@@ -35,11 +35,12 @@ impl DroppedView {
             .collect::<Result<_, Error>>()?;
         Ok(DroppedView {
             projects: Some(projects),
-            ..Self::of_project(dropped)
+            ..Self::of_actions(dropped)
         })
     }
 
-    pub fn of_project(dropped: pb::Dropped) -> Self {
+    /// For a Project or a Routine.
+    pub fn of_actions(dropped: pb::Dropped) -> Self {
         let starred = (dropped.actions.iter()).filter(|action| action.star.is_some());
         DroppedView {
             projects: None,

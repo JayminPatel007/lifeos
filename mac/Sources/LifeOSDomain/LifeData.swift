@@ -283,7 +283,7 @@ public struct LifeData: Equatable, Sendable {
     }
     /// What a Routine does today.
     public enum RoutineState: Equatable, Sendable {
-        case paused
+        case paused, dropped
         /// It stands still, because its Goal is not active.
         case waiting(Goal.Status)
         /// It stands still, because its Life Aspiration is inactive.
@@ -296,6 +296,7 @@ public struct LifeData: Equatable, Sendable {
         public var text: String? {
             switch self {
             case .paused: "Paused"
+            case .dropped: "Dropped"
             case .waiting(.notStarted): "Starts with the Goal"
             case .waiting: "Stopped with the Goal"
             case .resting: "Stopped with the Life Aspiration"
@@ -307,7 +308,11 @@ public struct LifeData: Equatable, Sendable {
         }
     }
     public func state(of routine: Routine) -> RoutineState {
-        if !routine.isActive { return .paused }
+        switch routine.status {
+        case .active: break
+        case .paused: return .paused
+        case .dropped: return .dropped
+        }
         let goal = alignment.goal(routine.goal), own = routine.startsOn ?? today
         if let goal, goal.isAhead, alignment.aspiration(of: goal)?.isActive == false { return .resting }
         if let goal, !goal.isActive {
@@ -441,7 +446,7 @@ public struct LifeData: Equatable, Sendable {
         if let project = projects.first(where: { $0.status == .planned }) { return .activate(project) }
         if let routine = routines.first(where: { $0.isActive && $0.days.isEmpty }) { return .setDays(routine) }
         if let project = projects.first(where: { $0.status == .onHold }) { return .activate(project) }
-        if let routine = routines.first(where: { !$0.isActive }) { return .resume(routine) }
+        if let routine = routines.first(where: { $0.status == .paused }) { return .resume(routine) }
         return .addProject
     }
 

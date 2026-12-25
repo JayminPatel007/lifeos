@@ -2,7 +2,7 @@ use chrono::NaiveDate;
 use domain::{
     Action, ActionId, ActionLink, ActionState, Branch, DailyEntry, DropError, Dropped, Goal,
     GoalError, GoalId, GoalStatus, LifeAspirationId, Priority, Project, ProjectError, ProjectId,
-    ProjectStatus, Title, TopicSet,
+    ProjectStatus, Routine, RoutineDays, RoutineId, RoutineStatus, Title, TopicSet,
 };
 
 fn day(day: u32) -> NaiveDate {
@@ -36,6 +36,7 @@ fn branch(status: ProjectStatus, actions: Vec<Action>, entries: Vec<DailyEntry>)
     Branch {
         goal: None,
         projects: vec![project(status)],
+        routine: None,
         actions,
         entries,
     }
@@ -69,6 +70,43 @@ fn a_project_takes_its_open_actions_along_and_all_come_back() {
             assert_eq!(b.projects[0].status(), before);
             assert!(b.actions.iter().all(|a| a.state() == ActionState::Open));
         }
+    }
+}
+
+#[test]
+fn a_routine_takes_its_open_actions_along_and_all_come_back() {
+    for before in [RoutineStatus::Active, RoutineStatus::Paused] {
+        let (id, days) = (RoutineId::new(), RoutineDays::NONE);
+        let mut done = action(day(27));
+        done.complete(day(27));
+        let mut b = Branch {
+            routine: Some(Routine::restore(
+                id,
+                GoalId::new(),
+                title(),
+                before,
+                days,
+                None,
+                day(4),
+                None,
+            )),
+            actions: vec![action(today()), done.clone()],
+            ..Branch::default()
+        };
+        let status = |b: &Branch| b.routine.as_ref().unwrap().status();
+
+        let dropped = b.drop_on(today()).unwrap();
+
+        assert_eq!(status(&b), RoutineStatus::Dropped);
+        assert_eq!(dropped.routine, Some((id, before)));
+        assert_eq!(dropped.actions.len(), 1);
+        assert!(is_dropped(&b.actions[0]));
+        assert_eq!(b.actions[1].state(), done.state());
+        assert_eq!(b.drop_on(today()), Ok(Dropped::default()), "a second drop");
+
+        b.take_back(&dropped).unwrap();
+        assert_eq!(status(&b), before);
+        assert_eq!(b.actions[0].state(), ActionState::Open);
     }
 }
 
@@ -190,6 +228,7 @@ fn a_goal_takes_along_what_is_not_over_and_only_that_comes_back() {
         let mut b = Branch {
             goal: Some(goal(before)),
             projects: statuses.map(project).to_vec(),
+            routine: None,
             actions: vec![action(today()), action(day(30))],
             entries: vec![],
         };

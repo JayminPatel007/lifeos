@@ -75,6 +75,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["routine", "edit", ID, "--days", "mon,wed"],
     &["routine", "pause", ID],
     &["routine", "resume", ID],
+    &["routine", "drop", ID],
     &["routine", "add-today", ID],
     &["pillars", "show"],
     &["pillars", "edit", "--pillar", "Health"],

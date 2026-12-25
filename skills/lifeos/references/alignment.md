@@ -26,6 +26,7 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. `--month-day 1` in its place brings it every month on that day. Without either, it comes on none by itself. `--starts <date>` brings nothing before that day |
 | `lifeos routine edit <id>` | Changes only what you give of `--title`, `--starts`, and `--days` or `--month-day`. Each of the two replaces the other. `--no-days` clears both, and `--no-start` clears the start |
 | `lifeos routine pause <id>` | Stops it for now. `lifeos routine resume <id>` makes it active again |
+| `lifeos routine drop <id>` | Drops it, with its open Actions. What was done stays done, and `resume` brings back the Routine alone |
 | `lifeos pillars show` | Shows the user's Purpose and Pillars |
 | `lifeos pillars edit --if-version <n>` | Changes only what you give of `--purpose '<text>'` and `--pillar '<text>'` |
 
@@ -38,6 +39,7 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | Life Aspiration | `active` | `inactive`, and back |
 | Goal | `not-started` | From `not-started`: `active` or `dropped`. From `active`: `completed` or `dropped`. From those two: `active` |
 | Project | `planned` | From `planned`: `active`, `on-hold`, or `dropped`. From `active`: `on-hold`, `completed`, or `dropped`. From `on-hold`: `active` or `dropped`. From `completed` or `dropped`: `active` |
+| Routine | `active` | From `active`: `paused` or `dropped`. From `paused`: `active` or `dropped`. From `dropped`: `active` |
 
 ## Plan a Goal
 
@@ -86,9 +88,9 @@ Take each id from the answer before. Ask for a target if the user gave none.
 
 ## Rules
 
-- Ask before you drop a Goal or a Project. First say what goes with it. For a Goal, that is its Projects that are not completed, from `lifeos goal show <id>`, and its open Actions. For a Project, that is its open Actions. `lifeos action list` lists open Actions, each with its Project or Routine.
-- After you drop a Goal or a Project, `dropped` has the `action_ids` that went with it, and in `star_lost_ids` those of them that lost a star. For a Goal, it also has the `projects`, each with its `status_before`. Keep them. `lifeos undo` brings all of it back as it was, with stars, `not-started`, and `planned`, while the drop is the last change that `lifeos` made. [SKILL.md](../SKILL.md#undo) says when it can. `active` brings back the Goal or the Project alone. After other changes, run `lifeos project status <id> active` for each of the `projects`, and for one that was on hold also `on-hold`. Last, run `lifeos action reopen <id>` for each Action. Stars, `not-started`, and `planned` do not come back this way. **Undo** in the app takes back only a drop made in the app.
-- LifeOS cannot delete a Goal, and nothing else on this page either. Say so. For a Goal, offer to drop it, which deletes nothing. For a Project, offer to drop it, or to put it on hold if the user may come back to it. For a Routine, offer to pause it.
+- Ask before you drop a Goal, a Project, or a Routine. First say what goes with it. For a Goal, that is its Projects that are not completed, from `lifeos goal show <id>`, and its open Actions. For a Project or a Routine, that is its open Actions. `lifeos action list` lists open Actions, each with its Project or Routine.
+- After you drop a Goal, a Project, or a Routine, `dropped` has the `action_ids` that went with it, and in `star_lost_ids` those of them that lost a star. For a Goal, it also has the `projects`, each with its `status_before`. Keep them. `lifeos undo` brings all of it back as it was, with stars, `not-started`, and `planned`, while the drop is the last change that `lifeos` made. [SKILL.md](../SKILL.md#undo) says when it can. `active`, and `routine resume` for a Routine, brings back that one thing alone. After other changes, run `lifeos project status <id> active` for each of the `projects`, and for one that was on hold also `on-hold`. Last, run `lifeos action reopen <id>` for each Action. Stars, `not-started`, and `planned` do not come back this way. **Undo** in the app takes back only a drop made in the app.
+- LifeOS cannot delete a Goal, and nothing else on this page either. Say so. For a Goal, offer to drop it, which deletes nothing. For a Project, offer to drop it, or to put it on hold if the user may come back to it. For a Routine, offer to drop it, or to pause it if the user may come back to it.
 - `lifeos` cannot change the title or the `why` of a Life Aspiration. Say so.
 - When the user lets go of a Life Aspiration for now, or does not want to be asked for a Goal in it, offer to make it `inactive`. Its Goals, Projects, and Routines keep their status, and its open Actions stay on their days. Its Routines bring nothing new, and no review counts what is missing in it. `active` brings all of that back.
 - To rewrite the Purpose or the Pillars, read them with `pillars show`, show the user the new text, and save it with `--if-version` and that `version`.

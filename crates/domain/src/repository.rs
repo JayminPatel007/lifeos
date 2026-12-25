@@ -8,8 +8,9 @@ use crate::{
     Goal, GoalId, GoalStatus, IdKind, IdMatch, IdStart, Interaction, InteractionId, LifeAspiration,
     LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry,
     NotableId, NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project,
-    ProjectId, ProjectStatus, RecordedEntry, Routine, RoutineId, SearchEntry, Topic, TopicId,
-    TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
+    ProjectId, ProjectStatus, RecordedEntry, Routine, RoutineId, RoutineStatus, SearchEntry, Topic,
+    TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview,
+    Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -293,6 +294,12 @@ pub trait BranchRepository {
         project: ProjectId,
     ) -> impl Future<Output = Result<Option<Branch>, Self::Error>> + Send;
 
+    /// The Routine with its open Actions. `None` when it is not stored.
+    fn of_routine(
+        &self,
+        routine: RoutineId,
+    ) -> impl Future<Output = Result<Option<Branch>, Self::Error>> + Send;
+
     /// What of `dropped` is stored. Leaves out each Action that is no longer
     /// dropped, and each whose Routine has another Action on that day now.
     fn of_drop(
@@ -377,12 +384,14 @@ pub trait RoutineRepository {
         routine: &Routine,
     ) -> impl Future<Output = Result<ChildInsert, Self::Error>> + Send;
 
-    /// Stores `routine`'s status. Every status can follow every other, so
-    /// the last save wins.
+    /// Stores `routine`'s status if the stored status is still `loaded`, the
+    /// one `routine` was loaded with. Returns `false` and changes nothing
+    /// when another change got there first.
     fn save_status(
         &self,
         routine: &Routine,
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+        loaded: RoutineStatus,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
     /// Stores `routine`'s title, days and start. The last save wins.
     fn save_details(

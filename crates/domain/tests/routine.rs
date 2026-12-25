@@ -41,14 +41,29 @@ fn a_created_routine_is_active_with_the_given_fields() {
 }
 
 #[test]
-fn pause_and_resume_are_idempotent() {
+fn a_dropped_routine_comes_back_only_as_active() {
+    use RoutineStatus::{Active, Dropped, Paused};
     let mut r = routine(GoalId::new(), "Morning run");
-    r.pause();
-    r.pause();
-    assert_eq!(r.status(), RoutineStatus::Paused);
-    r.resume();
-    r.resume();
-    assert_eq!(r.status(), RoutineStatus::Active);
+    for to in [Paused, Active, Dropped, Active, Paused, Dropped] {
+        // The second is a retry.
+        for _ in 0..2 {
+            r.change_status(to).unwrap();
+            assert_eq!(r.status(), to);
+        }
+    }
+
+    let refused = RoutineError::InvalidTransition {
+        from: Dropped,
+        to: Paused,
+    };
+    assert_eq!(r.change_status(Paused), Err(refused));
+
+    let never = RoutineError::NeverDropped(Dropped);
+    assert_eq!(r.take_back_drop(Dropped), Err(never));
+    r.take_back_drop(Paused).unwrap();
+    assert_eq!(r.status(), Paused);
+    r.take_back_drop(Active).unwrap();
+    assert_eq!(r.status(), Paused, "it is no longer dropped");
 }
 
 #[test]
@@ -68,18 +83,20 @@ fn action_for_makes_an_open_action_linked_to_the_routine_and_dated_today() {
 }
 
 #[test]
-fn a_paused_routine_refuses_action_for() {
-    let mut r = routine(GoalId::new(), "Morning run");
-    r.pause();
-    let result = r.action_for(ActionId::new(), date(2027, 1, 11), Priority::P2);
-    assert!(matches!(result, Err(RoutineError::Paused)));
+fn only_an_active_routine_makes_actions() {
+    for status in [RoutineStatus::Paused, RoutineStatus::Dropped] {
+        let mut r = routine(GoalId::new(), "Morning run");
+        r.change_status(status).unwrap();
+        let result = r.action_for(ActionId::new(), date(2027, 1, 11), Priority::P2);
+        assert_eq!(result.unwrap_err(), RoutineError::NotActive(status));
+    }
 }
 
 #[test]
 fn a_resumed_routine_makes_actions_again() {
     let mut r = routine(GoalId::new(), "Morning run");
-    r.pause();
-    r.resume();
+    r.change_status(RoutineStatus::Paused).unwrap();
+    r.change_status(RoutineStatus::Active).unwrap();
     assert!(
         r.action_for(ActionId::new(), date(2027, 1, 11), Priority::P2)
             .is_ok()
@@ -90,7 +107,7 @@ fn a_resumed_routine_makes_actions_again() {
 fn matches_creation_ignores_the_status_and_compares_the_rest() {
     let r = routine(GoalId::new(), "Morning run");
     let mut paused = r.clone();
-    paused.pause();
+    paused.change_status(RoutineStatus::Paused).unwrap();
     assert!(paused.matches_creation(&r));
 
     let retitled = Routine::create(
@@ -281,7 +298,7 @@ fn a_routine_without_days_or_on_pause_plans_nothing() {
             .is_none()
     );
     let mut paused = on(&[4]);
-    paused.pause();
+    paused.change_status(RoutineStatus::Paused).unwrap();
     assert!(
         paused
             .plan(
@@ -292,7 +309,7 @@ fn a_routine_without_days_or_on_pause_plans_nothing() {
             )
             .is_none()
     );
-    paused.resume();
+    paused.change_status(RoutineStatus::Active).unwrap();
     assert!(
         paused
             .plan(
@@ -424,13 +441,15 @@ fn a_day_of_the_month_before_the_routine_ran_does_not_come() {
     use GoalStatus::{Active, NotStarted};
     assert_eq!(opened(&mut rent(1), Active, date(2027, 1, 5)), None, "new");
 
-    let mut paused = rent(1);
-    paused.pause();
-    for day in [date(2027, 1, 28), date(2027, 2, 3)] {
-        assert_eq!(opened(&mut paused, Active, day), None);
+    for stopped in [RoutineStatus::Paused, RoutineStatus::Dropped] {
+        let mut r = rent(1);
+        r.change_status(stopped).unwrap();
+        for day in [date(2027, 1, 28), date(2027, 2, 3)] {
+            assert_eq!(opened(&mut r, Active, day), None);
+        }
+        r.change_status(RoutineStatus::Active).unwrap();
+        assert_eq!(opened(&mut r, Active, date(2027, 2, 3)), None);
     }
-    paused.resume();
-    assert_eq!(opened(&mut paused, Active, date(2027, 2, 3)), None);
 
     let mut waiting = rent(1);
     for day in [date(2027, 1, 28), date(2027, 2, 3)] {

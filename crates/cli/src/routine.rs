@@ -9,12 +9,14 @@ use crate::action;
 use crate::alignment;
 use crate::args::{parse_id, word};
 use crate::date::{Day, parse_coming_day};
+use crate::dropped::DroppedView;
 use crate::error::Error;
 use crate::goal;
 use crate::id::IdArg;
 use crate::priority;
 use crate::server::Server;
 use crate::text::OneLine;
+use crate::undo::Left;
 use crate::view::{Answer, Change, Titled, View, titled};
 
 const NAMES: (&str, &str) = ("Routine", "routine");
@@ -46,8 +48,17 @@ pub enum RoutineCommand {
         /// The id of the Routine
         id: IdArg<RoutineId>,
     },
-    /// Make a paused Routine active again
+    /// Make a paused or dropped Routine active again
     Resume {
+        /// The id of the Routine
+        id: IdArg<RoutineId>,
+    },
+    /// Drop a Routine you let go of, with its open Actions
+    ///
+    /// What was done stays done, and nothing is deleted. `lifeos undo` brings all
+    /// of it back while the drop is the last change. `lifeos routine resume`
+    /// brings back the Routine alone.
+    Drop {
         /// The id of the Routine
         id: IdArg<RoutineId>,
     },
@@ -111,9 +122,23 @@ pub struct RoutineEdit {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum RoutineStatus {
+pub enum RoutineStatus {
     Active,
     Paused,
+    Dropped,
+}
+
+impl RoutineStatus {
+    pub fn from_proto(status: pb::RoutineStatus) -> Result<Self, Error> {
+        Ok(match status {
+            pb::RoutineStatus::Unspecified => {
+                return Err(Error::unreadable("a Routine with an unknown status"));
+            }
+            pb::RoutineStatus::Active => RoutineStatus::Active,
+            pb::RoutineStatus::Paused => RoutineStatus::Paused,
+            pb::RoutineStatus::Dropped => RoutineStatus::Dropped,
+        })
+    }
 }
 
 fn parse_days(raw: &str) -> Result<Weekdays, String> {
@@ -175,7 +200,7 @@ impl RoutineCommand {
                 };
                 let reply = server.call(alignment.create_routine(request)).await;
                 let routine = reply.map_err(|e| e.of_create("Routine", id))?.routine;
-                changed(routine, |routine, title| {
+                changed(routine, None, |routine, title| {
                     format!("Added the Routine \"{title}\", {}.", routine.when())
                 })
             }
@@ -201,7 +226,7 @@ impl RoutineCommand {
                         .filter(|_| !edit.no_start),
                 };
                 let reply = server.call(alignment.edit_routine(request)).await?;
-                changed(reply.routine, |routine, title| {
+                changed(reply.routine, None, |routine, title| {
                     format!("Saved the Routine \"{title}\", {}.", routine.when())
                 })
             }
@@ -212,6 +237,20 @@ impl RoutineCommand {
             RoutineCommand::Resume { id } => {
                 let id = id.whole(server).await?;
                 set_status(server, id, pb::RoutineStatus::Active, "Resumed").await
+            }
+            RoutineCommand::Drop { id } => {
+                let request = pb::DropRoutineRequest {
+                    routine_id: Uuid::from(id.whole(server).await?).to_string(),
+                    today: today.to_string(),
+                };
+                let reply = server.call(alignment.drop_routine(request)).await?;
+                let left = Left::by_drop(reply.dropped.as_ref());
+                let dropped = reply.dropped.map(DroppedView::of_actions);
+                let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
+                let answer = changed(reply.routine, dropped, |_, title| {
+                    format!("The Routine \"{title}\" is dropped now{with}.")
+                })?;
+                Ok(answer.leaving(left))
             }
             RoutineCommand::AddToday { id, priority } => {
                 let id = id.whole(server).await?;
@@ -243,7 +282,7 @@ async fn set_status(
     let reply = server
         .call(server.alignment().set_routine_status(request))
         .await?;
-    changed(reply.routine, |_, title| {
+    changed(reply.routine, None, |_, title| {
         format!("{did} the Routine \"{title}\".")
     })
 }
@@ -262,6 +301,7 @@ fn listed(all: &pb::ListAlignmentResponse) -> Result<Vec<ListedRoutine>, Error> 
 
 fn changed(
     routine: Option<pb::Routine>,
+    dropped: Option<DroppedView>,
     says: impl Fn(&RoutineView, OneLine) -> String,
 ) -> Result<Answer, Error> {
     let routine = routine.ok_or_else(|| Error::unreadable("an answer without its Routine"))?;
@@ -272,6 +312,7 @@ fn changed(
             routine: view,
             goal_id: routine.goal_id,
         },
+        dropped,
     }
     .into())
 }
@@ -314,6 +355,9 @@ struct ChangedView {
     #[serde(skip)]
     says: String,
     routine: ChangedRoutine,
+    /// Only after a drop.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dropped: Option<DroppedView>,
 }
 
 /// A Routine as a change returns it, with the id of its Goal and no title.
@@ -329,13 +373,7 @@ impl RoutineView {
         let days = RoutineDays::from_fields(routine.weekdays.iter().copied(), routine.month_day)
             .map_err(|_| Error::unreadable("a Routine with an unknown day"))?;
         Ok(RoutineView {
-            status: match routine.status() {
-                pb::RoutineStatus::Active => RoutineStatus::Active,
-                pb::RoutineStatus::Paused => RoutineStatus::Paused,
-                pb::RoutineStatus::Unspecified => {
-                    return Err(Error::unreadable("a Routine with an unknown status"));
-                }
-            },
+            status: RoutineStatus::from_proto(routine.status())?,
             days: (1..)
                 .zip(DAYS)
                 .filter(|(number, _)| days.weekdays().iso_numbers().any(|day| day == *number))
@@ -351,7 +389,7 @@ impl RoutineView {
 
     pub fn line(&self) -> String {
         format!(
-            "{}  {:<6}  {:<27}  {}{}",
+            "{}  {:<7}  {:<27}  {}{}",
             self.id,
             word(self.status),
             match self.month_day {

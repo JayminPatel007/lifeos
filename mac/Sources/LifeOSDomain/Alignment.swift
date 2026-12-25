@@ -152,8 +152,7 @@ public struct Project: Identifiable, Equatable, Sendable {
 
 public struct Routine: Identifiable, Equatable, Sendable {
     public enum Status: Sendable {
-        case active, paused
-        public var name: String { self == .active ? "Active" : "Paused" }
+        case active, paused, dropped
     }
     public let id: RecordID<Routine>
     public let goal: RecordID<Goal>
@@ -173,7 +172,12 @@ public struct Routine: Identifiable, Equatable, Sendable {
     }
     public var isActive: Bool { status == .active }
     public var changes: [Change<Status>] {
-        [isActive ? Change(verb: "Pause", status: .paused) : Change(verb: "Resume", status: .active)]
+        let resume = Change(verb: "Resume", status: Status.active), drop = Change(verb: "Drop", status: Status.dropped)
+        return switch status {
+        case .active: [Change(verb: "Pause", status: .paused), drop]
+        case .paused: [resume, drop]
+        case .dropped: [resume]
+        }
     }
 }
 

@@ -180,17 +180,22 @@ test("the screens offer each status that the server takes, and no other", async 
   valueOf(await lifeos.setProjectStatus(PROJECT, "active"));
 });
 
-test("a Routine goes on today's list once, and not while it is paused", async () => {
+test("a Routine goes on today's list once, and not while it is paused or dropped", async () => {
   const [routine] = valueOf(await lifeos.routines());
   assert.ok(routine);
   const onToday = async () =>
     valueOf(await lifeos.today()).filter((action) => action.routine?.id === routine.id);
 
-  valueOf(await lifeos.pauseRoutine(routine.id));
-  assert.equal(valueOf(await lifeos.routines())[0]?.status, "paused");
-  assert.equal(errorOf(await lifeos.addRoutineToday(routine.id)).kind, "refused");
+  for (const [stop, status] of [
+    [lifeos.pauseRoutine, "paused"],
+    [lifeos.dropRoutine, "dropped"],
+  ] as const) {
+    valueOf(await stop(routine.id));
+    assert.equal(valueOf(await lifeos.routines())[0]?.status, status);
+    assert.equal(errorOf(await lifeos.addRoutineToday(routine.id)).kind, "refused");
+    valueOf(await lifeos.resumeRoutine(routine.id));
+  }
 
-  valueOf(await lifeos.resumeRoutine(routine.id));
   valueOf(await lifeos.addRoutineToday(routine.id));
   valueOf(await lifeos.addRoutineToday(routine.id));
   assert.equal((await onToday()).length, 1);
