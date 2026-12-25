@@ -262,6 +262,19 @@ Other cases of the time strip:
 | Past year | "2026" and "is over" | All months `gone` |
 | Coming year | Days until 1 January, and "days until / 2028 starts" | All months `text_2` |
 
+**Zen mode.** **Turn zen mode on** in the command palette, or **Zen Mode** in the View menu, leaves only the work.
+
+| Screen | What goes away |
+|---|---|
+| Every screen | The navigation bar and the time strip |
+| Day, as well | The Goal cards, the curves, and the footer. The list is in the middle, 650 wide |
+
+- Day keeps its header and every section of its list. With nothing planned, it has the centered empty state of section 8.
+- The messages, **Undo**, and the bar for several Actions stay. Day has 52 more at the end of its list, so that the last rows scroll clear of them.
+- The reflection and a typed Tracker number are saved as the footer goes. **Open End of day** in the palette still opens the panel.
+- Zen mode stays on from screen to screen. Escape leaves it, once nothing else is open or selected and no field has the keyboard.
+- It is not remembered, so the app never opens with its navigation missing. It does not make the window full screen.
+
 ## 7. Lines: the shared drawing rules
 
 ![Lines, marks, and other components](design/parts2.png)
@@ -946,7 +959,7 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 | Enter | Submit a form, or open the menu of the selected Action. With several selected, open **Move to…** |
 | Delete | Drop the selected Actions |
 | ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal, Project, or Routine, the change of a Life Aspiration to inactive or active, or the removal of a DuoCycle |
-| Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
+| Escape | Close the menu, dialog, or drawer, then clear the selection, then leave the field, then zen mode. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |
 | ⌘N | Focus the New Action field in Day, from any screen. The day is the one that **Add an Action** would plan for (section 9.1) |

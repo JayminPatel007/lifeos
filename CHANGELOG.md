@@ -7,6 +7,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Added
 
 - A **command palette** opens with ⇧⌘P, or with **Command Palette…** in the View menu. Type a few letters, such as “week” or “new r”, and press Return. It goes to every screen, opens **End of day** and the reviews, starts a new record, searches, and changes the theme and the size. Each command shows its shortcut. Escape closes it, and the cursor is back where it was.
+- **Zen mode** hides the navigation bar and the time strip, and in **Day** also the Goal cards, the curves, and the footer, so that only the list of the day is left. Turn it on with “zen” in the command palette, or with **Zen Mode** in the View menu. Escape leaves it. What you typed in the footer is saved first, and the app always starts without it.
 
 ## [1.6.0] - 2026-12-25
 
