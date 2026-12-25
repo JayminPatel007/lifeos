@@ -32,7 +32,7 @@ actor Host {
     func take(_ step: Supervision.Step) async throws(Failure) {
         switch step {
         case .wait: break
-        case .openDocker: try await run("open", "-gj", "-a", "Docker")
+        case .openDocker: try await run(["open", "-gj", "-a", "Docker"])
         case .startDatabase: try await startDatabase()
         case .startServer:
             try await startDatabase()
@@ -53,17 +53,41 @@ actor Host {
     }
 
     /// Saves the database to a new file while the server runs. Cancelling it ends the script, which then leaves no file.
-    func save(_ reason: Backup.Reason) async throws(Failure) {
+    @discardableResult
+    func save(_ reason: Backup.Reason) async throws(Failure) -> Backup {
+        let file = try await backupScript("save", installation.backupFolder.path, reason.name)
+        guard let backup = Backup(file: URL(fileURLWithPath: file), calendar: .ofBackups) else {
+            throw Failure(reason: "\(file) is not named as a backup")
+        }
+        return backup
+    }
+
+    /// Stops the server, and makes the data that of `file`. Gives the backup of how it was before.
+    /// The data changes in one step at the end, so whatever stops this leaves the old or the new, complete.
+    func restore(_ file: URL) async throws(Failure) -> Backup {
+        stopServer()
+        let before: Backup
+        do { before = try await save(.beforeRestore) } catch {
+            throw Failure(reason: "what you have now could not be backed up, so nothing was restored: \(error.reason)")
+        }
+        try await backupScript("restore", file.path, installation.server.path)
+        // The change is not in the restored data. Taking it back could add a DuoCycle that the backup does not have.
+        try? FileManager.default.removeItem(at: installation.lastChange)
+        return before
+    }
+
+    /// Runs `backup.sh`, and gives the last line it prints.
+    @discardableResult
+    private func backupScript(_ arguments: String...) async throws(Failure) -> String {
         do {
-            try await run(
-                installation.backupScript.path, "save", installation.backupFolder.path, reason.name,
+            return try await run(
+                [installation.backupScript.path] + arguments,
                 environment: [
                     "LIFEOS_COMPOSE_PROJECT": installation.composeProject,
                     "LIFEOS_COMPOSE_FILE": installation.composeFile.path,
                     "LIFEOS_DB_PORT": String(installation.databasePort),
-                ], endsWhenCancelled: true)
+                ], limit: .seconds(600), endsWhenCancelled: true)
         } catch {
-            if Task.isCancelled { throw Failure(reason: "it took too long. Check that Docker answers, then try again") }
             throw await dockerRuns() ? error : Failure(reason: Supervision.dockerIsOff)
         }
     }
@@ -82,12 +106,12 @@ actor Host {
 
     private func startDatabase() async throws(Failure) {
         try await run(
-            "docker", "compose", "-p", installation.composeProject, "-f", installation.composeFile.path,
-            "up", "-d", "--wait", environment: ["LIFEOS_DB_PORT": String(installation.databasePort)])
+            ["docker", "compose", "-p", installation.composeProject, "-f", installation.composeFile.path, "up", "-d", "--wait"],
+            environment: ["LIFEOS_DB_PORT": String(installation.databasePort)])
     }
 
     private func dockerRuns() async -> Bool {
-        (try? await run("docker", "version", "--format", "{{.Server.Version}}", endsWhenCancelled: true)) != nil
+        (try? await run(["docker", "version", "--format", "{{.Server.Version}}"], endsWhenCancelled: true)) != nil
     }
 
     private func openLog() throws -> FileHandle {
@@ -105,10 +129,12 @@ actor Host {
         return line.hasPrefix("error: ") ? String(line.dropFirst(7)) : "The server stopped"
     }
 
-    /// Runs a command to its end. Its last line of output is the reason it failed.
+    /// Runs a command to its end, and gives its last line of output. When it fails, that line is the reason.
+    /// Time that the Mac sleeps does not count for `limit`.
+    @discardableResult
     private func run(
-        _ command: String..., environment: [String: String] = [:], endsWhenCancelled: Bool = false
-    ) async throws(Failure) {
+        _ command: [String], environment: [String: String] = [:], limit: Duration? = nil, endsWhenCancelled: Bool = false
+    ) async throws(Failure) -> String {
         let process = Process(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.arguments = command
@@ -123,14 +149,25 @@ actor Host {
             for await _ in ended {}
             return String(decoding: data, as: UTF8.self)
         }
+        let timer = limit.map { limit in
+            Task {
+                try await Task.sleep(for: limit, clock: .suspending)
+                process.terminate()
+            }
+        }
         let text = await withTaskCancellationHandler {
             await result.value
         } onCancel: {
             if endsWhenCancelled { process.terminate() }
         }
+        timer?.cancel()
+        let lastLine = text.split(separator: "\n").last.map(String.init)
         guard process.terminationStatus == 0 else {
-            let line = text.split(separator: "\n").last ?? "\(command[0]) failed"
-            throw Failure(reason: String(line.trimmingPrefix("error: ")))
+            if let timer, case .success = await timer.result {
+                throw Failure(reason: "it took too long. Check that Docker answers, then try again")
+            }
+            throw Failure(reason: lastLine.map { String($0.trimmingPrefix("error: ")) } ?? "\(command[0]) failed")
         }
+        return lastLine ?? ""
     }
 }
