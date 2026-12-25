@@ -273,6 +273,11 @@ extension WeeklyReview {
             notes: m.notes, isComplete: m.completed, version: m.version)
     }
 }
+extension DuoCycleReview {
+    init(_ m: Lifeos_V1_DuoCycleReview) throws {
+        self.init(cycle: try RecordID(wire: m.duoCycleID), notes: m.notes, isComplete: m.completed, version: m.version)
+    }
+}
 extension AnnualReview {
     init(_ m: Lifeos_V1_AnnualReview) {
         self.init(
@@ -432,6 +437,8 @@ extension SearchResult.Hit {
                     try RecordID(wire: found.id), with: try RecordID(wire: found.personID), on: try Day(wire: found.on))
             case .reflectionDay(let day): .reflection(try Day(wire: day))
             case .reviewWeek(let monday): .weeklyReview(try Day(wire: monday))
+            case .duoCycleReview(let found):
+                .duoCycleReview(try RecordID(wire: found.duoCycleID), from: try Day(wire: found.start))
             case .reviewYear(let year): .annualReview(Int(year))
             case nil: throw unreadable("something it found")
             }

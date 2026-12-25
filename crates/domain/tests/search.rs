@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use domain::{
-    ActionId, ActionState, Found, InteractionId, NeuroBitId, PersonId, RoutineId, SearchEntry,
-    SearchItem, SearchKind, SearchQuery, TopicId, WeekStart, Year,
+    ActionId, ActionState, DuoCycleId, Found, InteractionId, NeuroBitId, PersonId, RoutineId,
+    SearchEntry, SearchItem, SearchKind, SearchQuery, TopicId, WeekStart, Year,
 };
 
 fn day(d: u32) -> NaiveDate {
@@ -188,7 +188,7 @@ fn the_title_of_a_routine_finds_its_latest_action_and_a_note_finds_its_own() {
 #[test]
 fn reflections_and_reviews_come_last_the_latest_first() {
     let mut entries = life();
-    let texts: [(SearchItem, &[&str]); 6] = [
+    let texts: [(SearchItem, &[&str]); 7] = [
         (
             SearchItem::AnnualReview(Year::new(2026).unwrap()),
             &["", "Set the pricing sooner"],
@@ -207,16 +207,23 @@ fn reflections_and_reviews_come_last_the_latest_first() {
         ),
         (SearchItem::Reflection(day(13)), &["Pricing is done"]),
         (SearchItem::Reflection(day(14)), &[""]),
+        (
+            SearchItem::DuoCycleReview {
+                cycle: DuoCycleId::new(),
+                start: WeekStart::of(day(4)),
+            },
+            &["Eight weeks of pricing"],
+        ),
     ];
     let of = |at: usize| texts[at].0.clone();
-    let expected = [of(4), of(3), of(2), of(0), of(1)];
+    let expected = [of(4), of(3), of(2), of(6), of(0), of(1)];
     entries.extend((texts.iter()).map(|(item, texts)| entry(item.clone(), "", texts)));
 
     let found = find("pricing", entries.clone());
 
     let items: Vec<_> = found.hits.iter().map(|hit| hit.item.clone()).collect();
-    assert_eq!((found.total, &items[10..]), (15, &expected[..]));
-    assert_eq!(found.hits[13].excerpt, "Set the pricing sooner");
+    assert_eq!((found.total, &items[10..]), (16, &expected[..]));
+    assert_eq!(found.hits[14].excerpt, "Set the pricing sooner");
 
     let kinds = vec![SearchKind::Reflection, SearchKind::Topic];
     let kept = (SearchQuery::parse("pricing").unwrap())

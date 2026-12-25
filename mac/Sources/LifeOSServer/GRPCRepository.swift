@@ -463,6 +463,17 @@ extension GRPCRepository {
         }
     }
 
+    public func save(_ review: DuoCycleReview, today: Day) async throws(ServerRefusal) -> DuoCycleReview {
+        try await ask(about: "review") {
+            let reply = try await cycles.saveDuoCycleReview(
+                .with {
+                    ($0.duoCycleID, $0.today) = (review.cycle.text, today.iso)
+                    ($0.notes, $0.completed, $0.expectedVersion) = (review.notes, review.isComplete, review.version)
+                }, options: Self.options)
+            return try DuoCycleReview(reply.review)
+        }
+    }
+
     public func create(_ cycle: DuoCycle) async throws(ServerRefusal) {
         try await ask {
             _ = try await cycles.createDuoCycle(

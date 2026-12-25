@@ -137,7 +137,24 @@ const CALLS: &[(&str, Use)] = &[
         By(&["day star", "day unstar", "day reflect"]),
     ),
     ("CreateDuoCycle", By(&["duo-cycle create", "undo"])),
-    ("ListDuoCycles", By(&["duo-cycle list"])),
+    (
+        "ListDuoCycles",
+        By(&[
+            "duo-cycle list",
+            "duo-cycle review show",
+            "duo-cycle review edit",
+            "duo-cycle review complete",
+            "duo-cycle review reopen",
+        ]),
+    ),
+    (
+        "SaveDuoCycleReview",
+        By(&[
+            "duo-cycle review edit",
+            "duo-cycle review complete",
+            "duo-cycle review reopen",
+        ]),
+    ),
     ("RemoveDuoCycle", By(&["duo-cycle remove"])),
     (
         "SaveDuoCycle",

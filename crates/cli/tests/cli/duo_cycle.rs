@@ -387,3 +387,68 @@ async fn a_number_that_means_another_priority_now_is_stale() {
         assert!(priorities.iter().all(|p| p["achieved"] == false));
     }
 }
+
+#[tokio::test]
+async fn a_duo_cycle_that_is_over_is_reviewed() {
+    let life = LifeOs::start().await;
+    let none = refused(&life, &["review", "show"]);
+    assert_eq!(none.0, "not_found");
+    let current = start(&life, TODAY);
+    let not_over = refused(
+        &life,
+        &["review", "edit", "--on", TODAY, "--notes", "So far"],
+    );
+    assert_eq!(not_over.0, "not_found");
+    let (first, last) = (start(&life, "2026-09-07"), start(&life, "2026-11-09"));
+    let review = |args: &[&str]| {
+        life.json(&[&["duo-cycle", "review"], args].concat())["duo_cycle_review"].take()
+    };
+
+    let empty = json!({
+        "duo_cycle_id": last["id"],
+        "start": "2026-11-09",
+        "end": "2027-01-03",
+        "notes": "",
+        "completed": false,
+        "version": 0,
+    });
+    assert_eq!(review(&["show"]), empty);
+
+    review(&["edit", "--notes", "Ran most weeks."]);
+    let edited = review(&["edit", "--append", "--notes", "- Less late work"]);
+    assert_eq!(edited["notes"], "Ran most weeks.\n\n- Less late work");
+    let stale = ["review", "complete", "--if-version", "1"];
+    assert_eq!(refused(&life, &stale).0, "stale");
+    assert_eq!(
+        review(&["complete", "--if-version", "2"])["completed"],
+        true
+    );
+    let locked = refused(&life, &["review", "edit", "--notes", "Other"]);
+    assert_eq!(locked.0, "refused");
+    assert!(locked.1.contains("reopen it to change it"), "{}", locked.1);
+    assert_eq!(
+        life.run(&["duo-cycle", "review", "show"]).stdout,
+        "DuoCycle review of 2026-11-09 to 2027-01-03, complete\n\n\
+         Ran most weeks.\n\n- Less late work\n"
+    );
+    assert_eq!(review(&["reopen"])["version"], 4);
+
+    let earlier = review(&["edit", "--on", "2026-09-30", "--notes", "Too much at once"]);
+    assert_eq!(earlier["duo_cycle_id"], first["id"]);
+    let cycles = life.json(&["annual-review", "show", "2026"])["rollup"]["duo_cycles"].take();
+    assert_eq!(
+        [&cycles[0]["review"], &cycles[1]["review"]["completed"]],
+        [
+            &json!({ "notes": "Too much at once", "completed": false }),
+            &json!(false)
+        ]
+    );
+    let text = life.run(&["annual-review", "show", "2026"]).stdout;
+    assert!(text.contains("  2  Write\nToo much at once\n"), "{text}");
+    // The review leaves the DuoCycle itself as it was.
+    assert_eq!(cycle(&life), {
+        let mut now = current;
+        now["week"] = json!(1);
+        now
+    });
+}

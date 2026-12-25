@@ -116,6 +116,7 @@ extension FakeServer: CycleRepository {
         self.cycle = DuoCycle(id: cycle.id, start: cycle.start, priorities: cycle.priorities, version: cycle.version + 1)
     }
     func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview { throw refusal }
+    func save(_ review: DuoCycleReview, today: Day) async throws(ServerRefusal) -> DuoCycleReview { throw refusal }
     func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview { throw refusal }
     func create(_ cycle: DuoCycle) async throws(ServerRefusal) {
         guard self.cycle == nil else { throw refusal }

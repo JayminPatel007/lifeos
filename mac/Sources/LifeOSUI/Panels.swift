@@ -194,14 +194,45 @@ private struct PastDuoCycle: View {
                             Text(cycle.score).foregroundStyle(theme.text2)
                         }
                         Spacer(minLength: 0)
-                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { id = past[index - 1].id }.disabled(index == 0)
-                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { id = past[index + 1].id }
+                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { turn(to: past[index - 1], &id) }.disabled(index == 0)
+                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { turn(to: past[index + 1], &id) }
                             .disabled(index == past.count - 1)
                     }
                     ForEach(Array(cycle.priorities.enumerated()), id: \.offset) { index, priority in row(index, priority, of: cycle) }
+                    theme.line.frame(height: 1)
+                    review(of: cycle)
                     if let failure = store.failure { ErrorLine(failure.message) }
                 }
                 .padding(14).frame(width: 400, alignment: .leading)
+            }
+        }
+    }
+    private func turn(to cycle: DuoCycle, _ id: inout RecordID<DuoCycle>) {
+        store.saveText(on: [.duoCycle(id)])
+        id = cycle.id
+    }
+    private func review(of cycle: DuoCycle) -> some View {
+        let review = store.review(of: cycle.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Text("Review").type(13.5, 650)
+                if review.isComplete { Text("Complete").type(12.5, 600).foregroundStyle(theme.done) }
+                Spacer(minLength: 0)
+                SaveStatus(text: store.status(of: .duoCycle(cycle.id)))
+                TextButton(
+                    title: review.isComplete ? "Reopen" : "Complete",
+                    name: review.isComplete ? "Reopen DuoCycle review" : "Complete DuoCycle review"
+                ) {
+                    Task { await store.changeReview(of: cycle.id) { review.isComplete ? $0.reopen() : $0.complete() } }
+                }.disabled(store.isUnreachable)
+            }
+            TextArea(
+                name: "DuoCycle review", text: Binding(get: { store.review(of: cycle.id).notes }, set: { store.write($0, about: cycle.id) }),
+                prompt: "What worked in these weeks, and what will you do differently?", lines: 4,
+                isReadOnly: review.isComplete || store.isCompleting, leave: { store.saveText(on: [.duoCycle(cycle.id)]) }
+            ).id(cycle.id)
+            if review.notes.count > DuoCycleReview.maxCharacters {
+                ErrorLine("\(review.notes.count) of \(DuoCycleReview.maxCharacters) characters")
             }
         }
     }

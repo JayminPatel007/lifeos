@@ -3,11 +3,11 @@ use std::collections::BTreeSet;
 use chrono::NaiveDate;
 use domain::{
     Action, ActionDetails, ActionId, ActionLink, ActionState, AnnualReflection, AnnualReview,
-    AnnualReviewError, Decimal, Decimals, DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId,
-    GoalStatus, LifeAspirationId, NotableKind, Priority, ReflectionText, ReflectionTextError,
-    ScaleValue, Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind,
-    TrackerLineup, TrackerMonth, TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit,
-    WeekStart, WeeklyReview, Year, YearData, YearRollup,
+    AnnualReviewError, Decimal, Decimals, DuoCycle, DuoCycleId, DuoCycleReview, DuoPriority, Goal,
+    GoalId, GoalStatus, LifeAspirationId, NotableKind, Priority, ReflectionText,
+    ReflectionTextError, ScaleValue, Title, TopicSet, TrackedValue, Tracker, TrackerEntry,
+    TrackerId, TrackerKind, TrackerLineup, TrackerMonth, TrackerName, TrackerSummary, TrackerTally,
+    TrackerYear, Unit, WeekStart, WeeklyReview, Year, YearData, YearDuoCycle, YearRollup,
 };
 
 fn year(y: i32) -> Year {
@@ -265,6 +265,7 @@ fn no_data() -> YearData<'static> {
         actions: &[],
         goals: &[],
         duo_cycles: &[],
+        duo_cycle_reviews: &[],
         weekly_reviews: &[],
         first_day: None,
         notables_by_kind: NO_NOTABLES,
@@ -357,14 +358,33 @@ fn a_duo_cycle_counts_in_the_year_it_starts_with_its_achieved_priorities() {
     // Starts in 2027 and runs into 2028.
     let last = duo_cycle(date(2027, 11, 29), &[false]);
     let after = duo_cycle(date(2028, 1, 3), &[true]);
+    let review = |cycle: &DuoCycle| {
+        let notes = ReflectionText::parse("Too much at once").unwrap();
+        DuoCycleReview::restore(cycle.id(), notes, true, 2)
+    };
+    let reviews = [review(&before), review(&first)];
+    let review = review(&first);
     let cycles = [last.clone(), after, first.clone(), before];
 
     let rollup = rollup_2027(YearData {
         duo_cycles: &cycles,
+        duo_cycle_reviews: &reviews,
         ..no_data()
     });
 
-    assert_eq!(rollup.duo_cycles, vec![(first, 2), (last, 0)]);
+    let expected = [
+        YearDuoCycle {
+            cycle: first,
+            achieved: 2,
+            review: Some(review),
+        },
+        YearDuoCycle {
+            cycle: last,
+            achieved: 0,
+            review: None,
+        },
+    ];
+    assert_eq!(rollup.duo_cycles, expected);
 }
 
 #[test]

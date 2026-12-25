@@ -304,6 +304,7 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
                     "achieved": true,
                 }],
                 "achieved": 1,
+                "review": null,
             }],
             "weekly_reviews_completed": 1,
             "weeks": 52,

@@ -51,8 +51,14 @@ service CycleService {
   // with the same id, start, and priorities brings it back.
   rpc RemoveDuoCycle(RemoveDuoCycleRequest) returns (RemoveDuoCycleResponse);
   // Every DuoCycle there is: the past ones, the current one, and each one
-  // that is planned, by start.
+  // that is planned, by start. With them, the review of each one that has one.
   rpc ListDuoCycles(ListDuoCyclesRequest) returns (ListDuoCyclesResponse);
+  // Replaces the notes and completion of a DuoCycle's review together.
+  // FAILED_PRECONDITION until the DuoCycle is over. Otherwise it saves as
+  // SaveWeeklyReview does, and a complete review is read-only in the same way.
+  // Notes over 10,000 characters after trimming fail with INVALID_ARGUMENT,
+  // and an unknown DuoCycle with NOT_FOUND.
+  rpc SaveDuoCycleReview(SaveDuoCycleReviewRequest) returns (SaveDuoCycleReviewResponse);
   // The DuoCycle that holds `today` and which of its weeks `today` is in.
   rpc CurrentDuoCycle(CurrentDuoCycleRequest) returns (CurrentDuoCycleResponse);
   // The review of one week and its roll-up. A week that was never saved has
@@ -216,6 +222,28 @@ message ListDuoCyclesRequest {}
 
 message ListDuoCyclesResponse {
   repeated DuoCycle duo_cycles = 1;
+  // By the start of their DuoCycles. One that was never saved is not here. It
+  // is empty, open, and at version 0.
+  repeated DuoCycleReview reviews = 2;
+}
+
+message DuoCycleReview {
+  string duo_cycle_id = 1;
+  string notes = 2;
+  bool completed = 3;
+  int64 version = 4;
+}
+
+message SaveDuoCycleReviewRequest {
+  string duo_cycle_id = 1;
+  string notes = 2;
+  bool completed = 3;
+  string today = 4;
+  int64 expected_version = 5;
+}
+
+message SaveDuoCycleReviewResponse {
+  DuoCycleReview review = 1;
 }
 
 message CurrentDuoCycleRequest {
@@ -381,6 +409,8 @@ message YearDuoCycle {
   DuoCycle duo_cycle = 1;
   // How many of its priorities are achieved.
   uint32 achieved = 2;
+  // Unset for one that was never reviewed.
+  DuoCycleReview review = 3;
 }
 
 message NotableCount {

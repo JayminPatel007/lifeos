@@ -7,7 +7,8 @@ use unicode_normalization::char::{decompose_canonical, is_combining_mark};
 use uuid::Uuid;
 
 use crate::{
-    ActionId, ActionState, InteractionId, NeuroBitId, PersonId, RoutineId, TopicId, WeekStart, Year,
+    ActionId, ActionState, DuoCycleId, InteractionId, NeuroBitId, PersonId, RoutineId, TopicId,
+    WeekStart, Year,
 };
 
 /// How much of a text an excerpt has before what was found, and in all.
@@ -24,6 +25,7 @@ pub enum SearchKind {
     Interaction,
     Reflection,
     WeeklyReview,
+    DuoCycleReview,
     AnnualReview,
 }
 
@@ -48,6 +50,10 @@ pub enum SearchItem {
     },
     Reflection(NaiveDate),
     WeeklyReview(WeekStart),
+    DuoCycleReview {
+        cycle: DuoCycleId,
+        start: WeekStart,
+    },
     AnnualReview(Year),
 }
 
@@ -61,6 +67,7 @@ impl SearchItem {
             Self::Interaction { .. } => SearchKind::Interaction,
             Self::Reflection(_) => SearchKind::Reflection,
             Self::WeeklyReview(_) => SearchKind::WeeklyReview,
+            Self::DuoCycleReview { .. } => SearchKind::DuoCycleReview,
             Self::AnnualReview(_) => SearchKind::AnnualReview,
         }
     }
@@ -81,7 +88,8 @@ impl SearchItem {
             Self::Interaction { on, .. } => (5, latest_first(on)),
             Self::Reflection(day) => (6, latest_first(day)),
             Self::WeeklyReview(week) => (7, latest_first(&week.monday())),
-            Self::AnnualReview(year) => (8, -year.get()),
+            Self::DuoCycleReview { start, .. } => (8, latest_first(&start.monday())),
+            Self::AnnualReview(year) => (9, -year.get()),
         }
     }
 }

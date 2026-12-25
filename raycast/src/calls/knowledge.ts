@@ -61,10 +61,10 @@ const notable = z.object({
 
 const SEARCH_KINDS = [
   ...["topic", "neurobit", "person", "action", "interaction"],
-  ...["reflection", "weekly-review", "annual-review", "other"],
+  ...["reflection", "weekly-review", "duo-cycle-review", "annual-review", "other"],
 ] as const;
 
-/** The id of a reflection is its day, of a weekly review its Monday, and of an annual one its year. */
+/** The id of a reflection is its day, of a weekly review its Monday, of a DuoCycle review its first Monday, and of an annual one its year. */
 const searchHit = titled.extend({
   /** An interaction has the Person's name as its title. A newer LifeOS may find other kinds. */
   kind: z.enum(SEARCH_KINDS).catch("other"),

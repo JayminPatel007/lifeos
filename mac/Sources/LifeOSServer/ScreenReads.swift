@@ -17,7 +17,7 @@ extension GRPCRepository {
 
             return try await LifeData(
                 today: today, alignment: Alignment(records), actions: actions.all, success: actions.success,
-                duoCycles: duoCycles.duoCycles.map(DuoCycle.init),
+                duoCycles: duoCycles.duoCycles.map(DuoCycle.init), duoCycleReviews: duoCycles.reviews.map(DuoCycleReview.init),
                 trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
                 neuroBits: bits.neurobits.map(NeuroBitSummary.init), people: people.people.map { try Person($0.person) },
                 notables: notables.notables.map(Notable.init), lastDone: actions.lastDone, recentTrackers: recent)

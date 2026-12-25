@@ -4,8 +4,8 @@ use chrono::{Datelike, NaiveDate};
 
 use crate::tracker::rollup_trackers;
 use crate::{
-    Action, ActionState, Decimal, DuoCycle, Goal, GoalStatus, NotableKind, TrackedValue,
-    TrackerEntry, TrackerLineup, TrackerSummary, WeekStart, WeeklyReview, Year,
+    Action, ActionState, Decimal, DuoCycle, DuoCycleReview, Goal, GoalStatus, NotableKind,
+    TrackedValue, TrackerEntry, TrackerLineup, TrackerSummary, WeekStart, WeeklyReview, Year,
 };
 
 /// The text of one reflection field: free text over any number of lines,
@@ -153,9 +153,8 @@ pub struct YearRollup {
     /// The Dropped Goals that ended in the year, by that day, then title. See
     /// `Goal::ended_on`.
     pub goals_dropped: Vec<Goal>,
-    /// The DuoCycles that start in the year, by start, each with how many
-    /// of its priorities are achieved.
-    pub duo_cycles: Vec<(DuoCycle, u8)>,
+    /// The DuoCycles that start in the year, by start.
+    pub duo_cycles: Vec<YearDuoCycle>,
     /// The complete weekly reviews of the weeks whose Monday is in the year.
     pub weekly_reviews_completed: u32,
     /// The weeks whose Monday is in the year, from the first week with
@@ -169,6 +168,16 @@ pub struct YearRollup {
     /// Every active Tracker, and each archived one with a value in the
     /// year, in lineup order.
     pub trackers: Vec<TrackerYear>,
+}
+
+/// One DuoCycle as the year looks back on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct YearDuoCycle {
+    pub cycle: DuoCycle,
+    /// How many of its priorities are.
+    pub achieved: u8,
+    /// `None` for one that was never reviewed.
+    pub review: Option<DuoCycleReview>,
 }
 
 /// One Tracker over a year.
@@ -197,6 +206,8 @@ pub struct YearData<'a> {
     pub goals: &'a [Goal],
     /// Must hold every DuoCycle that starts in the year.
     pub duo_cycles: &'a [DuoCycle],
+    /// Must hold the stored review of every DuoCycle that starts in the year.
+    pub duo_cycle_reviews: &'a [DuoCycleReview],
     /// Must hold the stored review of every week whose Monday is in the year.
     pub weekly_reviews: &'a [WeeklyReview],
     /// The first day that has anything of the user's, in any year.
@@ -229,16 +240,19 @@ impl YearRollup {
             });
             goals
         };
-        let mut duo_cycles: Vec<(DuoCycle, u8)> = data
+        let mut duo_cycles: Vec<YearDuoCycle> = data
             .duo_cycles
             .iter()
             .filter(|c| in_year(c.start().monday()))
-            .map(|c| {
-                let achieved = c.priorities().iter().filter(|p| p.achieved).count();
-                (c.clone(), achieved as u8)
+            .map(|c| YearDuoCycle {
+                cycle: c.clone(),
+                achieved: c.priorities().iter().filter(|p| p.achieved).count() as u8,
+                review: (data.duo_cycle_reviews.iter())
+                    .find(|review| review.cycle() == c.id())
+                    .cloned(),
             })
             .collect();
-        duo_cycles.sort_by_key(|(c, _)| c.start());
+        duo_cycles.sort_by_key(|of_year| of_year.cycle.start());
         let weekly_reviews_completed = data
             .weekly_reviews
             .iter()

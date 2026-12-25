@@ -5,12 +5,12 @@ use chrono::NaiveDate;
 
 use crate::{
     Action, ActionGroup, ActionId, AnnualReview, Branch, DailyEntry, Dropped, DuoCycle, DuoCycleId,
-    Goal, GoalId, GoalStatus, IdKind, IdMatch, IdStart, Interaction, InteractionId, LifeAspiration,
-    LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry,
-    NotableId, NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project,
-    ProjectId, ProjectStatus, RecordedEntry, Routine, RoutineId, RoutineStatus, SearchEntry, Topic,
-    TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview,
-    Year,
+    DuoCycleReview, Goal, GoalId, GoalStatus, IdKind, IdMatch, IdStart, Interaction, InteractionId,
+    LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable,
+    NotableEntry, NotableId, NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose,
+    Project, ProjectId, ProjectStatus, RecordedEntry, Routine, RoutineId, RoutineStatus,
+    SearchEntry, Topic, TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup,
+    WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -545,6 +545,29 @@ pub trait DuoCycleRepository {
         &self,
         days: RangeInclusive<NaiveDate>,
     ) -> impl Future<Output = Result<Vec<DuoCycle>, Self::Error>> + Send;
+}
+
+/// Loads and stores whole `DuoCycleReview` aggregates, one per DuoCycle.
+pub trait DuoCycleReviewRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The stored review. A DuoCycle that was never reviewed has
+    /// `DuoCycleReview::empty`.
+    fn get(
+        &self,
+        cycle: DuoCycleId,
+    ) -> impl Future<Output = Result<DuoCycleReview, Self::Error>> + Send;
+
+    /// Stores `review` if the stored version is still `loaded`, as
+    /// `WeeklyReviewRepository::save` does. Its DuoCycle must be stored.
+    fn save(
+        &self,
+        review: &DuoCycleReview,
+        loaded: i64,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
+    /// Every stored review, by the start of its DuoCycle.
+    fn list(&self) -> impl Future<Output = Result<Vec<DuoCycleReview>, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `WeeklyReview` aggregates, one per week.

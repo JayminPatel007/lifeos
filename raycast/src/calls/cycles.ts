@@ -70,6 +70,10 @@ const annualReview = only(
 
 const changedReview = only("weekly_review", review);
 const notes = changedReview.transform(({ notes, version }) => ({ text: notes, version }));
+const cycleNotes = only(
+  "duo_cycle_review",
+  z.object({ notes: z.string(), version: z.number() }),
+).transform(({ notes, version }) => ({ text: notes, version }));
 const reviewedWeek = z
   .object({ weekly_review: review, rollup })
   .transform(({ weekly_review, rollup }) => ({ review: weekly_review, rollup }));
@@ -116,6 +120,8 @@ export function cycleCalls(run: Run) {
     checkStep: (week: string, step: ReviewStep, done: boolean) =>
       run(changedReview, ["weekly-review", done ? "check" : "uncheck", step, "--week", week]),
     reviewNotes: (week: string) => run(notes, ["weekly-review", "show", "--week", week]),
+    /** `on` is any date of a DuoCycle that is over. */
+    duoCycleNotes: (on: string) => run(cycleNotes, ["duo-cycle", "review", "show", "--on", on]),
     /** Saves only over `version`, and otherwise answers `stale`. */
     writeReviewNotes: (week: string, text: string, version: number) => {
       const { args, stdin } = longText("notes", text);

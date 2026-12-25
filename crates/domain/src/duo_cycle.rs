@@ -34,6 +34,9 @@ pub enum DuoCycleError {
     /// It has weeks that happened, and a review can look back on them.
     #[error("the DuoCycle has begun, so it can no longer be moved or removed")]
     Begun,
+    /// A review looks back on all of its weeks.
+    #[error("the DuoCycle is not over, so there is nothing to review yet")]
+    NotOver,
     #[error("the DuoCycle has no priority {}", .index + 1)]
     IndexOutOfRange { index: usize },
 }
@@ -119,6 +122,14 @@ impl DuoCycle {
     pub fn check_ahead(&self, today: NaiveDate) -> Result<(), DuoCycleError> {
         if today >= self.start.monday() {
             return Err(DuoCycleError::Begun);
+        }
+        Ok(())
+    }
+
+    /// Whether it can be reviewed: only once all of it is past.
+    pub fn check_over(&self, today: NaiveDate) -> Result<(), DuoCycleError> {
+        if today < self.start.plus_weeks(Self::WEEKS as u32).monday() {
+            return Err(DuoCycleError::NotOver);
         }
         Ok(())
     }

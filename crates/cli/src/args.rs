@@ -157,9 +157,9 @@ pub enum Command {
     /// Find what you half remember
     ///
     /// It looks through the titles and texts of Topics, NeuroBits, People,
-    /// and Actions, and through interactions, reflections, weekly reviews, and
-    /// annual reviews. Every word has to be there, in any order. Case and
-    /// accents do not matter.
+    /// and Actions, and through interactions, reflections, and the reviews of
+    /// weeks, DuoCycles, and years. Every word has to be there, in any order.
+    /// Case and accents do not matter.
     ///
     /// It shows lines of private texts, such as reflections. --kind keeps it
     /// to what you need.

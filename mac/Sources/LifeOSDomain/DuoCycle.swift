@@ -98,3 +98,19 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
     /// With the year where it could be read as another one: "7 Sep – 1 Nov 2025".
     public func range(today: Day) -> String { "\(start.short) – \(lastDay.short(today: today))" }
 }
+
+/// What was written about a DuoCycle that is over.
+public struct DuoCycleReview: Equatable, Sendable {
+    public static let maxCharacters = AnnualReview.maxCharacters
+    public let cycle: RecordID<DuoCycle>
+    public private(set) var notes: String
+    public private(set) var isComplete: Bool
+    public let version: Int64
+    public init(cycle: RecordID<DuoCycle>, notes: String = "", isComplete: Bool = false, version: Int64 = 0) {
+        (self.cycle, self.notes, self.isComplete, self.version) = (cycle, notes, isComplete, version)
+    }
+    /// A complete review is read-only until it is reopened.
+    public mutating func write(_ text: String) { if !isComplete { notes = text } }
+    public mutating func complete() { isComplete = true }
+    public mutating func reopen() { isComplete = false }
+}

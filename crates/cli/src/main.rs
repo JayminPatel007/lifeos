@@ -10,6 +10,7 @@ mod date;
 mod day;
 mod dropped;
 mod duo_cycle;
+mod duo_cycle_review;
 mod error;
 mod goal;
 mod id;

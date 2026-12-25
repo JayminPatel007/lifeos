@@ -95,6 +95,7 @@ fn parse_kind(raw: i32) -> Result<SearchKind, Status> {
             pb::SearchKind::Interaction => SearchKind::Interaction,
             pb::SearchKind::Reflection => SearchKind::Reflection,
             pb::SearchKind::WeeklyReview => SearchKind::WeeklyReview,
+            pb::SearchKind::DuoCycleReview => SearchKind::DuoCycleReview,
             pb::SearchKind::AnnualReview => SearchKind::AnnualReview,
         },
     )
@@ -132,6 +133,12 @@ fn to_proto(hit: SearchHit) -> pb::SearchHit {
         }),
         SearchItem::Reflection(day) => Item::ReflectionDay(format_date(day)),
         SearchItem::WeeklyReview(week) => Item::ReviewWeek(format_date(week.monday())),
+        SearchItem::DuoCycleReview { cycle, start } => {
+            Item::DuoCycleReview(pb::FoundDuoCycleReview {
+                duo_cycle_id: Uuid::from(cycle).to_string(),
+                start: format_date(start.monday()),
+            })
+        }
         SearchItem::AnnualReview(year) => Item::ReviewYear(year.get()),
     };
     pb::SearchHit {

@@ -141,10 +141,11 @@ export function actionPlace({ state, ...action }: ActionPlace): string {
   return `${action.waiting_since ? "Waiting, " : ""}${dateInWords(action.do_date)}`;
 }
 
-/** The day, the week, or the year of a reflection or a review. */
+/** The day, the week, the DuoCycle, or the year of a reflection or a review. */
 export function entryPlace({ kind, id }: SearchHit): string {
   if (kind === "annual-review") return id;
-  return `${kind === "weekly-review" ? "Week of " : ""}${dateInWords(id)}`;
+  const from = { "weekly-review": "Week of ", "duo-cycle-review": "From " }[kind as string] ?? "";
+  return `${from}${dateInWords(id)}`;
 }
 
 export function entryMarkdown(hit: SearchHit, written: { text: string } | AnnualReview): string {

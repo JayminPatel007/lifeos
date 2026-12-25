@@ -282,6 +282,14 @@ struct CycleView {
     priorities: Vec<PriorityView>,
     /// How many of them.
     achieved: u32,
+    /// `None` for one that was never reviewed.
+    review: Option<CycleReviewView>,
+}
+
+#[derive(Debug, Serialize)]
+struct CycleReviewView {
+    notes: String,
+    completed: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -334,6 +342,10 @@ impl RollupView {
                         start: cycle.start,
                         priorities: priorities(cycle.priorities, goals)?,
                         achieved: of_year.achieved,
+                        review: of_year.review.map(|review| CycleReviewView {
+                            notes: review.notes,
+                            completed: review.completed,
+                        }),
                     })
                 })
                 .collect::<Result<_, _>>()?,
@@ -440,6 +452,9 @@ impl RollupView {
             );
             for priority in &cycle.priorities {
                 text += &format!("  {priority}\n");
+            }
+            if let Some(review) = cycle.review.as_ref().filter(|r| !r.notes.is_empty()) {
+                text += &format!("{}\n", Paragraphs(&review.notes));
             }
         }
         if self.notables.iter().any(|notables| notables.count > 0) {

@@ -20,6 +20,7 @@ mod db {
     pub mod annual_reviews;
     pub mod branches;
     pub mod cycles;
+    pub mod duo_cycle_reviews;
     pub mod duo_cycles;
     pub mod knowledge;
     pub mod neurobits;

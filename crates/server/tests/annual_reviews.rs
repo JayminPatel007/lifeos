@@ -174,6 +174,7 @@ async fn the_roll_up_of_a_seeded_year_matches_every_count() {
             duo_cycles: vec![YearDuoCycle {
                 duo_cycle: Some(seeded.duo_cycle),
                 achieved: 2,
+                review: None,
             }],
             weekly_reviews_completed: 3,
             weeks: 52,

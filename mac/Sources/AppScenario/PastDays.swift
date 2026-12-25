@@ -304,7 +304,49 @@ extension Scenario {
         try app.press("7 Sep – 1 Nov, 2 of 3 achieved")
         try app.see("Call Mum every Sunday")
         try shoot(app, "past-cycle-annual")
+
+        print("the review of a DuoCycle that is over")
+        let field = "DuoCycle review", area = "AXTextArea", autumn = Day(iso: "2026-09-07")!
+        func reviewed() async throws -> DuoCycleReview {
+            let life = try await life()
+            return life.review(of: life.duoCycles.first { $0.start == autumn }!.id)
+        }
+        let first = "Three runs a week was too many.\n\nCall first, then run."
+        try app.type(first, into: field, role: area)
+        try app.press("Earlier DuoCycle")
+        try app.see("A month without a deadline")
+        try app.wait("its own review, still empty") { try app.text(in: field, role: area).isEmpty }
+        try await stored("what was typed before it turned") { try await reviewed().notes == first }
+        try app.press("Later DuoCycle")
+        try app.see("Call Mum every Sunday")
+        try app.wait("the text to be back") { try app.text(in: field, role: area) == first }
+        let second = first + " Two is enough."
+        try app.type(second, into: field, role: area)
         app.key(53)
+        try app.gone("Call Mum every Sunday")
+        try await stored("what was typed before it closed") { try await reviewed().notes == second }
+        try app.see(second)
+        try app.press("7 Sep – 1 Nov, 2 of 3 achieved")
+        try app.press("Complete DuoCycle review")
+        try app.see("Reopen DuoCycle review")
+        try await stored("the review as complete") { try await reviewed().isComplete }
+        try shoot(app, "past-cycle-review")
+        try app.press("Reopen DuoCycle review")
+        try app.see("Complete DuoCycle review")
+        try await stored("the review as open") { try await !reviewed().isComplete }
+        app.key(53)
+        try app.gone("Call Mum every Sunday")
+        try shoot(app, "past-cycle-review-annual")
+        try app.press("Knowledge")
+        try app.type("too many", into: "Search")
+        try app.press("DuoCycle review, From 7 Sep")
+        try app.see("Call Mum every Sunday")
+        try app.wait("the review") { try app.text(in: field, role: area) == second }
+        try shoot(app, "past-cycle-found")
+        app.key(53)
+        try app.press("Year")
+        try app.press("Show 2026")
+        try app.press("Open annual review")
         try app.see("Goals dropped, 1")
         try app.see("Send a weekly newsletter")
         print("what a month of a Tracker is from")

@@ -1,10 +1,18 @@
 import AppDriving
 import CoreGraphics
+import LifeOSDomain
 
 /// Everything at the largest size, in the smallest window that it allows, with nothing cut off.
 extension Scenario {
     func zoom() async throws {
         try await seed(repository, today: today)
+        let past = DuoCycle(
+            start: Day(iso: "2026-11-09")!,
+            priorities: [
+                .init(title: "Run 5 km without stopping", isAchieved: true), .init(title: "Call Mum every Sunday"),
+                .init(title: "Three months of savings, with nothing taken out of it"),
+            ])
+        try await repository.create(past)
         var app = try open("light")
 
         print("the keys")
@@ -77,6 +85,11 @@ extension Scenario {
         try app.press("DuoCycle")
         try app.see("Weekly reviews, 3 of 8")
         try look("duocycle")
+        try app.press("Last DuoCycle")
+        try app.type("Three runs a week was too many.\n\nTwo is enough.", into: "DuoCycle review", role: "AXTextArea")
+        try app.see("Not saved yet")
+        try look("past-cycle")
+        app.key(53)
         try app.press("Plan the next DuoCycle")
         try app.see("New DuoCycle")
         try look("duonew")

@@ -6,6 +6,7 @@ mod daily_entry;
 mod decimal;
 mod dropped;
 mod duo_cycle;
+mod duo_cycle_review;
 mod focus;
 mod goal;
 mod group;
@@ -33,13 +34,14 @@ pub use action::{Action, ActionDetails, ActionError, ActionLink, ActionState, Pr
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
 pub use annual_review::{
     AnnualReflection, AnnualReview, AnnualReviewError, ReflectionText, ReflectionTextError,
-    TrackerMonth, TrackerYear, YearData, YearRollup,
+    TrackerMonth, TrackerYear, YearData, YearDuoCycle, YearRollup,
 };
 pub use aspiration::{Activity, LifeAspiration};
 pub use daily_entry::{DailyEntry, DailyEntryError};
 pub use decimal::{Decimal, DecimalError};
 pub use dropped::{Branch, DropError, Dropped, DroppedAction};
 pub use duo_cycle::{DuoCycle, DuoCycleError, DuoPriority};
+pub use duo_cycle_review::{DuoCycleReview, DuoCycleReviewError};
 pub use focus::{FocusView, LinkTitles, Timing, timing};
 pub use goal::{Goal, GoalError, GoalMeasure, GoalMeasureError, GoalStatus};
 pub use group::{ActionBefore, ActionGroup, GroupError, SharedChange, Was};
@@ -59,12 +61,12 @@ pub use project::{Project, ProjectError, ProjectHealth, ProjectStatus};
 pub use repository::{
     ActionInsert, ActionRepository, ActionUpdate, AnnualReviewRepository, BranchRepository,
     ChildInsert, DailyEntryRepository, DailyEntrySave, DuoCycleInsert, DuoCycleRepository,
-    DuoCycleSave, GoalRepository, GroupSave, InteractionInsert, InteractionRepository,
-    InteractionUpdate, LifeAspirationRepository, NeuroBitInsert, NeuroBitRepository, NeuroBitSave,
-    NotableInsert, NotableRepository, PersonInsert, PersonRepository, PersonSave,
-    PillarsRepository, ProjectRepository, RoutineRepository, SearchRepository, TopicInsert,
-    TopicRepository, TopicUpdate, TopicsSave, TrackerEntryRepository, TrackerRepository,
-    WeeklyReviewRepository,
+    DuoCycleReviewRepository, DuoCycleSave, GoalRepository, GroupSave, InteractionInsert,
+    InteractionRepository, InteractionUpdate, LifeAspirationRepository, NeuroBitInsert,
+    NeuroBitRepository, NeuroBitSave, NotableInsert, NotableRepository, PersonInsert,
+    PersonRepository, PersonSave, PillarsRepository, ProjectRepository, RoutineRepository,
+    SearchRepository, TopicInsert, TopicRepository, TopicUpdate, TopicsSave,
+    TrackerEntryRepository, TrackerRepository, WeeklyReviewRepository,
 };
 pub use routine::{Routine, RoutineError, RoutineStatus};
 pub use routine_days::{MonthDay, MonthDayError, RoutineDays, RoutineDaysError};

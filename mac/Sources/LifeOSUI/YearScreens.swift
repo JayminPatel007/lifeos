@@ -444,6 +444,11 @@ struct AnnualReviewScreen: View {
                 MenuButton(name: "\(cycle.range), \(cycle.score)") {
                     if cycle.lastDay < year.life.today { store.show(.pastDuoCycle(cycle.id), under: $0) } else { store.go(.duoCycle) }
                 } label: { fact(cycle.range, cycle.score, isBold: true) }
+                let notes = year.life.review(of: cycle.id).notes
+                if !notes.isEmpty {
+                    Text(notes).lineSpacing(3).foregroundStyle(theme.text2).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true).padding(.bottom, 6)
+                }
             }
             Heading("Notables", year.notables.count).padding(.top, 9)
             HStack(spacing: 0) {

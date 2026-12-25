@@ -321,6 +321,24 @@ private struct World {
     #expect(rows[0].words == "Sleep, week of 4 Jan 6.5 h, week of 11 Jan 7.0 h")
 }
 
+@Test func aDuoCycleReviewIsReadOnlyWhileComplete() {
+    let cycle = DuoCycle(start: Day(iso: "2026-09-07")!)
+    var life = World().life(duoCycles: [cycle]), review = life.review(of: cycle.id)
+    #expect(review == DuoCycleReview(cycle: cycle.id), "an empty one that was never saved")
+    review.write("Too much at once")
+    review.complete()
+    review.write("Other")
+    #expect(review.notes == "Too much at once" && review.isComplete)
+    review.reopen()
+    review.write("Other")
+    #expect(review.notes == "Other" && !review.isComplete)
+
+    let stored = DuoCycleReview(cycle: cycle.id, notes: "Newer", version: 2)
+    life.didStore(stored)
+    life.didStore(DuoCycleReview(cycle: cycle.id, notes: "Older", version: 1))
+    #expect(life.review(of: cycle.id) == stored)
+}
+
 @Test func trackersGoOverEachDuoCycleUpToThePresent() {
     let w = World()
     let summer = DuoCycle(start: Day(iso: "2026-07-06")!), autumn = DuoCycle(start: Day(iso: "2026-09-07")!)

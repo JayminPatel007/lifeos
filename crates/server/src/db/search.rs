@@ -71,6 +71,12 @@ impl SearchRepository for PgSearch {
             sqlx::query_as("SELECT week, notes FROM weekly_reviews")
                 .fetch_all(&mut *db)
                 .await?;
+        let cycles: Vec<(Uuid, NaiveDate, String)> = sqlx::query_as(
+            "SELECT c.id, c.start_date, r.notes \
+             FROM duo_cycle_reviews r JOIN duo_cycles c ON c.id = r.cycle_id",
+        )
+        .fetch_all(&mut *db)
+        .await?;
         let years: Vec<(NaiveDate, String, String, String)> = sqlx::query_as(
             "SELECT make_date(year, 1, 1), highlights, lessons, next_focus FROM annual_reviews",
         )
@@ -118,6 +124,13 @@ impl SearchRepository for PgSearch {
         );
         entries.extend(weeks.into_iter().map(|(monday, notes)| {
             untitled(SearchItem::WeeklyReview(WeekStart::of(monday)), vec![notes])
+        }));
+        entries.extend(cycles.into_iter().map(|(id, monday, notes)| {
+            let review = SearchItem::DuoCycleReview {
+                cycle: id.into(),
+                start: WeekStart::of(monday),
+            };
+            untitled(review, vec![notes])
         }));
         entries.extend(years.into_iter().map(|(day, highlights, lessons, focus)| {
             untitled(

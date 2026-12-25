@@ -110,6 +110,8 @@ public struct LifeData: Equatable, Sendable {
     public let success: Set<RecordID<Action>>
     /// Every one there is, by start. No two share a day.
     public let duoCycles: [DuoCycle]
+    /// The ones that were ever saved.
+    public private(set) var duoCycleReviews: [RecordID<DuoCycle>: DuoCycleReview]
     /// Active ones in order, then archived ones.
     public let trackers: [Tracker]
     public let topics: [Topic]
@@ -133,12 +135,13 @@ public struct LifeData: Equatable, Sendable {
 
     public init(
         today: Day, alignment: Alignment, actions: [Action], success: Set<RecordID<Action>> = [], duoCycles: [DuoCycle] = [],
-        trackers: [Tracker] = [], topics: [Topic] = [],
+        duoCycleReviews: [DuoCycleReview] = [], trackers: [Tracker] = [], topics: [Topic] = [],
         neuroBits: [NeuroBitSummary] = [], people: [Person] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions) = (today, alignment, actions)
         self.duoCycles = duoCycles.sorted { $0.start < $1.start }
+        self.duoCycleReviews = Dictionary(uniqueKeysWithValues: duoCycleReviews.map { ($0.cycle, $0) })
         (self.trackers, self.topics, self.notables, self.success) = (trackers, topics, notables, success)
         (self.lastDone, self.recentTrackers, self.neuroBits, self.people) = (lastDone, recentTrackers, neuroBits, people)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
@@ -166,6 +169,12 @@ public struct LifeData: Equatable, Sendable {
     public var plannedDuoCycles: [DuoCycle] { duoCycles.filter { $0.isAhead(of: today) } }
     /// The ones that are over.
     public var pastDuoCycles: [DuoCycle] { duoCycles.filter { $0.lastDay < today } }
+    /// An empty one until something is written.
+    public func review(of cycle: RecordID<DuoCycle>) -> DuoCycleReview { duoCycleReviews[cycle] ?? DuoCycleReview(cycle: cycle) }
+    /// Takes what the server stored in a save, before everything is read again.
+    public mutating func didStore(_ review: DuoCycleReview) {
+        if review.version >= self.review(of: review.cycle).version { duoCycleReviews[review.cycle] = review }
+    }
     /// What Trackers can go over week by week, the present last. `nil` there is a present without a DuoCycle.
     public var trackerCycles: [DuoCycle?] { pastDuoCycles + [duoCycle] }
     /// Where a new one goes when nobody says: right after the last one there is, or on the next Monday.

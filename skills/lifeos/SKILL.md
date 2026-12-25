@@ -23,7 +23,7 @@ For anything else, read the file for it first. Each has its commands, their answ
 | --- | --- |
 | Any other change to an Action, Actions of other days, or a Routine for today | [references/actions.md](references/actions.md) |
 | Pillars, Purpose, Life Aspirations, Goals, Projects, or Routines | [references/alignment.md](references/alignment.md) |
-| What would make a day a success, a day's reflection, the DuoCycle and its priorities, or a weekly or annual review | [references/days-and-reviews.md](references/days-and-reviews.md) |
+| What would make a day a success, a day's reflection, the DuoCycle and its priorities, or the review of a week, a DuoCycle, or a year | [references/days-and-reviews.md](references/days-and-reviews.md) |
 | A Tracker, or a value to record or look up, such as hours of sleep | [references/trackers.md](references/trackers.md) |
 | Something half remembered, an Action by a word of it, Topics, something to watch or read, a Note or Document, a Person, or what mattered | [references/knowledge.md](references/knowledge.md) |
 

@@ -47,6 +47,7 @@ pub enum Kind {
     Interaction,
     Reflection,
     WeeklyReview,
+    DuoCycleReview,
     AnnualReview,
 }
 
@@ -60,6 +61,7 @@ impl Kind {
             Kind::Interaction => pb::SearchKind::Interaction,
             Kind::Reflection => pb::SearchKind::Reflection,
             Kind::WeeklyReview => pb::SearchKind::WeeklyReview,
+            Kind::DuoCycleReview => pb::SearchKind::DuoCycleReview,
             Kind::AnnualReview => pb::SearchKind::AnnualReview,
         }
     }
@@ -69,6 +71,7 @@ impl Kind {
         match self {
             Kind::Reflection => Some("Reflection"),
             Kind::WeeklyReview => Some("Weekly review"),
+            Kind::DuoCycleReview => Some("DuoCycle review"),
             Kind::AnnualReview => Some("Annual review"),
             _ => None,
         }
@@ -78,8 +81,9 @@ impl Kind {
 #[derive(Debug, Serialize)]
 struct Hit {
     kind: Kind,
-    /// The day of a reflection, the Monday of a weekly review, or the year of
-    /// an annual one, as their own commands take it.
+    /// The day of a reflection, the Monday of a weekly review, the first Monday
+    /// of a DuoCycle, or the year of an annual review, as their own commands
+    /// take it.
     id: String,
     /// A Person's name, also for an interaction with them.
     title: String,
@@ -88,7 +92,7 @@ struct Hit {
     /// `None` for all but an interaction.
     person_id: Option<String>,
     /// The day of an interaction or a reflection, or the Monday of a weekly
-    /// review.
+    /// review or of a DuoCycle.
     on: Option<String>,
     /// `None` for all but an Action.
     action: Option<ActionPlace>,
@@ -151,6 +155,10 @@ impl Hit {
             Item::ReviewWeek(monday) => Hit {
                 on: Some(monday.clone()),
                 ..found(Kind::WeeklyReview, monday)
+            },
+            Item::DuoCycleReview(review) => Hit {
+                on: Some(review.start.clone()),
+                ..found(Kind::DuoCycleReview, review.start)
             },
             Item::ReviewYear(year) => found(Kind::AnnualReview, year.to_string()),
         })

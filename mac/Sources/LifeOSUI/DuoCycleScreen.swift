@@ -57,6 +57,11 @@ struct DuoCycleScreen: View {
         if let last = life.pastDuoCycles.last {
             Placed { frame in
                 TextButton(title: "Last DuoCycle", size: size) { store.show(.pastDuoCycle(last.id), under: frame()) }
+                    .onChange(of: store.keyRequest, initial: true) { _, request in
+                        guard let request, case .pastDuoCycle(let id) = request else { return }
+                        store.didAnswer(request)
+                        store.show(.pastDuoCycle(id), under: frame())
+                    }
             }
         }
     }
