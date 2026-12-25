@@ -54,6 +54,24 @@ impl AlignmentService for Alignment {
         }))
     }
 
+    async fn set_aspiration_activity(
+        &self,
+        request: Request<pb::SetAspirationActivityRequest>,
+    ) -> Result<Response<pb::SetAspirationActivityResponse>, Status> {
+        let req = request.into_inner();
+        let id = parse_uuid("aspiration_id", &req.aspiration_id)?;
+        let activity = parse_activity(req.activity)?;
+        let (aspiration, changed) = self
+            .zone
+            .set_aspiration_activity(id.into(), activity)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(pb::SetAspirationActivityResponse {
+            aspiration: Some(aspiration_to_proto(&aspiration)),
+            changed,
+        }))
+    }
+
     async fn create_goal(
         &self,
         request: Request<pb::CreateGoalRequest>,
@@ -411,6 +429,16 @@ fn status(e: AlignmentError) -> Status {
 
 fn start(raw: Option<&str>) -> Result<Option<NaiveDate>, Status> {
     raw.map(|raw| parse_date("starts_on", raw)).transpose()
+}
+
+fn parse_activity(raw: i32) -> Result<Activity, Status> {
+    let activity = pb::Activity::try_from(raw)
+        .map_err(|_| invalid("activity", format!("{raw} is not a known Activity")))?;
+    Ok(match activity {
+        pb::Activity::Unspecified => return Err(invalid("activity", "Activity is required")),
+        pb::Activity::Active => Activity::Active,
+        pb::Activity::Inactive => Activity::Inactive,
+    })
 }
 
 fn parse_goal_status(raw: i32) -> Result<GoalStatus, Status> {

@@ -14,11 +14,11 @@ use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::focus::{FocusError, FocusZone};
 use crate::app::planning::Planning;
 use crate::db::actions::PgActions;
-use crate::db::alignment::{PgGoals, PgRoutines};
+use crate::db::alignment::{PgAspirations, PgGoals, PgRoutines};
 use crate::db::cycles::PgDailyEntries;
 
 type Zone = FocusZone<PgActions, PgRoutines, PgDailyEntries>;
-type DayPlanning = Planning<PgActions, PgGoals, PgRoutines>;
+type DayPlanning = Planning<PgActions, PgAspirations, PgGoals, PgRoutines>;
 
 /// The longest range `ListActions` takes: a year and the weeks around it.
 const MAX_LISTED_DAYS: i64 = 400;

@@ -238,6 +238,39 @@ async fn a_dropped_goal_comes_back_with_all_that_went_along() {
 }
 
 #[tokio::test]
+async fn a_life_aspiration_is_active_again() {
+    let life = LifeOs::start().await;
+    let id = life.json(&["aspiration", "create", "Garden"])["aspiration"]["id"].take();
+    let id = id.as_str().unwrap();
+    let activity = || life.json(&["aspiration", "show", id])["aspiration"]["activity"].take();
+    let status = |activity| ["aspiration", "status", id, activity];
+
+    life.json(&status("inactive"));
+    let undone = life.run(&["undo"]).stdout;
+    assert_eq!(
+        undone,
+        format!(
+            "Took back `lifeos aspiration status`.\n  {id}  Life Aspiration: Garden  [active]\n"
+        )
+    );
+    assert_eq!(activity(), "active");
+
+    life.json(&status("active"));
+    refuses(&life, "it changed nothing");
+    life.json(&status("inactive"));
+    life.json(&status("active"));
+    assert_eq!(
+        life.json(&["undo"])["undone"]["aspiration"],
+        json!({ "id": id, "title": "Garden", "activity": "inactive" })
+    );
+
+    life.json(&status("active"));
+    elsewhere(&life, &status("inactive"));
+    refuses(&life, "was changed back already");
+    assert_eq!(activity(), "inactive");
+}
+
+#[tokio::test]
 async fn a_removed_duo_cycle_comes_back_with_its_goals() {
     let life = LifeOs::start().await;
     let goal = life.create_goal().await;

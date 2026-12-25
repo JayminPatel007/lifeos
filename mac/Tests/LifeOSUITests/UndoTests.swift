@@ -139,6 +139,25 @@ private func alignment() -> Alignment { Alignment(aspirations: [health], goals: 
     #expect(!store.canUndo)
 }
 
+@MainActor @Test func aLifeAspirationIsPutAwayAndTakenUpAgain() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    func stored() async -> LifeAspiration { await server.alignment.aspiration(health.id)! }
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.changeActivity(of: health)
+    #expect(await !stored().isActive)
+    #expect(store.notice?.text == "Inactive" && store.notice?.canUndo == true)
+    await store.changeActivity(of: stored())
+    #expect(await stored().isActive && store.notice?.text == "Active again")
+    await store.undo()
+    #expect(await !stored().isActive)
+    store.go(.day(thursday))
+    await store.load()
+    await store.undo()
+    #expect(await stored() == health)
+    #expect(!store.canUndo)
+}
+
 @MainActor @Test func aRemovedDuoCycleComesBackWithItsPriorities() async throws {
     let cycle = DuoCycle(
         start: Day(iso: "2027-03-01")!, priorities: [.init(title: "Swim", goal: swim.id), .init(title: "Host Mum")], version: 4)

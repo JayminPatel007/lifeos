@@ -68,13 +68,15 @@ private struct AlignmentTabs: View {
         _ title: String, hue: Hue?, of aspiration: LifeAspiration? = nil, isOn: Bool, open: @escaping () -> Void
     ) -> some View {
         let scope = aspiration.map { Gap.Scope.aspiration($0.id) }, gaps = scope.map(life.gaps) ?? []
+        let isInactive = aspiration?.isActive == false
         return HStack(spacing: 0) {
-            PlainButton(gaps.isEmpty ? title : "\(title), \(gaps.count) to fix", action: open) {
+            PlainButton(isInactive ? "\(title), inactive" : gaps.isEmpty ? title : "\(title), \(gaps.count) to fix", action: open) {
                 HStack(spacing: 8) {
                     if let hue { Circle().fill(theme.hue(hue)).frame(width: 10, height: 10) }
                     Text(title).type(13.5, isOn ? 650 : 550)
+                    if isOn, isInactive { Text("Inactive").type(13.5).foregroundStyle(theme.text3) }
                 }
-                .foregroundStyle(isOn ? theme.text : theme.text2)
+                .foregroundStyle(isOn ? theme.text : isInactive ? theme.text3 : theme.text2)
                 .padding(.leading, 13).padding(.trailing, gaps.isEmpty ? 13 : 8).frame(height: 32)
             }
             .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -164,7 +166,7 @@ struct OverviewScreen: View {
                         Text(aspiration.title).type(15, 650)
                         if !aspiration.why.isEmpty { Text(aspiration.why).foregroundStyle(theme.text2) }
                     }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(goals).foregroundStyle(active == 0 ? theme.attention : theme.text2)
+                    Text(goals).foregroundStyle(active == 0 && aspiration.isActive ? theme.attention : theme.text2)
                         .frame(width: 130, alignment: .leading)
                     Text(gaps > 0 ? "" : state).foregroundStyle(theme.text3).frame(width: 130, alignment: .leading)
                     Icon(glyph: .right).frame(width: 16)
@@ -267,6 +269,10 @@ struct AspirationScreen: View {
     let store: AppStore
     let id: RecordID<LifeAspiration>
     private static let row: CGFloat = 38
+    /// An inactive one asks for nothing.
+    private var attention: Color {
+        store.life?.alignment.aspiration(id)?.isActive == false ? theme.text3 : theme.attention
+    }
 
     var body: some View {
         if let life = store.life, let aspiration = life.alignment.aspiration(id), let hue = life.alignment.hue(of: id) {
@@ -275,18 +281,26 @@ struct AspirationScreen: View {
                 AlignmentTabs(store: store, life: life, current: aspiration)
                 if plan.goals.isEmpty {
                     EmptyScreen(
-                        title: "No Goal serves this yet",
-                        text: "What would make “\(aspiration.title)” truer by the end of the year?"
+                        title: aspiration.isActive ? "No Goal serves this yet" : "This Life Aspiration is inactive",
+                        text: aspiration.isActive
+                            ? "What would make “\(aspiration.title)” truer by the end of the year?"
+                            : "“\(aspiration.title)” asks for nothing until you make it active."
                     ) {
-                        TextButton(title: "Add a Goal", size: .page, isPrimary: true) { store.dialog = .goal(aspiration, editing: nil) }
+                        HStack(spacing: 8) {
+                            TextButton(title: "Add a Goal", size: .page, isPrimary: aspiration.isActive) {
+                                store.dialog = .goal(aspiration, editing: nil)
+                            }
+                            ActivityButton(store: store, aspiration: aspiration, size: .page)
+                        }
                     }
+                    .showsNotice(of: store)
                 } else {
                     GeometryReader { space in
                         let calendar = AspirationCalendar(
                             today: life.today, duoCycle: life.duoCycle, width: space.size.width - 48)
                         VStack(spacing: 0) {
                             axis(calendar)
-                            ScrollingContent { _ in tree(life, plan, hue, calendar) }
+                            ScrollingContent { _ in tree(life, aspiration, plan, hue, calendar) }
                         }
                     }
                     .showsNotice(of: store)
@@ -326,14 +340,16 @@ struct AspirationScreen: View {
         var middle: CGFloat { y + height / 2 }
     }
 
-    private func tree(_ life: LifeData, _ plan: AspirationPlan, _ hue: Hue, _ calendar: AspirationCalendar) -> some View {
+    private func tree(
+        _ life: LifeData, _ aspiration: LifeAspiration, _ plan: AspirationPlan, _ hue: Hue, _ calendar: AspirationCalendar
+    ) -> some View {
         var y: CGFloat = 4
         let goals = plan.goals.map { branch in
             let height = CGFloat(max(1, branch.children.count)) * Self.row
             defer { y += height + 10 }
             return Placed(branch: branch, y: y, height: height)
         }
-        let height = max(y, 120), color = theme.hue(hue), selected = selected(plan)
+        let under = y + 8, height = max(under + 36, 120), color = theme.hue(hue), selected = selected(plan)
         return ZStack(alignment: .topLeading) {
             Canvas { context, _ in
                 context.fill(
@@ -363,6 +379,13 @@ struct AspirationScreen: View {
                 }
             }
         }
+        .overlay(alignment: .topLeading) {
+            HStack(spacing: 12) {
+                ActivityButton(store: store, aspiration: aspiration, size: .footer)
+                if !aspiration.isActive { Text("It asks for nothing until then.").foregroundStyle(theme.text3).fixedSize() }
+            }
+            .at(0, under)
+        }
         .frame(width: calendar.width, height: height, alignment: .topLeading)
     }
 
@@ -375,7 +398,7 @@ struct AspirationScreen: View {
             context.tick(
                 target, goal.y + 4, goal.y + goal.height - 4,
                 goal.branch.goal.target < life.today
-                    ? theme.attention : goal.branch.goal.isActive ? color : color.opacity(0.5), width: 3)
+                    ? attention : goal.branch.goal.isActive ? color : color.opacity(0.5), width: 3)
         }
         if goal.branch.children.isEmpty, isLive {
             context.curve(CGPoint(x: 196, y: goal.middle), CGPoint(x: 234, y: goal.middle), quiet, width: 1.5)
@@ -397,7 +420,7 @@ struct AspirationScreen: View {
                     var path = Path()
                     path.move(to: CGPoint(x: today + 8, y: y))
                     path.addLine(to: CGPoint(x: max(end, today + 8), y: y))
-                    context.stroke(path, with: .color(theme.attention), style: StrokeStyle(lineWidth: 2, dash: [3, 6]))
+                    context.stroke(path, with: .color(attention), style: StrokeStyle(lineWidth: 2, dash: [3, 6]))
                 } else if project.isActive {
                     let last = planned.last.map { calendar.x($0.doDate) } ?? today
                     context.line(438, last, y: y, color)
@@ -409,7 +432,7 @@ struct AspirationScreen: View {
                     context.line(438, end, y: y, color, dotted: true)
                 }
                 if !calendar.isBeyond(project.target) {
-                    context.tick(end, y - 8, y + 8, isLate ? theme.attention : color)
+                    context.tick(end, y - 8, y + 8, isLate ? attention : color)
                 }
             case .routine(let routine):
                 guard isActive || !dots(of: routine, life, calendar).isEmpty else {
@@ -439,7 +462,7 @@ struct AspirationScreen: View {
     private func box(_ hue: Hue, isActive: Bool, isDry: Bool = false, isSelected: Bool) -> some View {
         RoundedRectangle(cornerRadius: 9).fill(isActive && !isDry ? theme.card(hue) : theme.bg)
             .strokeBorder(
-                isDry ? theme.attention : isActive ? theme.hue(hue) : theme.line,
+                isDry ? attention : isActive ? theme.hue(hue) : theme.line,
                 style: StrokeStyle(lineWidth: isActive ? 1.5 : 1, dash: isDry ? [4.5, 3] : []))
             .overlay {
                 if isSelected { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.text, lineWidth: 2).padding(-3) }
@@ -467,7 +490,7 @@ struct AspirationScreen: View {
                     HStack(spacing: 4) {
                         Text(status).type(12)
                             .foregroundStyle(
-                                isUnplanned || goal.isActive && goal.target < life.today ? theme.attention : theme.text2)
+                                isUnplanned || goal.isActive && goal.target < life.today ? attention : theme.text2)
                         if life.notable(.goal(goal.id)) != nil {
                             Icon(glyph: .spark, size: 12, filled: true).foregroundStyle(theme.notable)
                         }
@@ -542,7 +565,7 @@ struct AspirationScreen: View {
             // And where the edge is too close to have it on the right.
             let isAtEdge = x + width > calendar.width && !calendar.isBeyond(goal.target)
             let isLeft = isAtEdge || last.map { $0 > x - 8 && $0 < x + width + 6 } ?? false
-            Text(text).type(12.5).foregroundStyle(isLate ? theme.attention : theme.text).fixedSize()
+            Text(text).type(12.5).foregroundStyle(isLate ? attention : theme.text).fixedSize()
                 .background(isLeft ? theme.bg : .clear)
                 .at(isLeft ? x - 14 - width : min(x, calendar.width - width), placed.y + placed.height - 24, nil, 18)
         }
@@ -575,7 +598,7 @@ struct AspirationScreen: View {
                         Text(project.status.name).foregroundStyle(theme.text3).patch(theme.panel)
                     } else if work.isEmpty {
                         HStack(spacing: 8) {
-                            Text("No next Action").type(13.5).foregroundStyle(theme.attention)
+                            Text("No next Action").type(13.5).foregroundStyle(attention)
                             TextButton(title: "Add one", name: "Add an Action to \(project.title)") {
                                 store.planAction(for: project)
                             }
@@ -583,7 +606,7 @@ struct AspirationScreen: View {
                     } else if let first = work.next {
                         HStack(spacing: 4) {
                             Text(first.title.text).lineLimit(1).truncationMode(.tail)
-                                .foregroundStyle(first.isOverdue(on: life.today) ? theme.attention : theme.text)
+                                .foregroundStyle(first.isOverdue(on: life.today) ? attention : theme.text)
                             if !(rest.more + rest.overdue).isEmpty {
                                 MenuButton(name: "\(rest.more)\(rest.overdue), show the Actions of \(project.title)") { store.show(.actions(project.id), under: $0) } label: {
                                     RestOfWork(work: work, isShort: true).frame(height: 24).contentShape(.rect)
@@ -593,7 +616,7 @@ struct AspirationScreen: View {
                         .help(first.title.text).patch(theme.panel)
                     }
                     if follows {
-                        Text(text).foregroundStyle(isLate ? theme.attention : theme.text3).fixedSize().patch(theme.panel)
+                        Text(text).foregroundStyle(isLate ? attention : theme.text3).fixedSize().patch(theme.panel)
                     }
                 }
                 .frame(maxWidth: follows ? calendar.width - x : before, alignment: .leading).fixedSize(horizontal: false, vertical: true)
@@ -730,7 +753,7 @@ struct AspirationScreen: View {
 
     private func routineState(_ state: LifeData.RoutineState) -> String {
         switch state {
-        case .waiting, .starts: state.text.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? ""
+        case .waiting, .resting, .starts: state.text.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? ""
         case .paused: "Paused"
         case .notAdded, .added, .done: "Active"
         }
@@ -793,6 +816,23 @@ struct AspirationScreen: View {
             store.show(.choices(choices), under: frame)
         } label: {
             Icon(glyph: .dots, size: 16).frame(width: 28, height: 28).background(theme.raised, in: .rect(cornerRadius: 6))
+        }
+    }
+}
+
+/// Puts a Life Aspiration away, or takes it up again.
+private struct ActivityButton: View {
+    let store: AppStore
+    let aspiration: LifeAspiration
+    let size: TextButton.Size
+    var body: some View {
+        HStack(spacing: 12) {
+            TextButton(
+                title: aspiration.change.verb, size: size, isPrimary: size == .page && !aspiration.isActive,
+                name: "\(aspiration.change.verb), \(aspiration.title)"
+            ) { Task { await store.changeActivity(of: aspiration) } }
+            .disabled(store.isUnreachable || store.saving.contains(aspiration.id.uuid))
+            if let failure = store.failure, failure.subject == aspiration.id.uuid { ErrorLine(failure.message) }
         }
     }
 }

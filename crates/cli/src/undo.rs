@@ -15,6 +15,7 @@ use uuid::Uuid;
 use crate::action;
 use crate::alignment;
 use crate::args::word;
+use crate::aspiration::{self, AspirationView};
 use crate::duo_cycle::{self, CycleView};
 use crate::error::{Error, Refusal};
 use crate::goal::GoalStatus;
@@ -47,6 +48,8 @@ pub enum Step {
     Drop(pb::Dropped),
     #[serde(with = "wire")]
     DuoCycle(pb::CreateDuoCycleRequest),
+    #[serde(with = "wire")]
+    Activity(pb::SetAspirationActivityRequest),
 }
 
 mod wire {
@@ -76,6 +79,14 @@ impl Left {
             // The undo sets the day it runs on.
             today: String::new(),
             made: Some(made),
+        }))
+    }
+
+    /// `before` is what the Life Aspiration was, until `made` changed it.
+    pub fn by_activity(made: pb::SetAspirationActivityRequest, before: pb::Activity) -> Self {
+        Left::Step(Step::Activity(pb::SetAspirationActivityRequest {
+            activity: before.into(),
+            ..made
         }))
     }
 
@@ -251,6 +262,7 @@ pub async fn run(target: Target, server: &Server, today: NaiveDate) -> Result<An
     }
     Ok(UndoneView {
         undone: Undone {
+            aspiration: back.aspiration,
             goal: back.goal,
             projects: back.projects,
             actions: with_stars(server, back.actions).await?,
@@ -263,6 +275,7 @@ pub async fn run(target: Target, server: &Server, today: NaiveDate) -> Result<An
 
 #[derive(Default)]
 struct Back {
+    aspiration: Option<AspirationView>,
     goal: Option<Returned<GoalStatus>>,
     projects: Vec<Returned<ProjectStatus>>,
     /// The id of each, and whether it lost a star.
@@ -291,6 +304,18 @@ impl Step {
                 duo_cycle: Some(duo_cycle::put_back(server, request).await?),
                 ..Back::default()
             }),
+            Step::Activity(request) => {
+                let back = aspiration::put_back(server, request).await?;
+                let aspiration = back.ok_or_else(|| {
+                    refused(
+                        "the Life Aspiration was changed back already, so nothing was taken back",
+                    )
+                })?;
+                Ok(Back {
+                    aspiration: Some(aspiration),
+                    ..Back::default()
+                })
+            }
         }
     }
 }
@@ -349,7 +374,7 @@ async fn take_back_drop(server: &Server, dropped: pb::Dropped) -> Result<Back, E
             })
             .collect::<Result<_, Error>>()?,
         actions,
-        duo_cycle: None,
+        ..Back::default()
     })
 }
 
@@ -386,6 +411,8 @@ struct UndoneView {
 struct Undone {
     command: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    aspiration: Option<AspirationView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     goal: Option<Returned<GoalStatus>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     projects: Vec<Returned<ProjectStatus>>,
@@ -416,12 +443,16 @@ impl View for UndoneView {
     fn text(&self) -> String {
         let Undone {
             command,
+            aspiration,
             goal,
             projects,
             actions,
             duo_cycle,
         } = &self.undone;
         let mut text = format!("Took back `lifeos {command}`.\n");
+        if let Some(aspiration) = aspiration {
+            text += &format!("  {}\n", aspiration.line());
+        }
         if let Some(Returned { id, title, status }) = goal {
             text += &format!("  {id}  Goal: {}  [{}]\n", OneLine(title), word(*status));
         }

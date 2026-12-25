@@ -74,6 +74,7 @@ pub async fn serve(addr: SocketAddr, pool: PgPool) -> Result<(), Box<dyn std::er
             ),
             Planning::new(
                 PgActions::new(pool.clone()),
+                PgAspirations::new(pool.clone()),
                 PgGoals::new(pool.clone()),
                 PgRoutines::new(pool.clone()),
             ),

@@ -9,11 +9,11 @@ use common::{ServerProcess, TestDatabase, create_projects};
 use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest,
+    Action, Activity, AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest,
     CreateRoutineRequest, EditGoalRequest, EditRoutineRequest, GetAspirationDashboardRequest,
     GetAspirationDashboardResponse, GoalStatus, ListFocusRequest, ListFocusResponse,
     PlanRoutinesRequest, Priority, RescheduleActionRequest, Routine, RoutineStatus,
-    SetGoalStatusRequest, SetRoutineStatusRequest, Timing,
+    SetAspirationActivityRequest, SetGoalStatusRequest, SetRoutineStatusRequest, Timing,
 };
 use sqlx::{Connection, PgConnection};
 use tonic::Code;
@@ -712,4 +712,52 @@ async fn a_goal_activated_by_hand_has_no_start_left() {
     );
     let refused = c.alignment.edit_goal(planned).await.unwrap_err();
     assert_eq!(refused.code(), Code::FailedPrecondition);
+}
+
+#[tokio::test]
+async fn an_inactive_life_aspiration_keeps_its_goals_and_stops_their_routines() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (health, goal) = seed_goal(&mut c).await;
+    activate_goal(&mut c, &goal).await;
+    let mut run = create_request(&goal, "Morning run");
+    run.weekdays = (1..=7).collect();
+    c.alignment.create_routine(run).await.unwrap();
+    assert_eq!(plan(&mut c, TODAY).await.len(), 1);
+    let was = dashboard(&mut c, &health).await;
+    let mut alignment = c.alignment.clone();
+    let mut set = async |id: &str, activity: Activity| {
+        let request = SetAspirationActivityRequest {
+            aspiration_id: id.into(),
+            activity: activity.into(),
+        };
+        let reply = alignment.set_aspiration_activity(request).await;
+        reply.map(|reply| {
+            let reply = reply.into_inner();
+            (reply.aspiration.unwrap().activity(), reply.changed)
+        })
+    };
+
+    let inactive = Activity::Inactive;
+    assert_eq!(set(&health, inactive).await.unwrap(), (inactive, true));
+    assert_eq!(set(&health, inactive).await.unwrap(), (inactive, false));
+
+    assert!(plan(&mut c, TOMORROW).await.is_empty());
+    assert_eq!(list(&mut c, TOMORROW).await.open.len(), 1, "today's stays");
+    let mut now = dashboard(&mut c, &health).await;
+    assert_eq!(now.aspiration.as_ref().unwrap().activity(), inactive);
+    now.aspiration = was.aspiration.clone();
+    assert_eq!(now, was, "nothing under it changed");
+
+    assert_eq!(
+        set(&health, Activity::Active).await.unwrap(),
+        (Activity::Active, true)
+    );
+    assert_eq!(plan(&mut c, TOMORROW).await.len(), 1);
+
+    let unknown = set(&Uuid::now_v7().to_string(), inactive).await;
+    assert_eq!(unknown.unwrap_err().code(), Code::NotFound);
+    let unspecified = set(&health, Activity::Unspecified).await;
+    assert_eq!(unspecified.unwrap_err().code(), Code::InvalidArgument);
 }

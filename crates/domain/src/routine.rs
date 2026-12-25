@@ -1,7 +1,8 @@
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, ActionLink, Goal, GoalId, GoalStatus, Priority, RoutineDays, RoutineId, Title,
+    Action, ActionId, ActionLink, Activity, Goal, GoalId, GoalStatus, Priority, RoutineDays,
+    RoutineId, Title,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -136,10 +137,17 @@ impl Routine {
     /// date. A day of the week is skipped, so missed ones never pile up.
     ///
     /// Call it for every Routine, also one that brings nothing because it is
-    /// Paused or `goal` is not Active. The days until then are passed over, and
-    /// do not come once it is Active again. Neither do the days before the
-    /// start of either, also when no call came between that day and `today`.
-    pub fn plan(&mut self, id: ActionId, goal: &Goal, today: NaiveDate) -> Option<Action> {
+    /// Paused, or because `goal` or its Life Aspiration is not Active. The days
+    /// until then are passed over, and do not come once it is Active again.
+    /// Neither do the days before the start of either, also when no call came
+    /// between that day and `today`.
+    pub fn plan(
+        &mut self,
+        id: ActionId,
+        goal: &Goal,
+        aspiration: Activity,
+        today: NaiveDate,
+    ) -> Option<Action> {
         if self.planned_through.is_some_and(|day| day >= today) {
             return None;
         }
@@ -147,7 +155,8 @@ impl Routine {
         let yesterday = today.pred_opt()?;
         let planned = self.planned_through.replace(yesterday).unwrap_or(yesterday);
         let start = self.starts_on.max(goal.starts_on());
-        if goal.status() != GoalStatus::Active || start.is_some_and(|start| start > today) {
+        let is_running = goal.status() == GoalStatus::Active && aspiration == Activity::Active;
+        if !is_running || start.is_some_and(|start| start > today) {
             return None;
         }
         let before_start = start.and_then(|start| start.pred_opt());

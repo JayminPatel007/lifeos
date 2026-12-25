@@ -13,6 +13,11 @@ package lifeos.v1;
 service AlignmentService {
   // Stores a new Active aspiration.
   rpc CreateAspiration(CreateAspirationRequest) returns (CreateAspirationResponse);
+  // Makes an aspiration Active or Inactive. Its Goals, Projects, and Routines
+  // keep their status, but PlanRoutines brings nothing for an Inactive one,
+  // and no review counts what is missing in it. Setting the current activity
+  // succeeds and changes nothing. NOT_FOUND when the aspiration is not stored.
+  rpc SetAspirationActivity(SetAspirationActivityRequest) returns (SetAspirationActivityResponse);
   // Stores a NotStarted Goal. NOT_FOUND when the aspiration is not stored.
   rpc CreateGoal(CreateGoalRequest) returns (CreateGoalResponse);
   // Changes a Goal's title, target, and aspiration, whatever its status. Its
@@ -162,6 +167,18 @@ message CreateAspirationRequest {
 
 message CreateAspirationResponse {
   LifeAspiration aspiration = 1;
+}
+
+// The server rejects UNSPECIFIED.
+message SetAspirationActivityRequest {
+  string aspiration_id = 1;
+  Activity activity = 2;
+}
+
+message SetAspirationActivityResponse {
+  LifeAspiration aspiration = 1;
+  // False when it had that activity already.
+  bool changed = 2;
 }
 
 message CreateGoalRequest {

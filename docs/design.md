@@ -465,7 +465,7 @@ A menu opens under its button, and above it when it would leave the window. With
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
-| An Action left the list, a Goal or Project was dropped, or a DuoCycle was removed | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
+| An Action left the list, a Goal or Project was dropped, a Life Aspiration was made inactive or active, or a DuoCycle was removed | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", "Dropped, with 1 Project and 3 Actions", "Inactive, and 2 Routines stop with it", or "Active again", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -580,7 +580,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 **Log interaction.** When an Action about a Person is completed, "Done" shows for five seconds with **Log interaction** and **Undo ⌘Z**. The first opens the Person with the title as what you talked about, ready to change, and the day it was done. It adds nothing until you press Return there, because not every Action about someone is a talk with them. What was already typed there stays.
 
-**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, the drop of a Goal or a Project (section 9.6), and the removal of a DuoCycle (section 9.3). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and what **Move all…** there moved, and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
+**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, the drop of a Goal or a Project and the change of a Life Aspiration to inactive or active (section 9.6), and the removal of a DuoCycle (section 9.3). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and what **Move all…** there moved, and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
 
 **End of day panel.** 660 wide, above the footer at the right, for today and past days. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
 
@@ -637,7 +637,7 @@ In each lane:
 - At the right, "Nothing planned after 5 Feb", or "Nothing planned". With something planned after the DuoCycle, "Nothing from 5 Feb to 9 Mar" or "Nothing before 9 Mar". A Goal with an Active Routine that has days gets neither, because the Routine keeps coming.
 - Below the line, each Project target inside the DuoCycle, with its status if it is not active.
 
-**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, active Routines that come on no day and were not done for four weeks, and Life Aspirations with no active Goal. A Routine counts from four weeks after it was made, and not while an Action of it is open. Under a Goal with nothing planned it is left out, because the Goal's own row leads on. Each has one button that fixes it: **Add an Action** for a Project, the next step for a Goal (section 9.1), **Set days** for a Routine, and **Add a Goal** or **Activate** for a Life Aspiration. The counts in Week, the tabs, and the Overview open this same list, with only what they count. Show three, earliest target first and the Routines after them, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form, and **Plan another**, which plans one after the last there is. All of them are in Year (section 9.4).
+**Footer, 184 high.** At the left, **Needs attention**: active Projects with no next Action, active Goals with nothing planned, active Routines that come on no day and were not done for four weeks, and Life Aspirations with no active Goal. Nothing under an inactive Life Aspiration is in it, and a priority or Goal there has no amber words. A Routine counts from four weeks after it was made, and not while an Action of it is open. Under a Goal with nothing planned it is left out, because the Goal's own row leads on. Each has one button that fixes it: **Add an Action** for a Project, the next step for a Goal (section 9.1), **Set days** for a Routine, and **Add a Goal** or **Activate** for a Life Aspiration. The counts in Week, the tabs, and the Overview open this same list, with only what they count. Show three, earliest target first and the Routines after them, then "2 more", which opens the full list as a menu. If there is nothing, say "Every Goal has a next Action." At the right are the 8 weekly reviews and "The next DuoCycle can start on Monday, 1 March." with **Plan it**. Once it is planned, that reads "The next DuoCycle starts on Monday, 1 March." with **Edit**, which opens the form, and **Plan another**, which plans one after the last there is. All of them are in Year (section 9.4).
 
 **No DuoCycle.**
 
@@ -705,7 +705,7 @@ The first tab. It has no time strip.
 
 ![A Life Aspiration](design/aspiration.png)
 
-**Tabs, 48 high.** Overview, one tab per aspiration, and why it matters at the right.
+**Tabs, 48 high.** Overview, one tab per aspiration, and why it matters at the right. The tab of an inactive one has its title in `text_3` and no count, and says "Inactive" when it is the current one.
 
 **Tree.** Goals at x 0 to 196, and Projects then Routines at x 234 to 438. Rows are 38 high, with 10 between Goals. Order Goals as Active, Not started, Completed, Dropped, then by target. Not active, completed, and dropped ones are quiet. An active Goal with nothing planned has the dry look of its card, a dashed `attention` outline and no fill, and says "Nothing planned".
 
@@ -717,11 +717,14 @@ The first tab. It has no time strip.
 | Active Project without | Dotted `attention` line, "No next Action", and **Add one** |
 | Active Routine | A dot for each day it is on until the end of the DuoCycle, and **Add today**. Once added, "Added for today" in `done`. When it has coming days, the dots run 13 above the middle of the row and the words are under them, so that no day is covered |
 | Active Routine of a Goal that is not active | Quiet, like a paused one, and with no **Add today**. "Starts with the Goal" before the Goal is active, and "Stopped with the Goal" after. "Starts 1 Mar" when the day is known, by the later start of the two |
+| Active Routine of an active Goal, when the Life Aspiration is inactive | The same, with "Stopped with the Life Aspiration" |
 | Planned, On hold, or Paused | Dotted line and its status in `text_3` |
 | Completed or Dropped | Its status in `text_3`, no line. After the other Projects, completed ones first |
 | Goal | A 3 point tick across all its rows at the target, with the date |
 
 **Add one** opens Day on today with the New Action field focused and the Project already chosen.
+
+**Make inactive** is under the last row of the tree, because the footer is about one row of it. It asks nothing, and "Inactive, and 2 Routines stop with it" has **Undo ⌘Z**, here and in Day when you go there next. An inactive Life Aspiration asks for nothing: it has no count on its tab, no `attention` on this screen, no cards in Day, and nothing in Week, DuoCycle, Year, and the reviews. Its Goals, Projects, and Routines keep their status, and the tree shows them as before. The Actions that are on a day already stay there. In place of **Make inactive** is then **Make active**, with "It asks for nothing until then."
 
 **Footer, 58 high.** The selected Goal, Project, or Routine, in two lines of 18. The first has its title, kind, status, and target. The second, in `text_2`, says how it is going: "Last done Tue 26 Jan, Open a savings account", or "Nothing done yet". A Routine also has "Done 9 times in the last 4 weeks", the 28 days that end today, so that "Last done today" does not pass for every day. It counts, and is no streak to protect: a missed day takes nothing away. With none in those weeks it is left out, because the last day says so. A Goal that names a Tracker has its measure before that, in the words of its card. At the right are its actions.
 
@@ -745,7 +748,7 @@ The first tab. It has no time strip.
 
 **Dropping a Goal or a Project.** It asks nothing, because "Dropped" with **Undo ⌘Z** is the way back. Either takes along what is unfinished under it, so that nothing asks for work on what you let go. For a Project, that is its open Actions, also those of the Backlog. For a Goal, it is its Projects that are planned, active, or on hold, and the open Actions of all its Projects and Routines. A Routine keeps its status, and says "Stopped with the Goal". "Dropped, with 1 Project and 3 Actions" says what went, and the day lists the Actions under Dropped. The missed Actions of a Routine that has come again since are dropped too. The count and the day leave them out, because no list had them (section 9.1). One undo brings everything back as it was, with its stars, and nothing that was done or dropped before. That is the only way back to Not started and Planned. It works on this screen, and in Day when you go there next. A change to anything else, or leaving for another screen, ends it. **Activate** starts the one Goal or Project, and brings back nothing that went with it.
 
-**No Goals.** "No Goal serves this yet", "What would make “A home people visit” truer by the end of the year?", and **Add a Goal**.
+**No Goals.** "No Goal serves this yet", "What would make “A home people visit” truer by the end of the year?", **Add a Goal**, and **Make inactive**. When it is inactive: "This Life Aspiration is inactive", "“A home people visit” asks for nothing until you make it active.", **Add a Goal**, and **Make active**, which is then the primary one.
 
 ![No Goals](design/aspiration-empty.png)
 
@@ -917,7 +920,7 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 | Space | Complete, reopen, or restore the selected Action, or press the focused button. With several selected, complete them |
 | Enter | Submit a form, or open the menu of the selected Action. With several selected, open **Move to…** |
 | Delete | Drop the selected Actions |
-| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal or Project, or the removal of a DuoCycle |
+| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal or Project, the change of a Life Aspiration to inactive or active, or the removal of a DuoCycle |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |

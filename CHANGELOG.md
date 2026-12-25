@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- A Life Aspiration can be put away with **Make inactive** on its page, or with `lifeos aspiration status <id> inactive`. It then asks for nothing: no count on its tab, no card in **Day**, and nothing in **Needs attention** or a review. Its Goals keep their status and its Routines stand still, until **Make active** or ⌘Z brings it back. ([#258])
 - `lifeos completions zsh` prints the script that completes the commands with Tab, also for bash and fish. The [README](README.md#use-the-command-line) says where to put it. ([#221])
 - `lifeos undo` takes back the last change that `lifeos` made: Actions it completed, moved, or dropped, a Goal or a Project it dropped, or a DuoCycle it removed. It does nothing when something changed since. `lifeos action move` says which day the Action came from. ([#215])
 - `lifeos action complete`, `move`, and `drop` take several ids, and `lifeos action move --backlog --to today` moves the whole Backlog. All of them change, or none does. ([#214])
@@ -393,3 +394,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237
 [#248]: https://github.com/JayminPatel007/lifeos/issues/248
 [#249]: https://github.com/JayminPatel007/lifeos/issues/249
+[#258]: https://github.com/JayminPatel007/lifeos/issues/258

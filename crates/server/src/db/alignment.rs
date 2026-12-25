@@ -125,6 +125,17 @@ impl LifeAspirationRepository for PgAspirations {
         Ok(result.rows_affected() == 1)
     }
 
+    async fn save_activity(&self, aspiration: &LifeAspiration) -> Result<bool, DbError> {
+        let result = sqlx::query(
+            "UPDATE life_aspirations SET activity = $2 WHERE id = $1 AND activity <> $2",
+        )
+        .bind(Uuid::from(aspiration.id()))
+        .bind(activity_column(aspiration.activity()))
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected() == 1)
+    }
+
     async fn list(&self) -> Result<Vec<LifeAspiration>, DbError> {
         let rows: Vec<AspirationRow> = sqlx::query_as(
             "SELECT id, title, why, activity FROM life_aspirations ORDER BY created_at, id",

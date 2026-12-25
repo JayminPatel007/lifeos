@@ -74,6 +74,7 @@ const CALLS: &[(&str, Use)] = &[
     ("PlanRoutines", By(&["action move", "today"])),
     // Alignment
     ("CreateAspiration", By(&["aspiration create"])),
+    ("SetAspirationActivity", By(&["aspiration status", "undo"])),
     ("CreateGoal", By(&["goal create"])),
     ("EditGoal", By(&["goal edit"])),
     ("SetGoalTracker", By(&["goal tracker"])),

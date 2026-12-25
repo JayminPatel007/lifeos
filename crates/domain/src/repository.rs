@@ -215,6 +215,13 @@ pub trait LifeAspirationRepository {
         aspiration: &LifeAspiration,
     ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 
+    /// Stores `aspiration`'s activity. Returns `false` when that one is stored
+    /// already.
+    fn save_activity(
+        &self,
+        aspiration: &LifeAspiration,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+
     /// Every aspiration, oldest first.
     fn list(&self) -> impl Future<Output = Result<Vec<LifeAspiration>, Self::Error>> + Send;
 }

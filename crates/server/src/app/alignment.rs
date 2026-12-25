@@ -1,10 +1,11 @@
 use chrono::NaiveDate;
 use domain::{
-    AspirationDashboard, BranchRepository, ChildInsert, Decimal, DropError, Dropped, Goal,
-    GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalRepository, GoalStatus, LifeAspiration,
-    LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose, PillarsError,
-    PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository, ProjectStatus, Routine,
-    RoutineDays, RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId, TrackerRepository,
+    Activity, AspirationDashboard, BranchRepository, ChildInsert, Decimal, DropError, Dropped,
+    Goal, GoalError, GoalId, GoalMeasure, GoalMeasureError, GoalRepository, GoalStatus,
+    LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
+    PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
+    ProjectStatus, Routine, RoutineDays, RoutineId, RoutineRepository, RoutineStatus, Title,
+    TrackerId, TrackerRepository,
 };
 use uuid::Uuid;
 
@@ -104,6 +105,31 @@ where
         retried("Life Aspiration", id.into(), stored, |s| {
             s.matches_creation(&aspiration)
         })
+    }
+
+    /// Makes the aspiration Active or Inactive, and says whether it was not
+    /// already. The last write wins.
+    pub async fn set_aspiration_activity(
+        &self,
+        id: LifeAspirationId,
+        to: Activity,
+    ) -> Result<(LifeAspiration, bool), AlignmentError> {
+        let mut aspiration = self
+            .aspirations
+            .get(id)
+            .await
+            .map_err(storage)?
+            .ok_or(AlignmentError::AspirationNotFound(id))?;
+        match to {
+            Activity::Active => aspiration.activate(),
+            Activity::Inactive => aspiration.deactivate(),
+        }
+        let changed = self
+            .aspirations
+            .save_activity(&aspiration)
+            .await
+            .map_err(storage)?;
+        Ok((aspiration, changed))
     }
 
     /// Idempotent on `id`, like `create_aspiration`. The aspiration must be stored.

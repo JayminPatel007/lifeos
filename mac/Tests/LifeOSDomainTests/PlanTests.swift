@@ -528,6 +528,40 @@ private struct World {
     #expect(late.gaps(.aspiration(w.health.id)).map(\.reason) == ["Nothing planned", "Nothing planned"])
 }
 
+@Test func anInactiveLifeAspirationAsksForNothing() {
+    let w = World(), today = thursday
+    func resting(_ aspiration: LifeAspiration) -> LifeAspiration {
+        LifeAspiration(id: aspiration.id, title: aspiration.title, isActive: false)
+    }
+    let lesson = spanish(w, [4, 5]), byHand = Routine(
+        id: RecordID(), goal: w.run.id, title: "Money check", status: .active, createdOn: today.adding(-60))
+    let kept = action("On the list", on: today, .project(w.project.id))
+    let cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "Sleep", goal: w.sleep.id)])
+    func life(_ aspirations: [LifeAspiration]) -> LifeData {
+        LifeData(
+            today: today,
+            alignment: Alignment(aspirations: aspirations, goals: [w.sleep, w.run], projects: [w.project], routines: [lesson, byHand]),
+            actions: [kept], duoCycles: [cycle])
+    }
+    let before = life([w.health, w.home]), after = life([resting(w.health), resting(w.home)])
+    #expect(before.gaps.map(\.title) == ["Sleep", "Money check", "Home"] && after.gaps.isEmpty)
+    #expect(before.plannedCount(on: today.adding(1)) == 1 && after.plannedCount(on: today.adding(1)) == 0)
+    #expect(after.plannedCount(on: today) == 1, "what is on a day stays there")
+    #expect(after.state(of: lesson).text == "Stopped with the Life Aspiration")
+    #expect(!AspirationPlan(after, resting(w.health)).goals.contains { $0.isActive(.routine(lesson)) })
+    #expect(before.summary(ofResting: w.health) == "Inactive, and 2 Routines stop with it")
+    #expect(before.summary(ofResting: w.home) == "Inactive")
+
+    func warnings(_ life: LifeData) -> [String?] {
+        let plan = CyclePlan(life, cycle)
+        return (plan.priorities.compactMap(\.lane) + plan.others).map(\.warning)
+    }
+    #expect(warnings(before) == ["Nothing planned", nil] && warnings(after) == [nil])
+    let day = DayPlan(DaySnapshot(life: after, day: today, entry: DailyEntry(date: today)))
+    #expect(day.withoutGoal.isEmpty && day.cards.isEmpty && day.counted == [kept])
+    for step in ReviewStep.allCases { #expect(step.finding(in: after, week: today.monday)?.count ?? 0 == 0) }
+}
+
 @Test func aCountOpensOnlyWhatItCounts() {
     let w = World(), life = w.life()
     #expect(life.gaps(.all) == life.gaps)

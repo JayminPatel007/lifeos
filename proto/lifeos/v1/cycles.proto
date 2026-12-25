@@ -311,8 +311,8 @@ message WeekRollup {
   repeated TrackerSummary trackers = 6;
   // Active Life Aspirations with no active Goal, as of now, in creation order.
   repeated RollupItem unserved_aspirations = 7;
-  // Active Projects with no open Action, as of now, by title with case
-  // ignored, then id.
+  // Active Projects with no open Action, as of now, without those of an
+  // Inactive Life Aspiration, by title with case ignored, then id.
   repeated RollupItem projects_without_action = 8;
 }
 

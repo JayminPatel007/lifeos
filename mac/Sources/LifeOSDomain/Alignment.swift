@@ -52,6 +52,10 @@ public struct LifeAspiration: Identifiable, Equatable, Sendable {
     public init(id: RecordID<LifeAspiration>, title: String, why: String = "", isActive: Bool) {
         (self.id, self.title, self.why, self.isActive) = (id, title, why, isActive)
     }
+    /// An inactive one asks for nothing. Its Goals, Projects, and Routines keep their status.
+    public var change: Change<Bool> {
+        isActive ? Change(verb: "Make inactive", status: false) : Change(verb: "Make active", status: true)
+    }
 }
 
 public struct Goal: Identifiable, Equatable, Sendable {
@@ -245,9 +249,11 @@ public struct Alignment: Equatable, Sendable {
     }
 
     /// Whether `routine` will bring something on `day`, today or later, when it is one of its days. It stands still
-    /// while its Goal is not active, and before the start of either.
+    /// while its Goal or its Life Aspiration is not active, and before the start of either.
     public func isRunning(_ routine: Routine, on day: Day) -> Bool {
-        guard routine.isActive, let goal = goal(routine.goal), day >= routine.startsOn ?? day else { return false }
+        guard routine.isActive, let goal = goal(routine.goal), aspiration(of: goal)?.isActive == true,
+            day >= routine.startsOn ?? day
+        else { return false }
         return goal.isActive || goal.status == .notStarted && goal.startsOn.map { $0 <= day } == true
     }
 

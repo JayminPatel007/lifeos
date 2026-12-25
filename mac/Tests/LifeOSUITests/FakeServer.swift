@@ -282,6 +282,12 @@ extension FakeServer: AlignmentRepository {
     func pillars() async throws(ServerRefusal) -> PillarsAndPurpose { PillarsAndPurpose() }
     func save(_ pillars: PillarsAndPurpose) async throws(ServerRefusal) { throw refusal }
     func create(_ aspiration: LifeAspiration) async throws(ServerRefusal) { throw refusal }
+    func set(isActive: Bool, of aspiration: RecordID<LifeAspiration>) async throws(ServerRefusal) {
+        alignment = Alignment(
+            aspirations: alignment.aspirations.map {
+                $0.id != aspiration ? $0 : LifeAspiration(id: $0.id, title: $0.title, why: $0.why, isActive: isActive)
+            }, goals: alignment.goals, projects: alignment.projects, routines: alignment.routines)
+    }
     func create(_ goal: Goal) async throws(ServerRefusal) { throw refusal }
     func save(_ goal: Goal) async throws(ServerRefusal) { throw refusal }
     func create(_ project: Project) async throws(ServerRefusal) { throw refusal }

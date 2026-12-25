@@ -119,7 +119,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos status` | Says whether LifeOS answers, and its version |
 | `lifeos today` | Lists the Backlog, today's Actions, what waits for someone else, and what is done today, each with its id |
 | `lifeos projects` | Lists the Active Projects, each with its id |
-| `lifeos undo` | Takes back the last change that `lifeos` made, if it completed, moved, or dropped Actions, dropped a Goal or a Project, or removed a DuoCycle |
+| `lifeos undo` | Takes back the last change that `lifeos` made, if it completed, moved, or dropped Actions, dropped a Goal or a Project, made a Life Aspiration inactive or active, or removed a DuoCycle |
 | `lifeos action add "Buy milk"` | Adds an Action. `--do` sets the Do Date, `--time` the time, `--priority` the priority, and `--project` the Project |
 | `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names. `done` does the same. It takes several ids, and so do `move` and `drop`: all of them change, or none does |
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
@@ -138,6 +138,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos action wait <id>` | Says that it waits for someone else, since `--since` or today. `resume <id>` ends the wait |
 | `lifeos routine add-today <id>` | Puts a Routine on today's list |
 | `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
+| `lifeos aspiration status <id> inactive` | Makes a Life Aspiration inactive, or `active` again. An inactive one asks for nothing: its Goals keep their status, and its Routines bring no Actions |
 | `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |
 | `lifeos goal show <id>` | Shows a Goal with its Topics, Tracker, Projects, and Routines |
 | `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet. `--starts 2027-03-01` starts it by itself that day |
@@ -207,7 +208,7 @@ A date is `today`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. A day to plan for, such a
 
 An `<id>` can be the start of one, of at least 4 characters, when only one thing of that kind has it: `lifeos action complete 0198b1c2`. When several do, the error lists them, and nothing changes. What was added within the same minute starts with the same 8 characters, so type a few more for it.
 
-`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
+`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, `aspiration status`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
 
 `lifeos action add --help` lists the priorities.
 

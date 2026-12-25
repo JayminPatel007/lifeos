@@ -67,6 +67,8 @@ public final class AppStore {
         case drop(Dropped, Node)
         /// A DuoCycle that was removed, all of it.
         case removal(DuoCycle)
+        /// A Life Aspiration as it was before it was made inactive or active.
+        case activity(LifeAspiration)
     }
     /// Says where something went that left its place.
     struct Notice {
@@ -983,7 +985,7 @@ public final class AppStore {
         case (.duoCycle, .removal), (.year, .removal): true
         case (_, .removal): false
         // What was dropped has left Day too.
-        case (.day, _), (.aspiration, .drop): true
+        case (.day, _), (.aspiration, .drop), (.aspiration, .activity): true
         default: false
         }
     }
@@ -1003,6 +1005,7 @@ public final class AppStore {
             case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
             case .drop(let dropped, let node): await takeBack(dropped, node)
             case .removal(let cycle): await takeBack(cycle)
+            case .activity(let aspiration): await takeBack(aspiration)
             }
         if refusal?.reason == .unreachable { steps.append(step) }
     }
@@ -1089,6 +1092,22 @@ public final class AppStore {
         stepNumber += 1
         // Neither screen has a place for an error. Another client may have planned over these weeks.
         say(refusal?.message ?? "Undone", canUndo: false)
+        return refusal
+    }
+
+    private func takeBack(_ aspiration: LifeAspiration) async -> ServerRefusal? {
+        closePanels()
+        notice = nil
+        let refusal = await save(aspiration.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(isActive: aspiration.isActive, of: aspiration.id)
+        }
+        stepNumber += 1
+        if let refusal {
+            // Day has no row that could say it.
+            if case .day = place { refuse(refusal.message) }
+        } else {
+            say("Undone", canUndo: false)
+        }
         return refusal
     }
 
@@ -1411,6 +1430,19 @@ public final class AppStore {
             guard refusal == nil, !dropped.isEmpty else { return }
             remember(.drop(dropped, node))
             say(life?.summary(of: dropped) ?? "Dropped", canUndo: true)
+        }.value
+    }
+
+    /// Makes an active Life Aspiration inactive, and an inactive one active.
+    func changeActivity(of aspiration: LifeAspiration) async {
+        await inTurn { [self] in
+            let change = aspiration.change
+            let refusal = await save(aspiration.id.uuid) { (repository, _) async throws(ServerRefusal) in
+                try await repository.set(isActive: change.status, of: aspiration.id)
+            }
+            guard refusal == nil else { return }
+            remember(.activity(aspiration))
+            say(change.status ? "Active again" : life?.summary(ofResting: aspiration) ?? "Inactive", canUndo: true)
         }.value
     }
 

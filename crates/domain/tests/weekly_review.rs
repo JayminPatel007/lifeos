@@ -351,10 +351,12 @@ fn names_active_aspirations_with_no_active_goal_and_active_projects_with_no_open
         goal(&only_done_goal, GoalStatus::Completed),
         goal(&healthy, GoalStatus::Active),
         goal(&healthy, GoalStatus::NotStarted),
+        goal(&resting, GoalStatus::Active),
     ];
     let stalled = project(&goals[1], ProjectStatus::Active);
     let moving = project(&goals[1], ProjectStatus::Active);
     let paused = project(&goals[1], ProjectStatus::OnHold);
+    let asks_nothing = project(&goals[3], ProjectStatus::Active);
     let without_goal = [&lonely, &only_done_goal].map(|a| (a.id(), a.title().clone()));
     let without_action = [(stalled.id(), stalled.title().clone())];
     let open_actions: OpenActionCounts = [(moving.id(), 2), (paused.id(), 0)].into();
@@ -366,7 +368,7 @@ fn names_active_aspirations_with_no_active_goal_and_active_projects_with_no_open
             entries: &[],
             aspirations: &[lonely, only_done_goal, healthy, resting],
             goals: &goals,
-            projects: &[stalled, moving, paused],
+            projects: &[stalled, moving, paused, asks_nothing],
             open_actions: &open_actions,
             duo_cycle: None,
             trackers: &TrackerLineup::restore(Vec::new()),

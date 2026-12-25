@@ -256,6 +256,14 @@ extension GRPCRepository {
         }
     }
 
+    public func set(isActive: Bool, of aspiration: RecordID<LifeAspiration>) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await alignment.setAspirationActivity(
+                .with { ($0.aspirationID, $0.activity) = (aspiration.text, isActive ? .active : .inactive) },
+                options: Self.options)
+        }
+    }
+
     public func create(_ goal: Goal) async throws(ServerRefusal) {
         try await ask {
             _ = try await alignment.createGoal(

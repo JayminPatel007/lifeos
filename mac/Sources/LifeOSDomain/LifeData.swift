@@ -224,6 +224,14 @@ public struct LifeData: Equatable, Sendable {
         return along.isEmpty ? "Dropped" : "Dropped, with \(along.joined(separator: " and "))"
     }
 
+    /// What making `aspiration` inactive does, such as "Inactive, and 2 Routines stop with it".
+    public func summary(ofResting aspiration: LifeAspiration) -> String {
+        let stopped = alignment.routines.count { routine in
+            routine.isActive && alignment.goals.contains { $0.id == routine.goal && $0.aspiration == aspiration.id && $0.isActive }
+        }
+        return stopped == 0 ? "Inactive" : "Inactive, and \(stopped == 1 ? "1 Routine stops" : "\(stopped) Routines stop") with it"
+    }
+
     private static func expected(after today: Day, _ alignment: Alignment, _ stored: [Action]) -> [Action] {
         struct Slot: Hashable { let routine: RecordID<Routine>, day: Day }
         let taken = Set(
@@ -278,6 +286,8 @@ public struct LifeData: Equatable, Sendable {
         case paused
         /// It stands still, because its Goal is not active.
         case waiting(Goal.Status)
+        /// It stands still, because its Life Aspiration is inactive.
+        case resting
         /// It comes from that day on.
         case starts(Day)
         case notAdded, added, done
@@ -288,6 +298,7 @@ public struct LifeData: Equatable, Sendable {
             case .paused: "Paused"
             case .waiting(.notStarted): "Starts with the Goal"
             case .waiting: "Stopped with the Goal"
+            case .resting: "Stopped with the Life Aspiration"
             case .starts(let day): "Starts \(day.short)"
             case .notAdded: nil
             case .added: "Added for today"
@@ -298,6 +309,7 @@ public struct LifeData: Equatable, Sendable {
     public func state(of routine: Routine) -> RoutineState {
         if !routine.isActive { return .paused }
         let goal = alignment.goal(routine.goal), own = routine.startsOn ?? today
+        if let goal, goal.isAhead, alignment.aspiration(of: goal)?.isActive == false { return .resting }
         if let goal, !goal.isActive {
             guard goal.status == .notStarted, let start = goal.startsOn else { return .waiting(goal.status) }
             return .starts(max(start, own))

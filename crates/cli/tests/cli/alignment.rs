@@ -701,6 +701,43 @@ async fn each_change_says_what_it_did() {
     }
 }
 
+/// 11 January 2027 is a Monday.
+#[tokio::test]
+async fn an_inactive_life_aspiration_asks_for_nothing() {
+    let life = LifeOs::start().await;
+    let garden = create_aspiration(&life, "Garden");
+    let goal = create_goal(&life, "Grow beans", &garden, "2027-06-30");
+    life.json(&["goal", "status", &goal, "active"]);
+    let project = create_project(&life, "Build beds", &goal, "2027-03-31");
+    life.json(&["project", "status", &project, "active"]);
+    create_aspiration(&life, "Street");
+    let missing = || {
+        let rollup = life.json(&["weekly-review", "show"])["rollup"].take();
+        (
+            rollup["aspirations_without_goal"].clone(),
+            rollup["stalled_projects"].clone(),
+        )
+    };
+    assert_eq!(missing(), (json!(1), json!(1)));
+
+    let run = life.run(&["aspiration", "status", &garden, "inactive"]);
+
+    let says = "The Life Aspiration \"Garden\" is inactive now.";
+    assert_eq!(run.stdout, format!("{says}\nId: {garden}\n"));
+    assert_eq!(missing(), (json!(1), json!(0)));
+    let create = ["routine", "create", "Water", "--goal", &goal];
+    life.json(&[&create as &[&str], &["--days", "mon"]].concat());
+    assert_eq!(life.json(&["today"])["open"], json!([]));
+    let shown = life.json(&["aspiration", "show", &garden])["aspiration"].take();
+    assert_eq!(shown["goals"][0]["status"], "active");
+    assert_eq!(shown["goals"][0]["routines"][0]["status"], "active");
+
+    let back = life.json(&["aspiration", "status", &garden, "active"]);
+    assert_eq!(back["aspiration"]["activity"], "active");
+    assert_eq!(missing(), (json!(1), json!(1)));
+    assert_eq!(titles(&life.json(&["today"])["open"]), ["Water"]);
+}
+
 #[tokio::test]
 async fn a_dropped_project_names_the_open_actions_that_went_with_it() {
     let life = LifeOs::start().await;

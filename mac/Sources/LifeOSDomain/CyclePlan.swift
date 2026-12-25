@@ -21,6 +21,7 @@ public struct CyclePlan: Equatable, Sendable {
         public let targets: [Project]
         /// "Nothing planned after 5 Feb", "Nothing from 5 Feb to 9 Mar", or `nil` when a Routine keeps coming.
         /// "Not started" or "Starts 1 Mar" for such a Goal, whatever is planned, because that comes first.
+        /// `nil` also under an inactive Life Aspiration, which asks for nothing.
         public let warning: String?
         /// How close the Goal is to its number, such as "8 of 20".
         public let progress: String?
@@ -61,7 +62,8 @@ public struct CyclePlan: Equatable, Sendable {
                 targets: life.alignment.projects.filter {
                     $0.goal == goal.id && !$0.isOver && days.contains($0.target)
                 },
-                warning: goal.status == .notStarted
+                warning: life.alignment.aspiration(of: goal)?.isActive != true
+                    ? nil : goal.status == .notStarted
                     ? goal.state(today: today) : work.ahead.contains(where: \.isExpected) ? nil : warning,
                 progress: life.progress(of: goal, in: life.recentTrackers))
         }

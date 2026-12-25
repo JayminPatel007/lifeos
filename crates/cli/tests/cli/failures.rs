@@ -34,6 +34,7 @@ pub const COMMANDS: &[&[&str]] = &[
     &["aspiration", "list"],
     &["aspiration", "show", ID],
     &["aspiration", "create", "Health that lasts"],
+    &["aspiration", "status", ID, "inactive"],
     &["goal", "list", "--status", "active"],
     &["goal", "show", ID],
     &[
@@ -253,6 +254,7 @@ fn a_wrong_argument_says_what_to_type() {
             &["aspiration", "create", "Health", "--why", "--why-file"],
             "right after",
         ),
+        (&["aspiration", "status", ID, "dropped"], "inactive"),
         (
             &["goal", "create", "Run a 10K", "--target", TODAY],
             "--aspiration",

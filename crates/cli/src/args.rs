@@ -113,9 +113,10 @@ pub enum Command {
     /// Take back the last change that lifeos made
     ///
     /// It takes back `action complete`, `move`, and `drop`, `goal status` and
-    /// `project status` with `dropped`, and `duo-cycle remove`, with all that
-    /// went along. It goes back one change. After any other change it says
-    /// that it cannot take that back, and does nothing.
+    /// `project status` with `dropped`, `aspiration status`, and
+    /// `duo-cycle remove`, with all that went along. It goes back one change.
+    /// After any other change it says that it cannot take that back, and does
+    /// nothing.
     ///
     /// When an Action, or what was dropped, changed since, nothing goes back.
     /// Changes of the app do not count. It has an undo of its own.
@@ -123,7 +124,7 @@ pub enum Command {
     /// List, add, complete, or change Actions
     #[command(subcommand)]
     Action(ActionCommand),
-    /// List, show, or add Life Aspirations
+    /// List, show, add, or change Life Aspirations
     #[command(subcommand)]
     Aspiration(AspirationCommand),
     /// List, show, add, or change Goals

@@ -66,6 +66,8 @@ impl LifeAspiration {
         self.activity = Activity::Active;
     }
 
+    /// Its Goals keep their status, and nothing under it asks for anything
+    /// until it is Active again. What is on a day already stays there.
     pub fn deactivate(&mut self) {
         self.activity = Activity::Inactive;
     }

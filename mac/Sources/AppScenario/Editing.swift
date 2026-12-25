@@ -258,5 +258,48 @@ extension Scenario {
         try app.see("Thursday, 28 January")
         undo()
         try await stored("it as not started from Day too") { try await goal(swim)?.status == .notStarted }
+
+        print("putting a Life Aspiration away, and taking it up again")
+        let home = "A home people visit", health = "Health that lasts"
+        func isActive(_ title: String) async throws -> Bool? {
+            try await life().alignment.aspirations.first { $0.title == title }?.isActive
+        }
+        try app.see("Add a Goal to \(home)")
+        try app.press("Alignment Zone")
+        try app.press("\(home), 1 to fix")
+        try app.press("Make inactive, \(home)")
+        try await stored("it as inactive") { try await isActive(home) == false }
+        try app.see("This Life Aspiration is inactive")
+        try app.see("\(home), inactive")
+        try app.see("Undo")
+        try shoot(app, "editing-aspiration-inactive")
+        undo()
+        try await stored("it as active") { try await isActive(home) == true }
+        try app.see("\(home), 1 to fix")
+        try app.press("Make inactive, \(home)")
+        try app.see("\(home), inactive")
+        try app.press("\(health), 2 to fix")
+        try app.press("Make inactive, \(health)")
+        try app.see("Inactive, and 2 Routines stop with it")
+        try app.see("Stopped with the Life Aspiration")
+        try app.see("It asks for nothing until then.")
+        try check(!app.isShowing("Nothing planned"), "no Goal in it to ask for a plan")
+        try shoot(app, "editing-aspiration-with-goals-inactive")
+        try app.press("Day")
+        try app.gone("Add a Goal to \(home)")
+        try shoot(app, "editing-aspiration-inactive-day")
+        try app.press("DuoCycle")
+        try app.see("Needs attention, 0")
+        try app.see("Run a 10K under 60 minutes")
+        try shoot(app, "editing-aspiration-inactive-duocycle")
+        try app.press("Alignment Zone")
+        try app.press("Overview")
+        try app.see("\(home), No active Goal, Inactive")
+        try app.see("\(health), 2 active Goals, Inactive")
+        try shoot(app, "editing-aspiration-inactive-overview")
+        try app.press("\(health), inactive")
+        try app.press("Make active, \(health)")
+        try await stored("it as active") { try await isActive(health) == true }
+        try app.see("\(health), 2 to fix")
     }
 }
