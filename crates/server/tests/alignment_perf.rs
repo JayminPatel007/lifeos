@@ -99,7 +99,7 @@ async fn dashboard_p95_with_20_goals_100_projects_and_20_routines_is_within_budg
             alignment
                 .create_routine(CreateRoutineRequest {
                     id: Uuid::now_v7().to_string(),
-                    goal_id: goal_id.clone(),
+                    goal_id: Some(goal_id.clone()),
                     title: format!("Seeded Routine {g}.{r}"),
                     weekdays: vec![],
                     month_day: None,

@@ -201,6 +201,16 @@ test("a Routine goes on today's list once, and not while it is paused or dropped
   assert.equal((await onToday()).length, 1);
 });
 
+test("a Routine without a Goal is upkeep", async () => {
+  const id = randomUUID();
+  const when: RoutineDays = { days: ["tue"], month_day: null };
+  const fields = { title: "Take the bins out", when, starts: null };
+  valueOf(await lifeos.addRoutine(id, undefined, fields));
+
+  const bins = valueOf(await lifeos.routines()).find((routine) => routine.id === id);
+  assert.deepEqual([bins?.goal, bins?.days], [null, ["tue"]]);
+});
+
 test("each change of an Action changes that and nothing else", async () => {
   const id = await add("Write the plan");
   let expected = await read(id);

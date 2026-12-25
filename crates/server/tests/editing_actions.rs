@@ -364,7 +364,7 @@ async fn a_routine_can_be_added_again_on_the_day_its_action_was_dropped() {
     alignment
         .create_routine(CreateRoutineRequest {
             id: routine_id.clone(),
-            goal_id,
+            goal_id: Some(goal_id),
             title: "Morning run".into(),
             weekdays: vec![],
             month_day: None,

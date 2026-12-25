@@ -161,7 +161,7 @@ impl Rig {
         let id = new_id();
         let request = CreateRoutineRequest {
             id: id.clone(),
-            goal_id: goal.to_owned(),
+            goal_id: Some(goal.to_owned()),
             title: "Morning run".into(),
             weekdays: vec![],
             month_day: None,

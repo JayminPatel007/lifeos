@@ -117,9 +117,11 @@ struct OverviewScreen: View {
                         .padding(.bottom, 14)
                     }
                     NewAspiration(store: store)
+                    upkeep(life).padding(.top, 34)
                 }
                 .padding(.vertical, 22)
             }
+            .showsNotice(of: store)
             .overlay(alignment: .top) { theme.line.frame(height: 1) }
         } else {
             Unloaded(store: store, what: "the Alignment Zone") { BlockSkeleton() }
@@ -183,6 +185,60 @@ struct OverviewScreen: View {
                     .frame(width: 130, alignment: .leading).padding(.trailing, 32)
                 }
             }
+        }
+    }
+
+    /// The Routines that serve no Goal, which no Life Aspiration has.
+    private func upkeep(_ life: LifeData) -> some View {
+        let routines = life.alignment.upkeepRoutines
+        return VStack(alignment: .leading, spacing: 0) {
+            Heading("Upkeep", routines.count).padding(.bottom, 4)
+            Text("Routines that serve no Goal, such as “Take the bins out” every Tuesday.").foregroundStyle(theme.text2)
+                .padding(.bottom, 10)
+            ForEach(routines) { UpkeepRow(store: store, life: life, routine: $0) }
+            TextButton(title: "New Routine", size: .page) { store.dialog = .routine(nil, editing: nil) }
+                .disabled(store.isUnreachable).padding(.top, 14)
+                .frame(maxWidth: .infinity, alignment: .leading).overlay(alignment: .top) { theme.line.frame(height: 1) }
+        }
+    }
+
+    private struct UpkeepRow: View {
+        @Environment(\.theme) private var theme
+        let store: AppStore
+        let life: LifeData
+        let routine: Routine
+        var body: some View {
+            HStack(spacing: 16) {
+                Icon(glyph: .routine).foregroundStyle(theme.text2).frame(width: 16)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(routine.title).type(14, routine.isActive ? 650 : 500)
+                        .foregroundStyle(routine.isActive ? theme.text : theme.text2).help(routine.title)
+                    if let failure = store.failure, failure.subject == routine.id.uuid {
+                        ErrorLine(failure.message)
+                    } else {
+                        HStack(spacing: 20) {
+                            Text(routine.days.summary)
+                            Text(lastDone(life.lastDone(of: routine), life, named: false))
+                        }
+                        .foregroundStyle(theme.text2)
+                    }
+                }
+                .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+                RoutineToday(store: store, life: life, routine: routine).frame(width: 122, alignment: .leading)
+                HStack(spacing: 6) {
+                    if store.saving.contains(routine.id.uuid) { Text("Saving…").foregroundStyle(theme.text2) } else {
+                        button("Edit") { store.dialog = .routine(nil, editing: routine) }
+                        ForEach(routine.changes, id: \.verb) { change in
+                            button(change.verb) { Task { await store.change(routine, by: change) } }
+                        }
+                    }
+                }
+                .frame(width: 170, alignment: .trailing)
+            }
+            .frame(height: 57).padding(.top, 1).overlay(alignment: .top) { theme.line.frame(height: 1) }
+        }
+        private func button(_ title: String, _ run: @escaping () -> Void) -> some View {
+            TextButton(title: title, size: .footer, name: "\(title), \(routine.title)", action: run).disabled(store.isUnreachable)
         }
     }
 
@@ -629,28 +685,8 @@ struct AspirationScreen: View {
                 }
             }
         case .routine(let routine):
-            let state = life.state(of: routine), isLifted = Self.lift(dots(of: routine, life, calendar), calendar) > 0
-            Group {
-                if let text = state.text {
-                    if state == .added || state == .done {
-                        HStack(spacing: 6) {
-                            Icon(glyph: .check)
-                            Text(text)
-                        }.type(13.5).foregroundStyle(theme.done)
-                    } else {
-                        Text(text).foregroundStyle(theme.text3)
-                    }
-                } else {
-                    TextButton(title: "Add today", name: "Add \(routine.title) today") {
-                        Task {
-                            await store.change(routine.id.uuid) { (repository, today) async throws(ServerRefusal) in
-                                try await repository.addToday(routine.id, today: today)
-                            }
-                        }
-                    }.disabled(store.isUnreachable || store.saving.contains(routine.id.uuid))
-                }
-            }
-            .type(12.5).fixedSize().patch(theme.panel).at(today + 14, isLifted ? y - 7 : y - 12, nil, 24)
+            let isLifted = Self.lift(dots(of: routine, life, calendar), calendar) > 0
+            RoutineToday(store: store, life: life, routine: routine).patch(theme.panel).at(today + 14, isLifted ? y - 7 : y - 12, nil, 24)
         }
     }
 
@@ -730,19 +766,10 @@ struct AspirationScreen: View {
                         [lastDone(life.lastDone(of: routine), life, named: false), life.timesDone(routine)],
                         [
                             Verb(title: "Edit") {
-                                guard let goal = life.alignment.goal(routine.goal) else { return }
-                                store.dialog = .routine(goal, editing: routine)
+                                store.dialog = .routine(life.alignment.goal(routine.goal), editing: routine)
                             }
                         ] + routine.changes.map { change in
-                            Verb(title: change.verb) {
-                                if change.status == .dropped {
-                                    Task { await store.drop(routine) }
-                                } else {
-                                    save(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                                        try await repository.set(change.status, of: routine.id)
-                                    }
-                                }
-                            }
+                            Verb(title: change.verb) { Task { await store.change(routine, by: change) } }
                         }, id: routine.id.uuid
                     ) {}
                 }
@@ -762,13 +789,6 @@ struct AspirationScreen: View {
         case .paused, .dropped: state.text ?? ""
         case .notAdded, .added, .done: "Active"
         }
-    }
-
-    /// "Last done Tue 26 Jan, Open a savings account"
-    private func lastDone(_ action: Action?, _ life: LifeData, named: Bool = true) -> String {
-        guard let action, let day = action.completedOn else { return "Nothing done yet" }
-        let when = day == life.today ? "today" : "\(day.weekdayShort) \(day.short(today: life.today))"
-        return "Last done \(when)\(named ? ", \(action.title.text)" : "")"
     }
 
     /// `facts` say how it is going, in a line under the name.
@@ -822,6 +842,45 @@ struct AspirationScreen: View {
         } label: {
             Icon(glyph: .dots, size: 16).frame(width: 28, height: 28).background(theme.raised, in: .rect(cornerRadius: 6))
         }
+    }
+}
+
+/// "Last done Tue 26 Jan, Open a savings account"
+@MainActor private func lastDone(_ action: Action?, _ life: LifeData, named: Bool = true) -> String {
+    guard let action, let day = action.completedOn else { return "Nothing done yet" }
+    let when = day == life.today ? "today" : "\(day.weekdayShort) \(day.short(today: life.today))"
+    return "Last done \(when)\(named ? ", \(action.title.text)" : "")"
+}
+
+/// What a Routine does today, or the button that adds it.
+private struct RoutineToday: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let routine: Routine
+    var body: some View {
+        let state = life.state(of: routine)
+        Group {
+            if let text = state.text {
+                if state == .added || state == .done {
+                    HStack(spacing: 6) {
+                        Icon(glyph: .check)
+                        Text(text)
+                    }.type(13.5).foregroundStyle(theme.done)
+                } else {
+                    Text(text).foregroundStyle(theme.text3)
+                }
+            } else {
+                TextButton(title: "Add today", name: "Add \(routine.title) today") {
+                    Task {
+                        await store.change(routine.id.uuid) { (repository, today) async throws(ServerRefusal) in
+                            try await repository.addToday(routine.id, today: today)
+                        }
+                    }
+                }.disabled(store.isUnreachable || store.saving.contains(routine.id.uuid))
+            }
+        }
+        .type(12.5).fixedSize()
     }
 }
 

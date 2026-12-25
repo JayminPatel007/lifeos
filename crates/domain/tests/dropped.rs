@@ -82,7 +82,7 @@ fn a_routine_takes_its_open_actions_along_and_all_come_back() {
         let mut b = Branch {
             routine: Some(Routine::restore(
                 id,
-                GoalId::new(),
+                Some(GoalId::new()),
                 title(),
                 before,
                 days,

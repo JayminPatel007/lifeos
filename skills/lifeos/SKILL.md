@@ -46,7 +46,7 @@ Use these words with the user.
 - **Backlog**: open Actions whose Do Date has passed.
 - **Waiting**: an open Action whose next move is someone else's. It is not in the Backlog.
 - **Success Action**: one of up to three that would make the day a success. It is starred, and keeps its star when done. Moving or dropping it before its day has passed takes the star, and the answer says so in `star_lost_on`.
-- **Routine**: a behavior the user repeats for a Goal. It puts its Actions on the day by itself.
+- **Routine**: a behavior the user repeats, for a Goal or for upkeep, such as a chore. It puts its Actions on the day by itself.
 - **Life Aspiration**: a direction for the user's life. Its Goals serve it.
 - **Goal**: what to reach in 3 to 12 months. It has Projects and Routines.
 - **Project**: a piece of work for one Goal, which Actions can belong to.

@@ -38,11 +38,13 @@ pub enum RoutineError {
     NeverDropped(RoutineStatus),
 }
 
-/// A behavior you repeat under a Goal. Each time you do it is an Action.
+/// A behavior you repeat, for a Goal or as upkeep. Each time you do it is an
+/// Action.
 #[derive(Debug, Clone)]
 pub struct Routine {
     id: RoutineId,
-    goal: GoalId,
+    /// `None` for upkeep, such as a chore. It never changes.
+    goal: Option<GoalId>,
     title: Title,
     status: RoutineStatus,
     days: RoutineDays,
@@ -56,7 +58,7 @@ pub struct Routine {
 impl Routine {
     pub fn create(
         id: RoutineId,
-        goal: GoalId,
+        goal: Option<GoalId>,
         title: Title,
         days: RoutineDays,
         starts_on: Option<NaiveDate>,
@@ -77,7 +79,7 @@ impl Routine {
     #[allow(clippy::too_many_arguments)]
     pub fn restore(
         id: RoutineId,
-        goal: GoalId,
+        goal: Option<GoalId>,
         title: Title,
         status: RoutineStatus,
         days: RoutineDays,
@@ -101,7 +103,7 @@ impl Routine {
         self.id
     }
 
-    pub fn goal(&self) -> GoalId {
+    pub fn goal(&self) -> Option<GoalId> {
         self.goal
     }
 
@@ -157,16 +159,18 @@ impl Routine {
     /// the month that passed without a call is caught up with, on its own
     /// date. A day of the week is skipped, so missed ones never pile up.
     ///
+    /// `serves` is its Goal with the state of that one's Life Aspiration, or
+    /// `None` for upkeep, which waits for nothing but its own status and start.
+    ///
     /// Call it for every Routine, also one that brings nothing because it is
-    /// Paused or Dropped, or because `goal` or its Life Aspiration is not Active. The days
+    /// Paused or Dropped, or because its Goal or Life Aspiration is not Active. The days
     /// until then are passed over, and do not come once it is Active again.
     /// Neither do the days before the start of either, also when no call came
     /// between that day and `today`.
     pub fn plan(
         &mut self,
         id: ActionId,
-        goal: &Goal,
-        aspiration: Activity,
+        serves: Option<(&Goal, Activity)>,
         today: NaiveDate,
     ) -> Option<Action> {
         if self.planned_through.is_some_and(|day| day >= today) {
@@ -175,8 +179,10 @@ impl Routine {
         // Today stays open, for an edit or a start that makes it come today.
         let yesterday = today.pred_opt()?;
         let planned = self.planned_through.replace(yesterday).unwrap_or(yesterday);
-        let start = self.starts_on.max(goal.starts_on());
-        let is_running = goal.status() == GoalStatus::Active && aspiration == Activity::Active;
+        let start = (self.starts_on).max(serves.and_then(|(goal, _)| goal.starts_on()));
+        let is_running = serves.is_none_or(|(goal, aspiration)| {
+            goal.status() == GoalStatus::Active && aspiration == Activity::Active
+        });
         if !is_running || start.is_some_and(|start| start > today) {
             return None;
         }

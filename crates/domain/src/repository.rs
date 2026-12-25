@@ -411,7 +411,7 @@ pub trait RoutineRepository {
         aspiration: LifeAspirationId,
     ) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
 
-    /// Every Routine, in creation order.
+    /// Every Routine, also those without a Goal, in creation order.
     fn list(&self) -> impl Future<Output = Result<Vec<Routine>, Self::Error>> + Send;
 }
 

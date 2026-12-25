@@ -26,6 +26,16 @@ struct Choice: Identifiable {
                 }
             }
     }
+    /// "No Goal", then the ones that something new can be for.
+    @MainActor static func goals(
+        _ alignment: LifeOSDomain.Alignment?, chosen: RecordID<LifeOSDomain.Goal>?,
+        choose: @escaping @MainActor (RecordID<LifeOSDomain.Goal>?) -> Void
+    ) -> [Choice] {
+        [Choice(title: "No Goal", isOn: chosen == nil) { choose(nil) }]
+            + (alignment?.goalsToChoose(with: chosen) ?? []).map { goal in
+                Choice(title: goal.title, note: goal.isActive ? "" : goal.status.name, isOn: goal.id == chosen) { choose(goal.id) }
+            }
+    }
 }
 
 /// A menu that opens under a control.

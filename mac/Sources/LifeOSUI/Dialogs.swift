@@ -3,7 +3,9 @@ import SwiftUI
 
 /// The forms. Each is a dialog over the open screen.
 enum Dialog {
-    case goal(LifeAspiration, editing: Goal?), project(Goal, editing: Project?), routine(Goal, editing: Routine?)
+    case goal(LifeAspiration, editing: Goal?), project(Goal, editing: Project?)
+    /// A new one starts with the Goal, the title and the days, if any.
+    case routine(Goal?, editing: Routine?, title: String = "", days: RoutineDays = .none)
     /// A new one starts on `start`, or after the last one there is.
     case duoCycle(editing: DuoCycle?, start: Day? = nil)
     case purpose(PillarsAndPurpose)
@@ -15,7 +17,7 @@ enum Dialog {
     /// Opens with a title that was typed in the field before it.
     var startsTyped: Bool {
         switch self {
-        case .topic(nil, let title), .neuroBit(nil, _, let title), .person(nil, let title): !title.isEmpty
+        case .topic(nil, let title), .neuroBit(nil, _, let title), .person(nil, let title), .routine(_, nil, let title, _): !title.isEmpty
         default: false
         }
     }
@@ -33,7 +35,8 @@ struct DialogLayer: View {
                 switch dialog {
                 case .goal(let aspiration, let goal): GoalForm(store: store, aspiration: aspiration, editing: goal)
                 case .project(let goal, let project): ProjectForm(store: store, goal: goal, editing: project)
-                case .routine(let goal, let routine): RoutineForm(store: store, goal: goal, editing: routine)
+                case .routine(let goal, let routine, let title, let days):
+                    RoutineForm(store: store, goal: goal, editing: routine, title: title, days: days)
                 case .duoCycle(let cycle, let start): DuoCycleForm(store: store, editing: cycle, start: start)
                 case .purpose(let stored): PurposeForm(store: store, stored: stored)
                 case .topic(let topic, let title): TopicForm(store: store, editing: topic, title: title)
@@ -387,16 +390,19 @@ private struct ProjectForm: View {
 private struct RoutineForm: View {
     @Environment(\.theme) private var theme
     let store: AppStore
-    let goal: Goal
+    let goal: Goal?
     let editing: Routine?
+    let title: String
+    let days: RoutineDays
     /// It keeps what is chosen of either kind of days, so that looking at the other loses nothing.
     private struct Draft: Equatable {
-        var title, start: String, isMonthly = false, weekdays = Weekdays(), monthDay = MonthDay.all[0], id: RecordID<Routine>
+        var title, start: String, goal: Goal?, isMonthly = false, weekdays = Weekdays(), monthDay = MonthDay.all[0], id: RecordID<Routine>
         var days: RoutineDays { isMonthly ? .monthly(monthDay) : .weekly(weekdays) }
     }
     private var draft: Draft {
-        var draft = Draft(title: editing?.title ?? "", start: editing?.startsOn?.iso ?? "", id: editing?.id ?? RecordID())
-        switch editing?.days ?? .none {
+        var draft = Draft(
+            title: editing?.title ?? title, start: editing?.startsOn?.iso ?? "", goal: goal, id: editing?.id ?? RecordID())
+        switch editing?.days ?? days {
         case .weekly(let days): draft.weekdays = days
         case .monthly(let day): (draft.isMonthly, draft.monthDay) = (true, day)
         }
@@ -411,18 +417,19 @@ private struct RoutineForm: View {
             ) {
                 guard let title, let start else { return nil }
                 let routine = Routine(
-                    id: draft.id, goal: goal.id, title: title.text, status: editing?.status ?? .active, days: draft.days,
+                    id: draft.id, goal: draft.goal?.id, title: title.text, status: editing?.status ?? .active, days: draft.days,
                     startsOn: start, createdOn: editing?.createdOn ?? store.today)
                 return await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(routine) } else { try await repository.save(routine) }
                 }
             } content: { submit in
-                Under(hue: store.life?.alignment.hue(of: goal), title: goal.title)
+                if editing != nil, let goal { Under(hue: store.life?.alignment.hue(of: goal), title: goal.title) }
                 FormRow(label: "Title", error: Title.problem(with: draft.title)) {
                     Field(
                         name: "Title", text: $draft.title, prompt: "What do you do again and again?",
                         isInvalid: Title.problem(with: draft.title) != nil, startsFocused: true, submit: submit)
                 }
+                if editing == nil { goalRow($draft.goal) }
                 FormRow(
                     label: "Days",
                     hint: draft.days.isEmpty
@@ -446,14 +453,22 @@ private struct RoutineForm: View {
                     }
                 }
                 DateRow(
-                    store: store, label: "Starts", hint: startHint, stored: editing?.startsOn, text: $draft.start, submit: submit)
+                    store: store, label: "Starts", hint: startHint(draft.goal), stored: editing?.startsOn, text: $draft.start, submit: submit)
             }
         }
     }
 
-    private var startHint: String {
+    private func goalRow(_ goal: Binding<Goal?>) -> some View {
+        let chosen = goal.wrappedValue
+        return FormRow(label: "Goal", hint: chosen == nil ? "Optional. Without one, it is under Upkeep, such as a chore." : "") {
+            SelectField(
+                store: store, name: "Goal", chosen: chosen?.title ?? "No Goal",
+                choices: Choice.goals(store.life?.alignment, chosen: chosen?.id) { id in goal.wrappedValue = store.life?.alignment.goal(id) })
+        }
+    }
+    private func startHint(_ goal: Goal?) -> String {
         let own = "Optional. It brings nothing by itself before that day."
-        guard goal.status == .notStarted else { return own }
+        guard let goal, goal.status == .notStarted else { return own }
         return goal.startsOn.map { "Optional. The Goal starts on \($0.short(today: store.today))." } ?? "Optional. It waits for the Goal as well."
     }
     private func weekdays(_ days: Binding<Weekdays>) -> some View {
@@ -628,18 +643,13 @@ private struct DuoCycleForm: View {
     }
 
     private func goalSelect(
-        _ priority: DuoCycle.Priority, _ index: Int, choose: @escaping (RecordID<Goal>?) -> Void
+        _ priority: DuoCycle.Priority, _ index: Int, choose: @escaping @MainActor (RecordID<Goal>?) -> Void
     ) -> some View {
         let alignment = store.life?.alignment
         return SelectField(
             store: store, name: "Goal of priority \(index + 1)",
             chosen: alignment?.goal(priority.goal)?.title ?? "No Goal",
-            choices: [Choice(title: "No Goal", isOn: priority.goal == nil) { choose(nil) }]
-                + (alignment?.goalsForPriority(with: priority.goal) ?? []).map { goal in
-                    Choice(title: goal.title, note: goal.isActive ? "" : goal.status.name, isOn: goal.id == priority.goal) {
-                        choose(goal.id)
-                    }
-                })
+            choices: Choice.goals(alignment, chosen: priority.goal, choose: choose))
     }
 }
 

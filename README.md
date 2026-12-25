@@ -149,7 +149,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
 | `lifeos project status <id> active` | Starts, holds, completes, drops, or reopens a Project. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists the Routines. `show <id>` has one |
-| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead, and `--starts 2027-03-01` brings nothing before that day. `edit <id>` changes its title, days, or start |
+| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. Without `--goal`, it is upkeep, such as a chore. `--month-day 1` brings it once a month instead, and `--starts 2027-03-01` brings nothing before that day. `edit <id>` changes its title, days, or start |
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
 | `lifeos routine drop <id>` | Drops a Routine and its open Actions, and keeps what was done |
 | `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |

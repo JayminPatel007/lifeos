@@ -284,7 +284,7 @@ fn a_wrong_argument_says_what_to_type() {
         (&["project", "create", "Base", "--target", TODAY], "--goal"),
         (&["project", "edit", ID], "--target"),
         (&["project", "status", ID, "done"], "on-hold"),
-        (&["routine", "create", "Run"], "--goal"),
+        (&["routine", "create", "--days", "tue"], "TITLE"),
         (&["routine", "edit", ID], "--no-days"),
         (
             &["routine", "edit", ID, "--days", "mon", "--no-days"],

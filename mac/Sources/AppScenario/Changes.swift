@@ -276,6 +276,67 @@ extension Scenario {
         try app.see("Buy wood glue, P2, serves Host twelve dinners")
         try check(try await life().gaps.contains { $0.title == "A home people visit" } == false, "nothing left to fix there")
 
+        print("a Routine that serves no Goal")
+        let bins = "Take the bins out", moreBins = "Take the bins and glass out"
+        func routine(_ title: String) async throws -> Routine? { try await life().alignment.routines.first { $0.title == title } }
+        try app.press("Alignment Zone")
+        try app.press("Overview")
+        try app.see("Upkeep, 0")
+        try app.press("New Routine")
+        try app.type(bins, into: "Title")
+        try app.see("Optional. Without one, it is under Upkeep, such as a chore.")
+        try app.press("Thursday")
+        try app.press("Friday")
+        try shoot(app, "upkeep-form")
+        try app.press("Create")
+        try await stored("it without a Goal") { try await routine(bins).map { $0.goal == nil } == true }
+        try app.see("Upkeep, 1")
+        try app.see("Added for today")
+        try app.see("Thu, Fri")
+        try app.press("Edit, \(bins)")
+        try app.type(moreBins, into: "Title")
+        try app.press("Friday")
+        try app.press("Save")
+        try await stored("the edit") { try await routine(moreBins)?.days == .weekly(Weekdays(iso: [4])) }
+        try app.press("Pause, \(moreBins)")
+        try app.see("Paused")
+        try app.press("Resume, \(moreBins)")
+        try app.press("Drop, \(moreBins)")
+        try app.see("Dropped, with 1 Action")
+        try await stored("its Action as dropped") { try await action(bins)?.droppedOn == today }
+        try app.see("Resume, \(moreBins)")
+        try shoot(app, "upkeep-dropped")
+        try app.press("Undo")
+        try await stored("both as they were") {
+            let isBack = try await routine(moreBins)?.isActive == true
+            return try await action(bins)?.isOpen == true && isBack
+        }
+        try app.see("Added for today")
+        try app.press("New Routine")
+        try app.type("Oil the long table", into: "Title")
+        try app.press("Goal")
+        try app.press("Host twelve dinners")
+        try app.gone("Optional. Without one, it is under Upkeep, such as a chore.")
+        try app.press("Create")
+        try await stored("one for the chosen Goal") {
+            let life = try await life(), oil = life.alignment.routines.first { $0.title == "Oil the long table" }
+            return life.alignment.goal(oil?.goal)?.title == "Host twelve dinners"
+        }
+        try app.see("Upkeep, 1")
+        try shoot(app, "upkeep-overview")
+        try app.press("Day")
+        try app.see("\(bins), P2")
+        try app.press("Week")
+        try app.press("Next week")
+        try app.see("25–31 January")
+        try app.press("Next week")
+        try app.see("\(moreBins), planned for Thursday, 4 February")
+        try app.see("Upkeep, Not linked to a Goal, 1 planned")
+        try shoot(app, "upkeep-week")
+        try app.press("Previous week")
+        try app.see("25–31 January")
+        try app.press("Previous week")
+
         print("Purpose")
         try app.press("Alignment Zone")
         try app.press("Overview")

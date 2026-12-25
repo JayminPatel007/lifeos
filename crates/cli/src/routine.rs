@@ -17,7 +17,7 @@ use crate::priority;
 use crate::server::Server;
 use crate::text::OneLine;
 use crate::undo::Left;
-use crate::view::{Answer, Change, Titled, View, titled};
+use crate::view::{Answer, Change, Titled, View, linked};
 
 const NAMES: (&str, &str) = ("Routine", "routine");
 
@@ -28,12 +28,12 @@ const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 pub enum RoutineCommand {
     /// List every Routine, oldest first
     List,
-    /// Show a Routine and its Goal
+    /// Show a Routine and the Goal it serves, if any
     Show {
         /// An id from `lifeos routine list`
         id: IdArg<RoutineId>,
     },
-    /// Add an active Routine to a Goal
+    /// Add an active Routine, for a Goal or as upkeep
     #[command(alias = "add")]
     Create(NewRoutine),
     /// Change a Routine's title, days, or start
@@ -77,9 +77,10 @@ pub struct NewRoutine {
     /// Its title, in quotes, such as "Morning run"
     #[arg(value_parser = Title::parse)]
     title: Title,
-    /// The Goal it serves, with an id from `lifeos goal list`
+    /// The Goal it serves, with an id from `lifeos goal list`. Without one, it is
+    /// upkeep, such as a chore. This cannot change later
     #[arg(long, value_name = "ID")]
-    goal: IdArg<GoalId>,
+    goal: Option<IdArg<GoalId>>,
     /// The days it comes by itself, such as mon,wed,fri
     #[arg(long, value_name = "DAYS", value_parser = parse_days)]
     days: Option<Weekdays>,
@@ -186,12 +187,15 @@ impl RoutineCommand {
                 Ok(ShownView { routine }.into())
             }
             RoutineCommand::Create(new) => {
-                let goal = new.goal.whole(server).await?;
+                let goal = match new.goal {
+                    Some(goal) => Some(goal.whole(server).await?),
+                    None => None,
+                };
                 let id = new.id.unwrap_or_else(RoutineId::new);
                 let days = chosen(new.days, new.month_day).unwrap_or(RoutineDays::NONE);
                 let request = pb::CreateRoutineRequest {
                     id: Uuid::from(id).to_string(),
-                    goal_id: Uuid::from(goal).to_string(),
+                    goal_id: goal.map(|goal| Uuid::from(goal).to_string()),
                     title: new.title.as_str().to_owned(),
                     weekdays: days.weekdays().iso_numbers().collect(),
                     month_day: days.month_day().map(MonthDay::number),
@@ -201,7 +205,12 @@ impl RoutineCommand {
                 let reply = server.call(alignment.create_routine(request)).await;
                 let routine = reply.map_err(|e| e.of_create("Routine", id))?.routine;
                 changed(routine, None, |routine, title| {
-                    format!("Added the Routine \"{title}\", {}.", routine.when())
+                    let upkeep = if goal.is_none() {
+                        " It serves no Goal, so its Actions are upkeep."
+                    } else {
+                        ""
+                    };
+                    format!("Added the Routine \"{title}\", {}.{upkeep}", routine.when())
                 })
             }
             RoutineCommand::Edit { id, edit } => {
@@ -293,7 +302,7 @@ fn listed(all: &pb::ListAlignmentResponse) -> Result<Vec<ListedRoutine>, Error> 
         .map(|routine| {
             Ok(ListedRoutine {
                 routine: RoutineView::new(routine)?,
-                goal: titled(&routine.goal_id, &goals)?,
+                goal: linked(routine.goal_id.as_ref(), &goals)?,
             })
         })
         .collect()
@@ -347,7 +356,8 @@ struct ShownView {
 struct ListedRoutine {
     #[serde(flatten)]
     routine: RoutineView,
-    goal: Titled,
+    /// `None` for upkeep.
+    goal: Option<Titled>,
 }
 
 #[derive(Debug, Serialize)]
@@ -360,12 +370,12 @@ struct ChangedView {
     dropped: Option<DroppedView>,
 }
 
-/// A Routine as a change returns it, with the id of its Goal and no title.
+/// A Routine as a change returns it, with the id of the Goal it has and no title.
 #[derive(Debug, Serialize)]
 struct ChangedRoutine {
     #[serde(flatten)]
     routine: RoutineView,
-    goal_id: String,
+    goal_id: Option<String>,
 }
 
 impl RoutineView {
@@ -431,8 +441,11 @@ impl View for RoutinesView {
         }
         (self.routines.iter())
             .map(|routine| {
-                let goal = OneLine(&routine.goal.title);
-                format!("{}  [Goal: {goal}]\n", routine.routine.line())
+                let line = routine.routine.line();
+                match &routine.goal {
+                    Some(goal) => format!("{line}  [Goal: {}]\n", OneLine(&goal.title)),
+                    None => format!("{line}  [Upkeep]\n"),
+                }
             })
             .collect()
     }
@@ -441,15 +454,18 @@ impl View for RoutinesView {
 impl View for ShownView {
     fn text(&self) -> String {
         let ListedRoutine { routine, goal } = &self.routine;
+        let goal = goal
+            .as_ref()
+            .map_or("none, it is upkeep".to_owned(), |goal| {
+                format!("{}  {}", goal.id, OneLine(&goal.title))
+            });
         format!(
-            "{}\nId: {}\nStatus: {}\nComes {}\nCreated: {}\nGoal: {}  {}",
+            "{}\nId: {}\nStatus: {}\nComes {}\nCreated: {}\nGoal: {goal}",
             OneLine(&routine.title),
             routine.id,
             word(routine.status),
             routine.when(),
-            routine.created_on,
-            goal.id,
-            OneLine(&goal.title)
+            routine.created_on
         )
     }
 }

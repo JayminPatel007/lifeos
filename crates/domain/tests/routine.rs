@@ -13,7 +13,7 @@ fn date(y: i32, m: u32, d: u32) -> NaiveDate {
 fn routine(goal: GoalId, title: &str) -> Routine {
     Routine::create(
         RoutineId::new(),
-        goal,
+        Some(goal),
         Title::parse(title).unwrap(),
         RoutineDays::NONE,
         None,
@@ -27,7 +27,7 @@ fn a_created_routine_is_active_with_the_given_fields() {
     let goal = GoalId::new();
     let r = Routine::create(
         id,
-        goal,
+        Some(goal),
         Title::parse("Morning run").unwrap(),
         RoutineDays::NONE,
         None,
@@ -35,7 +35,7 @@ fn a_created_routine_is_active_with_the_given_fields() {
     );
     assert_eq!(r.created_on(), date(2027, 1, 4));
     assert_eq!(r.id(), id);
-    assert_eq!(r.goal(), goal);
+    assert_eq!(r.goal(), Some(goal));
     assert_eq!(r.title().as_str(), "Morning run");
     assert_eq!(r.status(), RoutineStatus::Active);
 }
@@ -121,7 +121,7 @@ fn matches_creation_ignores_the_status_and_compares_the_rest() {
     assert!(!r.matches_creation(&retitled));
     let moved = Routine::create(
         r.id(),
-        GoalId::new(),
+        Some(GoalId::new()),
         r.title().clone(),
         r.days(),
         None,
@@ -222,7 +222,7 @@ fn on(days: &[u32]) -> Routine {
     let title = Title::parse("Spanish").unwrap();
     Routine::create(
         RoutineId::new(),
-        GoalId::new(),
+        Some(GoalId::new()),
         title,
         days,
         None,
@@ -246,8 +246,7 @@ fn a_routine_plans_one_p2_action_on_each_of_its_days() {
     let action = r
         .plan(
             ActionId::new(),
-            &goal_in(GoalStatus::Active),
-            Activity::Active,
+            Some((&goal_in(GoalStatus::Active), Activity::Active)),
             date(2027, 1, 28),
         )
         .unwrap();
@@ -258,8 +257,7 @@ fn a_routine_plans_one_p2_action_on_each_of_its_days() {
     assert!(
         r.plan(
             ActionId::new(),
-            &goal_in(GoalStatus::Active),
-            Activity::Active,
+            Some((&goal_in(GoalStatus::Active), Activity::Active)),
             date(2027, 1, 28)
         )
         .is_none()
@@ -267,8 +265,7 @@ fn a_routine_plans_one_p2_action_on_each_of_its_days() {
     assert!(
         r.plan(
             ActionId::new(),
-            &goal_in(GoalStatus::Active),
-            Activity::Active,
+            Some((&goal_in(GoalStatus::Active), Activity::Active)),
             date(2027, 1, 29)
         )
         .is_none()
@@ -276,8 +273,7 @@ fn a_routine_plans_one_p2_action_on_each_of_its_days() {
     assert!(
         r.plan(
             ActionId::new(),
-            &goal_in(GoalStatus::Active),
-            Activity::Active,
+            Some((&goal_in(GoalStatus::Active), Activity::Active)),
             date(2027, 2, 4)
         )
         .is_some()
@@ -291,8 +287,7 @@ fn a_routine_without_days_or_on_pause_plans_nothing() {
         on(&[])
             .plan(
                 ActionId::new(),
-                &goal_in(GoalStatus::Active),
-                Activity::Active,
+                Some((&goal_in(GoalStatus::Active), Activity::Active)),
                 date(2027, 1, 28)
             )
             .is_none()
@@ -303,8 +298,7 @@ fn a_routine_without_days_or_on_pause_plans_nothing() {
         paused
             .plan(
                 ActionId::new(),
-                &goal_in(GoalStatus::Active),
-                Activity::Active,
+                Some((&goal_in(GoalStatus::Active), Activity::Active)),
                 date(2027, 1, 28)
             )
             .is_none()
@@ -314,8 +308,7 @@ fn a_routine_without_days_or_on_pause_plans_nothing() {
         paused
             .plan(
                 ActionId::new(),
-                &goal_in(GoalStatus::Active),
-                Activity::Active,
+                Some((&goal_in(GoalStatus::Active), Activity::Active)),
                 date(2027, 1, 28)
             )
             .is_some()
@@ -333,8 +326,7 @@ fn an_edit_changes_the_title_and_the_days() {
     assert!(
         r.plan(
             ActionId::new(),
-            &goal_in(GoalStatus::Active),
-            Activity::Active,
+            Some((&goal_in(GoalStatus::Active), Activity::Active)),
             date(2027, 1, 28)
         )
         .is_none()
@@ -342,8 +334,7 @@ fn an_edit_changes_the_title_and_the_days() {
     let action = r
         .plan(
             ActionId::new(),
-            &goal_in(GoalStatus::Active),
-            Activity::Active,
+            Some((&goal_in(GoalStatus::Active), Activity::Active)),
             date(2027, 1, 29),
         )
         .unwrap();
@@ -356,7 +347,7 @@ fn monthly(day: u32, first: NaiveDate, last: NaiveDate) -> Vec<NaiveDate> {
     let title = Title::parse("Pay rent").unwrap();
     let mut r = Routine::create(
         RoutineId::new(),
-        GoalId::new(),
+        Some(GoalId::new()),
         title,
         days,
         None,
@@ -366,8 +357,7 @@ fn monthly(day: u32, first: NaiveDate, last: NaiveDate) -> Vec<NaiveDate> {
         .filter_map(|date| {
             r.plan(
                 ActionId::new(),
-                &goal_in(GoalStatus::Active),
-                Activity::Active,
+                Some((&goal_in(GoalStatus::Active), Activity::Active)),
                 date,
             )
         })
@@ -403,7 +393,7 @@ fn rent(day: u32) -> Routine {
     let title = Title::parse("Pay rent").unwrap();
     Routine::create(
         RoutineId::new(),
-        GoalId::new(),
+        Some(GoalId::new()),
         title,
         days,
         None,
@@ -413,7 +403,11 @@ fn rent(day: u32) -> Routine {
 
 /// The day of the Action that `routine` brings when LifeOS is opened on `today`.
 fn opened(routine: &mut Routine, goal: GoalStatus, today: NaiveDate) -> Option<NaiveDate> {
-    let action = routine.plan(ActionId::new(), &goal_in(goal), Activity::Active, today)?;
+    let action = routine.plan(
+        ActionId::new(),
+        Some((&goal_in(goal), Activity::Active)),
+        today,
+    )?;
     Some(action.do_date())
 }
 
@@ -462,7 +456,10 @@ fn a_day_of_the_month_before_the_routine_ran_does_not_come() {
 fn a_routine_stands_still_while_its_life_aspiration_is_inactive() {
     let goal = goal_in(GoalStatus::Active);
     let plan = |r: &mut Routine, activity, today| {
-        Some(r.plan(ActionId::new(), &goal, activity, today)?.do_date())
+        Some(
+            r.plan(ActionId::new(), Some((&goal, activity)), today)?
+                .do_date(),
+        )
     };
     let (weekly, monthly) = (&mut on(&[4]), &mut rent(1));
     let (thursday, february) = (date(2027, 1, 28), date(2027, 2, 3));
@@ -524,7 +521,7 @@ fn nothing_comes_before_the_start_of_the_routine_or_of_its_goal() {
         let made = date(2027, 1, 4);
         Routine::create(
             RoutineId::new(),
-            GoalId::new(),
+            Some(GoalId::new()),
             title,
             days,
             Some(start),
@@ -532,7 +529,7 @@ fn nothing_comes_before_the_start_of_the_routine_or_of_its_goal() {
         )
     };
     let plan = |r: &mut Routine, goal: &Goal, today| {
-        let action = r.plan(ActionId::new(), goal, Activity::Active, today)?;
+        let action = r.plan(ActionId::new(), Some((goal, Activity::Active)), today)?;
         Some(action.do_date())
     };
     let every_day = RoutineDays::from_fields(1..=7, None).unwrap();
@@ -552,4 +549,24 @@ fn nothing_comes_before_the_start_of_the_routine_or_of_its_goal() {
         assert_eq!(opened(&mut of_goal, GoalStatus::NotStarted, before), None);
         assert_eq!(plan(&mut of_goal, &begun, after), comes, "{day}");
     }
+}
+
+#[test]
+fn a_routine_without_a_goal_waits_only_for_its_own_status_and_start() {
+    let title = Title::parse("Take the bins out").unwrap();
+    let days = RoutineDays::from_fields([2], None).unwrap();
+    let (made, start) = (date(2027, 1, 4), date(2027, 2, 1));
+    let mut bins = Routine::create(RoutineId::new(), None, title, days, Some(start), made);
+    let on = |r: &mut Routine, today| Some(r.plan(ActionId::new(), None, today)?.do_date());
+    assert_eq!(bins.goal(), None);
+
+    assert_eq!(on(&mut bins, date(2027, 1, 26)), None, "before its start");
+    let tuesday = date(2027, 2, 2);
+    assert_eq!(on(&mut bins, tuesday), Some(tuesday));
+    assert_eq!(on(&mut bins, tuesday), None, "once");
+    bins.change_status(RoutineStatus::Paused).unwrap();
+    assert_eq!(on(&mut bins, date(2027, 2, 9)), None);
+    bins.change_status(RoutineStatus::Active).unwrap();
+    let next = date(2027, 2, 16);
+    assert_eq!(on(&mut bins, next), Some(next));
 }

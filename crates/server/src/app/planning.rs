@@ -54,14 +54,20 @@ where
             .collect();
         let mut planned = Vec::new();
         for mut routine in self.routines.list().await.map_err(storage)? {
-            let Some(goal) = goals.get(&routine.goal()) else {
-                continue;
-            };
-            let Some(activity) = activities.get(&goal.aspiration()) else {
-                continue;
+            let serves = match routine.goal() {
+                None => None,
+                Some(goal) => {
+                    let Some(goal) = goals.get(&goal) else {
+                        continue;
+                    };
+                    let Some(activity) = activities.get(&goal.aspiration()) else {
+                        continue;
+                    };
+                    Some((goal, *activity))
+                }
             };
             let before = routine.planned_through();
-            let Some(action) = routine.plan(ActionId::new(), goal, *activity, today) else {
+            let Some(action) = routine.plan(ActionId::new(), serves, today) else {
                 if routine.planned_through() != before {
                     self.routines
                         .save_planned_through(&routine)

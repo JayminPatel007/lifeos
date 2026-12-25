@@ -493,11 +493,11 @@ macro_rules! routine_columns {
     };
 }
 
-/// A Routine's row: id, goal id, title, status, days of the week, day of the
+/// A Routine's row: id, goal id if any, title, status, days of the week, day of the
 /// month, start, day of creation, last planned day.
 type RoutineRow = (
     Uuid,
-    Uuid,
+    Option<Uuid>,
     String,
     String,
     Vec<i16>,
@@ -528,7 +528,7 @@ impl RoutineRepository for PgRoutines {
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) ON CONFLICT (id) DO NOTHING",
         )
         .bind(Uuid::from(routine.id()))
-        .bind(Uuid::from(routine.goal()))
+        .bind(routine.goal().map(Uuid::from))
         .bind(routine.title().as_str())
         .bind(routine_status_column(routine.status()))
         .bind(weekdays_column(routine.days()))
@@ -708,7 +708,7 @@ fn parse_routine(
         .map_err(|e| bad_word(KIND, id, "days", &e.to_string()))?;
     Ok(Routine::restore(
         id.into(),
-        goal.into(),
+        goal.map(Into::into),
         title,
         status,
         days,

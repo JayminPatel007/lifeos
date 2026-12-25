@@ -617,6 +617,33 @@ private struct World {
     #expect(gaps(isPlanned: false).isEmpty, "the row of its Goal has a button already")
 }
 
+@Test func aRoutineWithoutAGoalIsUpkeep() {
+    let w = World(), friday = thursday.adding(1), next = Day(iso: "2027-02-04")!
+    func bins(_ status: Routine.Status = .active, days: [Int] = [4, 5], startsOn: Day? = nil) -> Routine {
+        Routine(
+            id: RecordID(), goal: nil, title: "Bins", status: status, days: .weekly(Weekdays(iso: days)), startsOn: startsOn,
+            createdOn: thursday.adding(-90))
+    }
+    let weekly = bins(), today = action("Bins", .p2, .routine(weekly.id)), life = w.life([today], routines: [weekly])
+    #expect(life.plannedCount(on: friday) == 1, "Move to counts what it will bring")
+    #expect(life.planned(of: weekly).prefix(3).map(\.doDate) == [thursday, friday, next])
+    #expect(life.planned(for: w.run).isEmpty && life.alignment.goal(servedBy: today) == nil)
+    #expect(life.state(of: weekly) == .added)
+    #expect(life.gaps == w.life().gaps, "it changes nothing for a Goal")
+    let row = WeekPlan(
+        WeekSnapshot(
+            life: life, monday: thursday.monday, review: WeeklyReview(week: thursday.monday),
+            days: Array(repeating: .init(), count: 7), trackers: [])
+    ).rows.last
+    #expect(row?.kind == .upkeep && row?.status == "2 planned")
+
+    #expect(w.life(routines: [bins(.paused), bins(.dropped)]).actions.isEmpty)
+    #expect(w.life(routines: [bins(startsOn: next)]).actions.first?.doDate == next)
+    #expect(w.life(routines: [bins(days: [])]).gaps == w.life().gaps, "nor is it idle, because no Goal misses it")
+    let gone = bins(.dropped)
+    #expect(w.life(routines: [gone, weekly]).alignment.upkeepRoutines == [weekly, gone])
+}
+
 @Test func theReviewNamesProjectsAndRoutinesThatStandStill() {
     let w = World(), old = thursday.adding(-60)
     let routines = ["Money check", "Call home"].map {
@@ -797,8 +824,8 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     let (swim, done, dropped) = (goal("Swim", .notStarted), goal("Done", .completed), goal("Dropped", .dropped))
     let life = w.life(goals: [swim, done, w.run, dropped])
 
-    #expect(life.alignment.goalsForPriority() == [w.run, swim], "active ones first, and none that is over")
-    #expect(life.alignment.goalsForPriority(with: done.id) == [w.run, swim, done], "the one it has stays")
+    #expect(life.alignment.goalsToChoose() == [w.run, swim], "active ones first, and none that is over")
+    #expect(life.alignment.goalsToChoose(with: done.id) == [w.run, swim, done], "the one it has stays")
     let cycle = DuoCycle(start: Day(iso: "2027-01-04")!, priorities: [.init(title: "Swim", goal: swim.id)])
     #expect(CyclePlan(life, cycle).priorities[0].lane?.warning == "Not started")
 }

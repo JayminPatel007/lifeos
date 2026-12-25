@@ -331,7 +331,9 @@ impl AlignmentService for Alignment {
     ) -> Result<Response<pb::CreateRoutineResponse>, Status> {
         let req = request.into_inner();
         let id = parse_uuid("id", &req.id)?;
-        let goal = parse_uuid("goal_id", &req.goal_id)?;
+        let goal = (req.goal_id.as_deref())
+            .map(|goal| parse_uuid("goal_id", goal))
+            .transpose()?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let days = routine_days(req.weekdays, req.month_day)?;
         let starts_on = start(req.starts_on.as_deref())?;
@@ -340,7 +342,7 @@ impl AlignmentService for Alignment {
             .zone
             .create_routine(
                 RoutineId::from(id),
-                goal.into(),
+                goal.map(Into::into),
                 title,
                 days,
                 starts_on,
@@ -687,7 +689,7 @@ fn routine_days(weekdays: Vec<u32>, month_day: Option<u32>) -> Result<RoutineDay
 fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
     pb::Routine {
         id: Uuid::from(routine.id()).to_string(),
-        goal_id: Uuid::from(routine.goal()).to_string(),
+        goal_id: routine.goal().map(|goal| Uuid::from(goal).to_string()),
         title: routine.title().as_str().to_owned(),
         status: routine_status_to_proto(routine.status()).into(),
         weekdays: routine.days().weekdays().iso_numbers().collect(),

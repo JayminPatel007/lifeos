@@ -436,11 +436,11 @@ where
         ))
     }
 
-    /// Idempotent on `id`, like `create_aspiration`. The Goal must be stored.
+    /// Idempotent on `id`, like `create_aspiration`. A Goal must be stored.
     pub async fn create_routine(
         &self,
         id: RoutineId,
-        goal: GoalId,
+        goal: Option<GoalId>,
         title: Title,
         days: RoutineDays,
         starts_on: Option<NaiveDate>,
@@ -449,7 +449,10 @@ where
         let routine = Routine::create(id, goal, title, days, starts_on, created_on);
         match self.routines.insert(&routine).await.map_err(storage)? {
             ChildInsert::Stored => Ok(routine),
-            ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
+            ChildInsert::ParentMissing => Err(goal.map_or_else(
+                || storage("a Routine without a Goal misses one"),
+                AlignmentError::GoalNotFound,
+            )),
             ChildInsert::IdTaken => {
                 let stored = self.routines.get(id).await.map_err(storage)?;
                 retried("Routine", id.into(), stored, |s| {

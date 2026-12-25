@@ -142,11 +142,16 @@ export function alignmentCalls(run: Run) {
     setProjectStatus: (id: string, status: Project["status"]) =>
       run(changedProject, ["project", "status", id, status]),
 
+    /** One with no Goal is upkeep. */
     routines: () =>
-      run(only("routines", z.array(routine.extend({ goal: titled }))), ["routine", "list"]),
-    addRoutine: (id: string, goalId: string, { title, when, starts }: RoutineFields) =>
+      run(only("routines", z.array(routine.extend({ goal: titled.nullable() }))), [
+        "routine",
+        "list",
+      ]),
+    addRoutine: (id: string, goalId: string | undefined, { title, when, starts }: RoutineFields) =>
       run(changedRoutine, [
-        ...["routine", "create", "--id", id, "--goal", goalId],
+        ...["routine", "create", "--id", id],
+        ...flag("goal", goalId),
         ...dayFlags(when),
         ...flag("starts", starts ?? undefined),
         ...["--", title],

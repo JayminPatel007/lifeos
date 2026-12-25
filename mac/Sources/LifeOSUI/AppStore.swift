@@ -25,7 +25,7 @@ public final class AppStore {
             }
         }
     }
-    /// A Goal, Project, or Routine in the tree of a Life Aspiration.
+    /// A Goal, Project, or Routine, most often in the tree of a Life Aspiration.
     enum Node: Equatable {
         case goal(RecordID<Goal>), project(RecordID<Project>), routine(RecordID<Routine>)
         var uuid: UUID {
@@ -964,7 +964,7 @@ public final class AppStore {
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
         switch place {
-        case .day, .aspiration, .duoCycle, .year: break
+        case .day, .overview, .aspiration, .duoCycle, .year: break
         default: return false
         }
         guard dialog == nil, !isUnreachable else { return false }
@@ -985,7 +985,7 @@ public final class AppStore {
         case (.duoCycle, .removal), (.year, .removal): true
         case (_, .removal): false
         // What was dropped has left Day too.
-        case (.day, _), (.aspiration, .drop), (.aspiration, .activity): true
+        case (.day, _), (.aspiration, .drop), (.overview, .drop), (.aspiration, .activity): true
         default: false
         }
     }
@@ -1423,6 +1423,13 @@ public final class AppStore {
     func drop(_ routine: Routine) async {
         await drop(.routine(routine.id)) { (repository, today) async throws(ServerRefusal) in
             try await repository.drop(routine.id, on: today)
+        }
+    }
+    /// Does what a button of `routine` says.
+    func change(_ routine: Routine, by change: LifeOSDomain.Change<Routine.Status>) async {
+        if change.status == .dropped { return await drop(routine) }
+        await self.change(routine.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(change.status, of: routine.id)
         }
     }
     /// In turn, because it can take stars, which changes days that may be being saved.

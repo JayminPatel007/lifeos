@@ -110,8 +110,8 @@ service FocusService {
   // `action_id` taken by another Action fails with ALREADY_EXISTS.
   rpc AddRoutineToday(AddRoutineTodayRequest) returns (AddRoutineTodayResponse);
   // Makes each NotStarted Goal Active whose `starts_on` is `today` or before.
-  // Then stores an open P2 Action, due `today`, for each Active Routine of an
-  // Active Goal that comes on that day. It does so once per
+  // Then stores an open P2 Action, due `today`, for each Active Routine that
+  // comes on that day and has an Active Goal or none. It does so once per
   // Routine and day, so a repeat stores nothing, also when the first Action
   // was moved to another day or dropped. Of the days before `today`, only the last
   // day of the month that a monthly Routine missed is filled in, due on that day.

@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- A Routine can do without a Goal, such as “Take the bins out” every Tuesday. Leave **Goal** empty in **New Routine**, or `--goal` out of `lifeos routine create`. It comes on its days like any other, and its Actions are upkeep. **Upkeep** in the **Overview** of the Alignment Zone lists these Routines, to add, edit, pause, and drop them. ([#257])
 - You can drop a Routine that you let go, instead of pausing it for good. It keeps what you did and no longer comes, its open Actions are dropped too, and **Undo ⌘Z** brings all of it back. `lifeos routine drop <id>` and Raycast can do it as well. ([#259])
 - A Life Aspiration can be put away with **Make inactive** on its page, or with `lifeos aspiration status <id> inactive`. It then asks for nothing: no count on its tab, no card in **Day**, and nothing in **Needs attention** or a review. Its Goals keep their status and its Routines stand still, until **Make active** or ⌘Z brings it back. ([#258])
 - `lifeos completions zsh` prints the script that completes the commands with Tab, also for bash and fish. The [README](README.md#use-the-command-line) says where to put it. ([#221])
@@ -395,5 +396,6 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237
 [#248]: https://github.com/JayminPatel007/lifeos/issues/248
 [#249]: https://github.com/JayminPatel007/lifeos/issues/249
+[#257]: https://github.com/JayminPatel007/lifeos/issues/257
 [#258]: https://github.com/JayminPatel007/lifeos/issues/258
 [#259]: https://github.com/JayminPatel007/lifeos/issues/259

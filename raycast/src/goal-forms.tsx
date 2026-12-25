@@ -144,7 +144,7 @@ export function ProjectForm({
 
 const MONTH_DAYS = Array.from({ length: 31 }, (_, index) => index + 1);
 
-/** Edits `routine`, or creates one for the Goal. Without a Goal, the form asks for it. */
+/** Edits `routine`, or creates one for the Goal. Without a Goal, the form offers the open ones. */
 export function RoutineForm({
   goalId,
   routine,
@@ -171,15 +171,12 @@ export function RoutineForm({
   }>({
     initialValues: {
       title: routine?.title ?? "",
-      goalId,
+      goalId: goalId ?? "",
       monthDay: routine?.month_day?.toString() ?? "",
       days: routine?.days ?? [],
       starts: routine?.starts_on ? dateOf(routine.starts_on) : null,
     },
-    validation: {
-      title: titleProblem,
-      goalId: (chosen) => (asksForGoal && !chosen ? "A Routine needs a Goal" : undefined),
-    },
+    validation: { title: titleProblem },
     async onSubmit({ title, goalId: chosen, monthDay, days, starts }) {
       const fields = {
         title: title.trim(),
@@ -199,7 +196,7 @@ export function RoutineForm({
             fields,
             (changes) => lifeos.editRoutine(routine.id, changes),
           )
-        : await create(title, (id) => lifeos.addRoutine(id, goalId ?? chosen, fields));
+        : await create(title, (id) => lifeos.addRoutine(id, chosen || undefined, fields));
       if (!saved) return;
       reload();
       pop();
@@ -213,10 +210,16 @@ export function RoutineForm({
       isLoading={isLoading}
       onSubmit={handleSubmit}
       problem={goals?.ok === false ? goals.error.message : undefined}
+      canSubmit={!asksForGoal || goals?.ok === true}
     >
       <Form.TextField title="Title" placeholder="Morning run" {...itemProps.title} />
       {choices && (
-        <Form.Dropdown title="Goal" {...itemProps.goalId}>
+        <Form.Dropdown
+          title="Goal"
+          info="Without one, it is upkeep, such as a chore. This cannot change later."
+          {...itemProps.goalId}
+        >
+          <Form.Dropdown.Item value="" title="No Goal" />
           {choices.map(({ id, title, aspiration }) => (
             <Form.Dropdown.Item
               key={id}
@@ -226,9 +229,6 @@ export function RoutineForm({
             />
           ))}
         </Form.Dropdown>
-      )}
-      {choices?.length === 0 && (
-        <Form.Description text="A Routine needs an open Goal. Create one in Goals and Projects." />
       )}
       <Form.Dropdown
         title="Every Month"
@@ -261,12 +261,13 @@ export function RoutineForm({
   );
 }
 
-/** `problem` says why a choice is missing. */
+/** `problem` says why a choice is missing. Without `canSubmit`, nothing is saved without that choice. */
 function EditForm<Values extends Form.Values>({
   thing,
   isNew,
   isLoading,
   problem,
+  canSubmit = true,
   onSubmit,
   children,
 }: {
@@ -274,6 +275,7 @@ function EditForm<Values extends Form.Values>({
   isNew: boolean;
   isLoading?: boolean;
   problem?: string;
+  canSubmit?: boolean;
   onSubmit: (values: Values) => void | boolean | Promise<void | boolean>;
   children: ReactNode;
 }) {
@@ -284,7 +286,7 @@ function EditForm<Values extends Form.Values>({
       navigationTitle={screenTitle(title)}
       actions={
         <ActionPanel>
-          <Action.SubmitForm title={isNew ? title : "Save"} onSubmit={onSubmit} />
+          {canSubmit && <Action.SubmitForm title={isNew ? title : "Save"} onSubmit={onSubmit} />}
         </ActionPanel>
       }
     >

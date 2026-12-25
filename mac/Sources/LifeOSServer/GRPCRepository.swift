@@ -323,7 +323,8 @@ extension GRPCRepository {
         try await ask {
             _ = try await alignment.createRoutine(
                 .with {
-                    ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title)
+                    ($0.id, $0.title) = (routine.id.text, routine.title)
+                    if let goal = routine.goal { $0.goalID = goal.text }
                     $0.createdOn = routine.createdOn.iso
                     if let start = routine.startsOn { $0.startsOn = start.iso }
                     let days = routine.days.fields

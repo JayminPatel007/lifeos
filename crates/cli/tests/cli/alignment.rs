@@ -466,6 +466,39 @@ async fn a_goal_and_a_routine_start_on_a_later_day() {
     }
 }
 
+#[tokio::test]
+async fn a_routine_without_a_goal_is_upkeep() {
+    let life = LifeOs::start().await;
+    let create = ["routine", "create", "Take the bins out", "--days", "mon"];
+    let says = life.run(&create).stdout;
+    assert!(
+        says.starts_with(
+            "Added the Routine \"Take the bins out\", on mon. It serves no Goal, so its Actions are upkeep.\n"
+        ),
+        "{says}"
+    );
+    let listed = life.json(&["routine", "list"])["routines"][0].take();
+    assert_eq!(listed["goal"], Value::Null);
+    let id = listed["id"].as_str().unwrap();
+
+    let today = life.json(&["today"])["open"][0].take();
+    assert_eq!(today["routine"]["id"], id);
+    let list = life.run(&["routine", "list"]).stdout;
+    assert!(list.ends_with("Take the bins out  [Upkeep]\n"), "{list}");
+    let shown = life.run(&["routine", "show", id]).stdout;
+    assert!(shown.ends_with("\nGoal: none, it is upkeep\n"), "{shown}");
+
+    let edited = life.json(&["routine", "edit", id, "--days", "tue"])["routine"].take();
+    assert_eq!(
+        (&edited["days"], &edited["goal_id"]),
+        (&json!(["tue"]), &Value::Null)
+    );
+    life.json(&["routine", "drop", id]);
+    let undone = life.json(&["undo"])["undone"].take();
+    assert_eq!(undone["routine"]["status"], "active");
+    assert_eq!(undone["actions"][0]["title"], "Take the bins out");
+}
+
 /// 11 January 2027 is a Monday and day 11.
 #[tokio::test]
 async fn a_monthly_routine_comes_on_its_day_and_says_so() {

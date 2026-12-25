@@ -390,6 +390,7 @@ public struct LifeData: Equatable, Sendable {
         }
         let unplanned = goals.filter { planned(for: $0).isEmpty }
         // A Goal with nothing planned has a button of its own, so its Routines are not listed beside it.
+        // One without a Goal is upkeep, which no Goal misses.
         let idle = alignment.routines.filter { routine in
             goals.contains { $0.id == routine.goal } && !unplanned.contains { $0.id == routine.goal } && isIdle(routine)
         }

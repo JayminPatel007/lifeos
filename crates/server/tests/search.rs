@@ -85,7 +85,7 @@ async fn the_title_of_a_routine_finds_one_of_its_actions() {
     alignment.create_goal(goal).await.unwrap();
     let routine = CreateRoutineRequest {
         id: routine_id.clone(),
-        goal_id,
+        goal_id: Some(goal_id),
         title: "Morning run".into(),
         created_on: "2027-01-04".into(),
         ..CreateRoutineRequest::default()

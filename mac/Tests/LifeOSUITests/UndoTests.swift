@@ -252,6 +252,32 @@ private func alignment() -> Alignment {
     #expect(store.node == .routine(stretch.id))
 }
 
+@MainActor @Test func aRoutineWithoutAGoalIsDroppedAndComesBackInOverview() async throws {
+    let bins = Routine(id: RecordID(), goal: nil, title: "Take the bins out", status: .active, createdOn: thursday)
+    let action = Action(title: try Title(bins.title), doDate: thursday, priority: .p2, link: .routine(bins.id))
+    let alignment = Alignment(aspirations: [], goals: [], projects: [], routines: [bins])
+    let server = FakeServer(today: thursday, alignment: alignment, actions: [action]), store = await open(server)
+    store.go(.overview)
+    await store.load()
+    await store.change(bins, by: bins.changes.last!)
+    #expect(await server.alignment.routines.first?.status == .dropped)
+    #expect(store.notice?.text == "Dropped, with 1 Action")
+    await store.undo()
+    #expect(await server.alignment.routines == [bins])
+    #expect(await server.actions.first?.isOpen == true)
+    #expect(store.notice?.text == "Undone")
+}
+
+@MainActor @Test func aRoutineThatOpensWithATitleIsNotLostToEscape() async {
+    let store = await open(FakeServer(today: thursday, alignment: alignment()))
+    store.dialog = .routine(nil, editing: nil, title: "Water the plants", days: .weekly(Weekdays(iso: [7])))
+    #expect(store.closeTopmost())
+    #expect(store.isAskingToDiscard && store.dialog != nil)
+    store.dialog = .routine(nil, editing: nil)
+    #expect(store.closeTopmost())
+    #expect(store.dialog == nil)
+}
+
 @MainActor @Test func undoWaitsForADropThatStillSaves() async throws {
     let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
     store.go(.aspiration(health.id))

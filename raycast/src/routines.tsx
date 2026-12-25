@@ -30,7 +30,7 @@ export default function Routines() {
         <RoutineItem
           key={routine.id}
           routine={routine}
-          goal={routine.goal.title}
+          goal={routine.goal?.title ?? "Upkeep"}
           reload={revalidate}
           more={more}
         />
@@ -46,7 +46,7 @@ export default function Routines() {
         answer={routines}
         words={{
           title: "No Routines",
-          subtitle: "Create one here for a Goal",
+          subtitle: "Create one here, for a Goal or as upkeep",
           cannot: "Cannot show the Routines",
         }}
         reload={revalidate}

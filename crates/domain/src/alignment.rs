@@ -57,7 +57,7 @@ impl AspirationDashboard {
         for routine in routines {
             if let Some(section) = goals
                 .iter_mut()
-                .find(|section| section.goal.id() == routine.goal())
+                .find(|section| routine.goal() == Some(section.goal.id()))
             {
                 section.routines.push(routine);
             }

@@ -374,7 +374,7 @@ async fn show(server: &Server, id: GoalId, today: NaiveDate) -> Result<Answer, E
                 .map(ProjectView::new)
                 .collect::<Result<_, _>>()?,
             routines: (all.routines.iter())
-                .filter(|routine| routine.goal_id == goal.id)
+                .filter(|routine| routine.goal_id.as_ref() == Some(&goal.id))
                 .map(RoutineView::new)
                 .collect::<Result<_, _>>()?,
         },

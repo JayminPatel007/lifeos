@@ -2,7 +2,7 @@
 
 Add `--prod --json` to each command. [SKILL.md](../SKILL.md) has the rules for all of them.
 
-A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Actions, and each time the user does a Routine is an Action too.
+A Life Aspiration has Goals. A Goal has Projects and Routines. A Routine can also have no Goal, such as "Take the bins out". That is upkeep. A Project has Actions, and each time the user does a Routine is an Action too.
 
 | Command | Does |
 | --- | --- |
@@ -22,8 +22,8 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | `lifeos project edit <id>` | Changes only what you give of `--title` and `--target` |
 | `lifeos project status <id> <status>` | Sets `active`, `on-hold`, `completed`, or `dropped`. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists every Routine |
-| `lifeos routine show <id>` | Shows a Routine and its Goal |
-| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. `--month-day 1` in its place brings it every month on that day. Without either, it comes on none by itself. `--starts <date>` brings nothing before that day |
+| `lifeos routine show <id>` | Shows a Routine and its Goal, if it has one |
+| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. Leave `--goal` out for a chore or anything else that serves no Goal. `--month-day 1` in its place brings it every month on that day. Without either, it comes on none by itself. `--starts <date>` brings nothing before that day |
 | `lifeos routine edit <id>` | Changes only what you give of `--title`, `--starts`, and `--days` or `--month-day`. Each of the two replaces the other. `--no-days` clears both, and `--no-start` clears the start |
 | `lifeos routine pause <id>` | Stops it for now. `lifeos routine resume <id>` makes it active again |
 | `lifeos routine drop <id>` | Drops it, with its open Actions. What was done stays done, and `resume` brings back the Routine alone |
@@ -81,7 +81,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
 ```
 
 - To say how close a Goal is, read `latest_value` out of `number_to_reach`, here 6.5 of 10. The value can be old, so say its `date`. Only a `number` Tracker can have a number to reach. Each of the three is `null` when the Goal has none.
-- `goal list` prints `goals`, by Life Aspiration and then by target, with `topic_ids`, `tracker_id`, and `number_to_reach`. `project list` prints `projects`, and `routine list` prints `routines`, each with its `goal`.
+- `goal list` prints `goals`, by Life Aspiration and then by target, with `topic_ids`, `tracker_id`, and `number_to_reach`. `project list` prints `projects`, and `routine list` prints `routines`, each with its `goal`. A Routine without a Goal has `null` there.
 - `aspiration show` has `needs_active_goal`, which is true when an active Life Aspiration has no active Goal. Each active Project in it has `open_actions`. With 0, the Project has no next Action.
 - A `create` or a change prints the `aspiration`, `goal`, `project`, or `routine`, with the ids of what it links to and no titles.
 - `pillars show` and `pillars edit` print `pillars_and_purpose`, with `purpose`, `pillars`, and `version`.
@@ -94,7 +94,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
 - `lifeos` cannot change the title or the `why` of a Life Aspiration. Say so.
 - When the user lets go of a Life Aspiration for now, or does not want to be asked for a Goal in it, offer to make it `inactive`. Its Goals, Projects, and Routines keep their status, and its open Actions stay on their days. Its Routines bring nothing new, and no review counts what is missing in it. `active` brings all of that back.
 - To rewrite the Purpose or the Pillars, read them with `pillars show`, show the user the new text, and save it with `--if-version` and that `version`.
-- A Routine brings Actions only while it, its Goal, and its Life Aspiration are all active, and none before the `starts_on` of either.
+- A Routine brings Actions only while it, its Goal, and its Life Aspiration are all active, and none before the `starts_on` of either. One without a Goal waits only for itself. The Goal of a Routine cannot change. Say so, and offer to make a new Routine and drop the old one.
 - A Goal with a `starts_on` becomes active the first time the app is opened, or `lifeos today` runs, on that day or later. Until then `goal list` says `not-started`. Setting `active` by hand starts it now and clears the day.
 - A Routine comes on days of the week or on one day of the month, not both. A month without that day has it on its last day, so `--month-day 31` is the last day of every month. For "every 1st and 15th", make two Routines. It cannot come every two weeks or once a year. Say so.
 - A Routine with days of the week comes only on a day when the app is opened or `lifeos today` runs. One with a day of the month that was missed comes the next time, in the Backlog with its own date. A new Routine does not bring a day that has passed already, so offer to add this month's Action.
