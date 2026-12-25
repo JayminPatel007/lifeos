@@ -193,6 +193,8 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos interaction add <person-id> --note "Called"` | Adds an interaction. `edit <id>` changes its day, note, or Topics |
 | `lifeos notable list` | Lists what you marked Notable. `--year` lists one year |
 | `lifeos notable mark goal <id>` | Marks an Action, Goal, Project, NeuroBit, or Person Notable. `edit <id>` changes its note, and `unmark <id>` removes the mark |
+| `lifeos backup list` | Lists the backups of the installed LifeOS. `create` makes one now |
+| `lifeos backup restore <id>` | Goes back to a backup. LifeOS asks you on the screen first, always. `--file <path>` takes one from another place |
 
 For Tab to complete the commands and their flags in zsh, add this line to `~/.zshrc`, after the one with `compinit`. The install changes none of your shell's files:
 
@@ -212,7 +214,7 @@ A date is `today`, `tomorrow`, `+2d`, `'in 3 weeks'`, or `YYYY-MM-DD`. A day to 
 
 An `<id>` can be the start of one, of at least 4 characters, when only one thing of that kind has it: `lifeos action complete 0198b1c2`. When several do, the error lists them, and nothing changes. What was added within the same minute starts with the same 8 characters, so type a few more for it.
 
-`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, `routine drop`, `aspiration status`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. After you restore a backup, there is nothing to take back. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
+`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, `routine drop`, `aspiration status`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. After you restore a backup, there is nothing to take back, and making one leaves the last change as it was. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
 
 `lifeos action add --help` lists the priorities.
 
@@ -230,7 +232,7 @@ With `--json`, a command prints one JSON document, and an error is JSON on stder
 | 1 | Something else failed |
 | 2 | The arguments are wrong, and nothing was sent |
 | 3 | LifeOS did not answer. An `action add` or a `create` may have landed all the same. The error gives an id: run the same command again with `--id` and that id, and it is added once |
-| 4 | LifeOS refused, such as for an id it does not know. With the code `stale`, the text changed after you read it, and nothing was saved |
+| 4 | LifeOS refused, such as for an id it does not know. With the code `stale`, the text changed after you read it, and nothing was saved. With `cancelled`, you chose **Cancel** for a restore |
 
 ### Ask an AI agent
 
@@ -247,7 +249,7 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
       "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos duo-cycle list *)", "Bash(lifeos tracker list *)",
       "Bash(lifeos topic list *)", "Bash(lifeos topic show *)", "Bash(lifeos neurobit list *)", "Bash(lifeos neurobit show *)",
-      "Bash(lifeos person list *)", "Bash(lifeos notable list *)"
+      "Bash(lifeos person list *)", "Bash(lifeos notable list *)", "Bash(lifeos backup list *)"
     ]
   }
 }

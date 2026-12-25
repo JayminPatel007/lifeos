@@ -217,6 +217,8 @@ pub fn lifeos_command(args: &[&str]) -> Command {
     command
         .args(args)
         .env("LIFEOS_UNDO_DIR", undo_folder())
+        // No test finds the socket files of an installed LifeOS.
+        .env("HOME", "/nonexistent")
         .stdin(Stdio::null());
     command
 }

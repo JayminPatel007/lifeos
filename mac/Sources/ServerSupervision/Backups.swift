@@ -29,6 +29,9 @@ public struct Backup: Equatable, Sendable {
 
     public let file: URL, madeAt: Date, reason: Reason
 
+    /// "20261226-091200-daily", as `lifeos backup` names it
+    public var id: String { file.deletingPathExtension().lastPathComponent }
+
     /// nil for a file that LifeOS did not name, and for one that is not finished.
     /// `calendar` has to be Gregorian, as the names are.
     public init?(file: URL, calendar: Calendar) {

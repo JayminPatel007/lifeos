@@ -25,4 +25,5 @@ uuid = { workspace = true, features = ["v7"] }
 [dev-dependencies]
 perf.workspace = true
 sqlx.workspace = true
+tokio-stream = { version = "0.1.19", features = ["net"] }
 uuid = { workspace = true, features = ["v4"] }

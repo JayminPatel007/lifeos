@@ -5,7 +5,7 @@ import ServerSupervision
 // The menu bar icon of an installed LifeOS. It runs the server, so the icon
 // and the server start and stop together. launchd starts it at login.
 // It also backs up the data, once a day and when the user asks, copies the backups
-// to a second folder, and restores a backup.
+// to a second folder, and restores a backup. lifeos can ask for the same. See BackupCalls.
 //
 // ServerMenu --version-running prints the version that answers, for deploy.sh.
 // ServerMenu --copy-backups <folder> is how this program copies them. See Copying.
@@ -34,7 +34,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
     NSOpenSavePanelDelegate
 {
     /// What this program does with the data. It does one thing at a time.
-    private enum Work { case none, saving(Task<Void, Never>), restoring(Task<Restored, Never>) }
+    private enum Work { case none, saving(Task<Result<Backup, Failure>, Never>), restoring(Task<Restored, Never>) }
 
     private let installation: Installation
     private let host: Host
@@ -97,6 +97,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
         backups = installation.backups()
         show()
         watch()
+        BackupCalls(menu: self, installation: installation).answer()
 
         // launchd stops this program with SIGTERM.
         signal(SIGTERM, SIG_IGN)
@@ -134,17 +135,40 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
         if schedule.isDue(now: .now, backups: backups, calendar: .ofBackups) { backUp(.daily) }
     }
 
-    private func backUp(_ reason: Backup.Reason) {
-        guard case .none = work else { return }
+    /// nil while another backup or a restore runs
+    @discardableResult
+    private func backUp(_ reason: Backup.Reason) -> Task<Result<Backup, Failure>, Never>? {
+        guard case .none = work else { return nil }
         let save = Task {
+            let result: Result<Backup, Failure>
             do throws(Failure) {
-                try await host.save(reason)
+                result = .success(try await host.save(reason))
                 schedule.made(at: .now)
-            } catch { schedule.failed(error.reason, at: .now) }
+            } catch {
+                result = .failure(error)
+                schedule.failed(error.reason, at: .now)
+            }
             backups = installation.backups()
             work = .none
+            return result
         }
         work = .saving(save)
+        return save
+    }
+
+    /// As **Back Up Now** does. It goes on to its end when the caller does not wait for it.
+    func backUp() async throws(Failure) -> Backup {
+        guard let save = backUp(.manual) else { throw Failure(reason: busy ?? "try again") }
+        return try await save.value.get()
+    }
+
+    /// Why it cannot start a backup or a restore now
+    private var busy: String? {
+        switch work {
+        case .none: nil
+        case .saving: "LifeOS is making a backup. Try again in a moment"
+        case .restoring: "LifeOS is restoring a backup. Try again when it is done"
+        }
     }
 
     /// Nothing waits for the copies, so neither the watching nor a backup is slower with a slow disk.
@@ -187,11 +211,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
     /// Asks the user on this Mac, whoever wants it, and goes back to the backup in `file`.
     /// It goes on to its end when the caller does not wait for it.
     func restore(_ file: URL) async -> Restored {
-        switch work {
-        case .none: break
-        case .saving: return .failed("LifeOS is making a backup. Try again in a moment")
-        case .restoring: return .failed("LifeOS is restoring a backup. Try again when it is done")
-        }
+        if let busy { return .failed(busy) }
         let restore = Task { await askAndRestore(file) }
         work = .restoring(restore)
         stopCopying()
@@ -231,6 +251,9 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
             What you entered since then leaves \(installation.name). A backup of how it is now is made first, so you can \
             come back to it.
             """
+        if file.deletingLastPathComponent().path != installation.backupFolder.path {
+            alert.informativeText += "\n\nThe backup is \(readable(file.path))"
+        }
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Restore")
         let answer = Task { await Question(alert).ask() }
@@ -252,7 +275,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
     }
 
     /// With short paths
-    private func readable(_ reason: String) -> String {
+    func readable(_ reason: String) -> String {
         reason.replacing("\(NSHomeDirectory())/Library/Mobile Documents/com~apple~CloudDocs", with: "iCloud Drive")
             .replacing(NSHomeDirectory(), with: "~")
     }
@@ -345,21 +368,24 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
     }
 
     private func restoreAndTell(_ file: URL) {
-        Task {
-            let alert = NSAlert()
-            switch await restore(file) {
-            case .cancelled: return
-            case .back(let before):
-                alert.messageText = "\(installation.name) is back to \(title(of: file))"
-                alert.informativeText = "How it was before is in the list as “\(before.title(now: .now, calendar: .ofBackups))”."
-            case .failed(let reason):
-                alert.alertStyle = .warning
-                alert.messageText = "\(installation.name) did not go back to \(title(of: file))"
-                alert.informativeText = readable(reason.prefix(1).uppercased() + reason.dropFirst() + ".")
-            }
-            alert.addButton(withTitle: "OK")
-            _ = await Question(alert).ask()
+        Task { await tell(await restore(file), of: file) }
+    }
+
+    /// Says on the screen how a restore ended.
+    func tell(_ result: Restored, of file: URL) async {
+        let alert = NSAlert()
+        switch result {
+        case .cancelled: return
+        case .back(let before):
+            alert.messageText = "\(installation.name) is back to \(title(of: file))"
+            alert.informativeText = "How it was before is in the list as “\(before.title(now: .now, calendar: .ofBackups))”."
+        case .failed(let reason):
+            alert.alertStyle = .warning
+            alert.messageText = "\(installation.name) did not go back to \(title(of: file))"
+            alert.informativeText = readable(reason.prefix(1).uppercased() + reason.dropFirst() + ".")
         }
+        alert.addButton(withTitle: "OK")
+        _ = await Question(alert).ask()
     }
 
     @objc private func showBackups() {
@@ -445,7 +471,7 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
                     try await Task.sleep(for: .seconds(3))
                     save.cancel()
                 }
-                await save.value
+                _ = await save.value
                 limit.cancel()
             case .restoring(let restore): _ = await restore.value
             }

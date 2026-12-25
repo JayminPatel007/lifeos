@@ -53,7 +53,6 @@ actor Host {
     }
 
     /// Saves the database to a new file while the server runs. Cancelling it ends the script, which then leaves no file.
-    @discardableResult
     func save(_ reason: Backup.Reason) async throws(Failure) -> Backup {
         let file = try await backupScript("save", installation.backupFolder.path, reason.name)
         guard let backup = Backup(file: URL(fileURLWithPath: file), calendar: .ofBackups) else {

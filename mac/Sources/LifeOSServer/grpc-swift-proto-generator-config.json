@@ -1,4 +1,4 @@
 {
-  "generate": { "clients": true, "servers": false, "messages": true },
+  "generate": { "clients": true, "servers": true, "messages": true },
   "generatedSource": { "accessLevel": "package" }
 }

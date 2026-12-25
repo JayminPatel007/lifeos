@@ -6,6 +6,7 @@ mod alignment;
 mod annual_review;
 mod args;
 mod aspiration;
+mod backup;
 mod date;
 mod day;
 mod dropped;
@@ -70,7 +71,7 @@ async fn answer(args: &[OsString], json: bool) -> Result<String, Error> {
         Request::Run(invocation) => {
             let under_way = (invocation.changes())
                 .then(|| UnderWay::begin(invocation.target, invocation.name.clone()));
-            let answer = run(*invocation, &SystemClock).await;
+            let answer = run(*invocation, json, &SystemClock).await;
             // The change itself goes on without the file.
             let kept = under_way.map(|begun| begun.and_then(|under_way| under_way.end(&answer)));
             let answer = answer?;
@@ -96,7 +97,7 @@ fn warn_of_no_undo(e: &io::Error, json: bool) {
     let _ = writeln!(io::stderr(), "{warning}");
 }
 
-async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error> {
+async fn run(invocation: Invocation, json: bool, clock: &impl Clock) -> Result<Answer, Error> {
     let Invocation {
         target, command, ..
     } = invocation;
@@ -133,6 +134,7 @@ async fn run(invocation: Invocation, clock: &impl Clock) -> Result<Answer, Error
         Command::Person(command) => command.run(&server).await?,
         Command::Interaction(command) => command.run(&server, today).await?,
         Command::Notable(command) => command.run(&server, today).await?,
+        Command::Backup(command) => command.run(target, json).await?,
     })
 }
 

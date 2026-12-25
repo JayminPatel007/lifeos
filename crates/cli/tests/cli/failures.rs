@@ -144,6 +144,9 @@ pub const COMMANDS: &[&[&str]] = &[
     &["notable", "mark", "action", ID],
     &["notable", "edit", ID, "--note", "It helped"],
     &["notable", "unmark", ID],
+    &["backup", "list"],
+    &["backup", "create"],
+    &["backup", "restore", "20261226-0912"],
 ];
 const ID: &str = "0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71";
 
@@ -475,6 +478,16 @@ fn a_wrong_argument_says_what_to_type() {
         (&["notable", "mark", "topic", ID], "neurobit"),
         (&["notable", "edit", ID], "--note"),
         (&["notable", "edit", ID, "--note", "a\nb"], "one line"),
+        (&["backup", "restore"], "--file"),
+        (&["backup", "restore", "Desktop/a.dump"], "--file"),
+        (&["backup", "restore", "--file", "no/such"], "no/such"),
+        (&["backup", "restore", "--file", "/tmp"], "is not a file"),
+        (
+            &["backup", "restore", "20261226", "--file", "a"],
+            "cannot be used",
+        ),
+        // Only the user can say yes, on the screen.
+        (&["backup", "restore", "20261226", "--yes"], "'--yes'"),
     ] {
         let run = lifeos(&[args, &["--server", "127.0.0.1:1"]].concat());
 
