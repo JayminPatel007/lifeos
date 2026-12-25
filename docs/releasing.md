@@ -77,7 +77,7 @@ A rehearsal makes no links and removes none. [`scripts/links.sh`](../scripts/lin
 
 `release.sh` takes GitHub's `main` into a checkout of its own in `~/Library/Caches/LifeOS`, so uncommitted work is neither released nor touched. It runs the tests, builds the app, pushes the tag `v1.2.0`, and installs it. If a test fails, nothing is tagged or installed. If LifeOS is open, it waits for you to quit it.
 
-Before it installs, it backs up the prod database to `~/Library/Application Support/LifeOS/backups`. If the new server is not healthy within a minute, the old app and the backup come back.
+Before it installs, it backs up the prod database to `~/Library/Application Support/LifeOS/backups`, with [`scripts/backup.sh`](../scripts/backup.sh). It reads each new backup in full before it keeps it, and only your user account can open the file. If the new server is not healthy within a minute, the old app and the backup come back.
 
 ## Go back
 
@@ -92,6 +92,12 @@ An old server refuses a database that a newer one has migrated, and the script t
 ```sh
 scripts/deploy.sh 1.1.0 ~/Library/Application\ Support/LifeOS/backups/20270104-090000-before-1.2.0.dump
 ```
+
+The backup is loaded beside your data and brought up to the version you install. Only then do the two change places, in one step. So a restore that fails or is killed never leaves you without data. The script refuses these files, says why, and starts the app you had, with its data:
+
+- a file that is damaged or cut short, or that is not a backup
+- a dump of a database that is not LifeOS
+- a backup from a newer LifeOS than the version you install
 
 Going back to a release without the command or the skill, such as 1.3.0, also removes their links. The next release that has them makes them again.
 

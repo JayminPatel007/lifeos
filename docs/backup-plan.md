@@ -2,7 +2,7 @@
 
 LifeOS backs itself up once a day, and whenever you choose **Back Up Now** in its menu bar icon. **Restore** in the same menu brings a backup back. Before it does, it backs up what you have now, so you can always change your mind. The `lifeos` command, Raycast, and the command palette can do both too.
 
-Nothing here is built yet. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
+PR 1 is built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
 
 ## What you have today
 
@@ -119,6 +119,8 @@ backup.sh save <folder> <reason>         # prints the path of the new backup
 backup.sh restore <file> <server binary> # the server has to be stopped
 ```
 
+It exits with 0 when it is done, 1 when it failed, and 2 when it was called wrongly, such as without one of the three settings. A restore that fails has changed nothing. The last line of a failure, on stderr, starts with `error: ` and says what to do, so the menu can show it.
+
 **The restore gets safer than it is now.** A throwaway Postgres container, with the servers of 1.0.0 and 1.6.0, showed this:
 
 | Question | Observed | So the plan |
@@ -131,7 +133,7 @@ backup.sh restore <file> <server binary> # the server has to be stopped
 | What if something is still connected? | The rename waits 5 seconds and fails | Ends the other connections first |
 | What if the restore is killed while it loads? | The live data is untouched, and the next run can remove what was left | Starts each run by dropping `lifeos_restored` and `lifeos_replaced` |
 | Can a backup run while the server does? | Yes | Does not stop the server for a backup |
-| Does `lifeos undo` do harm after a restore? | No. It refused, because the Action had changed since | Leaves the undo files alone. Only `action complete` was tried |
+| Does `lifeos undo` do harm after a restore? | No. See PR 1 for a dropped Goal and a removed DuoCycle | Leaves the undo files alone |
 
 **How long it takes.** Measured in that container on this Mac:
 
@@ -200,9 +202,9 @@ No test touches prod. They use a compose project of their own, or LifeOS Rehears
 
 **Build**
 
-- [ ] First commit: move `pg_dump` and `restore()` out of `deploy.sh` into `backup.sh`, with no change in what they do.
-- [ ] `save` writes to `<name>.part`, readable only by you. It reads the file back in full with `pg_restore -f /dev/null`, renames it, and prints its path. It never overwrites a file.
-- [ ] `restore` does this in order, and stops at the first failure:
+- [x] First commit: move `pg_dump` and `restore()` out of `deploy.sh` into `backup.sh`, with no change in what they do.
+- [x] `save` writes to `<name>.part`, readable only by you. It reads the file back in full with `pg_restore -f /dev/null`, renames it, and prints its path. It never overwrites a file.
+- [x] `restore` does this in order, and stops at the first failure:
   1. Drop `lifeos_restored` and `lifeos_replaced`, if they are there.
   2. Load the file into `lifeos_restored`.
   3. Refuse it without a `_sqlx_migrations` table.
@@ -210,22 +212,38 @@ No test touches prod. They use a compose project of their own, or LifeOS Rehears
   5. End the other connections to both databases.
   6. Rename both in one transaction.
   7. Drop `lifeos_replaced`.
-- [ ] Each failure ends with one line that starts with `error: ` and says what to do.
-- [ ] `deploy.sh` passes the server of the release that it installs. When it puts the old app back, it passes the old server.
+- [x] Each failure ends with one line that starts with `error: ` and says what to do.
+- [x] `deploy.sh` passes the server of the release that it installs. When it puts the old app back, it passes the old server.
 
 **You see:** nothing new in LifeOS. `scripts/deploy.sh <version> <backup>` refuses a wrong file, where today it leaves you an empty LifeOS.
 
 **Verify**
 
-- [ ] Unit: `scripts/backup-test.sh` starts its own Postgres on a free port, with compose project `lifeos-backup-test-<pid>`, and removes it at the end. It passes with these cases.
-  - [ ] Fill it through `lifeos`, save, change things, restore. `pg_dump --data-only` before and after is the same.
-  - [ ] A file cut to 60%, a file cut to 99%, a text file, a dump of another database, and a backup from a newer LifeOS are each refused. The live data is the same as before each one.
-  - [ ] A backup from version 15 of the database restores and is at the newest version.
-  - [ ] Kill the restore after each step from 1 to 6. A database named `lifeos` is there each time, with all of the old data or all of the new. Then the same restore runs again and works.
-  - [ ] It works with another `psql` connected.
-  - [ ] Drop a Goal, restore, and run `lifeos undo`. Do the same with a removed DuoCycle. The restored data stays the same.
-- [ ] Live: `scripts/release.sh --rehearse`, add an Action, and rehearse again. The backup is there. `LIFEOS_INSTANCE=rehearsal scripts/deploy.sh <version> <backup>` brings back the state before. The same command with a dump of another database fails, and the Rehearsal app runs again with its data.
-- [ ] Perf: the time of `save` and `restore` with 100,000 Actions, five runs each, against the same steps from `deploy.sh` on `main`, measured first. It fails above 2 s for `save` or 3 s for `restore`.
+- [x] Unit: `scripts/backup-test.sh` starts its own Postgres on a free port, with compose project `lifeos-backup-test-<pid>`, and removes it at the end. It passes with these cases.
+  - [x] Fill it through `lifeos`, save, change things, restore. `pg_dump --data-only` before and after is the same.
+  - [x] A file cut to 60%, a file cut to 99%, a text file, a dump of another database, and a backup from a newer LifeOS are each refused. The live data is the same as before each one.
+  - [x] A backup from version 15 of the database restores and is at the newest version.
+  - [x] Kill the restore after each step from 1 to 6. A database named `lifeos` is there each time, with all of the old data or all of the new. Then the same restore runs again and works.
+  - [x] It works with another `psql` connected.
+  - [x] Drop a Goal, restore, and run `lifeos undo`. Do the same with a removed DuoCycle. The restored data stays the same.
+- [x] Live: `scripts/release.sh --rehearse`, add an Action, and rehearse again. The backup is there. `LIFEOS_INSTANCE=rehearsal scripts/deploy.sh <version> <backup>` brings back the state before. The same command with a dump of another database fails, and the Rehearsal app runs again with its data.
+- [x] Perf: the time of `save` and `restore` with 100,000 Actions, five runs each, against the same steps from `deploy.sh` on `main`, measured first. It fails above 2 s for `save` or 3 s for `restore`.
+
+**What turned out differently**
+
+- After a restore, `lifeos undo` of a dropped Goal refuses. For a removed DuoCycle it says "Took back `lifeos duo-cycle remove`", but the DuoCycle is there already and the server leaves it as the backup has it. If you made that DuoCycle after the backup, undo adds it to the restored data.
+- A restore that is refused also drops `lifeos_restored`, so the contents of a wrong file do not stay in the database.
+- If only the last step fails, the restore has worked. It then prints a warning and exits with 0. The next restore drops `lifeos_replaced`.
+- When an install fails, `deploy.sh` says "is not installed" and no longer "did not start", because the reason can be the file.
+
+**Measured** on 2026-12-26 with 100,000 Actions, a backup of 5.5 MB. These are medians of five runs on each side, in turns:
+
+| Step | `main` | `backup.sh` | Slowest run | Limit |
+| --- | ---: | ---: | ---: | ---: |
+| `save` | 0.51 s | 0.71 s | 0.71 s | 2 s |
+| `restore` | 0.97 s | 1.08 s | 1.52 s | 3 s |
+
+`save` is slower because it reads the backup back, which takes 0.17 s. `restore` runs three more short commands in the container and `migrate`.
 
 ## PR 2. Backups every day, and Back Up Now
 
@@ -422,7 +440,7 @@ No test touches prod. They use a compose project of their own, or LifeOS Rehears
 - That the Swift and the Rust gRPC libraries talk over a socket file in a path with a space. PR 5 finds out first.
 - Whether Raycast lets `lifeos` wait for minutes. PR 7 checks it.
 - How long a restore takes from click to open app. PR 3 measures it.
-- That `lifeos undo` is harmless after a restore for what it covers besides `action complete`. PR 1 tries a dropped Goal and a removed DuoCycle.
+- That `lifeos undo` is harmless after a restore for what it covers besides `action complete`, a dropped Goal, and a removed DuoCycle. Only those three were tried.
 
 ## Until then
 

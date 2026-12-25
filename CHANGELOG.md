@@ -12,6 +12,11 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - **Zen mode** hides the navigation bar and the time strip, and in **Day** also the Goal cards, the curves, and the footer, so that only the list of the day is left. Turn it on with “zen” in the command palette, or with **Zen Mode** in the View menu. Escape leaves it. What you typed in the footer is saved first, and the app always starts without it.
 - **Shortcut hints**: after you do something with the mouse that has a shortcut, a line at the top says so, such as “Next time: ⌘4 opens Knowledge”. The same one shows at most once in ten minutes. It is the first **extension**, a part of the app that you can switch off, with **Extensions…** in the app menu or the command palette.
 
+### Changed
+
+- Going back to a backup with `scripts/deploy.sh <version> <backup>` refuses a file that is not a backup of LifeOS, and one from a newer LifeOS. Before, a dump of another database gave you an empty LifeOS. The old and the new data now change places in one step, so a restore that is stopped halfway leaves one of the two, complete.
+- Each new backup is read in full before it is kept, and only your user account can open the file.
+
 ## [1.6.0] - 2026-12-25
 
 ### Added
