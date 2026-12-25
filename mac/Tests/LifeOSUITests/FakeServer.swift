@@ -35,7 +35,7 @@ actor FakeServer {
     private var doneLongAgo: [Action] = []
     func set(doneLongAgo: [Action]) { self.doneLongAgo = doneLongAgo }
 
-    /// While it is away, it renames and records nothing.
+    /// While it is away, it answers no ping, and renames and records nothing.
     var isAway = false
     func set(isAway: Bool) { self.isAway = isAway }
 
@@ -70,7 +70,7 @@ actor FakeServer {
 }
 
 extension FakeServer: ScreenReader {
-    func ping() async throws(ServerRefusal) {}
+    func ping() async throws(ServerRefusal) { if isAway { throw ServerRefusal(.unreachable, "The fake server is away") } }
     func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
         await arrive(.life)
         return LifeData(

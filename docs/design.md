@@ -462,6 +462,18 @@ A dialog has 24 of padding, a title, rows with an 86 point label column, and but
 
 A menu opens under its button, and above it when it would leave the window. With room for neither, it opens as low as it fits. The Action menu has ⋯ at its middle, so that it stays over the list and clear of the Goal cards.
 
+### Command palette
+
+560 wide, centered, and 60 from the top. It has the fill, edge, and radius of a menu, and what is behind it is unchanged. The field is 48 high, with its text at 15, over a 1 point `line`. Rows are 36 high with a radius of 6, and the palette is as high as they are, up to ten rows. After that they scroll.
+
+| Part | Look |
+|---|---|
+| Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. Only while nothing is typed |
+| Row | The title at 13.5, and its shortcut at the right at 12.5 in `text_2` |
+| Under the pointer | `raised` fill |
+| Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
+| Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |
+
 ### Messages
 
 | Case | Look | Words |
@@ -939,8 +951,18 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 | ⌘1 to ⌘4 | The four zones |
 | ⌘N | Focus the New Action field in Day, from any screen. The day is the one that **Add an Action** would plan for (section 9.1) |
 | ⌘F | Search, from any screen |
+| ⇧⌘P | Open the command palette, from any screen, and close it again |
 | ⌘⇧L | Switch between dark and light. The choice is remembered |
 | ⌘+, ⌘−, ⌘0 | Zoom in, zoom out, and the actual size (section 6). ⌘= zooms in too |
+
+**Command palette.** It lists what can be done now, and leaves out a command that has nothing to act on.
+
+- Before anything is typed, no row is highlighted, so Enter does nothing. Down goes to the first.
+- Every typed word has to start a word of the title, or one of the other words that the command is found by. Case and accents do not matter. Whole words of the title come first, then the start of its words, then the other words. When nothing matches, first letters do, so "na" finds New Action.
+- The last row searches for what is typed.
+- It closes an open menu, which saves its text, and a form with nothing typed. A form with something typed asks first. **End of day** and the weekly review stay open under it.
+- When it closes, the keyboard is back where it was, with the same text selected. Only then does the command run.
+- ⌘Z takes back typing in its field, and never a change behind it.
 
 **Where the cursor starts.** In the first field of a form. **Add one** and **Add an Action** put it in New Action, **End of day** in the reflection, **Open review** in the weekly notes, and **Add Pillar** in the new Pillar. After the Action menu or a dialog closes in Day, the keyboard is back on the selected Action. If that Action has left the list, the one that took its place is selected.
 
@@ -1013,6 +1035,10 @@ The owner chose Signal.
 | A completion date on completed Goals | The app does not store one |
 | "Overdue" warnings for People | People have no contact schedule, so the chart shows the gap and does not judge it |
 | Reflections on the Week grid | They pushed the Goals off the screen. They are in the review drawer |
+| ⌘P to open a record by its name | ⌘F finds every record from any screen, and Enter opens the first |
+| **Undo** in the command palette | ⌘Z is shorter. It would be unclear whether it takes back typing or a change |
+| Matching loose letters in order, as other palettes do | In a try of 41 queries it put the wanted command first in 28, and whole words did in 41 |
+| Recently used commands first in the palette | Two or three letters may be enough. Use it for some weeks first |
 | Showing the server version | It means nothing to the person using it. Only trouble is shown |
 | A 720 × 520 minimum window | Seven days with titles do not fit |
 

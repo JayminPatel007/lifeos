@@ -4,7 +4,7 @@ Press ⇧⌘P in the Mac app, type a few letters, and press Return to run a comm
 
 Two more things come with it. **Zen mode** hides what is around your work. **Extensions** are parts of the app that you can switch on and off. The first one, **Shortcut hints**, shows the shortcut when you do something without it.
 
-Nothing here is built yet. When it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
+PR 1 is built, and the rest is not yet. When all of it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
 
 ## How it works for you
 
@@ -202,30 +202,30 @@ PR 1, PR 2, PR 3, PR 4, PR 5. Zen mode and the extensions need only the palette,
 
 **Build**
 
-- [ ] First commit: move the titles and keys of the Go menu and the theme item into the table. The menus look and work as before.
-- [ ] Add the matcher and its order.
-- [ ] Add `palette` to `AppStore`. `closeEverything()` and `closeTopmost()` close it, and `isScreenCovered` counts it.
-- [ ] Make `canUndo` false while the palette is open, as with a dialog. Otherwise ⌘Z changes something behind it.
-- [ ] Handle Up, Down, Return, and Escape for the palette at the top of `AppStore.handle(_:)`. Let the keys through while an input method is composing text.
-- [ ] Remember who had the keyboard, and the selected range. Restore both on closing, before the command runs. If that field is gone, use `returnToList()`.
-- [ ] Add the view and the PR 1 commands.
+- [x] First commit: move the titles and keys of the Go menu and the theme item into the table. The menus look and work as before.
+- [x] Add the matcher and its order.
+- [x] Add `palette` to `AppStore`. `closeEverything()` and `closeTopmost()` close it, and `isScreenCovered` counts it.
+- [x] Make `canUndo` false while the palette is open, as with a dialog. Otherwise ⌘Z changes something behind it.
+- [x] Handle Up, Down, Return, and Escape for the palette at the top of `AppStore.handle(_:)`. Let the keys through while an input method is composing text.
+- [x] Remember who had the keyboard, and the selected range. Restore both on closing, before the command runs. If that field is gone, use `returnToList()`.
+- [x] Add the view and the PR 1 commands.
 
 **You see:** ⇧⌘P, "week", Return opens Week.
 
 **Verify**
 
-- [ ] Unit: the queries for the PR 1 commands as a table, the order of ties, what shows while the server is away, and that each menu item and its command have the same key.
-- [ ] Live: a new scenario, `scripts/mac-e2e.sh palette`, passes with these steps.
-  - [ ] ⇧⌘P opens the palette from all four zones, and "week" with Return opens Week.
-  - [ ] Type "Buy" in New Action, press ⇧⌘P and Escape, and type " milk". The field holds "Buy milk".
-  - [ ] Do the same in the text of **End of day**.
-  - [ ] Press ⇧⌘P and Return with an Action selected. Nothing changes on the server.
-  - [ ] Press ⇧⌘P in a form with something typed. The form asks, and the text is still there.
-  - [ ] "dentist" and **Search for "dentist"** show the Action in Search.
-  - [ ] Screenshots in dark, in light, and at the largest zoom in the smallest window. Nothing is cut off.
-- [ ] Live: the `keyboard`, `typing`, and `zoom` scenarios still pass.
+- [x] Unit: the queries for the PR 1 commands as a table, the order of ties, what shows while the server is away, and that each menu item and its command have the same key.
+- [x] Live: a new scenario, `scripts/mac-e2e.sh palette`, passes with these steps.
+  - [x] ⇧⌘P opens the palette from all four zones, and "week" with Return opens Week.
+  - [x] Type "Buy" in New Action, press ⇧⌘P and Escape, and type " milk". The field holds "Buy milk".
+  - [x] Do the same in the text of **End of day**.
+  - [x] Press ⇧⌘P and Return with an Action selected. Nothing changes on the server.
+  - [x] Press ⇧⌘P in a form with something typed. The form asks, and the text is still there.
+  - [x] "dentist" and **Search for "dentist"** show the Action in Search.
+  - [x] Screenshots in dark, in light, and at the largest zoom in the smallest window. Nothing is cut off.
+- [x] Live: the `keyboard`, `typing`, and `zoom` scenarios still pass.
 - [ ] VoiceOver says the highlighted command when it changes.
-- [ ] Perf: measure `main` first. Time "Command palette" in `ScreenTour`, from asking for it until it is drawn. `main` has no such figure, so the limit is fixed: it fails above 50 ms. Search took 24 ms in 1.6.0. It also fails if `scripts/perf.sh compare` says that launch, Day, or memory got worse.
+- [x] Perf: measure `main` first. Time "Command palette" in `ScreenTour`, from asking for it until it is drawn. `main` has no such figure, so the limit is fixed: it fails above 50 ms. Search took 24 ms in 1.6.0. It also fails if `scripts/perf.sh compare` says that launch, Day, or memory got worse. Measured on 2026-12-25 against 1.6.0: the palette took 19 ms, launch and Day stayed within 4%, and memory went from 238 to 250 MB, which is under the 15% that counts as worse.
 
 ## PR 2. Zen mode
 

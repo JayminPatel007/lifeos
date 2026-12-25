@@ -69,7 +69,7 @@ public struct RootView: View {
             EndOfDayPanel(store: store, snapshot: snapshot)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .padding(.trailing, 24).padding(.bottom, 70).padding(.top, 8)
-                .covered(store.dialog != nil || !store.panels.isEmpty)
+                .covered(store.dialog != nil || !store.panels.isEmpty || store.palette != nil)
         }
         ZStack(alignment: .trailing) {
             if store.isReviewOpen, let week = store.reviewed {
@@ -78,13 +78,14 @@ public struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).padding(.top, 48).clipped()
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: store.isReviewOpen)
-        .covered(store.dialog != nil || !store.panels.isEmpty)
+        .covered(store.dialog != nil || !store.panels.isEmpty || store.palette != nil)
         ZStack {
             if let dialog = store.dialog { DialogLayer(store: store, dialog: dialog).id(store.dialogNumber) }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: store.dialog != nil)
         .covered(!store.panels.isEmpty)
         PanelLayer(store: store)
+        if store.palette != nil { CommandPalette(store: store) }
     }
 }
 
