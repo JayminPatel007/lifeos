@@ -432,6 +432,7 @@ The seven days are Monday to Sunday, each a square of 14 with a radius of 3, 3 a
 |---|---|
 | Today, open | `chip` fill |
 | Success Action | Starts with a star |
+| Waiting | The hourglass before the title, after a star |
 | Planned, after today | `bg` fill, 1.5 point outline in the hue |
 | Overdue, in today's column | `bg` fill, 1.5 point `attention` outline and text. Two or more in a row share one chip, "3 overdue", which opens Day |
 | Done | A 14 point square in the hue, no text. Its title shows on hover |
@@ -602,7 +603,7 @@ Under the reflection, "7 still open" says what the day leaves, with **Move allâ€
 
 - The Goal's line runs at the height of the first chip. It is solid up to the last day with an Action and dotted after.
 - Past days show done and not-done squares. Today and later days show chips.
-- An Action that waits is a chip on its Do Date like any other, but it is neither overdue nor not done after it.
+- An Action that waits is a chip on its Do Date with the hourglass before its title, so that there is time to ask again. Its hover text and its name for VoiceOver say "waiting on Priya Nair since 20 Jan", or "waiting since 20 Jan" when it is about no one. After its Do Date it is neither overdue nor not done.
 - Overdue Actions sit first in today's column. Today's finished ones are squares below the chips.
 - Upkeep shows at most 3 chips, then "2 more", which opens Day.
 - The status reads "7 done", "2 planned" when nothing is done yet, or "1 done, nothing planned" or "Nothing planned" in `attention`. A row with only overdue Actions has none, and neither has a past week with nothing done.

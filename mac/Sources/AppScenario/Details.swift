@@ -85,6 +85,18 @@ extension Scenario {
         try app.gone("Waiting, 1")
         try await stored("that it waits no more") { try await action(reply)?.waitingSince == nil }
 
+        print("what waits, in Week")
+        let build = "Send the beta invites", anika = try await action(reply)!.person
+        for title in [call, build] { try await repository.wait(action(title)!.id, since: today.adding(-8)) }
+        try await repository.setPerson(anika, of: action(build)!.id)
+        try app.press("Week")
+        try app.see("\(call), waiting since 20 Jan, planned for Thursday, 28 January")
+        try app.see("\(build), waiting on Anika Rao since 20 Jan, planned for Friday, 29 January")
+        try app.see("Dentist at 16:30, planned for Thursday, 28 January")
+        try shoot(app, "details-waiting-week")
+        try await repository.wait(action(call)!.id, since: nil)
+        try app.press("Day")
+
         print("a deadline")
         let passport = "Check passport expiry", due = "Deadline of \(passport)"
         try app.press("\(passport), Reminder")

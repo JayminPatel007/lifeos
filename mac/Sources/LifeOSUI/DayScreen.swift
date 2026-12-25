@@ -500,7 +500,7 @@ private struct ActionRow: View {
             Text(since).type(12.5).fixedSize()
         }
         .foregroundStyle(theme.text2)
-        .help("Waiting \(snapshot.life.person(of: action).map { "on \($0.name) " } ?? "")\(since)")
+        .help("Waiting \(snapshot.life.wait(of: action) ?? since)")
         .accessibilityHidden(true)
     }
 

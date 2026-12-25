@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **Week** marks an Action that waits for someone with the hourglass, today and on coming days, so that you can ask again in time. Point at it to read on whom and since when, such as “waiting on Priya Nair since 20 Jan”. VoiceOver says it too. ([#269])
 - When the title of a new Action ends with how often, such as “Pay rent every 1st” or “Water the plants every Sunday”, New Action offers **Make it a Routine**. That opens **New Routine** with the title and the days filled in. Return still adds one Action. [How LifeOS reads a date or a time](docs/dates.md#something-that-repeats) says which days it knows. ([#256])
 - New Action reads “by” and a day at the end of the title as the deadline, such as “File the tax return by 31 Jan”. The field shows it before you press Return, and a click on it keeps the words. A day to do it can be before that, as in “Call Sam Friday by 31 Jan”. [How LifeOS reads a date or a time](docs/dates.md#a-deadline) has the rule. ([#260])
 - **Move to** and every other field for a coming date read “in 3 weeks”, “in 10 days”, and “in a week”, and so does `lifeos`, as in `--to 'in 3 weeks'`. In the title of a new Action the words stay, because “Finish the course in 3 weeks” may say how long it takes. ([#261])
@@ -417,3 +418,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#259]: https://github.com/JayminPatel007/lifeos/issues/259
 [#260]: https://github.com/JayminPatel007/lifeos/issues/260
 [#261]: https://github.com/JayminPatel007/lifeos/issues/261
+[#269]: https://github.com/JayminPatel007/lifeos/issues/269

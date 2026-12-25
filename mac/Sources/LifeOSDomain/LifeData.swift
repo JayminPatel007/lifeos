@@ -383,6 +383,12 @@ public struct LifeData: Equatable, Sendable {
     public func neuroBit(of action: Action) -> NeuroBitSummary? { neuroBits.first { $0.id == action.neuroBit } }
     /// Whom `action` is about.
     public func person(of action: Action) -> Person? { people.first { $0.id == action.person } }
+    /// What follows "waiting": "on Priya Nair since 20 Jan", or "since 20 Jan" when it is about no one. `nil` for one that does not wait.
+    public func wait(of action: Action) -> String? {
+        action.waitingSince.map { since in
+            "\(person(of: action).map { "on \($0.name) " } ?? "")since \(since.short(today: today))"
+        }
+    }
 
     // MARK: What is missing
 
