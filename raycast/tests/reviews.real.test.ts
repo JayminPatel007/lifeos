@@ -142,6 +142,7 @@ test("a weekly review is checked off, written, completed, and reopened", async (
   const { review, rollup } = valueOf(await lifeos.weeklyReview("2027-01-13"));
   assert.deepEqual(rollup.unserved_aspirations, [{ id: aspiration, title: "Health" }]);
   assert.deepEqual(rollup.projects_without_action, [{ id: project.id, title: "Pick a race" }]);
+  assert.equal(rollup.asks_for_fixes, true);
   assert.equal(review.week, TODAY);
   assert.equal(rollup.days.length, 7);
   assert.equal(rollup.days[0]?.reflection, LONG_TEXT);

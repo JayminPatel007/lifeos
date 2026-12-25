@@ -47,6 +47,7 @@ const reviewedDay = z.object({
 
 const rollup = z.object({
   days: z.array(reviewedDay),
+  asks_for_fixes: z.boolean().default(true),
   aspirations_without_goal: z.number(),
   unserved_aspirations: z.array(titled),
   stalled_projects: z.number(),

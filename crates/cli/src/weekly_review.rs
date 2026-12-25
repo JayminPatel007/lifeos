@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::NaiveDate;
 use clap::{Subcommand, ValueEnum};
-use domain::WeekStart;
+use domain::{WeekStart, WeeklyReview};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 
@@ -116,10 +116,18 @@ impl WeeklyReviewCommand {
                 let (review, rollup) = read(server, monday(week)).await?;
                 let rollup = rollup.ok_or_else(|| Error::unreadable("a week without its days"))?;
                 let names = tracker_names(server).await?;
+                let asks_for_fixes = WeeklyReview::restore(
+                    WeekStart::of(week.date(today)),
+                    BTreeSet::new(),
+                    &review.notes,
+                    review.completed,
+                    review.version,
+                )
+                .asks_for_fixes(today);
                 return Ok(WeeklyReviewView {
                     saved: false,
                     weekly_review: ReviewView::new(review)?,
-                    rollup: Some(RollupView::new(rollup, &names)?),
+                    rollup: Some(RollupView::new(rollup, asks_for_fixes, &names)?),
                 }
                 .into());
             }
@@ -260,6 +268,8 @@ struct StepView {
 struct RollupView {
     /// Monday to Sunday.
     days: Vec<DayView>,
+    /// Whether the two counts, which are of now, belong to this review.
+    asks_for_fixes: bool,
     aspirations_without_goal: u32,
     /// Those that `aspirations_without_goal` counts.
     unserved_aspirations: Vec<Titled>,
@@ -318,8 +328,13 @@ impl ReviewView {
 }
 
 impl RollupView {
-    fn new(rollup: pb::WeekRollup, names: &HashMap<String, String>) -> Result<Self, Error> {
+    fn new(
+        rollup: pb::WeekRollup,
+        asks_for_fixes: bool,
+        names: &HashMap<String, String>,
+    ) -> Result<Self, Error> {
         Ok(RollupView {
+            asks_for_fixes,
             days: (rollup.days.into_iter())
                 .map(|day| DayView::new(day, names))
                 .collect::<Result<_, _>>()?,
@@ -412,7 +427,7 @@ impl View for WeeklyReviewView {
 impl RollupView {
     fn text(&self) -> String {
         let mut text = "\n".to_owned();
-        for (heading, count, items) in [
+        let missing = [
             (
                 "Life Aspirations with no active Goal",
                 self.aspirations_without_goal,
@@ -423,7 +438,8 @@ impl RollupView {
                 self.stalled_projects,
                 &self.projects_without_action,
             ),
-        ] {
+        ];
+        for (heading, count, items) in missing.into_iter().filter(|_| self.asks_for_fixes) {
             text += &format!("{heading}: {count}\n");
             for Titled { id, title } in items {
                 text += &format!("  {id}  {}\n", OneLine(title));

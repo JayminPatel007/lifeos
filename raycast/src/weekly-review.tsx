@@ -167,45 +167,49 @@ export default function WeeklyReview() {
             }
           />
         </List.Section>
-        <List.Section title="Life Aspirations with No Active Goal">
-          {rollup.unserved_aspirations.map(({ id, title }) => (
-            <List.Item
-              key={id}
-              icon={Icon.Compass}
-              title={title}
-              actions={
-                <ActionPanel>
-                  <Action.Push
-                    title="Create Goal"
-                    icon={Icon.Plus}
-                    target={<GoalForm aspirationId={id} reload={revalidate} />}
-                  />
-                  {actions}
-                </ActionPanel>
-              }
-            />
-          ))}
-        </List.Section>
-        <List.Section title="Projects with No Next Action">
-          {rollup.projects_without_action.map((project) => (
-            <List.Item
-              key={project.id}
-              icon={Icon.Folder}
-              title={project.title}
-              actions={
-                <ActionPanel>
-                  <Action.Push
-                    title="Add Action"
-                    icon={Icon.Plus}
-                    target={<AddActionForm project={project} />}
-                    onPop={revalidate}
-                  />
-                  {actions}
-                </ActionPanel>
-              }
-            />
-          ))}
-        </List.Section>
+        {rollup.asks_for_fixes && (
+          <>
+            <List.Section title="Life Aspirations with No Active Goal">
+              {rollup.unserved_aspirations.map(({ id, title }) => (
+                <List.Item
+                  key={id}
+                  icon={Icon.Compass}
+                  title={title}
+                  actions={
+                    <ActionPanel>
+                      <Action.Push
+                        title="Create Goal"
+                        icon={Icon.Plus}
+                        target={<GoalForm aspirationId={id} reload={revalidate} />}
+                      />
+                      {actions}
+                    </ActionPanel>
+                  }
+                />
+              ))}
+            </List.Section>
+            <List.Section title="Projects with No Next Action">
+              {rollup.projects_without_action.map((project) => (
+                <List.Item
+                  key={project.id}
+                  icon={Icon.Folder}
+                  title={project.title}
+                  actions={
+                    <ActionPanel>
+                      <Action.Push
+                        title="Add Action"
+                        icon={Icon.Plus}
+                        target={<AddActionForm project={project} />}
+                        onPop={revalidate}
+                      />
+                      {actions}
+                    </ActionPanel>
+                  }
+                />
+              ))}
+            </List.Section>
+          </>
+        )}
         <List.Section title="Days">
           {rollup.days.map((day) => (
             <List.Item

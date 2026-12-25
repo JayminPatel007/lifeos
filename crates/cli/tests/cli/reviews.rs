@@ -209,6 +209,17 @@ async fn a_weekly_review_shows_what_happened_in_the_week() {
     ] {
         assert!(text.lines().any(|shown| shown == line), "{line:?}\n{text}");
     }
+
+    // What is missing now says nothing about a week that is over.
+    assert_eq!(rollup["asks_for_fixes"], true);
+    life.json(&[WEEKLY, "complete", "--week", YESTERDAY]);
+    for (week, asks) in [(YESTERDAY, false), ("2027-01-03", false), (TODAY, true)] {
+        let shown = life.json(&[WEEKLY, "show", "--week", week]);
+        assert_eq!(shown["rollup"]["asks_for_fixes"], asks, "{week}");
+        let text = life.run(&[WEEKLY, "show", "--week", week]).stdout;
+        assert_eq!(text.contains("with no active Goal: 1"), asks, "{text}");
+        assert_eq!(text.contains("with no next Action: 1"), asks, "{text}");
+    }
 }
 
 #[tokio::test]

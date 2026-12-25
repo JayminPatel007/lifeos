@@ -342,6 +342,21 @@ fn project(of: &Goal, status: ProjectStatus) -> Project {
 }
 
 #[test]
+fn a_review_asks_for_fixes_until_its_week_is_over_or_the_next_one_while_it_is_open() {
+    let mut review = WeeklyReview::empty(week());
+    let days = [10, 17, 18, 24, 25].map(date);
+    assert_eq!(
+        days.map(|today| review.asks_for_fixes(today)),
+        [true, true, true, true, false]
+    );
+    review.complete();
+    assert_eq!(
+        days.map(|today| review.asks_for_fixes(today)),
+        [true, true, false, false, false]
+    );
+}
+
+#[test]
 fn names_active_aspirations_with_no_active_goal_and_active_projects_with_no_open_action() {
     let lonely = aspiration(Activity::Active);
     let only_done_goal = aspiration(Activity::Active);

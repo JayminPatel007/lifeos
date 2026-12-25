@@ -560,7 +560,7 @@ private struct World {
     #expect(warnings(before) == ["Nothing planned", nil] && warnings(after) == [nil])
     let day = DayPlan(DaySnapshot(life: after, day: today, entry: DailyEntry(date: today)))
     #expect(day.withoutGoal.isEmpty && day.cards.isEmpty && day.counted == [kept])
-    for step in ReviewStep.allCases { #expect(step.finding(in: after, week: today.monday)?.count ?? 0 == 0) }
+    for step in ReviewStep.allCases { #expect(step.finding(in: after, for: WeeklyReview(week: today.monday))?.count ?? 0 == 0) }
 }
 
 @Test func aDroppedRoutineAsksForNothingAndDoesNotCome() {
@@ -587,11 +587,11 @@ private struct World {
     #expect(life.gaps(.aspiration(w.home.id)).map(\.title) == ["Home"])
     #expect(life.gaps(.standingStill).map(\.title) == ["Plan"])
     #expect(life.gaps(.aspirationsWithoutGoal).map(\.title) == ["Home"])
-    #expect(ReviewStep.stalledProjects.finding(in: life, week: thursday.monday)?.text == "1 Project with no next Action")
-    #expect(ReviewStep.aspirationsWithoutGoal.finding(in: life, week: thursday.monday)?.place == .gaps(.aspirationsWithoutGoal))
-    #expect(ReviewStep.pillars.finding(in: life, week: thursday.monday) == nil)
+    #expect(ReviewStep.stalledProjects.finding(in: life, for: WeeklyReview(week: thursday.monday))?.text == "1 Project with no next Action")
+    #expect(ReviewStep.aspirationsWithoutGoal.finding(in: life, for: WeeklyReview(week: thursday.monday))?.place == .gaps(.aspirationsWithoutGoal))
+    #expect(ReviewStep.pillars.finding(in: life, for: WeeklyReview(week: thursday.monday)) == nil)
     let planned = w.life([action("next", on: thursday, .project(w.project.id))])
-    #expect(ReviewStep.stalledProjects.finding(in: planned, week: thursday.monday) == nil)
+    #expect(ReviewStep.stalledProjects.finding(in: planned, for: WeeklyReview(week: thursday.monday)) == nil)
 }
 
 @Test func aRoutineWithoutDaysThatIsNotDoneForFourWeeksNeedsAttention() {
@@ -700,9 +700,15 @@ private struct World {
     }
     let runs = Routine(id: RecordID(), goal: w.sleep.id, title: "Bed", status: .active, days: .weekly(Weekdays(iso: [1])), createdOn: old)
     let life = w.life(routines: routines + [runs])
-    let finding = ReviewStep.stalledProjects.finding(in: life, week: thursday.monday)
+    let finding = ReviewStep.stalledProjects.finding(in: life, for: WeeklyReview(week: thursday.monday))
     #expect(finding?.text == "1 Project with no next Action, 2 Routines that are not done")
     #expect(finding?.count == 3)
+    func isAsked(_ weeksAgo: Int, isComplete: Bool) -> Bool {
+        let review = WeeklyReview(week: thursday.monday.adding(-7 * weeksAgo), isComplete: isComplete)
+        return ReviewStep.stalledProjects.finding(in: life, for: review) != nil
+    }
+    #expect([0, 1, 2].map { isAsked($0, isComplete: false) } == [true, true, false], "a late review still plans")
+    #expect([0, 1].map { isAsked($0, isComplete: true) } == [true, false], "that week is as it was")
     #expect(life.gaps(.aspiration(w.health.id)).map(\.title) == ["Plan", "Run", "Money check", "Call home"], "after what has a target")
 }
 
@@ -901,7 +907,7 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
 
 @Test func planningNextWeekLeadsToWhatHasNothingPlannedThere() {
     let w = World(), this = thursday.monday, next = this.adding(7), link = Action.Link.project(w.project.id)
-    func finding(_ life: LifeData, _ week: Day) -> ReviewStep.Finding? { ReviewStep.planNextWeek.finding(in: life, week: week) }
+    func finding(_ life: LifeData, _ week: Day) -> ReviewStep.Finding? { ReviewStep.planNextWeek.finding(in: life, for: WeeklyReview(week: week)) }
     let bare = w.life([action("late", on: thursday.adding(-2), link), action("today", on: thursday, link)])
     #expect(finding(bare, this) == .init(place: .week(next), count: 2, text: "2 Goals with nothing planned"))
     let sleep = Routine(

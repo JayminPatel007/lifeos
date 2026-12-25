@@ -74,6 +74,14 @@ impl WeeklyReview {
         self.week
     }
 
+    /// Whether what is missing now belongs to this review. It does until the
+    /// week is over, and in the week after it while the review is open,
+    /// because that is when a late review plans.
+    pub fn asks_for_fixes(&self, today: NaiveDate) -> bool {
+        let next = self.week.plus_weeks(1);
+        today < next.monday() || !self.completed && today < next.plus_weeks(1).monday()
+    }
+
     /// In checklist order.
     pub fn done_steps(&self) -> &BTreeSet<ReviewStep> {
         &self.done_steps

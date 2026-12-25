@@ -119,6 +119,7 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
         "values": [{ "tracker": { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Sleep" }, "value": "7.5" }]
       }
     ],
+    "asks_for_fixes": true,
     "aspirations_without_goal": 1,
     "unserved_aspirations": [{ "id": "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", "title": "Learn Spanish" }],
     "stalled_projects": 0,
@@ -136,7 +137,7 @@ A step is `pillars`, `aspirations-without-goal`, `stalled-projects`, `duo-cycle-
 }
 ```
 
-- `unserved_aspirations` are the Life Aspirations with no active Goal, and `aspirations_without_goal` counts them. `projects_without_action` are the Active Projects with no open Action, and `stalled_projects` counts them. All are as of now, also for a past week.
+- `unserved_aspirations` are the Life Aspirations with no active Goal, and `aspirations_without_goal` counts them. `projects_without_action` are the Active Projects with no open Action, and `stalled_projects` counts them. All are as of now, also for a past week. With `asks_for_fixes` false they are not about that week, so leave them out. That is so once the week is over and its review complete, or one week later.
 - `average` and `value` are exact text. Do not round them. A Yes/No Tracker has `yes_days` in place of an `average`.
 
 ### Do a weekly review with the user

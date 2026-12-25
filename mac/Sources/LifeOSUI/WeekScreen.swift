@@ -395,7 +395,7 @@ private struct ReviewSteps: View {
 
     var body: some View {
         ForEach(ReviewStep.allCases, id: \.self) { step in
-            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life, week: week.monday)
+            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life, for: week.review)
             HStack(alignment: isWide ? .top : .center, spacing: isWide ? 10 : 8) {
                 Checkbox(name: step.title, isOn: isOn) { Task { await store.changeReview { $0.toggle(step) } } }
                     .disabled(week.review.isComplete || store.isUnreachable)

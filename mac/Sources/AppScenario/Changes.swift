@@ -155,13 +155,20 @@ extension Scenario {
         try await stored("the review as complete") { try await review().isComplete }
         try app.press("Reopen")
         try await stored("it as open") { try await !review().isComplete }
+        let missing = ["1 aspiration without an active Goal", "1 Project with no next Action"]
+        for count in missing { try app.see(count) }
         try app.press("Next week")
         try app.see("1–7 February")
         try shoot(app, "next-week")
         try app.press("Previous week")
         try app.press("Previous week")
         try app.see("18–24 January")
+        // Its review is complete, so what is missing now is not about it.
+        for count in missing { try app.gone(count) }
+        try app.press("Open review")
+        for count in missing { try app.gone(count) }
         try shoot(app, "last-week")
+        try app.press("Close weekly review")
 
         print("DuoCycle")
         try app.press("DuoCycle")

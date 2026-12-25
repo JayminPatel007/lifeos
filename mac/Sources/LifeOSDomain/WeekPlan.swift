@@ -35,8 +35,8 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
         /// "1 Project with no next Action"
         public let text: String
     }
-    /// What the review of the week from `monday` has under this step. `nil` when there is nothing to lead to.
-    public func finding(in life: LifeData, week monday: Day) -> Finding? {
+    /// What `review` has under this step. `nil` when there is nothing to lead to.
+    public func finding(in life: LifeData, for review: WeeklyReview) -> Finding? {
         let scope: Gap.Scope, text: String
         func counted(_ count: Int, _ one: String, _ many: String) -> String? { count == 0 ? nil : "\(count) \(count == 1 ? one : many)" }
         switch self {
@@ -51,7 +51,7 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
                 counted(life.gaps(scope).count - projects, "Routine that is not done", "Routines that are not done"),
             ].compactMap { $0 }.joined(separator: ", ")
         case .planNextWeek:
-            let next = monday.adding(7)
+            let next = review.week.adding(7)
             guard next.adding(6) >= life.today else { return nil }
             let count = life.unplannedGoals(in: next).count
             return Finding(
@@ -61,7 +61,7 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
         case .pillars, .priorities: return nil
         }
         let count = life.gaps(scope).count
-        return count == 0 ? nil : Finding(place: .gaps(scope), count: count, text: text)
+        return count == 0 || !review.asksForFixes(today: life.today) ? nil : Finding(place: .gaps(scope), count: count, text: text)
     }
 }
 
@@ -79,6 +79,12 @@ public struct WeeklyReview: Equatable, Sendable {
     /// The week whose review goes with the week from `monday`. A week that has not
     /// begun has nothing to look back on, and planning it is a step of this week's review.
     public static func week(with monday: Day, today: Day) -> Day { min(monday, today.monday) }
+
+    /// Whether what is missing now belongs to this review. It does until the week is over, and in
+    /// the week after it while the review is open, because that is when a late review plans.
+    public func asksForFixes(today: Day) -> Bool {
+        today < week.adding(7) || !isComplete && today < week.adding(14)
+    }
 
     /// A complete review is read-only until it is reopened.
     public mutating func toggle(_ step: ReviewStep) {
