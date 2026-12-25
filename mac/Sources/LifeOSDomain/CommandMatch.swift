@@ -1,0 +1,46 @@
+import Foundation
+
+/// How well a command fits what is typed in the palette. The best comes first.
+public enum CommandMatch: Int, Comparable, Sendable {
+    /// Every typed word is a whole word of the title.
+    case wholeWords
+    /// Every typed word starts a word of the title.
+    case title
+    /// Some typed word only starts one of the other words that the command is found by.
+    case otherWords
+
+    public static func < (a: CommandMatch, b: CommandMatch) -> Bool { a.rawValue < b.rawValue }
+
+    /// `nil` when a typed word starts none of the words. Case and accents do not matter.
+    public init?(_ typed: String, title: String, alsoFoundBy: [String]) {
+        let typed = Self.words(of: typed), title = Self.words(of: title), other = alsoFoundBy.flatMap(Self.words)
+        guard !typed.isEmpty else { return nil }
+        func each(_ isFound: (String) -> Bool) -> Bool { typed.allSatisfy(isFound) }
+        if each(title.contains) {
+            self = .wholeWords
+        } else if each({ word in title.contains { $0.hasPrefix(word) } }) {
+            self = .title
+        } else if each({ word in (title + other).contains { $0.hasPrefix(word) } }) {
+            self = .otherWords
+        } else {
+            return nil
+        }
+    }
+
+    /// The items that `typed` finds, best first, and as equals in the order they came in.
+    /// Only when no words match, it is taken for the first letters of a title, so that "na" finds New Action.
+    public static func find<Item>(_ typed: String, in items: [Item], title: (Item) -> String, alsoFoundBy: (Item) -> [String]) -> [Item] {
+        let matches = items.enumerated().compactMap { index, item in
+            CommandMatch(typed, title: title(item), alsoFoundBy: alsoFoundBy(item)).map { (match: $0, index: index, item: item) }
+        }
+        if !matches.isEmpty { return matches.sorted { ($0.match, $0.index) < ($1.match, $1.index) }.map(\.item) }
+        let letters = words(of: typed).joined()
+        guard !letters.isEmpty else { return [] }
+        return items.filter { String(words(of: title($0)).compactMap(\.first)).contains(letters) }
+    }
+
+    private static func words(of text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+}
