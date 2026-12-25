@@ -46,9 +46,41 @@ private func backups(_ names: String...) -> [Backup] { names.map { backup($0)! }
     @Test(arguments: [
         ("20261226-000500-daily.dump", "today, 00:05"), ("20261225-235900-manual.dump", "yesterday, 23:59"),
         ("20261218-091200-daily.dump", "Fri 18 Dec, 09:12"), ("20260902-141200-daily.dump", "Wed 2 Sep, 14:12"),
+        ("20251226-091200-daily.dump", "Fri 26 Dec 2025, 09:12"),
     ])
     func itsAgeIsInWords(name: String, words: String) throws {
         #expect(try #require(backup(name)).age(now: time("2026-12-26T10:00:00+01:00"), calendar: berlin) == words)
+    }
+
+    @Test(arguments: [
+        ("20261226-091200-daily.dump", "Sat 26 Dec, 09:12, daily"), ("20261225-235900-manual.dump", "Fri 25 Dec, 23:59, manual"),
+        ("20260902-141200-before-restore.dump", "Wed 2 Sep, 14:12, before a restore"),
+        ("20251226-000500-before-1.7.0.dump", "Fri 26 Dec 2025, 00:05, before 1.7.0"),
+    ])
+    func theListSaysWhenAndWhy(name: String, words: String) throws {
+        #expect(try #require(backup(name)).title(now: time("2026-12-26T10:00:00+01:00"), calendar: berlin) == words)
+    }
+
+    @Test func theNewestIsFirstAndOtherFilesAreLeftOut() {
+        let names = [
+            "20261224-091200-before-1.7.0.dump", ".DS_Store", "20261226-091200-manual.dump", "before-reset.dump",
+            "20261226-091159-daily.dump", "20261226-101500-before-restore.dump.part", "20251231-235959-before-restore.dump",
+        ]
+        let files = names.map { URL(fileURLWithPath: "/backups/\($0)") }
+        #expect(
+            Backup.all(among: files, calendar: berlin).map(\.file.lastPathComponent) == [
+                "20261226-091200-manual.dump", "20261226-091159-daily.dump", "20261224-091200-before-1.7.0.dump",
+                "20251231-235959-before-restore.dump",
+            ])
+    }
+
+    @Test func theMenuOffersTheTenNewest() {
+        let days = (1...12).map { "202612\($0 < 10 ? "0" : "")\($0)-091200-daily.dump" }
+        let files = days.shuffled().map { URL(fileURLWithPath: "/backups/\($0)") }
+        let offered = Backup.offered(from: Backup.all(among: files, calendar: berlin))
+        #expect(offered.map(\.file.lastPathComponent) == Array(days.reversed().prefix(10)))
+        #expect(Backup.offered(from: backups("20261226-091200-daily.dump")).count == 1)
+        #expect(Backup.offered(from: []).isEmpty)
     }
 }
 

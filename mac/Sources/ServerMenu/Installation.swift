@@ -37,7 +37,7 @@ struct Installation {
     /// The backups in the folder now, newest first.
     func backups() -> [Backup] {
         let files = (try? FileManager.default.contentsOfDirectory(at: backupFolder, includingPropertiesForKeys: nil)) ?? []
-        return files.compactMap { Backup(file: $0, calendar: .ofBackups) }.sorted { $0.madeAt > $1.madeAt }
+        return Backup.all(among: files, calendar: .ofBackups)
     }
 }
 
