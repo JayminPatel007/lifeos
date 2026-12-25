@@ -148,6 +148,8 @@ async fn a_day_and_a_time_are_taken_as_people_say_them() {
 
     for (to, day) in [
         ("+2d", "2027-01-13"),
+        ("in 3 weeks", "2027-02-01"),
+        ("in a day", "2027-01-12"),
         ("next monday", "2027-01-18"),
         ("Thu", "2027-01-14"),
     ] {

@@ -146,7 +146,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 - Use sentence case everywhere. No all caps, no italics.
 - A count follows its heading after an 8 point gap, in weight 400 and `text_3`: "Backlog 2".
 - Cut a long title with "…" and show the full title on hover. Never shrink text to fit.
-- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", "next Thursday", or `2027-05-01`, and show the date in words under the field as it is typed. [dates.md](dates.md) says how each is read. A day that its month does not have gets an error, "February has no 31st." The dates of interactions take `YYYY-MM-DD`.
+- Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", "next Thursday", "in 3 weeks", or `2027-05-01`, and show the date in words under the field as it is typed. [dates.md](dates.md) says how each is read. A day that its month does not have gets an error, "February has no 31st." The dates of interactions take `YYYY-MM-DD`.
 
 ## 4. Spacing, shape, and motion
 

@@ -192,7 +192,7 @@ fn a_wrong_argument_says_what_to_type() {
         (&["action", "add", " "], "Title is required"),
         (
             &["action", "add", "Buy milk", "--do", "soon"],
-            "'next monday', +2d, or a date such as 2027-01-31",
+            "'next monday', 'in 3 weeks', +2d, or a date such as 2027-01-31",
         ),
         (
             &["action", "add", "Buy milk", "--do", "yesterday"],
@@ -201,6 +201,14 @@ fn a_wrong_argument_says_what_to_type() {
         (
             &["action", "move", ID, "--to", "2027-02-31"],
             "February has no 31st",
+        ),
+        (
+            &["action", "move", ID, "--to", "in 2 months"],
+            "'in 3 weeks', +2d, or a date such as 2027-01-31",
+        ),
+        (
+            &["action", "complete", ID, "--on", "in 1 day"],
+            "use today, yesterday, or a date",
         ),
         (
             &["action", "complete", ID, "--on", "monday"],

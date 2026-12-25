@@ -68,7 +68,7 @@ pub struct NewProject {
     /// The Goal it moves forward, with an id from `lifeos goal list`
     #[arg(long, value_name = "ID")]
     goal: IdArg<GoalId>,
-    /// The day to finish it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The day to finish it by: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Day,
     /// A UUID for the new Project. A repeat with the same id and fields adds nothing
@@ -82,7 +82,7 @@ pub struct ProjectEdit {
     /// The new title, in quotes
     #[arg(long, value_parser = Title::parse)]
     title: Option<Title>,
-    /// The new day to finish it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The new day to finish it by: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Option<Day>,
 }

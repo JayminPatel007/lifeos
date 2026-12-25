@@ -52,6 +52,7 @@ impl Day {
             ["today"] => Some(Day::Today),
             ["tomorrow"] => Some(Day::Tomorrow),
             ["next", name] => weekday(name).map(Day::NextWeek),
+            ["in", count, unit] => days_ahead(count, unit).map(Day::InDays),
             [word] => weekday(word)
                 .map(Day::Coming)
                 .or_else(|| in_days(word).map(Day::InDays)),
@@ -65,6 +66,22 @@ fn in_days(word: &str) -> Option<u16> {
     let days = word.strip_prefix('+')?.strip_suffix('d')?;
     // `parse` takes a second plus.
     (!days.starts_with('+')).then(|| days.parse().ok())?
+}
+
+/// "10 days", "3 weeks", or "a week"
+fn days_ahead(count: &str, unit: &str) -> Option<u16> {
+    let unit = match unit {
+        "day" | "days" => 1,
+        "week" | "weeks" => 7,
+        _ => return None,
+    };
+    let is_number = count.len() <= 3 && count.bytes().all(|c| c.is_ascii_digit());
+    let count: u16 = match count {
+        "a" => 1,
+        _ if is_number => count.parse().ok()?,
+        _ => return None,
+    };
+    Some(count * unit)
 }
 
 /// "thu" to "thursday"
@@ -92,7 +109,7 @@ pub fn parse_day(raw: &str) -> Result<Day, String> {
 
 /// Reads a day to plan something for. A full date can still be a past one.
 pub fn parse_coming_day(raw: &str) -> Result<Day, String> {
-    let words = "today, tomorrow, a weekday such as monday or 'next monday', +2d";
+    let words = "today, tomorrow, a weekday such as monday or 'next monday', 'in 3 weeks', +2d";
     read(raw, |day| *day != Day::Yesterday, words)
 }
 
@@ -176,8 +193,10 @@ mod tests {
             let [today, written, read_as] = cells[..] else {
                 panic!("{row}");
             };
-            let day = parse_coming_day(written.trim_matches('`')).unwrap();
-            assert_eq!(day.date(date(&today[..10])), date(read_as), "{row}");
+            let day = parse_coming_day(written.trim_matches('`')).ok();
+            let day = day.map(|day| day.date(date(&today[..10])));
+            let expected = (read_as != "no date").then(|| date(read_as));
+            assert_eq!(day, expected, "{row}");
         }
     }
 
@@ -201,7 +220,7 @@ mod tests {
 
     #[test]
     fn a_day_takes_only_the_words_that_fit_it() {
-        let coming = ["tomorrow", "+2d", "monday", "next monday"];
+        let coming = ["tomorrow", "+2d", "in 3 weeks", "monday", "next monday"];
         for raw in ["today", "2027-01-11"] {
             assert!(parse_day(raw).is_ok(), "{raw}");
             assert!(parse_coming_day(raw).is_ok(), "{raw}");
@@ -213,7 +232,7 @@ mod tests {
         }
         assert!(parse_coming_day("yesterday").is_err());
         assert!(parse_past_day("yesterday").is_ok());
-        for (raw, is_read) in coming.into_iter().zip([true, true, false, false]) {
+        for (raw, is_read) in coming.into_iter().zip([true, true, true, false, false]) {
             assert_eq!(parse_day(raw).is_ok(), is_read, "{raw}");
         }
     }

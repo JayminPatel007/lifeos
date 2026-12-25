@@ -87,7 +87,7 @@ pub enum ActionCommand {
         /// already. The answer names it.
         #[arg(long, conflicts_with = "ids")]
         backlog: bool,
-        /// The new Do Date: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+        /// The new Do Date: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
         ///
         /// A weekday is the first one from today on, so on a Monday `monday` is
         /// today. `'next monday'` is the one in next week.
@@ -174,7 +174,7 @@ pub enum ActionCommand {
     Deadline {
         /// The id of the Action
         id: IdArg<ActionId>,
-        /// today, tomorrow, a weekday such as friday, +2d, or YYYY-MM-DD
+        /// today, tomorrow, a weekday such as friday, 'in 3 weeks', +2d, or YYYY-MM-DD
         #[arg(value_parser = parse_coming_day)]
         #[arg(
             required_unless_present = "no_deadline",
@@ -225,7 +225,7 @@ pub struct NewAction {
     /// What to do, in quotes, such as "Buy milk"
     #[arg(value_parser = Title::parse)]
     title: Title,
-    /// The Do Date: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The Do Date: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     ///
     /// A weekday is the first one from today on, so on a Monday `monday` is
     /// today. `'next monday'` is the one in next week.

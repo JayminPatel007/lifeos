@@ -90,7 +90,7 @@ pub struct NewRoutine {
     /// Bring no Action by itself, as without --days and --month-day
     #[arg(long, conflicts_with_all = ["days", "month_day"])]
     no_days: bool,
-    /// The first day it can come by itself: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    /// The first day it can come by itself: today, tomorrow, monday, 'next monday', 'in 3 weeks', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     starts: Option<Day>,
     /// A UUID for the new Routine. A repeat with the same id and fields adds nothing

@@ -42,6 +42,8 @@ public struct WrittenAction: Equatable, Sendable {
             let start = words.endIndex - count, before = start > first ? words[start - 1].lowercased() : ""
             let own = words[start...]
             guard own.allSatisfy(isPlain) else { continue }
+            // "In 3 weeks" can say how long something may take.
+            if own.first?.lowercased() == "in" { continue }
             let text = own.joined(separator: " ")
             if let time = time(own) { return Found(start: before == "at" ? start - 1 : start, time: time) }
             guard let day = try? Day(written: text, today: today), day >= today else { continue }

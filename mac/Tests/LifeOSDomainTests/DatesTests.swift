@@ -16,7 +16,7 @@ private func documented(_ prefix: String) throws -> [[String]] {
     #expect(rows.count > 20)
     for cells in rows {
         let today = try #require(Day(iso: String(cells[0].prefix(10))))
-        #expect((try? Day(written: cells[1], today: today))?.iso == cells[2], "\(cells)")
+        #expect((try? Day(written: cells[1], today: today))?.iso == (cells[2] == "no date" ? nil : cells[2]), "\(cells)")
     }
 }
 @Test func aDayToOpenIsReadAsTheDocsSay() throws {

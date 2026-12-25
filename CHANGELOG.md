@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **Move to** and every other field for a coming date read “in 3 weeks”, “in 10 days”, and “in a week”, and so does `lifeos`, as in `--to 'in 3 weeks'`. In the title of a new Action the words stay, because “Finish the course in 3 weeks” may say how long it takes. ([#261])
 - A Routine can do without a Goal, such as “Take the bins out” every Tuesday. Leave **Goal** empty in **New Routine**, or `--goal` out of `lifeos routine create`. It comes on its days like any other, and its Actions are upkeep. **Upkeep** in the **Overview** of the Alignment Zone lists these Routines, to add, edit, pause, and drop them. ([#257])
 - You can drop a Routine that you let go, instead of pausing it for good. It keeps what you did and no longer comes, its open Actions are dropped too, and **Undo ⌘Z** brings all of it back. `lifeos routine drop <id>` and Raycast can do it as well. ([#259])
 - A Life Aspiration can be put away with **Make inactive** on its page, or with `lifeos aspiration status <id> inactive`. It then asks for nothing: no count on its tab, no card in **Day**, and nothing in **Needs attention** or a review. Its Goals keep their status and its Routines stand still, until **Make active** or ⌘Z brings it back. ([#258])
@@ -403,3 +404,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#257]: https://github.com/JayminPatel007/lifeos/issues/257
 [#258]: https://github.com/JayminPatel007/lifeos/issues/258
 [#259]: https://github.com/JayminPatel007/lifeos/issues/259
+[#261]: https://github.com/JayminPatel007/lifeos/issues/261

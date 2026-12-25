@@ -38,6 +38,25 @@ A weekday never means a day that has passed. Only **Go to** looks back, as its o
 | 2028-02-28, a Monday | `Tuesday` | 2028-02-29 |
 | 2028-02-28, a Monday | `Wednesday` | 2028-03-01 |
 | 2027-02-28, a Sunday | `tomorrow` | 2027-03-01 |
+| 2027-01-28, a Thursday | `in 10 days` | 2027-02-07 |
+| 2027-01-28, a Thursday | `in 3 weeks` | 2027-02-18 |
+| 2027-01-28, a Thursday | `In 1 week` | 2027-02-04 |
+| 2027-01-28, a Thursday | `in a week` | 2027-02-04 |
+| 2027-01-28, a Thursday | `in a day` | 2027-01-29 |
+| 2027-01-28, a Thursday | `in 0 days` | 2027-01-28 |
+| 2027-01-28, a Thursday | `in 999 weeks` | 2046-03-22 |
+| 2027-12-31, a Friday | `in 2 weeks` | 2028-01-14 |
+| 2028-02-28, a Monday | `in 2 days` | 2028-03-01 |
+| 2027-01-28, a Thursday | `in 1000 days` | no date |
+| 2027-01-28, a Thursday | `in a month` | no date |
+| 2027-01-28, a Thursday | `in 2 months` | no date |
+| 2027-01-28, a Thursday | `in two weeks` | no date |
+| 2027-01-28, a Thursday | `in -3 weeks` | no date |
+| 2027-01-28, a Thursday | `in 1.5 weeks` | no date |
+| 2027-01-28, a Thursday | `in 3` | no date |
+| 2027-01-28, a Thursday | `3 weeks` | no date |
+
+`in 10 days` and `in 3 weeks` count from today, so a week from now is the same weekday. The number is in digits, up to 999, or `a` for one. More than that is most likely a slip. `day` or `days` makes no difference. Months are not read, because they are not all as long, and a month from 31 January could be two different days.
 
 A weekday can be cut to three letters or more, and capitals make no difference.
 
@@ -45,7 +64,7 @@ A day that its month does not have is never moved to a real one. Both say "Febru
 
 The app also reads a date with the name of its month, such as "1 May 2027", "May 1", or "Sat, 1 May". Without a year it is the next such date, today included.
 
-`lifeos` also reads `yesterday`, and `+2d` as two days after today. Which words it takes depends on what the day is for, so that a word for the wrong side of today is an error and not a wrong date. A full date works everywhere.
+`lifeos` also reads `yesterday`, and `+2d` as two days after today, the same as `in 2 days`. Which words it takes depends on what the day is for, so that a word for the wrong side of today is an error and not a wrong date. A full date works everywhere.
 
 - **A day to plan for**, such as `action add --do`, `action move --to`, `action deadline`, `--target`, and `duo-cycle create --start`, takes every word but `yesterday`.
 - **A day something was done**, which is `--on` of `action complete`, `tracker record`, `tracker clear`, and `interaction`, takes only `today` and `yesterday`.
@@ -83,6 +102,7 @@ On 2027-01-28, a Thursday:
 | **next Thursday** | 2027-02-04 | |
 | **yesterday** | 2027-01-27 | |
 | **tomorrow** | 2027-01-29 | |
+| **in 3 weeks** | 2027-02-18 | |
 
 ## In a new Action
 
@@ -96,6 +116,7 @@ A word that is taken by mistake changes what you wrote, and a day that is left i
 The words stay in the title when:
 
 - The word before them needs them, such as "by", "until", "for", "every", "this", "the", or "in", or there is only a dash between.
+- It counts from today, such as "in 3 weeks". "Finish the course in 3 weeks" says how long the course may take, and "Call the dentist in 3 weeks" says when, and only you know which. **Move to** and the other date fields read it.
 - There are two days or two times, as in a list or a range.
 - It is one word with a capital after another word with a capital, as in "Freaky Friday". The first word of the title does not count, and an "on" before the day or a time after it makes it a day.
 - They are in quotes.
@@ -133,6 +154,8 @@ On 2027-01-28, a Thursday:
 | "Watch “Dinner on Friday”" | "Watch “Dinner on Friday”" | none | none |
 | "Send the draft by friday" | "Send the draft by friday" | none | none |
 | "Water the plants every monday" | "Water the plants every monday" | none | none |
+| "Finish the course in 3 weeks" | "Finish the course in 3 weeks" | none | none |
+| "Call the dentist in a week 3pm" | "Call the dentist in a week" | none | 15:00 |
 | "Write the plan for tomorrow" | "Write the plan for tomorrow" | none | none |
 | "Ask about this friday" | "Ask about this friday" | none | none |
 | "Book the hall thursday or friday" | "Book the hall thursday or friday" | none | none |

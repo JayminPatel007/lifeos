@@ -27,7 +27,7 @@ For anything else, read the file for it first. Each has its commands, their answ
 | A Tracker, or a value to record or look up, such as hours of sleep | [references/trackers.md](references/trackers.md) |
 | Something half remembered, an Action by a word of it, Topics, something to watch or read, a Note or Document, a Person, or what mattered | [references/knowledge.md](references/knowledge.md) |
 
-- A date is `today`, `yesterday`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. An id is a full UUID. The first 4 or more characters of one also work, when only one thing of its kind has them. Pass the full id from an answer all the same, because what was added within a minute starts alike.
+- A date is `today`, `yesterday`, `tomorrow`, `+2d`, `'in 3 weeks'`, or `YYYY-MM-DD`. Months are not read, so work out the date for "in two months". An id is a full UUID. The first 4 or more characters of one also work, when only one thing of its kind has them. Pass the full id from an answer all the same, because what was added within a minute starts alike.
 - A day to plan for (`--do`, `action move --to`, `--target`, `--start`) does not take `yesterday`, and also takes a weekday. `thursday` is the first one from today on, so on a Thursday it is today. `'next thursday'` is the one in next week, from Monday on. If the user may mean another day, ask.
 - A day something was done (`--on` of `action complete`, `tracker`, and `interaction`) takes only `today`, `yesterday`, or a full date. For "on Monday", work out the date.
 - After you use a word for a date, tell the user the full date from the answer.

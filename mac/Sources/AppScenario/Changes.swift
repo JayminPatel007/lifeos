@@ -47,6 +47,13 @@ extension Scenario {
         try app.type("next Thursday", into: "Move to date")
         try app.see("Thursday, 4 February, 0 planned")
         try shoot(app, "menu-weekday")
+        try app.enter("in 3 weeks", into: "Move to date")
+        try await stored("it in three weeks") { try await action("Buy coffee")?.doDate == Day(iso: "2027-02-18") }
+        try app.press("Undo")
+        try app.press("More for Buy coffee")
+        try app.type("in 3 weeks", into: "Move to date")
+        try app.see("Thursday, 18 February, 0 planned")
+        try shoot(app, "menu-in-3-weeks")
         try app.press("Tomorrow")
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }
         try app.gone("Buy coffee, P2, serves Six months of savings")
