@@ -2,7 +2,7 @@
 
 LifeOS backs itself up once a day, and whenever you choose **Back Up Now** in its menu bar icon. **Restore** in the same menu brings a backup back. Before it does, it backs up what you have now, so you can always change your mind. The `lifeos` command, Raycast, and the command palette can do both too.
 
-PR 1 to PR 5 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
+All seven PRs are built. One check of PR 7 is open, because it needs a person in Raycast. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
 
 ## What you have today
 
@@ -574,29 +574,64 @@ In LifeOS Rehearsal, a restore from the palette closed the app 0.2 s after **Res
 
 **Files**
 
-- New in `raycast`: `src/back-up-now.ts`, `src/restore-backup.tsx`, `src/calls/backups.ts`, `tests/backups.test.ts`
-- Changed: `raycast/package.json`, `raycast/src/{lifeos,cli}.ts`, `raycast/README.md`, `README.md`, `CHANGELOG.md`
+- New in `raycast`: `src/back-up-now.ts`, `src/restore-backup.tsx`, `src/calls/backups.ts`, `tests/{backups.test,backups.real.test,fake-menu}.ts`
+- Changed: `raycast/package.json`, `raycast/src/{lifeos,cli,failure,toasts,words}.ts`, `raycast/src/screen.tsx`, `raycast/src/calls/{cycles,days,knowledge}.ts`, `raycast/tests/lifeos.test.ts`, `raycast/README.md`, `README.md`, `CHANGELOG.md`
 
 **Build**
 
-- [ ] **Back Up Now** opens no window. It runs `lifeos backup create --json` and shows the result as a message.
-- [ ] **Restore Backup** lists the backups with their day, time, and reason. Return runs `lifeos backup restore <id> --json`, and Raycast closes so that the question is in front.
-- [ ] Show no second question in Raycast. Show no error after **Cancel**.
-- [ ] Say "Only the installed LifeOS has backups" when the extension is set to development.
-- [ ] Give `create` and `restore` a longer limit in `cli.ts`, which stops every `lifeos` after 10 seconds now. Check that Raycast itself lets the restore finish after its window closes.
+- [x] **Back Up Now** opens no window. It runs `lifeos backup create --json` and shows the result as a message.
+- [x] **Restore Backup** lists the backups with their day, time, and reason. Return runs `lifeos backup restore <id> --json`, and Raycast closes so that the question is in front.
+- [x] Show no second question in Raycast. Show no error after **Cancel**.
+- [x] Say "Only the installed LifeOS has backups" when the extension is set to development.
+- [ ] Give `create` and `restore` a longer limit in `cli.ts`, which stops every `lifeos` after 10 seconds now. Check that Raycast itself lets the restore finish after its window closes. The limits are done. The check needs a person, see below.
 
 **You see:** type "restore" in Raycast, choose yesterday, and answer the question.
 
 **Verify**
 
-- [ ] Unit: the calls against the JSON that the tests of PR 5 record, and the extension's own lint and build.
-- [ ] Live, by a person in Raycast, with LifeOS Rehearsal: back up, restore, and **Cancel**. The extension knows only prod and development, so its `lifeos` path is set to a small script that swaps `--prod` for the address of the Rehearsal.
-- [ ] Perf: the time until **Restore Backup** shows 365 backups. **Today** on `main` is the baseline. It fails if it is more than 100 ms slower.
+- [x] Unit: the calls against the JSON that the tests of PR 5 record, and the extension's own lint and build.
+- [ ] Live, by a person in Raycast, with LifeOS Rehearsal: back up, restore, and **Cancel**. The extension knows only prod and development, so its `lifeos` path is set to a small script that swaps `--prod` for the address of the Rehearsal. The steps are below.
+- [x] Perf: the time until **Restore Backup** shows 365 backups. **Today** on `main` is the baseline. It fails if it is more than 100 ms slower. Measured without the window of Raycast.
+
+**The steps for the live check.** They never touch your own data. Note what **Which LifeOS** and **Path of the lifeos Command** are now, to set them back.
+
+1. In this repository, on this branch or later: `scripts/release.sh --rehearse`. Wait for the second mountain icon in the menu bar.
+2. Save the script in [raycast/README.md](../raycast/README.md#work-on-it) as `~/lifeos-rehearsal`, and run `chmod +x ~/lifeos-rehearsal`. Then `~/lifeos-rehearsal --prod backup list` prints the backups of the Rehearsal. If it prints an error, stop here.
+3. In `raycast`: `npm install`, and then `npm run dev`, which puts this version of the extension into Raycast. Stop it with Control-C once LifeOS shows in Raycast.
+4. In the settings of the extension, set the path to `~/lifeos-rehearsal` first, and then **Which LifeOS** to **Production**.
+5. Run **Back Up Now**. Raycast says "Backed up LifeOS". `~/lifeos-rehearsal --prod backup list` has a new `manual` one.
+6. Run **Add Action**, with the title "After the backup".
+7. Run **Restore Backup**, and press Return on the `manual` one. Raycast closes, and one question is in front: "Go back to …?". Choose **Cancel**. No message comes, and **Today** still has the Action.
+8. Do it again, and choose **Restore** at once. Raycast says "LifeOS is back to …", and **Today** no longer has the Action. Note whether that message came at the bottom of the screen.
+9. Do it again, wait 2 minutes, and then choose **Restore**. Raycast has unloaded the command by then, if **Pop to Root Search** in its settings is 90 seconds or less. So the menu bar icon shows the message, and Raycast none. If neither shows one, `lifeos` outlived the command. That is a bug.
+10. Set both settings back. Then run `LIFEOS_INSTANCE=rehearsal scripts/uninstall.sh`, and delete `~/lifeos-rehearsal`.
+
+**What turned out differently**
+
+- The documentation of Raycast says that a command is unloaded when Raycast goes back to its root search. It does not say what happens to a program that the command started. The code of Raycast 2.18.1, and a try with its own parts, show that **the program goes on**. LifeOS would then think that somebody still waits, and nobody would say how the restore ended. So `cli.ts` ends `lifeos` when Raycast unloads the command, for `restore` only. The restore goes on, and the menu bar program shows the result.
+- Raycast goes back to its root search 90 seconds after its window closes, unless the user chose another time. The question may wait 5 minutes. So this happens in daily use.
+- `closeMainWindow` with `PopToRootType.Suspended` is documented to prevent that. In the code of 2.18.1 it does the same as the default. The extension asks for it, and does not rely on it.
+- Raycast closes half a second after Return, and not at once. A refusal comes sooner and shows in the open window. By then the question has also reached LifeOS, so nothing is lost if Raycast unloads the command when the window closes.
+- The result is always a new toast. With the window closed, Raycast shows a new one at the bottom of the screen, but drops a change to an old one. No text promises that message.
+- The tests have a made-up menu bar program of their own, in `tests/fake-menu.ts`, with nothing but Node.js. The real `lifeos` talks to it.
+- If Raycast itself crashes or quits during a restore, `lifeos` goes on until the restore ends, and nobody shows the result. That is inferred, and was not tried. The data is all as it was, or all as in the backup.
+
+**Measured** on 2026-12-26, in turns, 45 runs each, and all of it twice. The built commands ran in the runtime of the installed Raycast 2.18.1, from the start of the command until it hands over the rows:
+
+| | Median | Slowest run |
+| --- | ---: | ---: |
+| **Today** before the change, 20 Actions | 61.5 and 83.9 ms | 216.7 ms |
+| **Today** after it | 64.5 and 85.5 ms | 158.5 ms |
+| **Restore Backup**, 365 backups | 72.4 and 95.4 ms | 172.0 ms |
+
+It is 11 and 12 ms slower than **Today**, and the limit is 100 ms. This leaves out what the window does: the start of the command from the root search, and drawing the rows. The Mac was in use, which is why the second time is slower for all three. It ran with Node.js 22, and Raycast has 26.
+
+In the same runtime, the two commands also made a backup, asked for the right one, closed the window 0.5 s after Return, stayed silent after **Cancel**, and showed a refusal. When it unloaded the command during the question, `lifeos` was gone after 32 ms.
 
 ## Not proven yet
 
 - Whether macOS asks before the menu bar program reads a file in Desktop, Documents, or Downloads that `lifeos backup restore --file` names.
-- Whether Raycast lets `lifeos` wait for minutes. PR 7 checks it.
+- That the real Raycast behaves as its runtime did without the window: the message at the bottom of the screen, the question in front, and `lifeos` ending with the command. The steps under PR 7 check it.
 - That `lifeos undo` is harmless after a restore with `scripts/deploy.sh`, which leaves the undo file. Only `action complete`, a dropped Goal, and a removed DuoCycle were tried.
 
 ## Until then

@@ -18,7 +18,7 @@ export function dayCalls(run: Run) {
       return run(
         reflection,
         ["day", "reflect", "--on", day, "--if-version", String(version), ...args],
-        stdin,
+        { stdin },
       );
     },
   };

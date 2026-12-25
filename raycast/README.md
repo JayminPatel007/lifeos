@@ -12,6 +12,8 @@ Commands and Root Search widgets. They run the [`lifeos` command line](../README
 - **Weekly Review** shows what this week or the week before brought. It names the Life Aspirations with no active Goal and the Projects with no next Action, and has the form for a new Goal or Action there, unless the week is over and its review complete. It checks off the steps, writes the notes, and completes or reopens the review.
 - **Search Knowledge** finds words in the titles and texts of NeuroBits, People, Topics, and Actions, in interactions, and in reflections and reviews, and opens the page of each. An Action says its day and whether it is done, dropped, or waiting, and its page completes or reopens it. A reflection or a review opens to read. The command moves Media along, rates it, and marks a NeuroBit or a Person Notable.
 - **Add NeuroBit** and **Log Interaction** are forms for quick capture. Media that you finished can be added with its rating.
+- **Back Up Now** makes a backup of LifeOS, without a window, and says when it is done.
+- **Restore Backup** lists the backups, the newest first. Return closes Raycast, and LifeOS asks you on the screen before it goes back to one. If the restore takes longer than Raycast keeps the command, the menu bar icon says how it went.
 - The **Today** widget shows the first open Actions, starred ones first, and completes them.
 - The **Trackers** widget shows today's value of each active Tracker, and the **DuoCycle** widget shows the week and its priorities.
 
@@ -39,11 +41,25 @@ After an update of this folder, run both commands again.
 
 Build the command line and start the development server from the repository root, with `cargo build -p cli` and `scripts/dev.sh`. In the extension's settings, keep **Development**, and set **Path of the lifeos Command** to the full path of `target/debug/lifeos`.
 
-| Command             | Does                                                                                                                                |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run build`     | Builds into `dist` and checks the types. The first build also writes `raycast-env.d.ts`, which the types need                       |
-| `npm run lint`      | ESLint and Prettier                                                                                                                 |
-| `npm test`          | The unit tests, with programs in place of `lifeos`                                                                                  |
-| `npm run test:real` | The real `lifeos` and server on a database of their own. Run `cargo build -p cli -p server` and `docker compose up -d --wait` first |
+| Command             | Does                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run build`     | Builds into `dist` and checks the types. The first build also writes `raycast-env.d.ts`, which the types need                                                                              |
+| `npm run lint`      | ESLint and Prettier                                                                                                                                                                        |
+| `npm test`          | The unit tests, with programs in place of `lifeos`                                                                                                                                         |
+| `npm run test:real` | The real `lifeos`, with a server on a database of its own, and with a made-up menu bar program for the backups. Run `cargo build -p cli -p server` and `docker compose up -d --wait` first |
+
+Development has no backups. To try those two commands, install [LifeOS Rehearsal](../docs/releasing.md#release), save this as a file, and make it executable with `chmod +x`:
+
+```sh
+#!/bin/sh
+# For Raycast. It reaches LifeOS Rehearsal in place of prod, and nothing else.
+[ "$1" = --prod ] || { echo "set Which LifeOS to Production" >&2; exit 2; }
+shift
+exec "$HOME/Applications/LifeOS Rehearsal.app/Contents/Helpers/lifeos" --server 127.0.0.1:50152 "$@"
+```
+
+Set **Path of the lifeos Command** to that file first, and then **Which LifeOS** to **Production**. Every command of the extension then uses the Rehearsal. Set both back at the end.
+
+Raycast leaves a program running when it unloads the command that started it. LifeOS says on the screen how a restore went only when nobody waits for it any more. So `restoreBackup` ends `lifeos` together with its command, and a script in front of `lifeos` needs the `exec`.
 
 Keep `-o dist` in the build script. Without it, `ray build` writes into Raycast itself.

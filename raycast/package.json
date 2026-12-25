@@ -92,6 +92,20 @@
       "subtitle": "LifeOS",
       "description": "Note that you were in touch with a Person",
       "mode": "view"
+    },
+    {
+      "name": "back-up-now",
+      "title": "Back Up Now",
+      "subtitle": "LifeOS",
+      "description": "Back up everything in LifeOS, while you keep working",
+      "mode": "no-view"
+    },
+    {
+      "name": "restore-backup",
+      "title": "Restore Backup",
+      "subtitle": "LifeOS",
+      "description": "Go back to a backup, after LifeOS asks you on the screen",
+      "mode": "view"
     }
   ],
   "widgets": [
@@ -146,8 +160,8 @@
     "dev": "ray develop",
     "build": "ray build -e dist -o dist",
     "lint": "eslint . && prettier --check .",
-    "test": "node --test tests/lifeos.test.ts tests/day.test.ts tests/words.test.ts tests/draft.test.ts tests/reviews.test.ts tests/knowledge.test.ts",
-    "test:real": "node --test tests/real.test.ts tests/goals.real.test.ts tests/reviews.real.test.ts"
+    "test": "node --test tests/lifeos.test.ts tests/day.test.ts tests/words.test.ts tests/draft.test.ts tests/reviews.test.ts tests/knowledge.test.ts tests/backups.test.ts",
+    "test:real": "node --test tests/real.test.ts tests/goals.real.test.ts tests/reviews.real.test.ts tests/backups.real.test.ts"
   },
   "dependencies": {
     "@raycast/api": "^2.18.1",

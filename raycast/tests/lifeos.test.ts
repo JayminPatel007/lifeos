@@ -270,7 +270,7 @@ test("a long text reaches the program through its stdin", async () => {
     server: ["-c", 'printf "{\\"schema_version\\":1,\\"n\\":%d}" "$(wc -c)"'],
   });
 
-  const answer = await run(only("n", z.number()), [], text);
+  const answer = await run(only("n", z.number()), [], { stdin: text });
 
   assert.deepEqual(answer, { ok: true, value: Buffer.byteLength(text) });
 });
@@ -278,5 +278,12 @@ test("a long text reaches the program through its stdin", async () => {
 test("a program that never reads its stdin still answers", async () => {
   const run = runnerOf({ path: standIn({ stdout: TODAY }).path, server: [] });
 
-  assert.ok((await run(only("date", z.string()), [], "x".repeat(200_000))).ok);
+  assert.ok((await run(only("date", z.string()), [], { stdin: "x".repeat(200_000) })).ok);
+});
+
+test("a restore that the user cancels is no refusal", async () => {
+  assert.deepEqual(await errorOf("cancelled", 4), {
+    ok: false,
+    error: { kind: "cancelled", message: "about cancelled" },
+  });
 });
