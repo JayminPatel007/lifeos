@@ -55,19 +55,49 @@ public struct Backup: Equatable, Sendable {
         }
     }
 
-    /// "today, 09:12", "yesterday, 09:12", or "Fri 18 Dec, 09:12"
+    /// The backups among these files, newest first.
+    public static func all(among files: [URL], calendar: Calendar) -> [Backup] {
+        files.compactMap { Backup(file: $0, calendar: calendar) }.sorted { $0.madeAt > $1.madeAt }
+    }
+
+    /// Those that the menu lists. Any other file can be chosen by hand.
+    public static func offered(from newestFirst: [Backup]) -> [Backup] { Array(newestFirst.prefix(10)) }
+
+    /// "today, 09:12", "yesterday, 09:12", or as `time` has it
     public func age(now: Date, calendar: Calendar) -> String {
-        func text(_ format: Date.FormatString) -> String {
-            madeAt.formatted(
-                Date.VerbatimFormatStyle(
-                    format: format, locale: Locale(identifier: "en_US_POSIX"), timeZone: calendar.timeZone, calendar: calendar))
-        }
-        let time = text("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)")
-        if calendar.isDate(madeAt, inSameDayAs: now) { return "today, \(time)" }
+        if calendar.isDate(madeAt, inSameDayAs: now) { return "today, \(clock(calendar))" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(madeAt, inSameDayAs: yesterday) {
-            return "yesterday, \(time)"
+            return "yesterday, \(clock(calendar))"
         }
-        return "\(text("\(weekday: .abbreviated) \(day: .defaultDigits) \(month: .abbreviated)")), \(time)"
+        return time(now: now, calendar: calendar)
+    }
+
+    /// "Fri 26 Dec, 09:12", or "Fri 26 Dec 2025, 09:12" in another year
+    public func time(now: Date, calendar: Calendar) -> String {
+        let day = text("\(weekday: .abbreviated) \(day: .defaultDigits) \(month: .abbreviated)", calendar)
+        let isThisYear = calendar.isDate(madeAt, equalTo: now, toGranularity: .year)
+        return "\(day)\(isThisYear ? "" : text(" \(year: .defaultDigits)", calendar)), \(clock(calendar))"
+    }
+
+    /// As the list of backups has it, such as "Fri 26 Dec, 09:12, before a restore"
+    public func title(now: Date, calendar: Calendar) -> String {
+        let why =
+            switch reason {
+            case .daily, .manual: reason.name
+            case .beforeRestore: "before a restore"
+            case .beforeRelease(let version): "before \(version)"
+            }
+        return "\(time(now: now, calendar: calendar)), \(why)"
+    }
+
+    private func clock(_ calendar: Calendar) -> String {
+        text("\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)", calendar)
+    }
+
+    private func text(_ format: Date.FormatString, _ calendar: Calendar) -> String {
+        madeAt.formatted(
+            Date.VerbatimFormatStyle(
+                format: format, locale: Locale(identifier: "en_US_POSIX"), timeZone: calendar.timeZone, calendar: calendar))
     }
 }
 

@@ -100,7 +100,11 @@ guard let options = Options(Array(CommandLine.arguments.dropFirst())) else {
         alert.informativeText = unsaved.joined(separator: "\n")
         alert.addButton(withTitle: "Go back")
         alert.addButton(withTitle: "Quit without saving")
-        return alert.runModal() == .alertSecondButtonReturn
+        if alert.runModal() == .alertSecondButtonReturn { return true }
+        // A restore in the menu bar program waits for the app to quit, and stops when it hears this.
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("LifeOSStaysOpen"), object: Bundle.main.bundleIdentifier, deliverImmediately: true)
+        return false
     }
 }
 

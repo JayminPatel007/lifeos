@@ -11,6 +11,8 @@ struct Installation {
     let app: URL
     let log: URL
     let backupFolder: URL
+    /// What `lifeos undo` would take back at this server. See crates/cli/src/undo.rs.
+    let lastChange: URL
 
     /// nil outside an app made by `scripts/bundle.sh`.
     init?(_ bundle: Bundle) {
@@ -30,6 +32,8 @@ struct Installation {
         let home = FileManager.default.homeDirectoryForCurrentUser
         log = home.appending(path: "Library/Logs/\(name)/server.log")
         backupFolder = home.appending(path: "Library/Application Support/\(name)/backups")
+        // In the folder of LifeOS, whichever the installation.
+        lastChange = home.appending(path: "Library/Application Support/LifeOS/undo/127.0.0.1-\(serverPort).json")
     }
 
     var databaseURL: String { "postgres://lifeos:lifeos@127.0.0.1:\(databasePort)/lifeos" }
@@ -37,7 +41,7 @@ struct Installation {
     /// The backups in the folder now, newest first.
     func backups() -> [Backup] {
         let files = (try? FileManager.default.contentsOfDirectory(at: backupFolder, includingPropertiesForKeys: nil)) ?? []
-        return files.compactMap { Backup(file: $0, calendar: .ofBackups) }.sorted { $0.madeAt > $1.madeAt }
+        return Backup.all(among: files, calendar: .ofBackups)
     }
 }
 

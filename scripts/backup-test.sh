@@ -149,19 +149,21 @@ lifeos action show "$action" | grep -q "Written in 1.0.0" || failed "the early b
 stop_server
 passed "a backup from version 15 is at version $newest"
 
-# In place of docker and the server, a program that does the step, and then kills the restore.
+# In place of docker and the server, a program that does the step. At one step it sends KILL after it, or TERM during it.
 mkdir "$work/bin"
 cat >"$work/bin/docker" <<'SH'
 #!/usr/bin/env bash
-code=0
+code=0 step=$(($(wc -l <"$STEPS") + 1))
+stop() { [[ $step -ne $STOP_AT ]] || kill "-$SIGNAL" -- "$(cat "$VICTIM")"; }
+[[ $SIGNAL != TERM ]] || (sleep 0.05 && stop) &
 "$REAL" "$@" || code=$?
 echo >>"$STEPS"
-[[ $(wc -l <"$STEPS") -ne $KILL_AFTER ]] || kill -9 "$(cat "$RESTORE_PID")"
+[[ $SIGNAL != KILL ]] || stop
 exit $code
 SH
 sed 's/"\$REAL"/"$REAL_SERVER"/' "$work/bin/docker" >"$work/bin/server"
 chmod +x "$work/bin/docker" "$work/bin/server"
-export REAL REAL_SERVER=$server_bin STEPS="$work/steps" RESTORE_PID="$work/pid"
+export REAL REAL_SERVER=$server_bin STEPS="$work/steps" SIGNAL=KILL VICTIM="$work/pid"
 REAL=$(command -v docker)
 restore "$new"
 stayed=0 swapped=0
@@ -170,8 +172,8 @@ for ((step = 1; ; step++)); do
   code=0
   # In a subshell of its own, whose "Killed" message goes nowhere.
   (
-    KILL_AFTER=$step PATH="$work/bin:$PATH" \
-      bash -c 'echo $$ >"$RESTORE_PID"; exec "$@"' - "$backup_sh" restore "$old" "$work/bin/server"
+    STOP_AT=$step PATH="$work/bin:$PATH" \
+      bash -c 'echo $$ >"$VICTIM"; exec "$@"' - "$backup_sh" restore "$old" "$work/bin/server"
     exit $?
   ) >/dev/null 2>&1 || code=$?
   [[ $code -ne 0 ]] || break
@@ -187,6 +189,48 @@ for ((step = 1; ; step++)); do
 done
 [[ $stayed -eq 5 && $swapped -eq 2 ]] || failed "$stayed kills left the data as it was, and $swapped the restored data"
 passed "killed after each of $((stayed + swapped)) steps: $stayed times the data stayed, $swapped times it was the restored data, and the next restore works"
+
+# It calls the restore as the menu bar program does, in a process group of its own. KILL is for this caller, and TERM
+# for that group.
+cat >"$work/bin/caller" <<'SH'
+#!/usr/bin/env bash
+perl -e 'setpgrp; exec @ARGV' "$@" 2>"$STDERR" &
+restore=$!
+if [[ $SIGNAL == KILL ]]; then echo $$; else echo "-$restore"; fi >"$VICTIM"
+wait $restore
+echo $? >"$STDERR.code"
+SH
+chmod +x "$work/bin/caller"
+signalled() { # <step> <KILL or TERM>
+  : >"$STEPS"
+  (
+    STOP_AT=$1 SIGNAL=$2 STDERR="$work/stderr" PATH="$work/bin:$PATH" \
+      "$work/bin/caller" "$backup_sh" restore "$old" "$work/bin/server"
+    exit $?
+  ) >/dev/null 2>&1 || true
+  # A restore outlives its caller.
+  for _ in $(seq 100); do
+    pgrep -qf "backup.sh restore $old" || return 0
+    sleep 0.1
+  done
+  failed "the restore does not end"
+}
+restore "$new"
+signalled 4 KILL
+data now
+same new now || failed "a restore whose caller was killed changed the data"
+grep -q "error: the program that asked for this restore is gone" "$work/stderr" || failed "it says: $(cat "$work/stderr")"
+passed "a restore whose caller is gone leaves the data as it is"
+signalled 4 TERM
+data now
+same new now && [[ $(cat "$work/stderr.code") -ne 0 ]] || failed "a restore that was asked to stop while it migrated did not"
+for step in 5 6; do
+  restore "$new"
+  signalled $step TERM
+  data now
+  same old now && [[ $(cat "$work/stderr.code") -eq 0 ]] || failed "a restore that was asked to stop at step $step did not end the swap"
+done
+passed "asked to stop before the swap, it changes nothing, and in the swap, it ends it"
 
 compose exec -T postgres psql -U lifeos -d lifeos -c "SELECT pg_sleep(600)" </dev/null >/dev/null 2>&1 &
 other=$!

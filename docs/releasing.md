@@ -26,7 +26,7 @@ macOS keeps the reminders and shows them while the app is closed. The app brings
 | Icon | Means |
 | --- | --- |
 | Filled mountains | The server and its database answer. The menu shows the version |
-| Outlined mountains | Starting |
+| Outlined mountains | Starting, or restoring a backup |
 | Warning triangle | Something is down, or backups fail and the newest is more than 3 days old. The menu says what, and it keeps trying |
 
 Docker is opened once per login. If you quit Docker later, the icon says so and leaves it off until you choose **Restart Server**. **Stop Server and Quit** lasts until the next login. The log is `~/Library/Logs/LifeOS/server.log`.
@@ -41,6 +41,27 @@ The menu says when the last one was made, such as “Last backup: today, 09:12�
 
 **Restart Server** does not stop a backup that is running. **Stop Server and Quit** waits up to 3 seconds for it, and then ends it without leaving half a file.
 
+### Restore a backup
+
+**Restore** in the menu lists the ten newest backups. **Choose a File…** takes any other, such as one from another Mac. LifeOS asks before it changes anything, and an answer that does not come within 5 minutes counts as **Cancel**.
+
+Then it closes the app, which saves what you typed, and stops the server. It backs up what you have now as `before-restore`, and goes back to the backup you chose. The app opens again if it was open. To change your mind, restore the `before-restore` backup.
+
+- If the app asks about text that it cannot save and you choose **Go back**, nothing is restored. The same happens when the app is still open after a minute.
+- If something goes wrong, your data is as it was, and a message says why. The files that LifeOS refuses are [the same as for an install](#go-back).
+- **Stop Server and Quit** ends a restore, and so does shutting down the Mac. Your data is then as it was. If the old and the new data are changing places at that moment, LifeOS finishes that step first, and you have the backup.
+- After a restore, `lifeos undo` has nothing to take back.
+
+### Move to another Mac
+
+1. On the old Mac, choose **Back Up Now**, and then **Show Backups**. Copy the newest file to the new Mac.
+2. On the new Mac, install Docker Desktop and the other [prerequisites](../README.md#prerequisites), and clone this repository.
+3. On the new Mac, [release LifeOS](#release), which builds the app there. Use the version that the old Mac has. If `main` has changed since that release, the script tells you to pick the next one.
+
+4. In the menu bar icon, choose **Restore**, then **Choose a File…**, and choose the file.
+
+The settings of the app, such as the theme, do not move with it.
+
 ## The command line and the skill
 
 The app contains the `lifeos` command and an [Agent Skill](https://agentskills.io) that tells AI agents how to use it. Installing prod links both, so that shells and agents find them:
@@ -53,7 +74,7 @@ The app contains the `lifeos` command and an [Agent Skill](https://agentskills.i
 
 If something else is already at one of these paths, such as a file or folder of your own, or a link to another place, it stays, and the install prints a warning that says what is there. Move it away and run `scripts/links.sh make` to get the link. A problem with a link never stops an install or puts the old app back.
 
-`lifeos` keeps the last change it made, for `lifeos undo`, in `~/Library/Application Support/LifeOS/undo`. Each server has a file of its own there, named after its address, so prod, development, and a rehearsal never mix. Only you can read it, because it can hold text of yours, such as the priorities of a DuoCycle. `LIFEOS_UNDO_DIR` names another folder, as the tests do. You can delete the files at any time. Then there is nothing to take back.
+`lifeos` keeps the last change it made, for `lifeos undo`, in `~/Library/Application Support/LifeOS/undo`. Each server has a file of its own there, named after its address, so prod, development, and a rehearsal never mix. Only you can read it, because it can hold text of yours, such as the priorities of a DuoCycle. `LIFEOS_UNDO_DIR` names another folder, as the tests do. You can delete the files at any time. Then there is nothing to take back. Restoring a backup deletes the one of its server, because that change is not in the restored data.
 
 A rehearsal makes no links and removes none. [`scripts/links.sh`](../scripts/links.sh) holds these rules.
 
@@ -122,4 +143,4 @@ This removes the app, its login item, and the links that lead into it. The datab
 ## Limits
 
 - Backups stay on this Mac. If its disk fails, they are lost with the data.
-- The app is signed for this Mac only. Another Mac needs a Developer ID.
+- The app is signed for this Mac only. A copy of it on another Mac would need a Developer ID, so [build it there](#move-to-another-mac).
