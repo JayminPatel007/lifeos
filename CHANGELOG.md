@@ -48,6 +48,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- A week with hundreds of Actions opens faster, in about 0.12 s and not 0.2 s with 200 of them.
 - **Add an Action** in the weekly review takes the Action and its day right there, so the review stays open. ([#199])
 - A priority of a DuoCycle can name a Goal that is not started. The list marks it, and the DuoCycle says “Not started” for it. ([#203])
 - The weekly reviews of the year you began to use LifeOS count from the first week with anything in it: “28 of 40 weekly reviews, since 30 Mar”. Before, the weeks before that looked missed. This is so in **Year**, in the annual review, and in `lifeos annual-review show`. ([#225])
