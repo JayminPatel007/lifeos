@@ -947,6 +947,23 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
 
 // MARK: Year
 
+@Test func aMonthOfATrackerSaysHowManyDaysItIsFrom() {
+    func words(_ kind: Tracker.Kind, days: Int, average: String? = nil, yes: Int? = nil) -> [String] {
+        let tracker = Tracker(name: "It", kind: kind)
+        let summary = TrackerSummary(tracker: tracker.id, daysRecorded: days, average: average, yesDays: yes)
+        let month = YearSnapshot.TrackerYear.Month(summary: summary, average: average.flatMap(Double.init))
+        let year = YearSnapshot.TrackerYear(summary: summary, months: Array(repeating: month, count: 12))
+        return [year.words(for: 2, tracker), month.isFromFewDays ? "pale" : ""]
+    }
+    #expect(words(.yesNo, days: 2, yes: 1) == ["March, 1 of 2 days", "pale"])
+    #expect(words(.yesNo, days: 1, yes: 0) == ["March, 0 of 1 day", "pale"])
+    #expect(words(.number(unit: "h", decimals: 1), days: 25, average: "7") == ["March, 7.0 h, average of 25 days", ""])
+    #expect(words(.scale, days: 7, average: "3.3") == ["March, 3.3 of 5, average of 7 days", ""])
+    #expect(words(.scale, days: 6, average: "3.3") == ["March, 3.3 of 5, average of 6 days", "pale"])
+    #expect(words(.scale, days: 1, average: "4") == ["March, 4 of 5, from 1 day", "pale"])
+    #expect(words(.scale, days: 0) == ["March, nothing recorded", "pale"])
+}
+
 @Test func aYearPlacesEveryGoalAndTheDuoCyclesThatFit() {
     let w = World(), health = w.health.id
     func goal(_ title: String, _ target: String, _ status: Goal.Status) -> Goal {

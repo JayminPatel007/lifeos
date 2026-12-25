@@ -415,6 +415,10 @@ message TrackerYear {
 message MonthAverage {
   // Unset for a month with no value.
   optional string average = 1;
+  // The days of the month with a value.
+  uint32 days_recorded = 2;
+  // A Yes/No Tracker's yes days. Unset for a Number or Scale Tracker.
+  optional uint32 yes_days = 3;
 }
 
 message GetAnnualReviewRequest {

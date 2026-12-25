@@ -147,8 +147,13 @@ fn rollup_to_proto(rollup: &YearRollup) -> pb::YearRollup {
                 months: t
                     .months
                     .iter()
-                    .map(|m| pb::MonthAverage {
-                        average: m.map(|a| a.to_string()),
+                    .map(|month| {
+                        let summary = summary_to_proto(&month.summary);
+                        pb::MonthAverage {
+                            average: month.average.map(|a| a.to_string()),
+                            days_recorded: summary.days_recorded,
+                            yes_days: summary.yes_days,
+                        }
                     })
                     .collect(),
             })

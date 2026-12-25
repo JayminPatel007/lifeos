@@ -311,6 +311,11 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
         months[0] = json!(january);
         months
     };
+    let days = |january: u32| {
+        let mut days = vec![0; 12];
+        days[0] = january;
+        days
+    };
     assert_eq!(
         trackers[0],
         json!({
@@ -319,6 +324,7 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
             "average": "7.2",
             "yes_days": null,
             "months": months("7.2"),
+            "month_days": days(3),
         })
     );
     assert_eq!(
@@ -329,6 +335,7 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
             "average": null,
             "yes_days": 1,
             "months": months("0.5"),
+            "month_days": days(2),
         })
     );
 

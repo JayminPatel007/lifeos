@@ -287,6 +287,8 @@ struct TrackerYear {
     year: TrackerRollup,
     /// Each month's average, January to December, as exact text.
     months: Vec<Option<String>>,
+    /// How many days with a value each of them is from.
+    month_days: Vec<u32>,
 }
 
 impl RollupView {
@@ -333,6 +335,9 @@ impl RollupView {
                         .ok_or_else(|| Error::unreadable("a Tracker without its summary"))?;
                     Ok(TrackerYear {
                         year: TrackerRollup::new(summary, trackers)?,
+                        month_days: (tracker.months.iter())
+                            .map(|month| month.days_recorded)
+                            .collect(),
                         months: (tracker.months.into_iter())
                             .map(|month| month.average)
                             .collect(),

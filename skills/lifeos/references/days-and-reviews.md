@@ -171,7 +171,7 @@ Each takes a year right after its name, as in `annual-review show 2026`. `edit` 
 - `goals_completed`, each with `id`, `title`, and `target`. A Goal is in the year of its target date
 - `duo_cycles` that start in the year, each with its `priorities` and how many are `achieved`
 - `notables`, a `count` for each `kind`
-- `trackers`, as in a weekly review, each with the averages of its 12 `months`. A month with no value is `null`. For a Yes/No Tracker, a month is the share of yes days, such as `0.67`
+- `trackers`, as in a weekly review, each with the averages of its 12 `months`. A month with no value is `null`. For a Yes/No Tracker, a month is the share of yes days, such as `0.67`. `month_days` says how many days with a value each month is from. Do not call a month the best on a few days
 
 ## Rules for reviews
 

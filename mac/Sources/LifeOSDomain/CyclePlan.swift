@@ -215,9 +215,29 @@ public struct AnnualReview: Equatable, Sendable {
 public struct YearSnapshot: Equatable, Sendable {
     public struct TrackerYear: Equatable, Sendable {
         public let summary: TrackerSummary
-        /// January to December. `nil` for a month with no value.
-        public let months: [Double?]
-        public init(summary: TrackerSummary, months: [Double?]) { (self.summary, self.months) = (summary, months) }
+        /// January to December.
+        public let months: [Month]
+        public init(summary: TrackerSummary, months: [Month]) { (self.summary, self.months) = (summary, months) }
+
+        public struct Month: Equatable, Sendable {
+            /// From fewer days with a value, a month says little, and one good day can make it look like the best.
+            public static let enoughDays = 7
+            public let summary: TrackerSummary
+            /// The average, or the share of yes days. `nil` with no value.
+            public let average: Double?
+            public init(summary: TrackerSummary, average: Double?) { (self.summary, self.average) = (summary, average) }
+            public var isFromFewDays: Bool { summary.daysRecorded < Self.enoughDays }
+        }
+        /// "March, 1 of 2 days", "March, 7.0 h, average of 25 days", or "March, nothing recorded".
+        public func words(for month: Int, _ tracker: Tracker) -> String {
+            let summary = months[month].summary, days = summary.daysRecorded
+            let name = Day(year: 2000, month: month + 1, day: 1)!.monthName
+            if days == 0 { return "\(name), nothing recorded" }
+            let figure = summary.text(for: tracker)
+            if tracker.kind == .yesNo { return "\(name), \(figure) day\(days == 1 ? "" : "s")" }
+            let from = days == 1 ? "from 1 day" : "average of \(days) days"
+            return "\(name), \(figure)\(tracker.kind == .scale ? " of 5" : ""), \(from)"
+        }
     }
     public let life: LifeData
     public private(set) var review: AnnualReview

@@ -6,8 +6,8 @@ use domain::{
     AnnualReviewError, Decimal, Decimals, DuoCycle, DuoCycleId, DuoPriority, Goal, GoalId,
     GoalStatus, LifeAspirationId, NotableKind, Priority, ReflectionText, ReflectionTextError,
     ScaleValue, Title, TopicSet, TrackedValue, Tracker, TrackerEntry, TrackerId, TrackerKind,
-    TrackerLineup, TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit, WeekStart,
-    WeeklyReview, Year, YearData, YearRollup,
+    TrackerLineup, TrackerMonth, TrackerName, TrackerSummary, TrackerTally, TrackerYear, Unit,
+    WeekStart, WeeklyReview, Year, YearData, YearRollup,
 };
 
 fn year(y: i32) -> Year {
@@ -465,9 +465,17 @@ fn a_month_with_no_values_has_no_average_not_0() {
 
     let years = tracked(std::slice::from_ref(&sleep), &values);
 
-    let mut months = [None; 12];
-    months[0] = decimal("7.2");
-    months[2] = decimal("0");
+    let mut months = [(0, None); 12];
+    months[0] = (3, decimal("7.2"));
+    months[2] = (1, decimal("0"));
+    let months = months.map(|(days_recorded, average)| TrackerMonth {
+        summary: TrackerSummary {
+            tracker: sleep.id(),
+            days_recorded,
+            tally: TrackerTally::Average(average),
+        },
+        average,
+    });
     assert_eq!(
         years,
         [TrackerYear {
@@ -499,7 +507,7 @@ fn a_value_on_31_december_counts_in_december_and_the_days_around_the_year_do_not
     let mut months = [None; 12];
     months[0] = decimal("4");
     months[11] = decimal("3.5");
-    assert_eq!(years[0].months, months);
+    assert_eq!(years[0].months.map(|month| month.average), months);
     assert_eq!(years[0].summary.days_recorded, 3);
     // 11 over 3 is 3.667.
     assert_eq!(
@@ -522,9 +530,17 @@ fn a_yes_no_tracker_counts_its_yes_days_and_each_month_averages_its_share_of_yes
 
     let years = tracked(std::slice::from_ref(&ran), &values);
 
-    let mut months = [None; 12];
-    months[1] = decimal("0.67");
-    months[3] = decimal("0");
+    let mut months = [(0, 0, None); 12];
+    months[1] = (3, 2, decimal("0.67"));
+    months[3] = (1, 0, decimal("0"));
+    let months = months.map(|(days_recorded, yes, average)| TrackerMonth {
+        summary: TrackerSummary {
+            tracker: ran.id(),
+            days_recorded,
+            tally: TrackerTally::YesDays(yes),
+        },
+        average,
+    });
     assert_eq!(
         years,
         [TrackerYear {

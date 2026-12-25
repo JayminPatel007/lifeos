@@ -233,29 +233,52 @@ async fn the_roll_up_of_a_seeded_year_matches_every_tracker_summary_and_month() 
 
     let (_, rollup) = get(cycles, YEAR).await;
 
-    let year = |t: &Tracker, days, average: Option<&str>, yes_days, months: &[(usize, &str)]| {
-        let mut by_month = vec![MonthAverage { average: None }; 12];
-        for (month, average) in months {
-            by_month[month - 1].average = Some((*average).into());
-        }
-        TrackerYear {
-            summary: Some(TrackerSummary {
-                tracker_id: t.id.clone(),
-                days_recorded: days,
-                average: average.map(Into::into),
-                yes_days,
-            }),
-            months: by_month,
-        }
-    };
+    type Month<'a> = (usize, &'a str, u32, u32);
+    let year =
+        |t: &Tracker, days, average: Option<&str>, yes_days: Option<u32>, months: &[Month]| {
+            let empty = MonthAverage {
+                average: None,
+                days_recorded: 0,
+                yes_days: yes_days.map(|_| 0),
+            };
+            let mut by_month = vec![empty; 12];
+            for (month, average, days_recorded, yes) in months {
+                by_month[month - 1] = MonthAverage {
+                    average: Some((*average).into()),
+                    days_recorded: *days_recorded,
+                    yes_days: yes_days.map(|_| *yes),
+                };
+            }
+            TrackerYear {
+                summary: Some(TrackerSummary {
+                    tracker_id: t.id.clone(),
+                    days_recorded: days,
+                    average: average.map(Into::into),
+                    yes_days,
+                }),
+                months: by_month,
+            }
+        };
     assert_eq!(
         rollup.trackers,
         [
             // 30.5 over 4 days is 7.625.
-            year(&sleep, 4, Some("7.6"), None, &[(1, "7.2"), (12, "9")]),
-            year(&energy, 3, Some("4"), None, &[(3, "3.5"), (6, "5")]),
-            year(&ran, 3, None, Some(2), &[(2, "0.67")]),
-            year(&read, 1, None, Some(1), &[(5, "1")]),
+            year(
+                &sleep,
+                4,
+                Some("7.6"),
+                None,
+                &[(1, "7.2", 3, 0), (12, "9", 1, 0)]
+            ),
+            year(
+                &energy,
+                3,
+                Some("4"),
+                None,
+                &[(3, "3.5", 2, 0), (6, "5", 1, 0)]
+            ),
+            year(&ran, 3, None, Some(2), &[(2, "0.67", 3, 2)]),
+            year(&read, 1, None, Some(1), &[(5, "1", 1, 1)]),
         ]
     );
 }

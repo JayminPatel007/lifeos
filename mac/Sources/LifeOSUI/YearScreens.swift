@@ -480,7 +480,7 @@ struct AnnualReviewScreen: View {
         let words =
             summary.yesDays.map { "yes on \($0) of \(summary.daysRecorded) days" }
             ?? "average \(summary.text(for: tracker))\(tracker.kind == .scale ? " of 5" : "")"
-        let top = tracker.kind == .scale ? 5 : tracker.kind == .yesNo ? 1 : (entry.months.compactMap { $0 }.max() ?? 0)
+        let top = tracker.kind == .scale ? 5 : tracker.kind == .yesNo ? 1 : (entry.months.compactMap(\.average).max() ?? 0)
         return HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(tracker.name).type(13.5, 600)
@@ -489,15 +489,18 @@ struct AnnualReviewScreen: View {
             Spacer()
             HStack(spacing: 3) {
                 ForEach(0..<12, id: \.self) { month in
-                    let value = month < entry.months.count ? entry.months[month] : nil
+                    let value = entry.months[month], words = entry.words(for: month, tracker)
                     VStack(spacing: 3) {
-                        UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2).fill(theme.text2)
-                            .frame(width: 9, height: top > 0 ? max(1, 26 * (value ?? 0) / top) : 1)
+                        UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2)
+                            .fill(value.isFromFewDays ? theme.text3.opacity(0.7) : theme.text2)
+                            .frame(width: 9, height: top > 0 ? max(1, 26 * (value.average ?? 0) / top) : 1)
                         Text(String("JFMAMJJASOND"[String.Index(utf16Offset: month, in: "JFMAMJJASOND")])).type(10)
                             .foregroundStyle(theme.text3).frame(width: 9, height: 12)
-                    }.frame(height: 44, alignment: .bottom)
+                    }
+                    .frame(height: 44, alignment: .bottom).contentShape(.rect).help(words)
+                    .accessibilityElement().accessibilityLabel(words).accessibilityHidden(value.average == nil)
                 }
-            }.accessibilityHidden(true)
+            }
         }
         .frame(height: 44)
     }

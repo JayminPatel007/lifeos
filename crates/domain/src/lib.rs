@@ -33,7 +33,7 @@ pub use action::{Action, ActionDetails, ActionError, ActionLink, ActionState, Pr
 pub use alignment::{AspirationDashboard, GoalSection, OpenActionCounts};
 pub use annual_review::{
     AnnualReflection, AnnualReview, AnnualReviewError, ReflectionText, ReflectionTextError,
-    TrackerYear, YearData, YearRollup,
+    TrackerMonth, TrackerYear, YearData, YearRollup,
 };
 pub use aspiration::{Activity, LifeAspiration};
 pub use daily_entry::{DailyEntry, DailyEntryError};

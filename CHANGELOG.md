@@ -54,6 +54,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- The Tracker bars of the annual review say what they stand for when you point at one, such as “March, 1 of 2 days”, and VoiceOver reads them. A month with a value on fewer than 7 days has a paler bar. `lifeos annual-review show --json` has the days as `month_days`. ([#252])
 - **Week** says under **Open review** that a weekly review has notes, such as “Notes” or “Notes, 1 reflection”. Before, it counted only the reflections, so a review with notes looked empty. ([#250])
 - A week that is over no longer says “1 to fix” in **Week** and in its review, because that count is of today. When you complete the review it goes with the end of the week, and otherwise one week later, so that you can still do the review on a Monday. `lifeos weekly-review show` leaves the counts out too, and with `--json` it has `asks_for_fixes`. ([#251])
 - A Goal’s card in **Day** is no longer amber when the Goal has something planned later this week. It says “Nothing today, next on Sat”, so that moving an Action to Saturday does not ask for it back. ([#253])
@@ -405,6 +406,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#249]: https://github.com/JayminPatel007/lifeos/issues/249
 [#250]: https://github.com/JayminPatel007/lifeos/issues/250
 [#251]: https://github.com/JayminPatel007/lifeos/issues/251
+[#252]: https://github.com/JayminPatel007/lifeos/issues/252
 [#253]: https://github.com/JayminPatel007/lifeos/issues/253
 [#254]: https://github.com/JayminPatel007/lifeos/issues/254
 [#256]: https://github.com/JayminPatel007/lifeos/issues/256

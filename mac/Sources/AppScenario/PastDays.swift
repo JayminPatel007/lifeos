@@ -267,6 +267,16 @@ extension Scenario {
                 .init(title: "Run 5 km without stopping", goal: goals.first { $0.title.hasPrefix("Run a 10K") }?.id, isAchieved: true),
                 .init(title: "Call Mum every Sunday"), .init(title: "Three months of savings, with nothing taken out of it"),
             ])
+        let trackers = try await life().trackers
+        func record(_ tracker: String, _ from: String, _ values: [TrackedValue]) async throws {
+            for (offset, value) in values.enumerated() {
+                try await repository.record(
+                    value, for: trackers.first { $0.name == tracker }!.id, on: Day(iso: from)!.adding(offset), today: today)
+            }
+        }
+        try await record("Ran", "2026-03-30", [.yesNo(false), .yesNo(true)])
+        try await record("Ran", "2026-10-01", (0..<9).map { .yesNo($0 % 3 == 0) })
+        try await record("Sleep", "2026-10-01", (0..<9).map { .number($0 < 5 ? "7" : "6.5") })
         try app.press("Year")
         try app.press("Show 2026")
         try app.see("DuoCycles, 2 in 2026")
@@ -288,6 +298,12 @@ extension Scenario {
         try app.see("Call Mum every Sunday")
         try shoot(app, "past-cycle-annual")
         app.key(53)
+        print("what a month of a Tracker is from")
+        try app.see("March, 1 of 2 days")
+        try app.see("October, 3 of 9 days")
+        try app.see("October, 6.8 h, average of 9 days")
+        try check(!app.names().contains { $0.hasSuffix("nothing recorded") }, "no words for a month without a value")
+        try shoot(app, "annual-months")
         try app.press("DuoCycle")
         try app.press("Last DuoCycle")
         try app.see("7 Sep – 1 Nov")

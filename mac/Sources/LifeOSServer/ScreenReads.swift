@@ -119,9 +119,19 @@ extension GRPCRepository {
                 reviewsCompleted: Int(rollup.weeklyReviewsCompleted), weeks: Int(rollup.weeks),
                 weeksSince: rollup.hasWeeksSince ? try Day(wire: rollup.weeksSince) : nil,
                 trackers: try rollup.trackers.map {
-                    YearSnapshot.TrackerYear(
-                        summary: try TrackerSummary($0.summary),
-                        months: $0.months.map { $0.hasAverage ? Double($0.average) : nil })
+                    let year = try TrackerSummary($0.summary)
+                    guard $0.months.count == 12 else { throw unreadable("a year without twelve months") }
+                    return YearSnapshot.TrackerYear(
+                        summary: year,
+                        months: $0.months.map { month in
+                            let average = month.hasAverage ? month.average : nil
+                            return .init(
+                                summary: TrackerSummary(
+                                    tracker: year.tracker, daysRecorded: Int(month.daysRecorded),
+                                    average: month.hasYesDays ? nil : average,
+                                    yesDays: month.hasYesDays ? Int(month.yesDays) : nil),
+                                average: average.flatMap(Double.init))
+                        })
                 })
         }
     }

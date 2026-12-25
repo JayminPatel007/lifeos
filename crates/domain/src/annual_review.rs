@@ -172,10 +172,17 @@ pub struct YearRollup {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrackerYear {
     pub summary: TrackerSummary,
-    /// January to December, each month's average as `Tracker::average`
-    /// gives it: for a Yes/No, the share of yes days. `None` for a month
-    /// with no value.
-    pub months: [Option<Decimal>; 12],
+    /// January to December.
+    pub months: [TrackerMonth; 12],
+}
+
+/// One Tracker over one month of a year.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackerMonth {
+    pub summary: TrackerSummary,
+    /// The average as `Tracker::average` gives it: for a Yes/No, the share of
+    /// yes days. `None` for a month with no value.
+    pub average: Option<Decimal>,
 }
 
 /// What `YearRollup::build` reads. Each list may hold more than the year
@@ -250,7 +257,10 @@ impl YearRollup {
                 let values: Vec<TrackedValue> = months.concat();
                 TrackerYear {
                     summary: TrackerSummary::of(tracker, &values),
-                    months: months.map(|values| tracker.average(&values)),
+                    months: months.map(|values| TrackerMonth {
+                        summary: TrackerSummary::of(tracker, &values),
+                        average: tracker.average(&values),
+                    }),
                 }
             })
             .collect();
