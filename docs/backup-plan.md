@@ -1,0 +1,439 @@
+# Plan: back up LifeOS, and restore a backup
+
+LifeOS backs itself up once a day, and whenever you choose **Back Up Now** in its menu bar icon. **Restore** in the same menu brings a backup back. Before it does, it backs up what you have now, so you can always change your mind. The `lifeos` command, Raycast, and the command palette can do both too.
+
+Nothing here is built yet. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
+
+## What you have today
+
+- `scripts/deploy.sh` backs up the prod database before each install, and at no other time. What you enter between two releases has no backup.
+- Restoring works only as part of an install, from a terminal in this repository: `scripts/deploy.sh 1.6.0 <backup>`.
+- The backups are on the same disk as the database. On 2026-12-26 this Mac had no Time Machine disk set up (`tmutil destinationinfo`). If the disk fails, the data and every backup go together. PR 4 is for that.
+
+## How it works for you
+
+The menu of the menu bar icon gets a new part:
+
+| Item | What it does |
+| --- | --- |
+| Last backup: today, 09:12 | Says how old the newest backup is. After a failure it says why, such as "Backup failed: Docker is not running" |
+| **Back Up Now** | Makes a backup while you keep working |
+| **Restore** | Opens a list of the ten newest backups, such as "Fri 26 Dec, 09:12, daily", and **Choose a File…** for any other |
+| **Show Backups** | Opens the folder in Finder |
+| **Also Copy Backups To…** (PR 4) | Keeps a second copy in a folder you choose, such as one in iCloud Drive or on another disk |
+
+The same from other places:
+
+| Where | Back up | Restore |
+| --- | --- | --- |
+| Command line (PR 5) | `lifeos backup create --prod` | `lifeos backup list --prod`, and then `lifeos backup restore <id> --prod`, or `--file <path>` |
+| Command palette, ⇧⌘P (PR 6) | **Back up now** | **Restore a backup…**, which lists the backups in the same field |
+| Raycast (PR 7) | **Back Up Now** | **Restore Backup**, a list of the backups |
+
+**Every day.** The first time in a day that the server is healthy, the menu bar program makes a backup. If the Mac was off for a week, it makes one backup, not seven. If a backup fails, it tries again an hour later.
+
+**Restoring.** You choose a backup in any of these places. The menu bar program then always asks the same question on your screen:
+
+> **Go back to Fri 26 Dec, 09:12?**
+> What you entered since then leaves LifeOS. A backup of how it is now is made first, so you can come back to it.
+> **Cancel** / **Restore**
+
+**Cancel** is the default button. After **Restore**:
+
+1. The app closes, if it is open. It saves what you typed first. If it asks about text it cannot save and you choose **Go back**, the restore stops and nothing changes.
+2. The server stops. `lifeos` and Raycast say that LifeOS does not answer.
+3. LifeOS backs up the current data as `before-restore`.
+4. It loads the chosen backup beside your data, checks it, and brings it up to the current version.
+5. It swaps the two, starts the server, and opens the app again if it was open.
+
+If anything fails before the swap, your data is as it was. The server starts again, and a message says what went wrong.
+
+`lifeos backup restore` waits for your answer and for the restore. Then it prints which backup LifeOS is back to, and the id of the `before-restore` one.
+
+## What a backup holds
+
+- **In it:** everything in the database. That is all you enter in LifeOS, private texts included.
+- **Not in it:** the settings of the app on this Mac, which are the theme, the zoom, the extensions, and whether reminders are on. The change that `lifeos undo` keeps is not in it either.
+- **Format:** one file from `pg_dump -Fc`, as `deploy.sh` makes now. The backups you already have can be restored too, `before-reset.dump` among them.
+- **Names:** `20261226-091200-daily.dump`, and also `-manual`, `-before-restore`, and `-before-1.7.0`.
+- **Who can read it:** only your user account. The files are not encrypted by themselves. FileVault is on, so the disk is.
+
+## Your call
+
+Each has a default, so none of them holds up PR 1.
+
+| Question | Default in this plan |
+| --- | --- |
+| Should backups also go off this Mac, such as to iCloud Drive? They hold your reflections and notes, not encrypted by LifeOS | Yes, but off until you choose a folder |
+| When are old backups deleted? | Never. A backup is about 57 KB now, so a year of daily ones is about 21 MB. Look again when one passes 1 MB |
+| Is once a day often enough? | Yes. You can lose at most what you entered since the last daily one. **Back Up Now** covers a risky moment |
+
+## Decisions
+
+**The menu bar program does it.** It is the only part of LifeOS that is always running, reaches Docker, and can stop the server.
+
+| Other place | Why not |
+| --- | --- |
+| The gRPC server | It would have to replace the database under itself. `pg_dump` is not on this Mac, only in the Postgres container, and the server does not know about Docker |
+| `lifeos` by itself | It would need Docker, and the menu bar program would start the server again in the middle of a restore. It asks the menu bar program instead |
+| The LifeOS app by itself | It is closed most of the day, and a restore has to close it. It asks the menu bar program too |
+| An export to JSON | A second format of every table, to keep in step with each migration. It is worth its own plan if you want to read the data elsewhere |
+
+**The others ask it over gRPC.** The command line and the app already speak gRPC, and Raycast runs `lifeos`. So the menu bar program answers one new service. The server cannot answer it, because it is stopped during a restore.
+
+```proto
+// proto/lifeos/v1/backup.proto
+service BackupService {
+	rpc ListBackups(ListBackupsRequest) returns (ListBackupsResponse);
+	rpc CreateBackup(CreateBackupRequest) returns (CreateBackupResponse);
+	// Asks the user on screen, and answers when the restore is over.
+	rpc RestoreBackup(RestoreBackupRequest) returns (RestoreBackupResponse);
+}
+message Backup {
+	string id = 1;       // such as 20261226-091200-daily
+	string made_at = 2;  // RFC 3339
+	string reason = 3;
+	int64 bytes = 4;
+}
+message RestoreBackupRequest {
+	oneof source {
+		string id = 1;
+		string path = 2;
+	}
+}
+message RestoreBackupResponse {
+	bool cancelled = 1;
+	Backup before_restore = 2;
+}
+```
+
+**It listens on a socket file, not on a port.** The file is `~/Library/Application Support/LifeOS/backups/127.0.0.1-50151.sock`, named after the server it belongs to, as the undo files are. Only your user account can open it. So `--prod` never reaches the Rehearsal, and development has no such file. There, `lifeos backup` says that only an installed LifeOS has backups. Both gRPC libraries that LifeOS uses have code for such sockets. That was read in their source, not run.
+
+**Only you can say yes to a restore.** AI agents use `lifeos` too, and one of them should not replace your data by mistake. So no flag skips the question, and the callers do not ask a second one. An agent that can control your screen could still click it. Without a screen, such as over SSH, use `scripts/deploy.sh <version> <backup>`.
+
+**One script saves and restores.** `deploy.sh` has both already. They move to `scripts/backup.sh`, `bundle.sh` puts it in the app beside `compose.yaml`, and `deploy.sh` and the menu bar program both run it. So a fix to the restore reaches both.
+
+```sh
+# LIFEOS_COMPOSE_PROJECT, LIFEOS_COMPOSE_FILE, and LIFEOS_DB_PORT say which LifeOS.
+backup.sh save <folder> <reason>         # prints the path of the new backup
+backup.sh restore <file> <server binary> # the server has to be stopped
+```
+
+**The restore gets safer than it is now.** A throwaway Postgres container, with the servers of 1.0.0 and 1.6.0, showed this:
+
+| Question | Observed | So the plan |
+| --- | --- | --- |
+| Can the swap happen in one step? | Yes. Two `ALTER DATABASE … RENAME` in one transaction commit or roll back together | Does this. Today `deploy.sh` drops the old database and then renames the new one, so a crash in between leaves no database named `lifeos` |
+| What if the file is a dump of something else? | It loads, the migrations run on it, and LifeOS is **empty** with no error | Refuses a file whose database has no `_sqlx_migrations` table, before it migrates |
+| What if the backup is from an older LifeOS? | `lifeos-server migrate` takes it from version 15 to 37 | Migrates beside the live data, before the swap |
+| What if it is from a newer LifeOS? | `migrate` fails: "migration 16 was previously applied but is missing" | Stops there, and says "This backup is from a newer LifeOS. Update LifeOS first" |
+| What if the file is cut short? | Reading all of it fails at 60, 90, and 99%. `pg_restore --list` misses the one at 99% | Reads each new backup in full before giving it its final name |
+| What if something is still connected? | The rename waits 5 seconds and fails | Ends the other connections first |
+| What if the restore is killed while it loads? | The live data is untouched, and the next run can remove what was left | Starts each run by dropping `lifeos_restored` and `lifeos_replaced` |
+| Can a backup run while the server does? | Yes | Does not stop the server for a backup |
+| Does `lifeos undo` do harm after a restore? | No. It refused, because the Action had changed since | Leaves the undo files alone. Only `action complete` was tried |
+
+**How long it takes.** Measured in that container on this Mac:
+
+| Data | Save | Load |
+| --- | ---: | ---: |
+| An empty LifeOS, 60 KB | 0.10 s | 0.12 s |
+| 100,000 Actions with notes, 5.6 MB | 0.51 s | 0.51 s |
+
+So the wait in a restore will mostly be the app and the server stopping and starting. That is inferred, and PR 3 measures it.
+
+**What is due comes from the folder.** No setting remembers when the last backup ran. The program looks at the names of the files, so a crash, a restart, or a new release cannot confuse it. The rule is a pure function in `ServerSupervision`, tested without files or a clock:
+
+```swift
+public struct Backup: Equatable, Sendable {
+	public enum Reason: Equatable, Sendable { case daily, manual, beforeRestore, beforeRelease(String) }
+	public let file: URL, madeAt: Date, reason: Reason
+	/// nil for a file that LifeOS did not name. Choose a File… still takes it.
+	public init?(file: URL, calendar: Calendar)
+}
+
+public struct BackupSchedule: Sendable {
+	/// True when today has no daily backup, and none failed in the last hour.
+	public func isDue(now: Date, backups: [Backup], calendar: Calendar) -> Bool
+	public mutating func failed(at: Date)
+}
+```
+
+There are no entities, aggregates, or repositories, because a backup is a file that never changes.
+
+**Watching stops during a restore.** The program looks at the server every two seconds and starts it when it is gone. During a restore that would start it in the middle. `Host` is an actor, but it can take other calls while it waits for a command. So a restore first ends the watching and waits for the last look, as **Restart Server** does, and starts it again at the end.
+
+## Left out on purpose
+
+- **Settings for backups outside the menu bar icon.** The folder for the second copy is chosen there only.
+- **A `--yes` flag for `lifeos backup restore`.** See **Only you can say yes to a restore**.
+- **Bringing back one Goal or one Action.** A restore is all or nothing.
+- **Backups of the development database.** It holds test data.
+- **Encrypted backups.** They need a password, and losing it loses the backups. Choose an encrypted disk if you want this.
+
+## Order
+
+| PR | What | Needs |
+| --- | --- | --- |
+| 1 | One script that saves and restores safely | nothing |
+| 2 | Backups every day, and **Back Up Now** | PR 1 |
+| 3 | Restore from the menu | PR 2 |
+| 4 | A second copy somewhere else | PR 2 |
+| 5 | `lifeos backup` | PR 3 |
+| 6 | The command palette | PR 5 |
+| 7 | Raycast | PR 5 |
+
+They land in this order. PR 3, PR 4, and PR 5 all edit `ServerMenu/main.swift`, so each starts from `main` after the one before it has merged. PR 6 and PR 7 share only `README.md` and `CHANGELOG.md`, so they can be built at the same time.
+
+PR 2 to PR 7 change how LifeOS is used, so each waits for the owner's review before it merges.
+
+No test touches prod. They use a compose project of their own, or LifeOS Rehearsal.
+
+## PR 1. One script that saves and restores safely
+
+**Depends on:** nothing.
+
+**Files**
+
+- New: `scripts/backup.sh`, `scripts/backup-test.sh`
+- Changed: `scripts/deploy.sh`, `docs/releasing.md`, `README.md` (the list of scripts), `CHANGELOG.md`
+
+**Build**
+
+- [ ] First commit: move `pg_dump` and `restore()` out of `deploy.sh` into `backup.sh`, with no change in what they do.
+- [ ] `save` writes to `<name>.part`, readable only by you. It reads the file back in full with `pg_restore -f /dev/null`, renames it, and prints its path. It never overwrites a file.
+- [ ] `restore` does this in order, and stops at the first failure:
+  1. Drop `lifeos_restored` and `lifeos_replaced`, if they are there.
+  2. Load the file into `lifeos_restored`.
+  3. Refuse it without a `_sqlx_migrations` table.
+  4. Run `<server binary> migrate` on it.
+  5. End the other connections to both databases.
+  6. Rename both in one transaction.
+  7. Drop `lifeos_replaced`.
+- [ ] Each failure ends with one line that starts with `error: ` and says what to do.
+- [ ] `deploy.sh` passes the server of the release that it installs. When it puts the old app back, it passes the old server.
+
+**You see:** nothing new in LifeOS. `scripts/deploy.sh <version> <backup>` refuses a wrong file, where today it leaves you an empty LifeOS.
+
+**Verify**
+
+- [ ] Unit: `scripts/backup-test.sh` starts its own Postgres on a free port, with compose project `lifeos-backup-test-<pid>`, and removes it at the end. It passes with these cases.
+  - [ ] Fill it through `lifeos`, save, change things, restore. `pg_dump --data-only` before and after is the same.
+  - [ ] A file cut to 60%, a file cut to 99%, a text file, a dump of another database, and a backup from a newer LifeOS are each refused. The live data is the same as before each one.
+  - [ ] A backup from version 15 of the database restores and is at the newest version.
+  - [ ] Kill the restore after each step from 1 to 6. A database named `lifeos` is there each time, with all of the old data or all of the new. Then the same restore runs again and works.
+  - [ ] It works with another `psql` connected.
+  - [ ] Drop a Goal, restore, and run `lifeos undo`. Do the same with a removed DuoCycle. The restored data stays the same.
+- [ ] Live: `scripts/release.sh --rehearse`, add an Action, and rehearse again. The backup is there. `LIFEOS_INSTANCE=rehearsal scripts/deploy.sh <version> <backup>` brings back the state before. The same command with a dump of another database fails, and the Rehearsal app runs again with its data.
+- [ ] Perf: the time of `save` and `restore` with 100,000 Actions, five runs each, against the same steps from `deploy.sh` on `main`, measured first. It fails above 2 s for `save` or 3 s for `restore`.
+
+## PR 2. Backups every day, and Back Up Now
+
+**Depends on:** PR 1.
+
+**Files**
+
+- New in `mac`: `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
+- Changed in `mac/Sources/ServerMenu`: `main.swift`, `Host.swift`, `Installation.swift`
+- `scripts/bundle.sh`, `docs/releasing.md`, `README.md`, `CHANGELOG.md`
+
+**Build**
+
+- [ ] First: find out whether `AppDriving` can press an item in the menu of a menu bar icon, through `AXExtrasMenuBar`. If it cannot, a person does the steps marked with "click" below, and the PR says so.
+- [ ] `bundle.sh` copies `backup.sh` into the menu bar app, before it is signed.
+- [ ] Add `Backup` and `BackupSchedule`.
+- [ ] After a healthy look, make the daily backup if it is due.
+- [ ] Make one backup at a time. While one runs, the item says "Backing up…" and is off.
+- [ ] Add the line for the last backup, **Back Up Now**, and **Show Backups**.
+- [ ] Show the warning triangle when a backup fails and the newest one is more than 3 days old.
+- [ ] Take "Backups are made only when you deploy" out of the limits in `releasing.md`.
+
+**You see:** "Last backup: today, 09:12" in the menu, and a file each day in the folder.
+
+**Verify**
+
+- [ ] Unit: the names, both ways, and names LifeOS did not write. Due with no backups, with one from yesterday, with one from today, with only a manual one from today, after a week off, across midnight, on the day the clocks change, and within an hour of a failure.
+- [ ] Live, in LifeOS Rehearsal:
+  - [ ] Start it with no daily backup. One appears within 10 seconds of the filled icon. Restart the server, and there is still one.
+  - [ ] Click **Back Up Now** while the app is open. A `-manual` file appears, and the app shows no "Server unreachable".
+  - [ ] Make the backups folder read-only, and click **Back Up Now**. The menu says why it failed. Make it writable, click again, and the line shows the new backup.
+  - [ ] Run `scripts/backup-test.sh` against the copy of `backup.sh` inside the built app.
+- [ ] Perf: `lifeos today` with 100,000 Actions, 50 runs without a backup and 50 while backups run one after another. The run without a backup on `main` is the baseline. It fails if the median grows by more than 50 ms.
+
+## PR 3. Restore from the menu
+
+**Depends on:** PR 2.
+
+**Files**
+
+- New in `mac`: `Sources/ServerMenu/Restore.swift`
+- Changed in `mac`: `Sources/ServerMenu/{main,Host}.swift`, `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
+- `docs/releasing.md`, `README.md`, `CHANGELOG.md`
+
+**Build**
+
+- [ ] Add the **Restore** list, **Choose a File…**, and the question, with **Cancel** as the default.
+- [ ] Close the app the normal way, so that it saves, and wait until it is gone. Find it by its path, so a Rehearsal never closes prod. Stop the restore after 60 seconds if it is still open, and say so.
+- [ ] End the watching, stop the server, save as `before-restore`, and run `backup.sh restore`. If saving fails, do not restore.
+- [ ] Whatever happened, start the watching again. Open the app again if it was open.
+- [ ] While it runs, the menu says "Restoring…", and **Restart Server**, **Back Up Now**, and **Restore** are off.
+- [ ] Say at the end what happened: "LifeOS is back to Fri 26 Dec, 09:12", or the reason it is not.
+- [ ] Add "Move to another Mac" to `releasing.md`: install a release there, then **Choose a File…**.
+
+**You see:** choose yesterday's backup, and LifeOS opens a few seconds later as it was yesterday. Choose the `before-restore` one, and it is as it was today.
+
+**Verify**
+
+- [ ] Unit: the order and the words of the list, and which ten it has.
+- [ ] Live, in LifeOS Rehearsal:
+  - [ ] Add "A", back up, add "B", and restore. The app opens with "A" and without "B". Restore the `before-restore` backup, and both are there.
+  - [ ] Type half a reflection, and restore without leaving the field. The `before-restore` backup has that text.
+  - [ ] Choose a text file. LifeOS says what is wrong, and runs with its data.
+  - [ ] Choose **Go back** when the app asks about unsaved text. Nothing changes.
+  - [ ] Kill the menu bar program during the load. launchd starts it again, and the data is whole.
+  - [ ] Restore with the app closed. It stays closed.
+  - [ ] Prod's server answers during all of this, and it is the same process as before.
+- [ ] Perf: the time from **Restore** to a healthy server, with 100,000 Actions, five runs. **Restart Server** on `main` is the baseline, measured first. It fails above 10 s, or above the baseline plus 5 s.
+
+## PR 4. A second copy somewhere else
+
+**Depends on:** PR 2. It lands after PR 3.
+
+**Files**
+
+- Changed in `mac`: `Sources/ServerMenu/{main,Host}.swift`, `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
+- `docs/releasing.md`, `README.md`, `CHANGELOG.md`
+
+**Build**
+
+- [ ] First, with a throwaway app: choose a folder in iCloud Drive, write to it, sign the app again as a new release would, and write again. macOS may ask for permission after every release, because the app is signed for this Mac only. If it does, try an external disk and a folder in your home folder, and bring the result to the owner before building the rest.
+- [ ] **Also Copy Backups To…** asks for a folder, and says that the files are not encrypted by LifeOS. Choosing it again shows the folder, with **Change** and **Stop Copying**.
+- [ ] After each backup, and once an hour, copy each backup that the folder lacks. Write to a temporary name first, and then rename.
+- [ ] If the folder is away, such as a disk that is not connected, the menu says "Not copied since Mon 21 Dec". The backup on this Mac still counts as made.
+- [ ] Never delete anything in that folder.
+
+**You see:** choose a folder in iCloud Drive, and your backups are there.
+
+**Verify**
+
+- [ ] Unit: which files are missing in the folder, with none, some, and all there, and with a half-written one.
+- [ ] Live, in LifeOS Rehearsal, with a small disk image as the other disk:
+  - [ ] Choose it, and every backup is copied, with the same checksums.
+  - [ ] Eject it and back up. The menu says so. Attach it again, and the missing one is copied within the hour, or at the next backup.
+  - [ ] Restore from the copy with **Choose a File…**.
+  - [ ] Install another Rehearsal release. The copies go on without a question from macOS.
+- [ ] Perf: copying 365 backups of 60 KB to an empty folder. `cp` of the same files is the baseline. It fails if the server is not healthy at any look meanwhile.
+
+## PR 5. `lifeos backup`
+
+**Depends on:** PR 3. It lands after PR 4.
+
+**Files**
+
+- New: `proto/lifeos/v1/backup.proto`, `crates/cli/src/backup.rs`, `crates/cli/tests/cli/backups.rs`, `mac/Sources/ServerMenu/BackupCalls.swift`, `skills/lifeos/references/backups.md`, `docs/adr/0003-the-menu-bar-program-answers-backup-calls.md`
+- Changed in `crates/cli`: `src/{main,args,server,target,undo}.rs`, `tests/cli/{main,coverage,failures}.rs`
+- Changed in `mac/Sources`: `ServerMenu/{main,Restore}.swift`
+- `mac/Sources/LifeOSServer/grpc-swift-proto-generator-config.json`, which makes only clients now, `skills/lifeos/SKILL.md`, `docs/releasing.md`, `README.md`, `CHANGELOG.md`
+
+**Build**
+
+- [ ] First, in a throwaway: a Swift server on a socket file and a Rust client that calls it, with "Application Support" in the path. If it fails, use a port on `127.0.0.1` with a secret in a file that only you can read.
+- [ ] Add the service to the menu bar program, with the same functions that the menu uses. Remove a socket file that a crash left before listening.
+- [ ] Refuse a second backup or restore while one runs, with "LifeOS is restoring a backup".
+- [ ] Finish a restore that was confirmed, also when the caller goes away.
+- [ ] Take **Cancel** for the answer after 5 minutes without one.
+- [ ] Add `create`, `list`, and `restore`, with `--json`. `restore` takes the start of an id, as other commands do, and `--file`.
+- [ ] `create` waits up to 1 minute and `restore` up to 10, because every other call stops after 2 seconds. Before it waits, `restore` says on stderr "Answer the question on your screen", but not with `--json`.
+- [ ] Exit with 4 and the code `cancelled` after **Cancel**, and with 3 when the menu bar program is not running.
+- [ ] After a restore, `lifeos undo` says that there is nothing it can take back. A `create` leaves the last change as it was.
+- [ ] Tell agents in the skill to restore only when the user asks for it, and that the user has to answer on screen.
+- [ ] Write the ADR.
+
+**You see:** `lifeos backup restore 20261226-0912 --prod` puts the question on your screen. After **Restore**, the terminal says "LifeOS is back to 2026-12-26 09:12. How it was before is 20261226-154500-before-restore."
+
+**Verify**
+
+- [ ] Unit: the CLI against a fake service on a socket. The text and the JSON of each command, **Cancel**, a wrong and an ambiguous id, no socket file, a socket file that nobody listens on, and each target finding its own file.
+- [ ] Live, in LifeOS Rehearsal, with `--server 127.0.0.1:50152`:
+  - [ ] Create, list, change something, and restore. The data is as it was. `lifeos undo` then refuses.
+  - [ ] Click **Cancel**. The exit code is 4, and nothing changes.
+  - [ ] Press Control-C in the terminal after **Restore**. The restore still ends well.
+  - [ ] Run two `create` at once. One is made, and the other is refused.
+  - [ ] `lifeos backup list --dev` says that development has no backups.
+  - [ ] The socket file has mode 0600.
+- [ ] Perf: `lifeos backup list` with 365 backups, 50 runs. `lifeos status` on `main` is the baseline. It fails if the median is more than 50 ms above it.
+
+## PR 6. Backups in the command palette
+
+**Depends on:** PR 5.
+
+**Files**
+
+- New in `mac`: `Sources/LifeOSDomain/BackupList.swift`, `Sources/LifeOSServer/GRPCBackups.swift`, `Sources/AppScenario/Backups.swift`
+- Changed in `mac`: `Sources/LifeOSUI/{Commands,AppStore}.swift`, `Sources/LifeOS/main.swift`, `Sources/AppScenario/main.swift`, `Tests/LifeOSUITests/{PaletteTests,FakeServer}.swift`
+- `scripts/mac-e2e.sh`, `mac/README.md`, `docs/design.md`, `README.md`, `CHANGELOG.md`
+
+**Build**
+
+- [ ] Add **Back up now**, also found by "save", "copy", and "export". A line then says "Backed up at 09:12", or why not.
+- [ ] Add **Restore a backup…**, also found by "go back" and "recover". It asks "Which backup?" with a `Question`, as **Set priority…** does, and lists the newest first.
+- [ ] Put both in the group **App**. They work while the server is away, because the menu bar program answers them.
+- [ ] Leave both out when the app has no socket file, as in development.
+- [ ] Rank **Restore a backup…** below every other match, as commands that change an Action are.
+
+**You see:** ⇧⌘P, "back", Return, and "Backed up at 09:12".
+
+**Verify**
+
+- [ ] Unit: both commands with and without a socket file, with the server away, their rank for "back" and "restore", and the list of backups while typing "fri".
+- [ ] Live: a new scenario, `scripts/mac-e2e.sh backups`, against a fake backup service. ⇧⌘P and "back up" make a backup. "Restore", Return, and the second row ask for that backup.
+- [ ] Live, in LifeOS Rehearsal: restore from the palette with half a reflection typed. The app closes, opens again with the older data, and the `before-restore` backup has the text.
+- [ ] Perf: the time from ⇧⌘P to the first row, 20 times in the `palette` scenario, with `main` as the baseline. It fails if the median grows by more than 10 ms. The palette does not ask for the backups until you choose **Restore a backup…**.
+
+## PR 7. Backups in Raycast
+
+**Depends on:** PR 5.
+
+**Files**
+
+- New in `raycast`: `src/back-up-now.ts`, `src/restore-backup.tsx`, `src/calls/backups.ts`, `tests/backups.test.ts`
+- Changed: `raycast/package.json`, `raycast/src/{lifeos,cli}.ts`, `raycast/README.md`, `README.md`, `CHANGELOG.md`
+
+**Build**
+
+- [ ] **Back Up Now** opens no window. It runs `lifeos backup create --json` and shows the result as a message.
+- [ ] **Restore Backup** lists the backups with their day, time, and reason. Return runs `lifeos backup restore <id> --json`, and Raycast closes so that the question is in front.
+- [ ] Show no second question in Raycast. Show no error after **Cancel**.
+- [ ] Say "Only the installed LifeOS has backups" when the extension is set to development.
+- [ ] Give `create` and `restore` a longer limit in `cli.ts`, which stops every `lifeos` after 10 seconds now. Check that Raycast itself lets the restore finish after its window closes.
+
+**You see:** type "restore" in Raycast, choose yesterday, and answer the question.
+
+**Verify**
+
+- [ ] Unit: the calls against the JSON that the tests of PR 5 record, and the extension's own lint and build.
+- [ ] Live, by a person in Raycast, with LifeOS Rehearsal: back up, restore, and **Cancel**. The extension knows only prod and development, so its `lifeos` path is set to a small script that swaps `--prod` for the address of the Rehearsal.
+- [ ] Perf: the time until **Restore Backup** shows 365 backups. **Today** on `main` is the baseline. It fails if it is more than 100 ms slower.
+
+## Not proven yet
+
+- Whether a script can press the items of a menu bar icon. PR 2 finds out first.
+- Whether macOS asks again for access to the second folder after each release. PR 4 finds out first.
+- That the Swift and the Rust gRPC libraries talk over a socket file in a path with a space. PR 5 finds out first.
+- Whether Raycast lets `lifeos` wait for minutes. PR 7 checks it.
+- How long a restore takes from click to open app. PR 3 measures it.
+- That `lifeos undo` is harmless after a restore for what it covers besides `action complete`. PR 1 tries a dropped Goal and a removed DuoCycle.
+
+## Until then
+
+To back up prod by hand, run this from the repository. It only reads the database:
+
+```sh
+docker exec lifeos-prod-postgres-1 pg_dump -Fc -U lifeos lifeos > ~/Library/Application\ Support/LifeOS/backups/$(date +%Y%m%d-%H%M%S)-manual.dump
+```
+
+To restore, install the version that you already have, with the backup. This backs up the current data first:
+
+```sh
+scripts/deploy.sh 1.6.0 ~/Library/Application\ Support/LifeOS/backups/<name>.dump
+```
