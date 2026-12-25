@@ -9,8 +9,10 @@ import LifeOSDomain
 /// when that program starts again.
 public struct GRPCBackups: BackupKeeper {
     private let socket: URL
-    /// `BackupSocket.file(host:port:)` says which one belongs to a server.
-    public init(socket: URL) { self.socket = socket }
+    private let willAsk: @MainActor @Sendable () -> Void
+    /// `BackupSocket.file(host:port:)` says which socket belongs to a server. `willAsk` is called before that program is
+    /// told to ask the user something.
+    public init(socket: URL, willAsk: @escaping @MainActor @Sendable () -> Void) { (self.socket, self.willAsk) = (socket, willAsk) }
 
     /// That program makes the file when it first runs. It can have stopped since.
     public var isThere: Bool { FileManager.default.fileExists(atPath: socket.path) }
@@ -30,6 +32,7 @@ public struct GRPCBackups: BackupKeeper {
     }
 
     public func restore(_ id: Backup.ID) async throws(BackupRefusal) -> Restored {
+        await willAsk()
         // The question on the screen alone may take 5 of these minutes.
         let lost = "LifeOS did not say how the restore ended. Look at its icon in the menu bar."
         let reply = try await call(for: .seconds(600), lost: lost) { try await $0.restoreBackup(.with { $0.id = id }, options: $1) }

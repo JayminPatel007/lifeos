@@ -183,7 +183,10 @@ let store = AppStore(
     },
     extensions: firstExtensions, saveExtensions: saveExtensions, reminding: reminding(),
     // Development has no such file, and so no backups.
-    backups: GRPCBackups(socket: options.backups ?? BackupSocket.file(host: options.host, port: options.port))
+    backups: GRPCBackups(socket: options.backups ?? BackupSocket.file(host: options.host, port: options.port)) {
+        // Otherwise macOS leaves the keyboard here, and Return would not answer the question of the menu bar program.
+        if let id = Bundle.main.bundleIdentifier { app.yieldActivation(toApplicationWithBundleIdentifier: "\(id).server") }
+    }
 ) { fixedToday ?? localToday() }
 
 @MainActor final class CommandTarget: NSObject, NSMenuItemValidation {
