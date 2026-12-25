@@ -194,7 +194,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos notable list` | Lists what you marked Notable. `--year` lists one year |
 | `lifeos notable mark goal <id>` | Marks an Action, Goal, Project, NeuroBit, or Person Notable. `edit <id>` changes its note, and `unmark <id>` removes the mark |
 | `lifeos backup list` | Lists the backups of the installed LifeOS. `create` makes one now |
-| `lifeos backup restore <id>` | Goes back to a backup. LifeOS asks you on the screen first, always. `--file <path>` takes one from another place |
+| `lifeos backup restore <id>` | Goes back to a backup. LifeOS asks you on the screen first, always. `--file <path>` takes one from another place. Raycast has both too, as **Back Up Now** and **Restore Backup** |
 
 For Tab to complete the commands and their flags in zsh, add this line to `~/.zshrc`, after the one with `compinit`. The install changes none of your shell's files:
 
