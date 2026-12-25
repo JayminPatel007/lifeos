@@ -384,6 +384,7 @@ private struct World {
     #expect(step([held], [bare, paused]) == .setDays(bare))
     #expect(step([held], [paused]) == .activate(held))
     #expect(step([project("done", "2027-01-30", .completed)], [paused]) == .resume(paused))
+    #expect(step([project("gone", "2027-01-30", .dropped)]) == .addProject)
     #expect(step() == .addProject)
     #expect(w.life(projects: [project("other", "2027-02-01", .active)]).nextStep(for: w.sleep) == .addProject)
 }
@@ -798,14 +799,15 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
         alignment: Alignment(
             aspirations: [world.health, world.home], goals: [dropped, world.run, world.sleep],
             projects: [
-                project("Late", thursday.adding(20)), project("Finished", thursday.adding(-5), .completed),
+                project("Let go", thursday.adding(-9), .dropped), project("Late", thursday.adding(20)),
+                project("Finished", thursday.adding(-5), .completed),
                 project("Early", thursday.adding(10)),
             ],
             routines: [routine]),
         actions: [])
     let plan = AspirationPlan(life, world.health)
     #expect(plan.goals.map(\.goal.title) == ["Sleep", "Run", "Swim"])
-    #expect(plan.goals[1].children.map(\.title) == ["Early", "Late", "Finished", "Jog"])
+    #expect(plan.goals[1].children.map(\.title) == ["Early", "Late", "Finished", "Let go", "Jog"])
     #expect(AspirationPlan(life, world.home).goals.isEmpty)
 }
 
@@ -952,6 +954,24 @@ private func dropped(_ title: String, due: Day = thursday, on day: Day = thursda
     let ahead = thursday.adding(2)
     let planned = routineLife(w, routine, [dropped("ahead", due: ahead, .routine(routine.id))]).planned(of: routine)
     #expect(planned.filter { $0.doDate == ahead }.map(\.isExpected) == [true])
+}
+
+@Test func aDropSaysWhatItTookOffTheLists() {
+    let w = World(), routine = spanish(w, [1, 2, 3, 4, 5, 6, 7])
+    let link = Action.Link.routine(routine.id)
+    let missed = dropped("missed", due: thursday.adding(-1), link), now = dropped("now", link)
+    let life = routineLife(w, routine, [missed, now, dropped("by hand")])
+    #expect(life.dropped(on: thursday).map(\.title.text) == ["now", "by hand"])
+
+    let run = Dropped.Before<Goal, Goal.Status>(w.run.id, .active), plan = Dropped.Before<Project, Project.Status>(w.project.id, .active)
+    func says(_ goal: Dropped.Before<Goal, Goal.Status>?, projects: Int, _ actions: [Action]) -> String {
+        life.summary(
+            of: Dropped(goal: goal, projects: Array(repeating: plan, count: projects), actions: actions.map { .init($0.id) }))
+    }
+    #expect(says(run, projects: 0, []) == "Dropped")
+    #expect(says(run, projects: 1, []) == "Dropped, with 1 Project")
+    #expect(says(run, projects: 2, [missed, now]) == "Dropped, with 2 Projects and 1 Action")
+    #expect(says(nil, projects: 1, [now, action("x")]) == "Dropped, with 2 Actions", "a Project does not count itself")
 }
 
 @Test func everyChangeToAnActionCanBeTakenBack() throws {

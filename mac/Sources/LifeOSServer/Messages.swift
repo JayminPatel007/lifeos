@@ -68,6 +68,30 @@ extension Lifeos_V1_GoalStatus {
         }
     }
 }
+extension Dropped {
+    init(_ m: Lifeos_V1_Dropped) throws {
+        self.init(
+            goal: m.hasGoal ? .init(try RecordID(wire: m.goal.goalID), try Goal.Status(m.goal.status)) : nil,
+            projects: try m.projects.map { .init(try RecordID(wire: $0.projectID), try Project.Status($0.status)) },
+            actions: try m.actions.map { .init(try RecordID(wire: $0.actionID), star: $0.hasStar ? Int($0.star) : nil) })
+    }
+}
+extension Lifeos_V1_Dropped {
+    init(_ dropped: Dropped) {
+        self = .with { m in
+            if let goal = dropped.goal { m.goal = .with { ($0.goalID, $0.status) = (goal.id.text, .init(goal.status)) } }
+            m.projects = dropped.projects.map { project in
+                .with { ($0.projectID, $0.status) = (project.id.text, .init(project.status)) }
+            }
+            m.actions = dropped.actions.map { action in
+                .with {
+                    $0.actionID = action.id.text
+                    if let star = action.star { $0.star = UInt32(star) }
+                }
+            }
+        }
+    }
+}
 extension Project.Status {
     init(_ m: Lifeos_V1_ProjectStatus) throws {
         switch m {
@@ -75,6 +99,7 @@ extension Project.Status {
         case .active: self = .active
         case .onHold: self = .onHold
         case .completed: self = .completed
+        case .dropped: self = .dropped
         default: throw unreadable("an unknown Project status")
         }
     }
@@ -86,6 +111,7 @@ extension Lifeos_V1_ProjectStatus {
         case .active: self = .active
         case .onHold: self = .onHold
         case .completed: self = .completed
+        case .dropped: self = .dropped
         }
     }
 }

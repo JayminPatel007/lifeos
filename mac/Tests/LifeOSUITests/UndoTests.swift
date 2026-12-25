@@ -1,0 +1,203 @@
+import LifeOSDomain
+import Testing
+
+@testable import LifeOSUI
+
+private let thursday = Day(iso: "2027-01-28")!
+private let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1), version: 1)
+
+@MainActor private func open(_ server: FakeServer) async -> AppStore {
+    let store = AppStore(repository: server) { thursday }
+    await store.load()
+    return store
+}
+/// Types a night, and leaves the field.
+@MainActor private func sleep(_ hours: String, in store: AppStore) async {
+    store.typeNumber(hours, for: sleep)
+    await store.saveText(on: [.day(store.day)]).value
+}
+
+// MARK: Tracker values
+
+@MainActor @Test func undoBringsBackTheTrackerValueBefore() async throws {
+    let server = FakeServer(today: thursday, trackers: [sleep]), store = await open(server)
+    await sleep("7.4", in: store)
+    await sleep("74", in: store)
+    #expect(await server.values[thursday]?[sleep.id] == .number("74"))
+    await store.undo()
+    #expect(await server.values[thursday]?[sleep.id] == .number("7.4"))
+    #expect(store.numberText(for: sleep) == "7.4")
+    #expect(store.notice?.text == "Sleep is 7.4 h again")
+    await store.undo()
+    #expect(await server.values[thursday]?[sleep.id] == nil)
+    #expect(store.notice?.text == "Sleep has no value again")
+    #expect(!store.canUndo)
+}
+
+/// Else both would take the first value for the one before.
+@MainActor @Test func twoValuesEnteredQuicklyAreTakenBackOneByOne() async throws {
+    let energy = Tracker(name: "Energy", kind: .scale, version: 1)
+    let server = FakeServer(today: thursday, trackers: [energy]), store = await open(server)
+    await store.record(.scale(2), for: energy)
+    await server.hold(.record)
+    let three = Task { await store.record(.scale(3), for: energy) }
+    while await server.waiting(.record) == 0 { await Task.yield() }
+    let four = Task { await store.record(.scale(4), for: energy) }
+    try await Task.sleep(for: .milliseconds(30))
+    await server.release(.record)
+    await three.value
+    await four.value
+    await store.undo()
+    #expect(await server.values[thursday]?[energy.id] == .scale(3))
+    await store.undo()
+    #expect(await server.values[thursday]?[energy.id] == .scale(2))
+}
+
+@MainActor @Test func undoGoesToTheDayOfTheValue() async throws {
+    let server = FakeServer(today: thursday, trackers: [sleep]), store = await open(server)
+    store.open(thursday.adding(-1))
+    await store.load()
+    await sleep("6.5", in: store)
+    store.open(thursday)
+    await store.load()
+    await store.undo()
+    #expect(await server.values[thursday.adding(-1)]?[sleep.id] == nil)
+    #expect(store.notice?.text == "Sleep on Wed 27 Jan has no value again")
+}
+
+@MainActor @Test func theEndOfDayPanelTakesBackValuesAndNoActionBehindIt() async throws {
+    let action = Action(title: try Title("Call Mum"), doDate: thursday, priority: .p2)
+    let server = FakeServer(today: thursday, actions: [action], trackers: [sleep]), store = await open(server)
+    await store.apply(.rename(try Title("Call Dad")), to: action.id)
+    store.isEndOfDayOpen = true
+    await store.record(.number("7.4"), for: sleep)
+    #expect(store.canUndo)
+    await store.undo()
+    #expect(await server.values[thursday]?[sleep.id] == nil)
+    #expect(!store.canUndo)
+    await store.undo()
+    store.isEndOfDayOpen = false
+    await store.saveText(on: []).value
+    #expect(await server.actions.first?.title.text == "Call Dad")
+    await store.undo()
+    #expect(await server.actions.first?.title.text == "Call Mum")
+}
+
+@MainActor @Test func aValueThatCouldNotBeTakenBackCanBeLater() async throws {
+    let server = FakeServer(today: thursday, trackers: [sleep]), store = await open(server)
+    await sleep("7.4", in: store)
+    await server.set(isAway: true)
+    await store.undo()
+    #expect(store.failure != nil)
+    await server.set(isAway: false)
+    await store.undo()
+    #expect(await server.values[thursday]?[sleep.id] == nil)
+}
+
+// MARK: Drops
+
+private let health = LifeAspiration(id: RecordID(), title: "Health that lasts", isActive: true)
+private let swim = Goal(
+    id: RecordID(), aspiration: health.id, title: "Swim 1 km without stopping", target: Day(iso: "2027-09-30")!,
+    status: .notStarted, createdOn: Day(iso: "2026-12-14")!)
+private let pool = Project(
+    id: RecordID(), goal: swim.id, title: "Find a pool", target: Day(iso: "2027-03-31")!, status: .planned)
+private func alignment() -> Alignment { Alignment(aspirations: [health], goals: [swim], projects: [pool], routines: []) }
+
+@MainActor @Test func aDroppedGoalComesBackAsItWas() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(swim)
+    #expect(await server.alignment.goals.first?.status == .dropped)
+    #expect(await server.alignment.projects.first?.status == .dropped)
+    #expect(store.notice?.text == "Dropped, with 1 Project")
+    #expect(store.notice?.canUndo == true)
+    await store.undo()
+    #expect(await server.alignment.goals.first?.status == .notStarted)
+    #expect(await server.alignment.projects.first?.status == .planned)
+    #expect(store.node == .goal(swim.id))
+    #expect(!store.canUndo)
+}
+
+@MainActor @Test func aDropCanBeTakenBackInDayAndNoLongerAnywhereElse() async throws {
+    for (place, comesBack) in [(AppStore.Place.day(thursday), true), (.overview, false)] {
+        let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+        store.go(.aspiration(health.id))
+        await store.load()
+        await store.drop(swim)
+        store.go(place)
+        await store.load()
+        await store.saveText(on: []).value
+        #expect(store.canUndo == comesBack)
+        await store.undo()
+        #expect(await server.alignment.goals.first?.status == (comesBack ? .notStarted : .dropped))
+    }
+}
+
+@MainActor @Test func anotherChangeEndsTheUndoOfADrop() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(swim)
+    await store.change { (repository, _) async throws(ServerRefusal) in try await repository.set(.active, of: swim.id) }
+    #expect(!store.canUndo)
+    await store.undo()
+    #expect(await server.alignment.goals.first?.status == .active)
+}
+
+@MainActor @Test func aDroppedProjectSaysWhatWentAlongAndAllOfItComesBack() async throws {
+    func action(_ title: String) throws -> Action {
+        Action(title: try Title(title), doDate: thursday, priority: .p2, link: .project(pool.id))
+    }
+    for count in 0...2 {
+        let actions = try ["Ask about lanes", "Buy goggles"].prefix(count).map(action)
+        let server = FakeServer(today: thursday, alignment: alignment(), actions: actions), store = await open(server)
+        store.go(.aspiration(health.id))
+        await store.load()
+        await store.drop(pool)
+        #expect(await server.alignment.projects.first?.status == .dropped)
+        #expect(await server.actions.filter(\.isDropped).count == count)
+        #expect(store.notice?.text == ["Dropped", "Dropped, with 1 Action", "Dropped, with 2 Actions"][count])
+        await store.undo()
+        #expect(await server.alignment.projects.first?.status == .planned)
+        #expect(await server.actions.filter(\.isOpen).count == count)
+        #expect(store.node == .project(pool.id))
+    }
+}
+
+@MainActor @Test func undoWaitsForADropThatStillSaves() async throws {
+    let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await server.hold(.dropProject)
+    let drop = Task { await store.drop(pool) }
+    while await server.waiting(.dropProject) == 0 { await Task.yield() }
+    #expect(store.canUndo)
+    let undo = Task { await store.undo() }
+    try await Task.sleep(for: .milliseconds(30))
+    await server.release(.dropProject)
+    await drop.value
+    await undo.value
+    #expect(await server.alignment.projects.first?.status == .planned)
+}
+
+/// The star that comes back changes the day, which has text that is not saved yet.
+@MainActor @Test func whatIsTypedInDayOutlivesADropTakenBackThere() async throws {
+    let lanes = Action(title: try Title("Ask about lanes"), doDate: thursday, priority: .p2, link: .project(pool.id))
+    let entry = DailyEntry(date: thursday, success: [lanes.id], reflection: "", version: 3)
+    let server = FakeServer(today: thursday, alignment: alignment(), actions: [lanes], entries: [entry])
+    let store = await open(server)
+    store.go(.aspiration(health.id))
+    await store.load()
+    await store.drop(pool)
+    #expect(await server.entries[thursday]?.success == [])
+    store.go(.day(thursday))
+    await store.load()
+    store.reflection = "A good day"
+    await store.undo()
+    await store.saveText(on: [.day(thursday)]).value
+    #expect(store.conflict == nil)
+    #expect(await server.entries[thursday]?.reflection == "A good day")
+    #expect(await server.entries[thursday]?.success == [lanes.id])
+}

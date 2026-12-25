@@ -336,6 +336,7 @@ impl Tree {
                                 ProjectStatus::Active => "Active",
                                 ProjectStatus::OnHold => "On hold",
                                 ProjectStatus::Completed => "Completed",
+                                ProjectStatus::Dropped => "Dropped",
                                 ProjectStatus::Unspecified => {
                                     panic!("a Project without a status")
                                 }

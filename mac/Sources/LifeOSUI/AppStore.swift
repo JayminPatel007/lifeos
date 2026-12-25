@@ -28,6 +28,13 @@ public final class AppStore {
     /// A Goal, Project, or Routine in the tree of a Life Aspiration.
     enum Node: Equatable {
         case goal(RecordID<Goal>), project(RecordID<Project>), routine(RecordID<Routine>)
+        var uuid: UUID {
+            switch self {
+            case .goal(let id): id.uuid
+            case .project(let id): id.uuid
+            case .routine(let id): id.uuid
+            }
+        }
     }
     /// What is typed into a Number Tracker on one day, until it is stored.
     private struct NumberKey: Hashable { let day: Day, tracker: RecordID<Tracker> }
@@ -43,18 +50,22 @@ public final class AppStore {
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
     enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>) }
-    /// What ⌘Z takes back at once: a saved change to an Action, or one that was made to many.
-    private struct Step {
+    /// What ⌘Z takes back at once.
+    private enum Step {
         struct Part {
             /// As it was before the change.
             let action: Action
             let back: [ActionChange]
         }
-        let parts: [Part]
-        /// The day whose star the change could take or give, as it was before.
-        var entry: DailyEntry?
+        /// A saved change to an Action, or one that was made to many. `entry` is the day whose star the change could
+        /// take or give, as it was before.
+        case actions([Part], entry: DailyEntry? = nil)
+        /// The value that a Tracker had on a day, if any, before another took its place.
+        case value(TrackedValue?, Tracker, Day)
+        /// A dropped Goal or Project, and what brings it back with all that went along.
+        case drop(Dropped, Node)
     }
-    /// Says where an Action went that left the list.
+    /// Says where something went that left its place.
     struct Notice { let text: String, canUndo: Bool }
     typealias Work = (any LifeOSRepository, Day) async throws(ServerRefusal) -> Void
 
@@ -90,7 +101,7 @@ public final class AppStore {
     /// Changes to a record whose last change is still being saved.
     @ObservationIgnored private var waiting: [UUID: [CheckedContinuation<Void, Never>]] = [:]
     private var steps: [Step] = []
-    /// Goes up with each change to an Action, and each one taken back.
+    /// Goes up with each change that ⌘Z can take back, and each one taken back.
     private(set) var stepNumber = 0
     private(set) var notice: Notice?
     private var noticeTime: Task<Void, Never>?
@@ -528,7 +539,7 @@ public final class AppStore {
         } else {
             (draftTitle, draftPriority, draftProject, draftNeuroBit) = ("", .p2, nil, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
-            remember(Step(parts: [.init(action: action, back: [.drop(on: today)])]))
+            remember(.actions([.init(action: action, back: [.drop(on: today)])]))
         }
     }
 
@@ -551,7 +562,7 @@ public final class AppStore {
                 change.canTakeStar(of: action, today: today) ? try await repository.day(action.doDate, in: life).entry : nil
             try await repository.apply(change, to: action, today: today)
             let back = change.undone(for: action)
-            if !back.isEmpty { step = Step(parts: [.init(action: action, back: back)], entry: entry) }
+            if !back.isEmpty { step = .actions([.init(action: action, back: back)], entry: entry) }
             // What is typed for that day goes over the entry without the star, also when another screen is open by now.
             if let entry, entry.isStarred(id), let now = try? await repository.day(entry.date, in: life).entry { didStore(now) }
         }
@@ -599,7 +610,7 @@ public final class AppStore {
             }
         }
         if !moved.isEmpty {
-            remember(Step(parts: moved))
+            remember(.actions(moved))
             say("Moved \(moved.count) to \(name(of: day))", canUndo: true)
         }
         if let reason = refusal ?? stayed.first {
@@ -631,10 +642,10 @@ public final class AppStore {
                 let move = ActionChange.move(to: today)
                 try await repository.apply(move, to: action, today: today)
                 back = move.undone(for: action)
-                step = Step(parts: [.init(action: action, back: back)], entry: before)
+                step = .actions([.init(action: action, back: back)], entry: before)
             }
             didStore(try await repository.save(entry))
-            step = Step(parts: [.init(action: action, back: back)], entry: before)
+            step = .actions([.init(action: action, back: back)], entry: before)
         }
         if let step { remember(step) }
     }
@@ -675,28 +686,54 @@ public final class AppStore {
 
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
-        guard case .day = place, dialog == nil, !isEndOfDayOpen, !isUnreachable else { return false }
-        return !steps.isEmpty || !saving.isEmpty || turns > 0
+        switch place {
+        case .day, .aspiration: break
+        default: return false
+        }
+        guard dialog == nil, !isUnreachable else { return false }
+        return steps.last.map(isInSight) == true || !saving.isEmpty || turns > 0
+    }
+    private func isInSight(_ step: Step) -> Bool {
+        // The End of day panel is over the Actions, and has the Trackers.
+        if case .value = step { isOnScreen(step) } else { isOnScreen(step) && !isEndOfDayOpen }
+    }
+    /// Whether the open screen shows what `step` brings back.
+    private func isOnScreen(_ step: Step) -> Bool {
+        switch (place, step) {
+        // What was dropped has left Day too.
+        case (.day, _), (.aspiration, .drop): true
+        default: false
+        }
     }
 
-    /// Takes back the last change, and selects its Action.
+    /// Takes back the last change, and selects what it was about.
     func undo() async {
         guard canUndo else { return }
         await inTurn { [self] in await undoNow() }.value
     }
     private func undoNow() async {
-        guard let step = steps.popLast() else { return }
-        let ids = step.parts.map(\.action.id)
+        guard let step = steps.last, isInSight(step) else { return }
+        steps.removeLast()
+        let refusal =
+            switch step {
+            case .actions(let parts, let entry): await takeBack(parts, entry)
+            case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
+            case .drop(let dropped, let node): await takeBack(dropped, node)
+            }
+        if refusal?.reason == .unreachable { steps.append(step) }
+    }
+    private func takeBack(_ parts: [Step.Part], _ earlier: DailyEntry?) async -> ServerRefusal? {
+        let ids = parts.map(\.action.id)
         // The open menu may be about another Action.
         if selection.map(ids.contains) != true { closePanels() }
         notice = nil
         let refusal = await save(ids.count == 1 ? ids[0].uuid : UUID()) { (repository, today) async throws(ServerRefusal) in
             guard let life else { return }
-            for part in step.parts {
+            for part in parts {
                 let action = life.actions.first { $0.id == part.action.id } ?? part.action
                 for back in part.back { try await repository.apply(back, to: action, today: today) }
             }
-            guard let earlier = step.entry else { return }
+            guard let earlier else { return }
             let stored = try await repository.day(earlier.date, in: life).entry
             var entry = stored
             for id in ids { entry.restoreStar(of: id, from: earlier) }
@@ -705,20 +742,49 @@ public final class AppStore {
         stepNumber += 1
         let shown = plan?.actions.first { ids.contains($0.id) }?.id
         if let refusal {
-            if refusal.reason == .unreachable { steps.append(step) }
             if shown == nil || ids.count > 1, refusal.reason != .changedElsewhere { refuse(refusal.message) }
         } else if let shown {
             selection = shown
-        } else if case .move(let day) = step.parts.first?.back.last {
+        } else if case .move(let day) = parts.first?.back.last {
             say("Moved back to \(name(of: day))", canUndo: false)
         } else {
             say("Undone", canUndo: false)
         }
+        return refusal
+    }
+    private func takeBack(_ tracker: Tracker, on day: Day, to earlier: TrackedValue?) async -> ServerRefusal? {
+        closePanels()
+        notice = nil
+        let refusal = await save(nil) { (repository, today) async throws(ServerRefusal) in
+            try await repository.record(earlier, for: tracker.id, on: day, today: today)
+        }
+        stepNumber += 1
+        if refusal == nil {
+            let value = text(of: earlier, tracker).map { "is \($0) again" } ?? "has no value again"
+            say("\(tracker.name)\(day == self.day ? "" : " on \(name(of: day))") \(value)", canUndo: false)
+        }
+        return refusal
+    }
+
+    private func takeBack(_ dropped: Dropped, _ node: Node) async -> ServerRefusal? {
+        closePanels()
+        (notice, self.node) = (nil, node)
+        let refusal = await save(node.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.takeBack(dropped)
+        }
+        stepNumber += 1
+        if let refusal {
+            // Day has no row that could say it.
+            if case .day = place, refusal.reason != .changedElsewhere { refuse(refusal.message) }
+        } else {
+            say("Undone", canUndo: false)
+        }
+        return refusal
     }
 
     private func remember(_ step: Step) {
-        // Day can close while the change saves.
-        guard case .day = place else { return }
+        // The screen can close while the change saves.
+        guard isOnScreen(step) else { return }
         steps.append(step)
         stepNumber += 1
     }
@@ -742,18 +808,25 @@ public final class AppStore {
     }
 
     func record(_ value: TrackedValue?, for tracker: Tracker) async {
+        let day = day
         if value == nil, case .number = tracker.kind {
             typedNumbers[NumberKey(day: day, tracker: tracker.id)] = TypedNumber(text: "", error: nil)
         }
-        await record(value, for: tracker, on: day)
-        forgetSteps()
+        await inTurn { [self] in await record(value, for: tracker, on: day) }.value
     }
 
+    /// Only in turn, so that each value finds the one before it.
     private func record(_ value: TrackedValue?, for tracker: Tracker, on day: Day) async {
+        forgetTyping()
         let key = NumberKey(day: day, tracker: tracker.id), typed = typedNumbers[key]?.text
+        var step: Step?
         let refusal = await save(nil) { (repository, today) async throws(ServerRefusal) in
+            guard let life else { return }
+            let earlier = try await repository.day(day, in: life).values[tracker.id]
             try await repository.record(value, for: tracker.id, on: day, today: today)
+            if earlier != value { step = .value(earlier, tracker, day) }
         }
+        if refusal == nil, let step { remember(step) }
         if refusal?.reason == .unreachable { textWaitsForServer = true }
         // What was typed during the save is not saved yet.
         if refusal == nil, typedNumbers[key]?.text == typed { typedNumbers[key] = nil }
@@ -1004,6 +1077,34 @@ public final class AppStore {
         let stored = try await repository.save(review)
         annualTexts.didSave(review, as: stored)
         didStore(stored)
+    }
+
+    // MARK: Dropping
+
+    /// Drops a Goal with what is unfinished under it, so that ⌘Z can bring all of it back.
+    func drop(_ goal: Goal) async {
+        await drop(.goal(goal.id)) { (repository, today) async throws(ServerRefusal) in
+            try await repository.drop(goal.id, on: today)
+        }
+    }
+    /// Drops a Project with its open Actions, so that ⌘Z can bring all of them back.
+    func drop(_ project: Project) async {
+        await drop(.project(project.id)) { (repository, today) async throws(ServerRefusal) in
+            try await repository.drop(project.id, on: today)
+        }
+    }
+    /// In turn, because it can take stars, which changes days that may be being saved.
+    private func drop(_ node: Node, _ work: @escaping (LifeOSRepository, Day) async throws(ServerRefusal) -> Dropped) async {
+        await inTurn { [self] in
+            forgetTyping()
+            var dropped = Dropped()
+            let refusal = await save(node.uuid) { (repository, today) async throws(ServerRefusal) in
+                dropped = try await work(repository, today)
+            }
+            guard refusal == nil, !dropped.isEmpty else { return }
+            remember(.drop(dropped, node))
+            say(life?.summary(of: dropped) ?? "Dropped", canUndo: true)
+        }.value
     }
 
     // MARK: DuoCycles, Trackers, and NeuroBits

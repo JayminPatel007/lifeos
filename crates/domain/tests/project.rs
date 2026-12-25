@@ -1,17 +1,21 @@
-use ProjectStatus::{Active, Completed, OnHold, Planned};
+use ProjectStatus::{Active, Completed, Dropped, OnHold, Planned};
 use chrono::NaiveDate;
 use domain::{GoalId, Project, ProjectError, ProjectId, ProjectStatus, Title};
 
-const ALL: [ProjectStatus; 4] = [Planned, Active, OnHold, Completed];
+const ALL: [ProjectStatus; 5] = [Planned, Active, OnHold, Completed, Dropped];
 
 /// Every change between two different statuses that a Project allows.
-const ALLOWED: [(ProjectStatus, ProjectStatus); 6] = [
+const ALLOWED: [(ProjectStatus, ProjectStatus); 10] = [
     (Planned, Active),
     (Planned, OnHold),
+    (Planned, Dropped),
     (Active, OnHold),
     (Active, Completed),
+    (Active, Dropped),
     (OnHold, Active),
+    (OnHold, Dropped),
     (Completed, Active),
+    (Dropped, Active),
 ];
 
 fn date(y: i32, m: u32, d: u32) -> NaiveDate {
@@ -127,6 +131,32 @@ fn changing_to_the_current_status_succeeds_and_changes_nothing() {
         let mut p = project_in(status);
         assert_eq!(p.change_status(status), Ok(()), "{status:?}");
         assert_eq!(p.status(), status);
+    }
+}
+
+#[test]
+fn a_drop_taken_back_leaves_the_project_as_it_was() {
+    for before in [Planned, Active, OnHold] {
+        let mut p = project_in(before);
+        p.change_status(Dropped).unwrap();
+        // The second is a retry.
+        for _ in 0..2 {
+            assert_eq!(p.take_back_drop(before), Ok(()));
+            assert_eq!(p.status(), before);
+        }
+    }
+    let mut p = project_in(Completed);
+    assert_eq!(p.take_back_drop(Planned), Ok(()));
+    assert_eq!(p.status(), Completed, "it is no longer dropped");
+}
+
+#[test]
+fn no_drop_comes_from_a_status_that_cannot_be_dropped() {
+    for before in [Completed, Dropped] {
+        let mut p = project_in(Dropped);
+        let refused = Err(ProjectError::NeverDropped(before));
+        assert_eq!(p.take_back_drop(before), refused);
+        assert_eq!(p.status(), Dropped);
     }
 }
 

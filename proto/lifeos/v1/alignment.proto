@@ -32,7 +32,29 @@ service AlignmentService {
   rpc EditProject(EditProjectRequest) returns (EditProjectResponse);
   // Changes a Goal's status. A change the Goal does not allow fails with
   // FAILED_PRECONDITION. Setting the current status succeeds and changes nothing.
+  // INVALID_ARGUMENT for DROPPED, which is what DropGoal does.
   rpc SetGoalStatus(SetGoalStatusRequest) returns (SetGoalStatusResponse);
+  // Drops a Goal that is NotStarted or Active, and returns what TakeBackDrop
+  // needs. Each of its Projects that is Planned, Active, or On hold is dropped
+  // with it, and each open Action of its Projects and Routines. A Routine keeps
+  // its status, and brings nothing while its Goal is not Active. All of it is
+  // dropped, or nothing. Dropping a Dropped Goal succeeds and lets go of
+  // nothing. A Completed one fails with FAILED_PRECONDITION. NOT_FOUND when the
+  // Goal is not stored.
+  rpc DropGoal(DropGoalRequest) returns (DropGoalResponse);
+  // Drops a Project that is Planned, Active, or On hold, with each of its
+  // Actions that is open, and returns what TakeBackDrop needs. All of it is
+  // dropped, or nothing. Dropping a Dropped Project succeeds and lets go of
+  // nothing. A Completed one fails with FAILED_PRECONDITION. NOT_FOUND when the
+  // Project is not stored.
+  rpc DropProject(DropProjectRequest) returns (DropProjectResponse);
+  // Brings back what a drop let go of, each as it was before, and an Action
+  // with the star it had while its day has room. All of it comes back, or
+  // nothing. This is the only way back to NotStarted and Planned. What is no
+  // longer dropped stays as it is, so a retry changes nothing. An Action stays
+  // dropped when its Routine has another one on that day now. NOT_FOUND when
+  // the Goal or a Project is not stored.
+  rpc TakeBackDrop(TakeBackDropRequest) returns (TakeBackDropResponse);
   // Every aspiration, oldest first.
   rpc ListAspirations(ListAspirationsRequest) returns (ListAspirationsResponse);
   // One aspiration with its Goals and each Goal's Projects.
@@ -58,7 +80,8 @@ service AlignmentService {
   // changes nothing. NOT_FOUND when the Routine is not stored.
   rpc SetRoutineStatus(SetRoutineStatusRequest) returns (SetRoutineStatusResponse);
   // Changes a Project's status, like SetGoalStatus. NOT_FOUND when the
-  // Project is not stored.
+  // Project is not stored. INVALID_ARGUMENT for DROPPED, which is what
+  // DropProject does.
   rpc SetProjectStatus(SetProjectStatusRequest) returns (SetProjectStatusResponse);
   // Every Active Project of every aspiration, by title, for the Focus Zone's
   // Project menu.
@@ -86,6 +109,7 @@ enum ProjectStatus {
   PROJECT_STATUS_ACTIVE = 2;
   PROJECT_STATUS_ON_HOLD = 3;
   PROJECT_STATUS_COMPLETED = 4;
+  PROJECT_STATUS_DROPPED = 5;
 }
 
 message LifeAspiration {
@@ -191,6 +215,63 @@ message SetGoalStatusRequest {
 message SetGoalStatusResponse {
   Goal goal = 1;
 }
+
+// What one drop let go of, with the status that each had before.
+message Dropped {
+  // Unset when no Goal was dropped.
+  DroppedGoal goal = 1;
+  repeated DroppedProject projects = 2;
+  // Each was open.
+  repeated DroppedAction actions = 3;
+}
+
+message DroppedGoal {
+  string goal_id = 1;
+  // NOT_STARTED or ACTIVE.
+  GoalStatus status = 2;
+}
+
+message DroppedProject {
+  string project_id = 1;
+  // PLANNED, ACTIVE, or ON_HOLD.
+  ProjectStatus status = 2;
+}
+
+message DroppedAction {
+  string action_id = 1;
+  // The place of the star that it lost, among the success Actions of its day.
+  // 0 is the first. Unset when it lost none.
+  optional uint32 star = 2;
+}
+
+message DropGoalRequest {
+  string goal_id = 1;
+  // The day it is dropped, in the client's calendar.
+  string today = 2;
+}
+
+message DropGoalResponse {
+  Goal goal = 1;
+  Dropped dropped = 2;
+}
+
+message DropProjectRequest {
+  string project_id = 1;
+  // The day it is dropped, in the client's calendar.
+  string today = 2;
+}
+
+message DropProjectResponse {
+  Project project = 1;
+  Dropped dropped = 2;
+}
+
+message TakeBackDropRequest {
+  // As the drop returned it.
+  Dropped dropped = 1;
+}
+
+message TakeBackDropResponse {}
 
 message ListAspirationsRequest {}
 

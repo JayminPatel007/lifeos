@@ -104,6 +104,7 @@ pub enum Command {
     SetGoalStatus {
         id: GoalId,
         to: GoalStatus,
+        today: NaiveDate,
     },
     SetProjectStatus {
         id: ProjectId,
@@ -470,7 +471,19 @@ fn run(
                 let result = runtime.block_on(alignment.create_project(request));
                 Reply::ProjectCreated(project.id(), result.map(drop).map_err(user_message))
             }
-            Command::SetGoalStatus { id, to } => {
+            Command::SetGoalStatus {
+                id,
+                to: GoalStatus::Dropped,
+                today,
+            } => {
+                let request = pb::DropGoalRequest {
+                    goal_id: Uuid::from(id).to_string(),
+                    today: format_date(today),
+                };
+                let result = runtime.block_on(alignment.drop_goal(request));
+                Reply::ItemChanged(Item::Goal(id), result.map(drop).map_err(user_message))
+            }
+            Command::SetGoalStatus { id, to, .. } => {
                 let request = pb::SetGoalStatusRequest {
                     goal_id: Uuid::from(id).to_string(),
                     status: goal_status_to_proto(to).into(),
@@ -1805,6 +1818,7 @@ fn parse_project(project: pb::Project) -> Result<Project, String> {
         Ok(pb::ProjectStatus::Active) => ProjectStatus::Active,
         Ok(pb::ProjectStatus::OnHold) => ProjectStatus::OnHold,
         Ok(pb::ProjectStatus::Completed) => ProjectStatus::Completed,
+        Ok(pb::ProjectStatus::Dropped) => ProjectStatus::Dropped,
         Ok(pb::ProjectStatus::Unspecified) | Err(_) => {
             return Err(format!("unknown Project status {}", project.status));
         }
@@ -1843,6 +1857,7 @@ fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
         ProjectStatus::Active => pb::ProjectStatus::Active,
         ProjectStatus::OnHold => pb::ProjectStatus::OnHold,
         ProjectStatus::Completed => pb::ProjectStatus::Completed,
+        ProjectStatus::Dropped => pb::ProjectStatus::Dropped,
     }
 }
 

@@ -209,8 +209,8 @@ private struct CurveLayer: View {
     }
 }
 
-/// Where the last Action went, with a way back.
-private struct NoticeBar: View {
+/// Where something went, with a way back.
+struct NoticeBar: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let notice: AppStore.Notice
@@ -224,7 +224,7 @@ private struct NoticeBar: View {
         .padding(.leading, 14).padding(.trailing, notice.canUndo ? 8 : 14).frame(height: 38)
         .background(theme.panel, in: .rect(cornerRadius: 10))
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.text3, lineWidth: 1) }
-        // Over the cards, so that it covers no Action.
+        // In Day it is over the cards, so that it covers no Action.
         .padding(.trailing, 24).padding(.bottom, 14)
     }
 }

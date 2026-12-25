@@ -1,20 +1,25 @@
 use chrono::NaiveDate;
 use domain::{
-    AspirationDashboard, ChildInsert, Goal, GoalError, GoalId, GoalRepository, GoalStatus,
-    LifeAspiration, LifeAspirationId, LifeAspirationRepository, PillarText, PillarsAndPurpose,
-    PillarsError, PillarsRepository, Project, ProjectError, ProjectId, ProjectRepository,
-    ProjectStatus, Routine, RoutineId, RoutineRepository, RoutineStatus, Title, TrackerId,
-    Weekdays,
+    AspirationDashboard, BranchRepository, ChildInsert, DropError, Dropped, Goal, GoalError,
+    GoalId, GoalRepository, GoalStatus, LifeAspiration, LifeAspirationId, LifeAspirationRepository,
+    PillarText, PillarsAndPurpose, PillarsError, PillarsRepository, Project, ProjectError,
+    ProjectId, ProjectRepository, ProjectStatus, Routine, RoutineId, RoutineRepository,
+    RoutineStatus, Title, TrackerId, Weekdays,
 };
 use uuid::Uuid;
 
+use crate::app::focus::SAVE_ATTEMPTS;
+
+const KEPT_CHANGING: &str = "something kept changing while the drop was saved";
+
 /// The Alignment Zone use cases. Callers pass already-parsed domain values.
-pub struct AlignmentZone<A, G, P, L, R> {
+pub struct AlignmentZone<A, G, P, L, R, B> {
     aspirations: A,
     goals: G,
     projects: P,
     pillars: L,
     routines: R,
+    branches: B,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +41,8 @@ pub enum AlignmentError {
     #[error(transparent)]
     Project(#[from] ProjectError),
     #[error(transparent)]
+    Drop(#[from] DropError),
+    #[error(transparent)]
     Pillars(#[from] PillarsError),
     #[error("the Pillars changed since version {0}")]
     StalePillars(i64),
@@ -43,21 +50,30 @@ pub enum AlignmentError {
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
 
-impl<A, G, P, L, R> AlignmentZone<A, G, P, L, R>
+impl<A, G, P, L, R, B> AlignmentZone<A, G, P, L, R, B>
 where
     A: LifeAspirationRepository,
     G: GoalRepository,
     P: ProjectRepository,
     L: PillarsRepository,
     R: RoutineRepository,
+    B: BranchRepository,
 {
-    pub fn new(aspirations: A, goals: G, projects: P, pillars: L, routines: R) -> Self {
+    pub fn new(
+        aspirations: A,
+        goals: G,
+        projects: P,
+        pillars: L,
+        routines: R,
+        branches: B,
+    ) -> Self {
         AlignmentZone {
             aspirations,
             goals,
             projects,
             pillars,
             routines,
+            branches,
         }
     }
 
@@ -208,6 +224,82 @@ where
                 return Ok(goal);
             }
         }
+    }
+
+    /// Drops the Goal with its Projects that are not over and every open Action
+    /// that serves it. Dropping a Dropped one lets go of nothing.
+    pub async fn drop_goal(
+        &self,
+        id: GoalId,
+        today: NaiveDate,
+    ) -> Result<(Goal, Dropped), AlignmentError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let loaded = self.branches.of_goal(id).await.map_err(storage)?;
+            let loaded = loaded.ok_or(AlignmentError::GoalNotFound(id))?;
+            let mut branch = loaded.clone();
+            let dropped = branch.drop_on(today)?;
+            if self
+                .branches
+                .save(&branch, &loaded)
+                .await
+                .map_err(storage)?
+            {
+                let goal = branch.goal.ok_or(AlignmentError::GoalNotFound(id))?;
+                return Ok((goal, dropped));
+            }
+        }
+        Err(storage(KEPT_CHANGING))
+    }
+
+    pub async fn take_back_drop(&self, dropped: &Dropped) -> Result<(), AlignmentError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let loaded = self.branches.of_drop(dropped).await.map_err(storage)?;
+            if let (Some((id, _)), None) = (dropped.goal, &loaded.goal) {
+                return Err(AlignmentError::GoalNotFound(id));
+            }
+            for (id, _) in &dropped.projects {
+                if !loaded.projects.iter().any(|project| project.id() == *id) {
+                    return Err(AlignmentError::ProjectNotFound(*id));
+                }
+            }
+            let mut branch = loaded.clone();
+            branch.take_back(dropped)?;
+            if self
+                .branches
+                .save(&branch, &loaded)
+                .await
+                .map_err(storage)?
+            {
+                return Ok(());
+            }
+        }
+        Err(storage(KEPT_CHANGING))
+    }
+
+    /// Drops the Project with its open Actions. Dropping a Dropped one lets go
+    /// of nothing.
+    pub async fn drop_project(
+        &self,
+        id: ProjectId,
+        today: NaiveDate,
+    ) -> Result<(Project, Dropped), AlignmentError> {
+        for _ in 0..SAVE_ATTEMPTS {
+            let loaded = self.branches.of_project(id).await.map_err(storage)?;
+            let loaded = loaded.ok_or(AlignmentError::ProjectNotFound(id))?;
+            let mut branch = loaded.clone();
+            let dropped = branch.drop_on(today)?;
+            if self
+                .branches
+                .save(&branch, &loaded)
+                .await
+                .map_err(storage)?
+            {
+                let project = branch.projects.pop();
+                let project = project.ok_or(AlignmentError::ProjectNotFound(id))?;
+                return Ok((project, dropped));
+            }
+        }
+        Err(storage(KEPT_CHANGING))
     }
 
     /// Changes the title and the target. The last write wins.

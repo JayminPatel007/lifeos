@@ -4,12 +4,12 @@ use std::ops::RangeInclusive;
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, AnnualReview, DailyEntry, DuoCycle, DuoCycleId, Goal, GoalId, GoalStatus,
-    Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId,
-    NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind, OpenActionCounts, Person,
-    PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus, Routine, RoutineId, Topic,
-    TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview,
-    Year,
+    Action, ActionId, AnnualReview, Branch, DailyEntry, Dropped, DuoCycle, DuoCycleId, Goal,
+    GoalId, GoalStatus, Interaction, InteractionId, LifeAspiration, LifeAspirationId, LinkTitles,
+    NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry, NotableId, NotableKind,
+    OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project, ProjectId, ProjectStatus,
+    Routine, RoutineId, Topic, TopicId, TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup,
+    WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -230,6 +230,40 @@ pub trait GoalRepository {
         &self,
         topic: TopicId,
     ) -> impl Future<Output = Result<Vec<Goal>, Self::Error>> + Send;
+}
+
+/// Loads and stores a `Branch`, all of it or nothing.
+pub trait BranchRepository {
+    type Error: std::error::Error + Send + Sync + 'static;
+
+    /// The Goal with its Projects, and the open Actions of those and of its
+    /// Routines. `None` when it is not stored.
+    fn of_goal(
+        &self,
+        goal: GoalId,
+    ) -> impl Future<Output = Result<Option<Branch>, Self::Error>> + Send;
+
+    /// The Project with its open Actions. `None` when it is not stored.
+    fn of_project(
+        &self,
+        project: ProjectId,
+    ) -> impl Future<Output = Result<Option<Branch>, Self::Error>> + Send;
+
+    /// What of `dropped` is stored. Leaves out each Action that is no longer
+    /// dropped, and each whose Routine has another Action on that day now.
+    fn of_drop(
+        &self,
+        dropped: &Dropped,
+    ) -> impl Future<Output = Result<Branch, Self::Error>> + Send;
+
+    /// Stores the statuses, the states, and the stars that changed since
+    /// `branch` was `loaded`. Returns `false` and changes nothing when another
+    /// write got to one of them first.
+    fn save(
+        &self,
+        branch: &Branch,
+        loaded: &Branch,
+    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
 }
 
 /// Loads and stores whole `Project` aggregates.

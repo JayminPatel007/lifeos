@@ -2,7 +2,7 @@ import AppDriving
 import CoreGraphics
 import LifeOSDomain
 
-/// Corrects, drops, and takes back what is on Day, with the mouse and with ⌘Z.
+/// Corrects, drops, and takes back what is on Day and in a Life Aspiration, with the mouse and with ⌘Z.
 extension Scenario {
     func editing() async throws {
         try await seed(repository, today: today)
@@ -135,15 +135,44 @@ extension Scenario {
         undo()
         try await stored("its star in the same place") { try await stars(today) == before }
 
-        print("⌘Z has an end")
-        try app.press("Energy 3")
-        try await stored("the value") {
+        print("Tracker values")
+        func value(_ name: String) async throws -> TrackedValue? {
             let day = try await repository.day(today, in: life())
-            return day.life.trackers.first { $0.name == "Energy" }.flatMap { day.values[$0.id] } == .scale(3)
+            return day.life.trackers.first { $0.name == name }.flatMap { day.values[$0.id] }
         }
+        try check(try await value("Sleep") == .number("7.4"), "a night of 7.4 h")
+        try app.enter("74", into: "Sleep")
+        try await stored("the slip") { try await value("Sleep") == .number("74") }
+        try app.see("Usually about 6.8 h")
+        try app.press("Energy 3")
+        try await stored("the point") { try await value("Energy") == .scale(3) }
+        undo()
+        try await stored("the point as it was") { try await value("Energy") == .scale(4) }
+        try app.see("Energy is 4 of 5 again")
+        undo()
+        try await stored("the night as it was") { try await value("Sleep") == .number("7.4") }
+        try app.see("Sleep is 7.4 h again")
+        try app.wait("the field to follow") { try app.text(in: "Sleep") == "7.4" }
+        try app.gone("Usually about 6.8 h")
+        try shoot(app, "editing-value-undone")
+        try app.press("End of day")
+        try app.see("Values save as you go")
+        try app.press("Clear Sleep")
+        try await stored("no value") { try await value("Sleep") == nil }
+        undo()
+        try await stored("the cleared value again") { try await value("Sleep") == .number("7.4") }
         undo()
         try await Task.sleep(for: .milliseconds(500))
-        try check(try await action("Buy cofee")?.isDropped == true, "nothing before a Tracker value to be taken back")
+        try check(try await stars(today) == before, "no Action behind the panel to change")
+        try app.press("Close")
+
+        print("⌘Z has an end")
+        try app.press("Week")
+        try app.press("Day")
+        try app.see("Dropped, 2")
+        undo()
+        try await Task.sleep(for: .milliseconds(500))
+        try check(try await action("Buy cofee")?.isDropped == true, "nothing from before Week to be taken back")
 
         print("a Project")
         func project(_ title: String) async throws -> Project? {
@@ -165,5 +194,69 @@ extension Scenario {
             return shoes?.target.iso == "2027-03-01" && shoes?.status == .completed
         }
         try app.see("Project, Completed, target 1 Mar")
+
+        print("dropping a Project, and thinking again")
+        let knee = "Fix the left knee", physio = "Book physio for the left knee"
+        let starred = try await stars(today)
+        try app.press("Project \(knee)")
+        try app.press("Drop, \(knee)")
+        try await stored("it as dropped") { try await project(knee)?.status == .dropped }
+        try await stored("its Action as dropped") { try await action(physio)?.droppedOn == today }
+        try app.see("Dropped, with 1 Action")
+        try app.see("Project, Dropped, target 28 Feb")
+        try shoot(app, "editing-project-dropped")
+        undo()
+        try await stored("it as active") { try await project(knee)?.status == .active }
+        try await stored("its Action as open") { try await action(physio)?.isOpen == true }
+        try check(try await stars(today) == starred, "every star to be where it was")
+        try app.see("Project, Active, target 28 Feb")
+
+        print("dropping a Goal with all that is under it, and thinking again")
+        func goal(_ title: String) async throws -> Goal? { try await life().alignment.goals.first { $0.title == title } }
+        let run = "Run a 10K under 60 minutes"
+        /// What a drop can reach, but the days that Routines will come on.
+        func everything() async throws -> (Alignment, [Action]) {
+            let life = try await life()
+            return (life.alignment, life.actions.filter { !$0.isExpected }.sorted { $0.id.text < $1.id.text })
+        }
+        let was = try await everything()
+        let serving = was.1.filter { $0.isOpen && was.0.goal(servedBy: $0)?.title == run }
+        try app.press("Goal \(run), Active")
+        try app.press("Drop, \(run)")
+        try await stored("it as dropped") { try await goal(run)?.status == .dropped }
+        let left = try await everything()
+        try check(!left.1.contains { $0.isOpen && left.0.goal(servedBy: $0)?.title == run }, "none of its Actions to be open")
+        try app.see("Dropped, with 3 Projects and \(serving.count) Actions")
+        try shoot(app, "editing-goal-and-projects-dropped")
+        try app.press("Day")
+        try app.see("\(physio), P2, serves \(run), dropped")
+        try shoot(app, "editing-goal-dropped-day")
+        undo()
+        try await stored("it as active") { try await goal(run)?.status == .active }
+        let now = try await everything()
+        try check(now.0 == was.0 && now.1 == was.1, "every Project and Action to be as it was")
+        try check(try await stars(today) == starred, "every star to be where it was")
+        try shoot(app, "editing-goal-undone-day")
+        try app.press("Alignment Zone")
+        try app.press("Health that lasts, 2 to fix")
+
+        print("dropping a Goal that is not started, and thinking again")
+        let swim = "Swim 1 km without stopping"
+        try app.press("Goal \(swim), Not started")
+        try app.press("Drop, \(swim)")
+        try await stored("it as dropped") { try await goal(swim)?.status == .dropped }
+        try app.see("Goal, Dropped, target 30 Sep")
+        try app.see("Undo")
+        try shoot(app, "editing-goal-dropped")
+        undo()
+        try await stored("it as not started") { try await goal(swim)?.status == .notStarted }
+        try app.see("Goal, Not started, target 30 Sep")
+        try app.press("Drop, \(swim)")
+        try await stored("it as dropped") { try await goal(swim)?.status == .dropped }
+        try app.see("Goal, Dropped, target 30 Sep")
+        try app.press("Day")
+        try app.see("Thursday, 28 January")
+        undo()
+        try await stored("it as not started from Day too") { try await goal(swim)?.status == .notStarted }
     }
 }

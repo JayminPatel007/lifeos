@@ -377,7 +377,7 @@ async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
                 ),
                 (&["tracker", &mood], "tracker_id", json!(mood)),
                 (&["tracker", "--no-tracker"], "tracker_id", Value::Null),
-                (&["status", "dropped"], "status", json!("dropped")),
+                (&["status", "completed"], "status", json!("completed")),
                 (&["edit", "--title", "Jog"], "title", json!("Jog")),
             ],
         ),
@@ -394,6 +394,8 @@ async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
                 ),
                 (&["status", "active"], "status", json!("active")),
                 (&["status", "completed"], "status", json!("completed")),
+                (&["status", "active"], "status", json!("active")),
+                (&["status", "dropped"], "status", json!("dropped")),
             ],
         ),
         (
@@ -456,11 +458,6 @@ async fn each_change_says_what_it_did() {
             &goal,
         ),
         (
-            &["goal", "status", &goal, "dropped"],
-            "The Goal \"Run\" is dropped now.",
-            &goal,
-        ),
-        (
             &["goal", "tracker", &goal, "--no-tracker"],
             "No Tracker measures the Goal \"Run\" now.",
             &goal,
@@ -474,6 +471,11 @@ async fn each_change_says_what_it_did() {
             &["project", "status", &project, "on-hold"],
             "The Project \"Build a base\" is on-hold now.",
             &project,
+        ),
+        (
+            &["goal", "status", &goal, "dropped"],
+            "The Goal \"Run\" is dropped now, with 1 Project.",
+            &goal,
         ),
         (
             &["routine", "edit", &routine, "--days", "mon,wed"],
@@ -501,6 +503,86 @@ async fn each_change_says_what_it_did() {
         assert_eq!(run.exit, 0, "{run:?}");
         assert_eq!(run.stdout, format!("{says}\nId: {id}\n"));
     }
+}
+
+#[tokio::test]
+async fn a_dropped_project_names_the_open_actions_that_went_with_it() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    for (titles, says) in [
+        (&[] as &[&str], ""),
+        (&["Buy shoes"], ", with 1 Action"),
+        (&["Easy run", "Long run"], ", with 2 Actions"),
+    ] {
+        let project = create_project(&life, "Build a base", &goal, "2027-03-31");
+        let add = |title: &&str| {
+            let added = life.json(&["action", "add", title, "--project", &project]);
+            id_of(&added, "action")
+        };
+        let mut open: Vec<String> = titles.iter().map(add).collect();
+        let done = add(&"Pick a plan");
+        life.json(&["action", "complete", &done]);
+        let status = ["project", "status", &project, "dropped"];
+
+        let mut dropped = life.json(&status);
+
+        let ids = dropped["dropped"]["action_ids"].as_array_mut().unwrap();
+        ids.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+        open.sort();
+        assert_eq!(*ids, open);
+        let listed = life.json(&["project", "list", "--status", "dropped"]);
+        let listed = listed["projects"].as_array().unwrap();
+        assert!(listed.iter().any(|one| one["id"] == project));
+
+        // Started again, it has none of them until each is reopened.
+        life.json(&["project", "status", &project, "active"]);
+        for id in &open {
+            life.json(&["action", "reopen", id]);
+        }
+        let run = life.run(&status);
+        let now = format!("The Project \"Build a base\" is dropped now{says}.");
+        assert_eq!(run.stdout, format!("{now}\nId: {project}\n"));
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_goal_names_what_went_with_it() {
+    let life = LifeOs::start().await;
+    let health = create_aspiration(&life, "Health");
+    let goal = create_goal(&life, "Run a 10K", &health, "2027-06-30");
+    let base = create_project(&life, "Build a base", &goal, "2027-03-31");
+    let race = create_project(&life, "Pick a race", &goal, "2027-03-31");
+    life.json(&["project", "status", &race, "active"]);
+    let shoes = create_project(&life, "Buy shoes", &goal, "2027-03-31");
+    for status in ["active", "completed"] {
+        life.json(&["project", "status", &shoes, status]);
+    }
+    let added = life.json(&["action", "add", "Easy run", "--project", &base]);
+    let run = id_of(&added, "action");
+
+    let mut answer = life.json(&["goal", "status", &goal, "dropped"]);
+
+    let projects = answer["dropped"]["projects"].as_array_mut().unwrap();
+    projects.sort_by_key(|project| project["status_before"].to_string());
+    let expected = json!([
+        { "id": race, "status_before": "active" },
+        { "id": base, "status_before": "planned" },
+    ]);
+    assert_eq!(answer["dropped"]["projects"], expected);
+    assert_eq!(answer["dropped"]["action_ids"], json!([run]));
+
+    let again = life.run(&["goal", "status", &goal, "dropped"]);
+    let says = "The Goal \"Run a 10K\" is dropped now.";
+    assert_eq!(again.stdout, format!("{says}\nId: {goal}\n"));
+    let next = create_goal(&life, "Swim", &health, "2027-06-30");
+    let pool = create_project(&life, "Find a pool", &next, "2027-03-31");
+    for title in ["Ask about lanes", "Buy goggles"] {
+        life.json(&["action", "add", title, "--project", &pool]);
+    }
+    let run = life.run(&["goal", "status", &next, "dropped"]);
+    let says = "The Goal \"Swim\" is dropped now, with 1 Project and 2 Actions.";
+    assert_eq!(run.stdout, format!("{says}\nId: {next}\n"));
 }
 
 #[tokio::test]

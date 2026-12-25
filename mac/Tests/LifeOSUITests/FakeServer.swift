@@ -5,15 +5,16 @@ import LifeOSDomain
 /// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
 /// What no test asks for yet refuses.
 actor FakeServer {
-    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, reschedule, rename, life }
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, dropProject, life }
 
     let today: Day
-    let alignment: Alignment
+    private(set) var alignment: Alignment
     private(set) var actions: [Action]
     private(set) var cycle: DuoCycle?
     private(set) var trackers: [Tracker]
     private(set) var bits: [NeuroBit]
     private(set) var entries: [Day: DailyEntry]
+    private(set) var values: [Day: [RecordID<Tracker>: TrackedValue]] = [:]
 
     private var toHold: Set<Request> = []
     private var held: [Request: [CheckedContinuation<Void, Never>]] = [:]
@@ -28,7 +29,7 @@ actor FakeServer {
         self.entries = Dictionary(uniqueKeysWithValues: entries.map { ($0.date, $0) })
     }
 
-    /// While it is away, it renames nothing.
+    /// While it is away, it renames and records nothing.
     var isAway = false
     func set(isAway: Bool) { self.isAway = isAway }
 
@@ -63,7 +64,7 @@ extension FakeServer: ScreenReader {
             today: today, alignment: alignment, actions: actions, duoCycle: cycle, trackers: trackers)
     }
     func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
-        DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day))
+        DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day), values: values[day] ?? [:])
     }
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot { throw refusal }
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
@@ -114,7 +115,9 @@ extension FakeServer: TrackerRepository {
     }
     func define(_ tracker: Tracker) async throws(ServerRefusal) { throw refusal }
     func record(_ value: TrackedValue?, for tracker: RecordID<Tracker>, on day: Day, today: Day) async throws(ServerRefusal) {
-        throw refusal
+        await arrive(.record)
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        values[day, default: [:]][tracker] = value
     }
 }
 
@@ -181,8 +184,60 @@ extension FakeServer: AlignmentRepository {
     func save(_ project: Project) async throws(ServerRefusal) { throw refusal }
     func create(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
     func save(_ routine: Routine) async throws(ServerRefusal) { throw refusal }
-    func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }
-    func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal) { throw refusal }
+    func set(_ status: Goal.Status, of goal: RecordID<Goal>) async throws(ServerRefusal) { change(goal, to: status) }
+    func drop(_ goal: RecordID<Goal>, on day: Day) async throws(ServerRefusal) -> Dropped {
+        guard let before = alignment.goal(goal)?.status, before != .dropped else { return Dropped() }
+        var went: [Dropped] = []
+        for project in alignment.projects where project.goal == goal && !project.isOver {
+            went.append(try await drop(project.id, on: day))
+        }
+        change(goal, to: .dropped)
+        return Dropped(goal: .init(goal, before), projects: went.flatMap(\.projects), actions: went.flatMap(\.actions))
+    }
+    func takeBack(_ dropped: Dropped) async throws(ServerRefusal) {
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        if let goal = dropped.goal { change(goal.id, to: goal.status) }
+        for project in dropped.projects { change(project.id, to: project.status) }
+        for item in dropped.actions {
+            try change(item.id) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, link: $0.link) }
+            guard let star = item.star, let day = actions.first(where: { $0.id == item.id })?.doDate else { continue }
+            let entry = entries[day] ?? DailyEntry(date: day)
+            var success = entry.success
+            success.insert(item.id, at: star)
+            entries[day] = DailyEntry(date: day, success: success, reflection: entry.reflection, version: entry.version + 1)
+        }
+    }
+    func drop(_ project: RecordID<Project>, on day: Day) async throws(ServerRefusal) -> Dropped {
+        await arrive(.dropProject)
+        guard let before = alignment.projects.first(where: { $0.id == project })?.status, before != .dropped else { return Dropped() }
+        let open = actions.filter { $0.isOpen && $0.link == .project(project) }
+        let went = open.map { action in
+            Dropped.Item(action.id, star: entries[action.doDate]?.success.firstIndex(of: action.id))
+        }
+        change(project, to: .dropped)
+        for action in open {
+            takeStar(of: action.id)
+            try change(action.id) {
+                Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, droppedOn: day, link: $0.link)
+            }
+        }
+        return Dropped(projects: [.init(project, before)], actions: went)
+    }
+    private func change(_ id: RecordID<Project>, to status: Project.Status) {
+        alignment = Alignment(
+            aspirations: alignment.aspirations, goals: alignment.goals,
+            projects: alignment.projects.map {
+                $0.id != id ? $0 : Project(id: id, goal: $0.goal, title: $0.title, target: $0.target, status: status)
+            }, routines: alignment.routines)
+    }
+    private func change(_ id: RecordID<Goal>, to status: Goal.Status) {
+        alignment = Alignment(
+            aspirations: alignment.aspirations,
+            goals: alignment.goals.map {
+                $0.id != id ? $0 : Goal(id: id, aspiration: $0.aspiration, title: $0.title, target: $0.target, status: status, createdOn: $0.createdOn)
+            }, projects: alignment.projects, routines: alignment.routines)
+    }
+    func set(_ status: Project.Status, of project: RecordID<Project>) async throws(ServerRefusal) { change(project, to: status) }
     func set(_ status: Routine.Status, of routine: RecordID<Routine>) async throws(ServerRefusal) { throw refusal }
     func setTopics(_ topics: [RecordID<Topic>], of goal: RecordID<Goal>) async throws(ServerRefusal) { throw refusal }
 }

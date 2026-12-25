@@ -93,14 +93,14 @@ enum Activity { Active, Inactive }
 struct LifeAspiration { id, title: Title, why: String, activity: Activity }
 enum GoalStatus { NotStarted, Active, Completed, Dropped }
 struct Goal { id: GoalId, aspiration: LifeAspirationId, title: Title, target: NaiveDate, status: GoalStatus }
-enum ProjectStatus { Planned, Active, OnHold, Completed }
+enum ProjectStatus { Planned, Active, OnHold, Completed, Dropped }
 struct Project { id: ProjectId, goal: GoalId, title: Title, target: NaiveDate, status: ProjectStatus }
 
 struct AspirationDashboard { aspiration: LifeAspiration, goals: Vec<(Goal, Vec<Project>)>,
                              needs_active_goal: bool }   // true when Active and no Goal is Active
 ```
 
-The Goal and Project status values are a LifeOS decision. The transcripts do not list them. Allowed Goal changes: NotStarted to Active or Dropped, Active to Completed or Dropped, Completed or Dropped back to Active. Allowed Project changes: Planned to Active or OnHold, Active to OnHold or Completed, OnHold or Completed back to Active. A change to the current status succeeds and changes nothing.
+The Goal and Project status values are a LifeOS decision. The transcripts do not list them. Allowed Goal changes: NotStarted to Active or Dropped, Active to Completed or Dropped, Completed or Dropped back to Active. Allowed Project changes: Planned to Active, OnHold, or Dropped, Active to OnHold, Completed, or Dropped, OnHold to Active or Dropped, Completed or Dropped back to Active. A change to the current status succeeds and changes nothing.
 
 Each aggregate root (`Action`, `LifeAspiration`, `Goal`, `Project`) has one repository trait in `domain` and one sqlx implementation in `server`. Aggregates reference each other by id. Domain events wait until a consumer needs one. Phase 4's weekly roll-ups are the first likely consumer. The gRPC handlers parse proto messages into domain types once, then call application services that load an aggregate, call one method, and save it.
 
