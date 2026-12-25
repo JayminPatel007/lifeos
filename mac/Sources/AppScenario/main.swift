@@ -3,7 +3,7 @@ import Foundation
 import LifeOSDomain
 import LifeOSServer
 
-// AppScenario <dark|light|changes|editing|details|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|palette|palette-actions|palette-questions|zen|extensions|first-use> <server binary> <app binary> <database URL> <screenshot directory>
+// AppScenario <dark|light|changes|editing|details|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|palette|palette-actions|palette-questions|backups|zen|extensions|first-use> <server binary> <app binary> <database URL> <screenshot directory>
 // Run it with scripts/mac-e2e.sh, which also makes the databases.
 // The scenario "speed" is only for scripts/perf.sh.
 let arguments = CommandLine.arguments
@@ -23,13 +23,16 @@ guard arguments.count == 6 else { fatalError("usage: AppScenario <name> <server>
         repository = try GRPCRepository(host: "127.0.0.1", port: server.port)
     }
 
-    func open(_ theme: String = "dark", on day: Day? = nil, zoom: Int = 100, extensions: URL? = nil, reminders: URL? = nil) throws -> AppDriver {
+    func open(
+        _ theme: String = "dark", on day: Day? = nil, zoom: Int = 100, extensions: URL? = nil, reminders: URL? = nil,
+        backups: URL? = nil
+    ) throws -> AppDriver {
         let app = try AppDriver(
             binary: arguments[3],
             arguments: [
                 "--server", "127.0.0.1:\(server.port)", "--today", (day ?? today).iso, "--theme", theme, "--zoom", "\(zoom)",
                 "--extensions", extensions?.path ?? "none",
-            ] + (reminders.map { ["--reminders", $0.path] } ?? []))
+            ] + (reminders.map { ["--reminders", $0.path] } ?? []) + (backups.map { ["--backups", $0.path] } ?? []))
         apps.append(app)
         return app
     }
@@ -76,6 +79,7 @@ do {
     case "palette": try await scenario.palette()
     case "palette-actions": try await scenario.paletteActions()
     case "palette-questions": try await scenario.paletteQuestions()
+    case "backups": try await scenario.backups()
     case "zen": try await scenario.zen()
     case "extensions": try await scenario.extensions()
     case "first-use": try await scenario.firstUse()

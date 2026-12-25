@@ -256,12 +256,17 @@ if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups
         }
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Restore")
+        let before = NSWorkspace.shared.frontmostApplication
         let answer = Task { await Question(alert).ask() }
         let limit = Task {
             try await Task.sleep(for: .seconds(300), clock: .suspending)
             answer.cancel()
         }
-        defer { limit.cancel() }
+        defer {
+            limit.cancel()
+            // The keyboard goes back to where it was, such as to LifeOS after Cancel.
+            if NSApp.isActive { before?.activate(from: .current) }
+        }
         return await withTaskCancellationHandler { await answer.value == 1 } onCancel: { answer.cancel() }
     }
 

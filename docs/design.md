@@ -487,8 +487,8 @@ A menu opens under its button, and above it when it would leave the window. With
 | Under the pointer | `raised` fill |
 | Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
 | Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |
-| Question | The prompt of the empty field says what is asked, such as "Which Goal?". The answers are rows, with no headings. At the right is what each belongs to or changes, and how much is planned on a day |
-| Nothing fits, or no date | One line in `error` in place of the rows. Half a date is not a mistake until Enter |
+| Question | The prompt of the empty field says what is asked, such as "Which Goal?". The answers are rows, with no headings. At the right is what each belongs to or changes, how much is planned on a day, and why a backup was made |
+| Nothing fits, no date, or no list of backups | One line in `error` in place of the rows. Half a date is not a mistake until Enter |
 
 ### Extensions
 
@@ -509,6 +509,7 @@ A form, 520 wide, with a row for each extension: its name at weight 600, one sen
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
 | An Action left the list, a Goal, Project, or Routine was dropped, a Life Aspiration was made inactive or active, or a DuoCycle was removed | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", "Dropped, with 1 Project and 3 Actions", "Inactive, and 2 Routines stop with it", or "Active again", with **Undo ⌘Z**. After the next step of a Goal, "“Darken the bedroom” is active", without it |
+| A backup was asked for | At the top center, in the place and the look of a shortcut hint, on every screen. "Backing up…" until it is done, and then for five seconds. A failure is in `error`, for ten seconds, and takes more lines when it is long. An open palette covers it | "Backed up at 09:12", or "Not backed up. Docker is not running. Start Docker Desktop, then try again." |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -988,8 +989,10 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 - Every typed word has to start a word of the title, or one of the other words that the command is found by. Case and accents do not matter. Whole words of the title come first, then the start of its words, then the other words. When nothing matches, first letters do, so "na" finds New Action.
 - The last row searches for what is typed.
 - With Actions selected in Day, their commands come first before anything is typed, and after every other match once something is. So Enter on "today" opens today, and moves nothing.
-- A command that ends in "…" asks for one more thing: a Goal, a Life Aspiration, a Person, a priority, or a date. **Extensions…** opens a form instead. Escape goes back to the commands, and out the second time. A question with nothing to choose from has no command.
+- A command that ends in "…" asks for one more thing: a Goal, a Life Aspiration, a Person, a priority, a date, or a backup. **Extensions…** opens a form instead. Escape goes back to the commands, and out the second time. A question with nothing to choose from has no command.
 - A date shows as it was read before Enter. **Go to a date…** reads it as **Go to** does, with the last such day first and the next one after it. Moving takes the coming one.
+- **Back up now** and **Restore a backup…** show only in an installed LifeOS. The menu bar program does both, so they work while the server is away. **Restore a backup…** comes after every other match. It lists the backups as "Fri 26 Dec, 09:12", the newest first, and "yesterday" and "december" find them too. The app looks them up only then, so opening the palette never waits for them.
+- The menu bar program asks before a restore, on top of the app and with the keyboard. The app has no question of its own, and says nothing after **Cancel**. For the restore it quits as with ⌘Q, which saves what is typed, and opens again after it.
 - What applies to an Action is as in its menu (section 9.1). On a past day, it can only be completed, reopened, or restored. Several can be completed, moved, and dropped.
 - It closes an open menu, which saves its text, and a form with nothing typed. A form with something typed asks first. **End of day** and the weekly review stay open under it.
 - When it closes, the keyboard is back where it was, with the same text selected. Only then does the command run.

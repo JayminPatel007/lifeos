@@ -10,12 +10,13 @@ private let money = LifeAspiration(id: RecordID(), title: "Money without worry",
 private let sailing = LifeAspiration(id: RecordID(), title: "Sail the coast", isActive: false)
 
 @MainActor private func openPalette(
-    actions: [Action] = [], cycle: DuoCycle? = nil, typing text: String = "", canRemind: Bool = false
+    actions: [Action] = [], cycle: DuoCycle? = nil, typing text: String = "", canRemind: Bool = false,
+    backups: FakeBackups? = nil
 ) async -> (store: AppStore, server: FakeServer) {
     let alignment = Alignment(aspirations: [health, money, sailing], goals: [], projects: [], routines: [])
     let server = FakeServer(today: thursday, alignment: alignment, actions: actions, cycle: cycle)
     let reminding = canRemind ? Reminding(center: NoReminders(), isOn: false, save: { _ in }) { TimeOfDay(written: "8:00")! } : nil
-    let store = AppStore(repository: server, reminding: reminding) { thursday }
+    let store = AppStore(repository: server, reminding: reminding, backups: backups) { thursday }
     await store.load()
     store.perform(.palette, in: nil)
     store.palette?.text = text
@@ -492,4 +493,145 @@ private func goal(_ title: String, _ aspiration: LifeAspiration, _ status: Goal.
     #expect(store.highlighted.map(store.canRun) == false)
     press(enter, in: store)
     #expect(store.palette != nil)
+}
+
+@MainActor @Test func theArrowsDoNothingWithoutRows() async {
+    let (store, _) = await openLife()
+    ask("go to a date", in: store)
+    press(down, in: store)
+    press(up, in: store)
+    #expect(store.palette?.question != nil && store.highlighted == nil)
+}
+
+// MARK: Backups
+
+private func backup(_ day: String, _ time: String, _ reason: String) -> Backup {
+    Backup(id: "\(day)-\(reason)", day: Day(iso: day)!, time: TimeOfDay(written: time)!, reason: reason)
+}
+private let kept = [
+    backup("2027-01-28", "9:12", "daily"), backup("2027-01-27", "18:40", "before-restore"), backup("2027-01-22", "8:05", "manual"),
+    backup("2026-12-25", "9:00", "before-1.7.0"),
+]
+/// Waits for what a command does after the palette has closed, or while it looks something up.
+@MainActor private func wait(for condition: () async -> Bool) async throws {
+    for _ in 0..<2_000 where await !condition() { try await Task.sleep(for: .milliseconds(1)) }
+    #expect(await condition())
+}
+
+@MainActor @Test func onlyALifeOSWithBackupsHasTheirCommands() async {
+    let titles = ["Back up now", "Restore a backup…"]
+    func offered(_ backups: FakeBackups?) async -> [String] {
+        await openPalette(backups: backups).store.paletteCommands.map(\.title).filter(titles.contains)
+    }
+    #expect(await offered(FakeBackups()) == titles)
+    #expect(await offered(FakeBackups(isThere: false)).isEmpty)
+    #expect(await offered(nil).isEmpty)
+}
+
+@MainActor @Test(arguments: [
+    ("back", "Back up now"), ("save", "Back up now"), ("export", "Back up now"), ("bun", "Back up now"),
+    ("restore", "Restore a backup…"), ("recover", "Restore a backup…"), ("go back", "Restore a backup…"), ("go", "Go to today"),
+])
+func theBackupCommandsAreFoundByOtherWordsToo(_ typed: String, _ title: String) async {
+    let (store, _) = await openPalette(typing: typed, backups: FakeBackups())
+    #expect(store.highlighted?.title == title)
+}
+
+@MainActor @Test func goingBackComesAfterEveryOtherMatch() async throws {
+    let dropped = Action(title: try Title("Dentist"), doDate: thursday, priority: .p2, droppedOn: thursday)
+    let late = Action(title: try Title("Old"), doDate: thursday.adding(-1), priority: .p2)
+    let (store, _) = await openPalette(actions: [dropped, late], backups: FakeBackups())
+    store.closePalette()
+    store.selection = dropped.id
+    store.perform(.palette, in: nil)
+    store.palette?.text = "back"
+    #expect(store.paletteCommands.map(\.title) == ["Back up now", "Move all in the Backlog…", "Restore a backup…", "Search for “back”"])
+    store.palette?.text = "restore"
+    #expect(store.paletteCommands.map(\.title) == ["Restore", "Restore a backup…", "Search for “restore”"])
+}
+
+@MainActor @Test func aBackupIsMadeAlsoWhileTheServerIsAway() async throws {
+    let (store, server) = await openPalette(backups: FakeBackups())
+    await server.set(isAway: true)
+    for _ in 1...3 { await store.tick() }
+    store.go(.topics)
+    ask("back up", in: store)
+    #expect(store.palette == nil)
+    try await wait { store.backupState == .init(text: "Backed up at 09:12", isProblem: false) }
+    #expect(store.place == .topics)
+}
+
+@MainActor @Test func aBackupThatFailsSaysWhy() async throws {
+    let backups = FakeBackups()
+    await backups.fail("Docker is not running.")
+    let (store, _) = await openPalette(backups: backups)
+    ask("back up", in: store)
+    try await wait { store.backupState == .init(text: "Not backed up. Docker is not running.", isProblem: true) }
+}
+
+@MainActor @Test func theBackupsAreLookedUpOnlyOnceTheyAreAskedFor() async throws {
+    let backups = FakeBackups(kept)
+    let (store, _) = await openPalette(typing: "restore a", backups: backups)
+    #expect(await backups.looks == 0)
+    press(enter, in: store)
+    #expect(store.palette?.question?.prompt == "Which backup?" && store.paletteProblem == nil)
+    press(down, in: store)
+    try await wait { !store.paletteCommands.isEmpty }
+    #expect(await backups.looks == 1)
+    #expect(store.paletteCommands.map(\.title) == ["Thu 28 Jan, 09:12", "Wed 27 Jan, 18:40", "Fri 22 Jan, 08:05", "Fri 25 Dec 2026, 09:00"])
+    #expect(store.paletteCommands.map(\.note) == ["daily", "before a restore", "manual", "before 1.7.0"])
+    #expect(store.highlighted == nil, "Return does nothing yet")
+}
+
+@MainActor @Test(arguments: [
+    ("fri", ["Fri 22 Jan, 08:05", "Fri 25 Dec 2026, 09:00"]), ("friday 22", ["Fri 22 Jan, 08:05"]), ("yesterday", ["Wed 27 Jan, 18:40"]),
+    ("daily", ["Thu 28 Jan, 09:12"]), ("december", ["Fri 25 Dec 2026, 09:00"]), ("1.7", ["Fri 25 Dec 2026, 09:00"]), ("mon", []),
+])
+func typingLeavesTheBackupsThatFit(_ typed: String, _ titles: [String]) async throws {
+    let (store, _) = await openPalette(backups: FakeBackups(kept))
+    ask("restore", in: store)
+    try await wait { !store.paletteCommands.isEmpty }
+    store.palette?.text = typed
+    #expect(store.paletteCommands.map(\.title) == titles)
+    #expect(store.paletteProblem == (titles.isEmpty ? "Nothing found" : nil))
+}
+
+@MainActor @Test func aChosenBackupIsAskedForAndCancelSaysNothing() async throws {
+    let backups = FakeBackups(kept)
+    let (store, server) = await openPalette(backups: backups)
+    await server.set(isAway: true)
+    for _ in 1...3 { await store.tick() }
+    ask("restore", in: store)
+    try await wait { !store.paletteCommands.isEmpty }
+    press(down, in: store)
+    press(down, in: store)
+    press(enter, in: store)
+    #expect(store.palette == nil && store.dialog == nil, "the app has no question of its own")
+    try await wait { await !backups.asked.isEmpty }
+    #expect(await backups.asked == [kept[1].id])
+    #expect(store.backupState == nil)
+}
+
+@MainActor @Test func aListThatCannotBeReadSaysWhyAndEscapeGoesBack() async throws {
+    let backups = FakeBackups(kept)
+    await backups.fail("LifeOS cannot reach its backups.")
+    let (store, _) = await openPalette(backups: backups)
+    ask("restore", in: store)
+    try await wait { store.paletteProblem == "LifeOS cannot reach its backups." }
+    press(enter, in: store)
+    press(escape, in: store)
+    #expect(store.palette != nil && store.palette?.question == nil && store.paletteProblem == nil)
+    let none = await openPalette(backups: FakeBackups()).store
+    ask("restore", in: none)
+    try await wait { none.paletteProblem == "No backups yet" }
+}
+
+@MainActor @Test func aLateListDoesNotShowInAnotherPalette() async throws {
+    let backups = FakeBackups(kept)
+    let (store, _) = await openPalette(backups: backups)
+    ask("restore", in: store)
+    press(escape, in: store)
+    try await wait { await backups.looks == 1 }
+    try await Task.sleep(for: .milliseconds(20))
+    #expect(store.palette?.question == nil && store.palette?.lookedUp == nil)
 }

@@ -523,26 +523,50 @@ It is at most 10 ms above the baseline, and the limit is 50 ms. About 5 ms of ea
 
 **Files**
 
-- New in `mac`: `Sources/LifeOSDomain/BackupList.swift`, `Sources/LifeOSServer/GRPCBackups.swift`, `Sources/AppScenario/Backups.swift`
-- Changed in `mac`: `Sources/LifeOSUI/{Commands,AppStore}.swift`, `Sources/LifeOS/main.swift`, `Sources/AppScenario/main.swift`, `Tests/LifeOSUITests/{PaletteTests,FakeServer}.swift`
-- `scripts/mac-e2e.sh`, `mac/README.md`, `docs/design.md`, `README.md`, `CHANGELOG.md`
+- New in `mac`: `Sources/LifeOSDomain/BackupList.swift`, `Sources/LifeOSServer/GRPCBackups.swift`, `Sources/AppScenario/{Backups,FakeKeeper}.swift`, `Tests/LifeOSDomainTests/BackupListTests.swift`
+- Changed in `mac`: `Package.swift`, `Sources/LifeOSUI/{Commands,CommandPalette,AppStore,RootView,ShortcutHints}.swift`, `Sources/{LifeOS,ServerMenu}/main.swift`, `Sources/AppScenario/{main,Palette}.swift`, `Sources/AppDriving/AppDriver.swift`, `Tests/LifeOSUITests/{PaletteTests,FakeServer}.swift`
+- `scripts/mac-e2e.sh`, `mac/README.md`, `docs/design.md`, `docs/releasing.md`, `README.md`, `CHANGELOG.md`
 
 **Build**
 
-- [ ] Add **Back up now**, also found by "save", "copy", and "export". A line then says "Backed up at 09:12", or why not.
-- [ ] Add **Restore a backup…**, also found by "go back" and "recover". It asks "Which backup?" with a `Question`, as **Set priority…** does, and lists the newest first.
-- [ ] Put both in the group **App**. They work while the server is away, because the menu bar program answers them.
-- [ ] Leave both out when the app has no socket file, as in development.
-- [ ] Rank **Restore a backup…** below every other match, as commands that change an Action are.
+- [x] Add **Back up now**, also found by "save", "copy", and "export". A line then says "Backed up at 09:12", or why not.
+- [x] Add **Restore a backup…**, also found by "go back" and "recover". It asks "Which backup?" with a `Question`, as **Set priority…** does, and lists the newest first.
+- [x] Put both in the group **App**. They work while the server is away, because the menu bar program answers them.
+- [x] Leave both out when the app has no socket file, as in development.
+- [x] Rank **Restore a backup…** below every other match, as commands that change an Action are.
 
 **You see:** ⇧⌘P, "back", Return, and "Backed up at 09:12".
 
 **Verify**
 
-- [ ] Unit: both commands with and without a socket file, with the server away, their rank for "back" and "restore", and the list of backups while typing "fri".
-- [ ] Live: a new scenario, `scripts/mac-e2e.sh backups`, against a fake backup service. ⇧⌘P and "back up" make a backup. "Restore", Return, and the second row ask for that backup.
-- [ ] Live, in LifeOS Rehearsal: restore from the palette with half a reflection typed. The app closes, opens again with the older data, and the `before-restore` backup has the text.
-- [ ] Perf: the time from ⇧⌘P to the first row, 20 times in the `palette` scenario, with `main` as the baseline. It fails if the median grows by more than 10 ms. The palette does not ask for the backups until you choose **Restore a backup…**.
+- [x] Unit: both commands with and without a socket file, with the server away, their rank for "back" and "restore", and the list of backups while typing "fri".
+- [x] Live: a new scenario, `scripts/mac-e2e.sh backups`, against a fake backup service. ⇧⌘P and "back up" make a backup. "Restore", Return, and the second row ask for that backup.
+- [x] Live, in LifeOS Rehearsal: restore from the palette with half a reflection typed. The app closes, opens again with the older data, and the `before-restore` backup has the text.
+- [x] Perf: the time from ⇧⌘P to the first row, 20 times in the `palette` scenario, with `main` as the baseline. It fails if the median grows by more than 10 ms. The palette does not ask for the backups until you choose **Restore a backup…**.
+
+**What turned out differently**
+
+- "Backed up at 09:12" shows at the top center, where the shortcut hints are. The line with **Undo ⌘Z** shows on some screens only, and a backup would have taken its place. A failure stays for ten seconds.
+- **Set priority…** has its answers at once, and the backups have to be looked up. So `Question` has a third kind of answers, `lookUp`. While it looks, the field is there and takes typing. A program that hangs is given up after 2 seconds.
+- The palette drew every row, also those out of sight. A list of 366 backups took 1.5 s. Now it draws only the rows in sight, so it lists every backup and not only ten, and it also opens faster than on `main`.
+- "yesterday", "friday", "december", and "daily" find a backup too, besides what its row says.
+- When the app is in front, the question of the menu bar program was on top and had no keyboard. Now the app lets it have the keyboard, and it goes back to the app after **Cancel**. For this, `ServerMenu/main.swift` changed too.
+- The commands know a third step of caution, after those that change an Action, so **Restore a backup…** is below those as well.
+- `--backups <socket>` points the app at another service, as `--server` does for the server. It only says who is asked. The app has no way to answer the question.
+- The first palette ended the app when you pressed Down before typing a date in **Go to a date…**. That is on `main` too, and is fixed here.
+
+**Measured** on 2026-12-26 with release builds, in turns. The first three rows are the time from sending ⇧⌘P until macOS Accessibility finds the first row, which takes longer than drawing it:
+
+| | Runs | Medians | Slowest run |
+| --- | ---: | ---: | ---: |
+| The palette on `main` | 20 and 20 | 122 and 115 ms | 128 ms |
+| The palette, without backups | 20 and 20 | 75 and 76 ms | 82 ms |
+| The palette, with 366 backups | 20 and 20 | 83 and 75 ms | 91 ms |
+| Asking for and drawing the palette, timed in the app on `main` | 15 | 36 ms | 42 ms |
+| The same, with this change | 15 | 23 ms | 27 ms |
+| From Return on **Restore a backup…** to the list of 366 | 1 and 1 | 108 and 108 ms | 108 ms |
+
+In LifeOS Rehearsal, a restore from the palette closed the app 0.2 s after **Restore**, with half a reflection typed. The server was healthy after 1.9 s, and the app was open again with the older data 4.4 s after **Restore**. The `before-restore` backup had the text. The app showed no error on the way.
 
 ## PR 7. Backups in Raycast
 

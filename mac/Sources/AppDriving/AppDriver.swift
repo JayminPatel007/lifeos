@@ -60,6 +60,9 @@ package final class AppDriver {
         try? FileManager.default.removeItem(at: snapshotFile)
     }
 
+    /// Asks it to quit from outside, as the menu bar program does before a restore.
+    package func askToQuit() { NSRunningApplication(processIdentifier: pid)?.terminate() }
+
     package func waitUntilQuit(seconds: Double = 10) throws {
         let deadline = Date().addingTimeInterval(seconds)
         while isRunning {
@@ -125,6 +128,19 @@ package final class AppDriver {
                 throw Failure("timed out waiting for \(what). On screen: \(names().filter { !$0.hasPrefix("Open ") || !$0.contains("day, ") }.joined(separator: " | "))")
             }
             Thread.sleep(forTimeInterval: 0.05)
+        }
+    }
+
+    /// How long it takes after `act` until the button `name` is at `point` on the display. It looks only there, which
+    /// is much faster than looking for the name.
+    package func time(until name: String, isAt point: CGPoint, after act: () -> Void) throws -> Duration {
+        let start = ContinuousClock.now
+        act()
+        while true {
+            var found: AXUIElement?
+            AXUIElementCopyElementAtPosition(element, Float(point.x), Float(point.y), &found)
+            if let found, texts(found).contains(name) { return ContinuousClock.now - start }
+            guard ContinuousClock.now - start < .seconds(5) else { throw Failure("“\(name)” did not come to \(point)") }
         }
     }
 

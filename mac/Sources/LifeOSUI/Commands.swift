@@ -25,7 +25,7 @@ public struct PaletteCommand: Identifiable {
         case focus, alignment, cycles, knowledge, aspiration(RecordID<LifeAspiration>), lastDuoCycle
         case goToDate, newGoal, newProject, newInteraction
         case newAction, newRoutine, newDuoCycle, newTopic, newNeuroBit, newPerson
-        case search, theme, zen, zoomIn, zoomOut, actualSize, reminders, extensions
+        case search, theme, zen, zoomIn, zoomOut, actualSize, reminders, extensions, backUp, restoreBackup
         /// For the selected Actions.
         case complete, star, openMenu, moveTo(Day), moveToDate, move, prioritize, wait, drop
         case moveBacklog
@@ -66,8 +66,9 @@ public struct PaletteCommand: Identifiable {
     let effect: Effect
 
     public var menuTitle: String { itemTitle ?? title }
-    /// It changes Actions at once, without a form.
-    var changesActions: Bool { group == .selection || group == .backlog }
+    /// How far down it comes among what is typed, whatever fits best. What changes Actions at once, without a form, is below
+    /// what only opens something. What replaces everything in LifeOS is at the end.
+    var caution: Int { id == .restoreBackup ? 2 : group == .selection || group == .backlog ? 1 : 0 }
 }
 
 extension PaletteCommand {
@@ -91,6 +92,8 @@ struct Question {
         case choose(@MainActor () -> [PaletteCommand])
         /// The days that the typed text can mean, the likely one first.
         case date(@MainActor (String) throws(Day.Unreadable) -> [PaletteCommand])
+        /// As `choose`, of what someone else has to be asked for first. That starts with the question, and not with the palette.
+        case lookUp(@MainActor () async throws(BackupRefusal) -> [PaletteCommand])
     }
     let answers: Answers
 }
@@ -262,6 +265,25 @@ extension AppStore {
                 self.closePanels()
                 self.dialog = .extensions
             },
+        ] + forTheBackups
+    }
+
+    /// The server has no part in these, so they work while it is away.
+    private var forTheBackups: [PaletteCommand] {
+        guard let backups, backups.isThere else { return [] }
+        return [
+            PaletteCommand(id: .backUp, group: .app, title: "Back up now", alsoFoundBy: ["save", "copy", "export"], keepsScreen: true) {
+                Task { await self.backUp() }
+            },
+            PaletteCommand(
+                id: .restoreBackup, group: .app, title: "Restore a backup…", alsoFoundBy: ["go back", "recover"], keepsScreen: true,
+                effect: .ask(Question(prompt: "Which backup?", answers: .lookUp { () async throws(BackupRefusal) in
+                    try await backups.backups().map { backup in
+                        self.answer(
+                            backup.id, backup.title(today: self.today), alsoFoundBy: backup.alsoFoundBy(today: self.today), note: backup.reason
+                        ) { Task { await self.restore(backup) } }
+                    }
+                }))),
         ]
     }
 
@@ -345,9 +367,10 @@ extension AppStore {
     }
 
     private func answer(
-        _ id: String, _ title: String, subject: String = "", note: String = "", saves: Bool = false, run: @escaping @MainActor () -> Void
+        _ id: String, _ title: String, alsoFoundBy: [String] = [], subject: String = "", note: String = "", saves: Bool = false,
+        run: @escaping @MainActor () -> Void
     ) -> PaletteCommand {
-        PaletteCommand(id: .answer(id), group: .app, title: title, saves: saves, subject: subject, note: note, run: run)
+        PaletteCommand(id: .answer(id), group: .app, title: title, alsoFoundBy: alsoFoundBy, saves: saves, subject: subject, note: note, run: run)
     }
     /// Asks for the day to move `actions` to.
     private func dateToMove(_ actions: [Action], _ subject: String) -> Question {
@@ -384,17 +407,20 @@ extension AppStore {
     var paletteCommands: [PaletteCommand] {
         guard let palette else { return [] }
         if let question = palette.question {
+            func fitting(_ answers: [PaletteCommand]) -> [PaletteCommand] {
+                palette.isTyped ? CommandMatch.find(palette.text, in: answers, title: \.title, alsoFoundBy: { [$0.subject] + $0.alsoFoundBy }) : answers
+            }
             switch question.answers {
-            case .choose(let answers):
-                return palette.isTyped ? CommandMatch.find(palette.text, in: answers(), title: \.title, alsoFoundBy: { [$0.subject] }) : answers()
+            case .choose(let answers): return fitting(answers())
             case .date(let read): return palette.isTyped ? (try? read(palette.text)) ?? [] : []
+            case .lookUp: return fitting((try? palette.lookedUp?.get()) ?? [])
             }
         }
         let all = commands(in: paletteKeyboard?.window).filter { $0.applies && $0.isListed }
         guard palette.isTyped else { return all }
         let found = CommandMatch.find(palette.text, in: all, title: \.title, alsoFoundBy: \.alsoFoundBy)
-        // One that changes an Action comes after every other, so that Return on "today" opens it, and moves nothing.
-        return found.filter { !$0.changesActions } + found.filter(\.changesActions) + [
+        // So that Return on "today" opens it, and moves nothing.
+        return (0...2).flatMap { caution in found.filter { $0.caution == caution } } + [
             PaletteCommand(id: .searchFor, group: .app, title: "Search for “\(palette.text)”") {
                 self.startSearch()
                 self.search = palette.text
@@ -408,16 +434,24 @@ extension AppStore {
     }
     func moveHighlight(_ step: Int) {
         let commands = paletteCommands
+        guard !commands.isEmpty else { return }
         let index = highlighted(in: commands).flatMap { now in commands.firstIndex { $0.id == now.id } }
         palette?.highlighted = commands[index.map { min(max($0 + step, 0), commands.count - 1) } ?? (step > 0 ? 0 : commands.count - 1)].id
     }
     /// Says that nothing fits. Half a date is not a mistake until Return.
     var paletteProblem: String? {
-        guard let palette, palette.isTyped, let question = palette.question else { return nil }
+        guard let palette, let question = palette.question else { return nil }
+        let nothingFound = palette.isTyped && paletteCommands.isEmpty ? "Nothing found" : nil
         switch question.answers {
-        case .choose: return paletteCommands.isEmpty ? "Nothing found" : nil
+        case .choose: return nothingFound
+        case .lookUp:
+            switch palette.lookedUp {
+            case nil: return nil
+            case .failure(let refusal): return refusal.reason
+            case .success(let answers): return answers.isEmpty ? "No backups yet" : nothingFound
+            }
         case .date(let read):
-            guard palette.isSubmitted else { return nil }
+            guard palette.isTyped, palette.isSubmitted else { return nil }
             do throws(Day.Unreadable) {
                 _ = try read(palette.text)
                 return nil
@@ -432,7 +466,17 @@ extension AppStore {
     func run(_ command: PaletteCommand) {
         guard canRun(command) else { return }
         switch command.effect {
-        case .ask(let question): palette = Palette(question: question)
+        case .ask(let question):
+            let asking = Palette(question: question)
+            palette = asking
+            if case .lookUp(let lookUp) = question.answers {
+                Task {
+                    let result: Result<[PaletteCommand], BackupRefusal>
+                    do throws(BackupRefusal) { result = .success(try await lookUp()) } catch { result = .failure(error) }
+                    // The palette can be closed by now, or ask something else.
+                    if palette?.id == asking.id { palette?.lookedUp = result }
+                }
+            }
         case .run(let run):
             closePalette()
             run()

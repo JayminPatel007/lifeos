@@ -33,7 +33,7 @@ Docker is opened once per login. If you quit Docker later, the icon says so and 
 
 ## Backups
 
-The menu bar program backs up the database the first time each day that the server is healthy. If the Mac was off for a week, it makes one backup, not seven. **Back Up Now** in the menu makes one at any time. You can keep working while it runs.
+The menu bar program backs up the database the first time each day that the server is healthy. If the Mac was off for a week, it makes one backup, not seven. **Back Up Now** in the menu, or **Back up now** in the command palette of the app, makes one at any time. You can keep working while it runs.
 
 The menu says when the last one was made, such as “Last backup: today, 09:12”, or why it failed. After a failure, the next daily try is an hour later. **Back Up Now** tries at once.
 
@@ -55,7 +55,7 @@ To restore one of these copies, choose **Restore**, then **Choose a File…**.
 
 ### Restore a backup
 
-**Restore** in the menu lists the ten newest backups. **Choose a File…** takes any other, such as one from another Mac. LifeOS asks before it changes anything, and an answer that does not come within 5 minutes counts as **Cancel**.
+**Restore** in the menu lists the ten newest backups. **Choose a File…** takes any other, such as one from another Mac. **Restore a backup…** in the command palette of the app lists all of them. LifeOS asks before it changes anything, and an answer that does not come within 5 minutes counts as **Cancel**.
 
 Then it closes the app, which saves what you typed, and stops the server. It backs up what you have now as `before-restore`, and goes back to the backup you chose. The app opens again if it was open. To change your mind, restore the `before-restore` backup.
 
