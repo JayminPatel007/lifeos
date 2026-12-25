@@ -76,6 +76,12 @@ actor Host {
         return before
     }
 
+    /// Copies the backups that the folder lacks. Cancelling it leaves the copies that are complete.
+    func copyBackups(to folder: URL) async throws(Failure) -> Copying {
+        let line = try await run([installation.program.path, "--copy-backups", folder.path], endsWhenCancelled: true)
+        do { return try JSONDecoder().decode(Copying.self, from: Data(line.utf8)) } catch { throw Failure(reason: line) }
+    }
+
     /// Runs `backup.sh`, and gives the last line it prints.
     @discardableResult
     private func backupScript(_ arguments: String...) async throws(Failure) -> String {

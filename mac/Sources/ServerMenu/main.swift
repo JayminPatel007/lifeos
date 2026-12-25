@@ -4,9 +4,11 @@ import ServerSupervision
 
 // The menu bar icon of an installed LifeOS. It runs the server, so the icon
 // and the server start and stop together. launchd starts it at login.
-// It also backs up the data, once a day and when the user asks, and restores a backup.
+// It also backs up the data, once a day and when the user asks, copies the backups
+// to a second folder, and restores a backup.
 //
 // ServerMenu --version-running prints the version that answers, for deploy.sh.
+// ServerMenu --copy-backups <folder> is how this program copies them. See Copying.
 
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("error: \(message)\n".utf8))
@@ -22,7 +24,15 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
     exit(0)
 }
 
-@MainActor final class ServerMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation {
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--copy-backups" {
+    let copying = Copying.run(from: installation.backups(), to: URL(fileURLWithPath: CommandLine.arguments[2]))
+    print(String(decoding: try JSONEncoder().encode(copying), as: UTF8.self))
+    exit(0)
+}
+
+@MainActor final class ServerMenu: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation,
+    NSOpenSavePanelDelegate
+{
     /// What this program does with the data. It does one thing at a time.
     private enum Work { case none, saving(Task<Void, Never>), restoring(Task<Restored, Never>) }
 
@@ -31,6 +41,7 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
     private let icon = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let state = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let lastBackup = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let copyState = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let backUpNow = NSMenuItem(title: "", action: #selector(backUpByHand), keyEquivalent: "")
     private let restoreItem = NSMenuItem(title: "Restore", action: nil, keyEquivalent: "")
     private let restoreMenu = NSMenu()
@@ -44,6 +55,15 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
             icon.menu?.update()
         }
     }
+    /// nil when the user wants no second copy.
+    private var secondCopy = SecondCopy(from: .standard) {
+        didSet {
+            SecondCopy.save(secondCopy, in: .standard)
+            show()
+        }
+    }
+    /// What copies now, by the folder it copies to. One that hangs keeps others from starting for the same folder only.
+    private var copying: [URL: Task<Void, Never>] = [:]
     private var watching: Task<Void, Never>?
     private var signals: (any DispatchSourceSignal)?
 
@@ -63,14 +83,18 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
         ] { menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self }
         menu.addItem(.separator())
         menu.addItem(lastBackup)
+        menu.addItem(copyState)
         backUpNow.target = self
         menu.addItem(backUpNow)
         restoreItem.submenu = restoreMenu
         menu.addItem(restoreItem)
-        menu.addItem(withTitle: "Show Backups", action: #selector(showBackups), keyEquivalent: "").target = self
+        for (title, action) in [
+            ("Show Backups", #selector(showBackups)), ("Also Copy Backups To…", #selector(chooseSecondCopy)),
+        ] { menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Stop Server and Quit", action: #selector(quit), keyEquivalent: "").target = self
         icon.menu = menu
+        backups = installation.backups()
         show()
         watch()
 
@@ -95,6 +119,7 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
                 guard !Task.isCancelled else { return }
                 let step = supervision.next(after: look)
                 if case .healthy = look { backUpIfDue() }
+                copyIfDue()
                 do throws(Failure) { try await host.take(step) } catch { supervision.failed(error.reason) }
                 try? await Task.sleep(for: .seconds(2))
             }
@@ -122,6 +147,43 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
         work = .saving(save)
     }
 
+    /// Nothing waits for the copies, so neither the watching nor a backup is slower with a slow disk.
+    private func copyIfDue() {
+        if case .restoring = work { return }
+        guard let copy = secondCopy, copying[copy.folder] == nil, copy.isDue(now: .now, backups: backups) else { return }
+        let folder = copy.folder, known = backups
+        /// Unless the user chose another folder meanwhile
+        func ended(_ problem: String?, newest: String? = nil) {
+            guard secondCopy?.folder == folder else { return }
+            let newest = newest.flatMap {
+                Backup(file: installation.backupFolder.appending(path: $0), calendar: .ofBackups)
+            }
+            if let problem {
+                secondCopy?.failed(problem, newest: newest, at: .now, of: known)
+            } else {
+                secondCopy?.copied(newest: newest, at: .now, of: known)
+            }
+        }
+        copying[folder] = Task {
+            let limit = Task {
+                try await Task.sleep(for: .seconds(300), clock: .suspending)
+                ended("“\(folder.lastPathComponent)” does not answer")
+                copying[folder]?.cancel()
+            }
+            let result: Result<Copying, Failure>
+            do throws(Failure) { result = .success(try await host.copyBackups(to: folder)) } catch { result = .failure(error) }
+            limit.cancel()
+            copying[folder] = nil
+            if Task.isCancelled { return }
+            switch result {
+            case .success(let copying): ended(copying.problem, newest: copying.newest)
+            case .failure(let failure): ended(failure.reason)
+            }
+        }
+    }
+
+    private func stopCopying() { copying.values.forEach { $0.cancel() } }
+
     /// Asks the user on this Mac, whoever wants it, and goes back to the backup in `file`.
     /// It goes on to its end when the caller does not wait for it.
     func restore(_ file: URL) async -> Restored {
@@ -132,7 +194,9 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
         }
         let restore = Task { await askAndRestore(file) }
         work = .restoring(restore)
+        stopCopying()
         let result = await restore.value
+        backups = installation.backups()
         work = .none
         return result
     }
@@ -188,7 +252,10 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
     }
 
     /// With short paths
-    private func readable(_ reason: String) -> String { reason.replacing(NSHomeDirectory(), with: "~") }
+    private func readable(_ reason: String) -> String {
+        reason.replacing("\(NSHomeDirectory())/Library/Mobile Documents/com~apple~CloudDocs", with: "iCloud Drive")
+            .replacing(NSHomeDirectory(), with: "~")
+    }
 
     /// "Fri 26 Dec, 09:12", or the name of a file that LifeOS did not name
     private func title(of file: URL) -> String {
@@ -225,6 +292,9 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
             lastBackup.title = "Last backup: \(backups.first?.age(now: .now, calendar: .ofBackups) ?? "none yet")"
         }
         lastBackup.subtitle = problem?.dropFirst().first.map(String.init)
+        copyState.isHidden = secondCopy == nil
+        copyState.title = secondCopy?.title(now: .now, backups: backups, calendar: .ofBackups) ?? ""
+        copyState.subtitle = secondCopy?.problem.map(readable)
         if case .saving = work { backUpNow.title = "Backing up…" } else { backUpNow.title = "Back Up Now" }
         // macOS asks validateMenuItem only about items without a menu of their own.
         if case .none = work { restoreItem.isEnabled = true } else { restoreItem.isEnabled = false }
@@ -297,6 +367,56 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
         NSWorkspace.shared.open(installation.backupFolder)
     }
 
+    /// Asks for the folder. When there is one already, it shows that first.
+    @objc private func chooseSecondCopy() {
+        guard let folder = secondCopy?.folder else { return chooseFolder() }
+        let alert = NSAlert()
+        alert.messageText = "Backups are also copied to “\(folder.lastPathComponent)”"
+        alert.informativeText = """
+            \(readable(folder.path))
+            LifeOS does not encrypt the files. If you stop copying, those that are there stay.
+            """
+        for title in ["OK", "Change", "Stop Copying"] { alert.addButton(withTitle: title) }
+        Task {
+            switch await Question(alert).ask() {
+            case 1: chooseFolder()
+            case 2: useSecondCopy(nil)
+            default: break
+            }
+        }
+    }
+
+    /// Choosing it in this panel is also what lets this program write there, in this release and in later ones.
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        (panel.canChooseFiles, panel.canChooseDirectories, panel.canCreateDirectories) = (false, true, true)
+        panel.message = """
+            Choose a folder for a copy of every backup, such as in iCloud Drive or on another disk.
+            LifeOS does not encrypt the files, so whoever can open that folder can read them.
+            """
+        panel.prompt = "Copy Here"
+        panel.delegate = self
+        NSApp.activate()
+        panel.begin { answer in
+            if answer == .OK, let folder = panel.url { self.useSecondCopy(SecondCopy(folder: folder)) }
+        }
+    }
+
+    /// There, no backup would ever lack a copy.
+    func panel(_: Any, validate folder: URL) throws {
+        let paths = [folder, installation.backupFolder].map { $0.resolvingSymlinksInPath().path }
+        guard paths[0] == paths[1] else { return }
+        throw CocoaError(.fileWriteUnknown, userInfo: [
+            NSLocalizedDescriptionKey: "LifeOS keeps the backups in this folder already. Choose another one."
+        ])
+    }
+
+    /// The watching starts to copy to it.
+    private func useSecondCopy(_ copy: SecondCopy?) {
+        stopCopying()
+        secondCopy = copy
+    }
+
     @objc private func openApp() {
         NSWorkspace.shared.openApplication(at: installation.app, configuration: .init())
     }
@@ -308,6 +428,7 @@ if CommandLine.arguments.dropFirst().first == "--version-running" {
     /// Ends a restore. Before the data is swapped, that leaves it as it was.
     @objc private func quit() {
         watching?.cancel()
+        stopCopying()
         if case .restoring(let restore) = work { restore.cancel() }
         Task {
             // launchd ends this program 5 seconds after it asked. One that hangs does not keep the Mac from shutting down.

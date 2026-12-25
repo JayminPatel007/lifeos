@@ -7,7 +7,7 @@ struct Installation {
     let name: String
     let serverPort: Int, databasePort: Int
     let composeProject: String
-    let server: URL, composeFile: URL, backupScript: URL
+    let program: URL, server: URL, composeFile: URL, backupScript: URL
     let app: URL
     let log: URL
     let backupFolder: URL
@@ -20,12 +20,13 @@ struct Installation {
             let serverPort = bundle.object(forInfoDictionaryKey: "LifeOSServerPort") as? Int,
             let databasePort = bundle.object(forInfoDictionaryKey: "LifeOSDatabasePort") as? Int,
             let composeProject = bundle.object(forInfoDictionaryKey: "LifeOSComposeProject") as? String,
+            let program = bundle.executableURL,
             let server = bundle.url(forAuxiliaryExecutable: "lifeos-server"),
             let composeFile = bundle.url(forResource: "compose", withExtension: "yaml"),
             let backupScript = bundle.url(forResource: "backup", withExtension: "sh")
         else { return nil }
         (self.name, self.serverPort, self.databasePort) = (name, serverPort, databasePort)
-        (self.composeProject, self.server) = (composeProject, server)
+        (self.composeProject, self.program, self.server) = (composeProject, program, server)
         (self.composeFile, self.backupScript) = (composeFile, backupScript)
         // LifeOS.app/Contents/Helpers/LifeOS Server.app
         app = bundle.bundleURL.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
