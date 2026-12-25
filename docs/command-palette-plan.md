@@ -4,7 +4,7 @@ Press ⇧⌘P in the Mac app, type a few letters, and press Return to run a comm
 
 Two more things come with it. **Zen mode** hides what is around your work. **Extensions** are parts of the app that you can switch on and off. The first one, **Shortcut hints**, shows the shortcut when you do something without it.
 
-PR 1 to PR 3 are built, and the rest is not yet. When all of it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
+PR 1 to PR 4 are built, and PR 5 is not yet. When all of it is, [`design.md`](design.md) takes over the rules, and this plan moves to `docs/archive/`.
 
 ## How it works for you
 
@@ -293,18 +293,18 @@ PR 1, PR 2, PR 3, PR 4, PR 5. Zen mode and the extensions need only the palette,
 
 **Build**
 
-- [ ] Add the commands of PR 4 from the table. They call `toggleDone`, `toggleStar`, `move`, `apply`, `changeTogether`, and `openMenuOfSelection`, which exist.
-- [ ] Show the title of the Action, or "3 selected", at the right of each row, so that you know what will change.
-- [ ] Keep `hasMenu` and `canPlanSelected` as the only rules for what applies.
+- [x] Add the commands of PR 4 from the table. They call `toggleDone`, `toggleStar`, `move`, `apply`, `changeTogether`, and `openMenuOfSelection`, which exist.
+- [x] Show the title of the Action, or "3 selected", at the right of each row, so that you know what will change. Before anything is typed, the heading above them says it.
+- [x] Keep `canPlan`, which `hasMenu` uses, and `canPlanSelected` as the only rules for what applies.
 
 **You see:** select an Action, ⇧⌘P, "tom", Return moves it to tomorrow, and "Moved to tomorrow" shows with **Undo ⌘Z**.
 
 **Verify**
 
-- [ ] Unit: which commands show for an open, done, dropped, and expected Action, for several, on a past day, and with nothing selected. "today" puts **Go to today** first.
-- [ ] Live: in the `palette` scenario, complete, move, star, and drop an Action. The server stores each one, and ⌘Z brings each one back.
-- [ ] Live: move three selected Actions at once, and take it back with one ⌘Z.
-- [ ] Live: the `editing` and `past-days` scenarios still pass.
+- [x] Unit: which commands show for an open, done, dropped, and expected Action, for several, on a past day, and with nothing selected. "today" puts **Go to today** first.
+- [x] Live: in a scenario of its own, `palette-actions`, complete, move, star, and drop an Action. The server stores each one, and ⌘Z brings each one back.
+- [x] Live: move three selected Actions at once, and take it back with one ⌘Z.
+- [x] Live: the `editing` and `past-days` scenarios still pass.
 - [ ] Perf: the same figure and the same 50 ms limit, on the day with 200 more Actions.
 
 ## PR 5. Commands that ask for one more thing

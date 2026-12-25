@@ -481,8 +481,9 @@ A menu opens under its button, and above it when it would leave the window. With
 
 | Part | Look |
 |---|---|
-| Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. Only while nothing is typed |
+| Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. With an Action selected, its title is the first heading, or "3 selected". Only while nothing is typed |
 | Row | The title at 13.5, and its shortcut at the right at 12.5 in `text_2` |
+| Row that changes the selection | The title of the Action, or "3 selected", before the shortcut, at 12.5 in `text_2`. Only while something is typed, because the heading says it before |
 | Under the pointer | `raised` fill |
 | Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
 | Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |
@@ -984,6 +985,8 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 - Before anything is typed, no row is highlighted, so Enter does nothing. Down goes to the first.
 - Every typed word has to start a word of the title, or one of the other words that the command is found by. Case and accents do not matter. Whole words of the title come first, then the start of its words, then the other words. When nothing matches, first letters do, so "na" finds New Action.
 - The last row searches for what is typed.
+- With Actions selected in Day, their commands come first before anything is typed, and after every other match once something is. So Enter on "today" opens today, and moves nothing.
+- What applies to an Action is as in its menu (section 9.1). On a past day, it can only be completed, reopened, or restored. Several can be completed, moved, and dropped.
 - It closes an open menu, which saves its text, and a form with nothing typed. A form with something typed asks first. **End of day** and the weekly review stay open under it.
 - When it closes, the keyboard is back where it was, with the same text selected. Only then does the command run.
 - ⌘Z takes back typing in its field, and never a change behind it.
