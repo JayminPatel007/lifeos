@@ -3,7 +3,7 @@ import Foundation
 import LifeOSDomain
 import LifeOSServer
 
-// AppScenario <dark|light|changes|editing|details|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|palette|palette-actions|zen|extensions|first-use> <server binary> <app binary> <database URL> <screenshot directory>
+// AppScenario <dark|light|changes|editing|details|past-days|goals|planning|typing|keyboard|knowledge|crowded|zoom|palette|palette-actions|palette-questions|zen|extensions|first-use> <server binary> <app binary> <database URL> <screenshot directory>
 // Run it with scripts/mac-e2e.sh, which also makes the databases.
 // The scenario "speed" is only for scripts/perf.sh.
 let arguments = CommandLine.arguments
@@ -75,6 +75,7 @@ do {
     case "zoom": try await scenario.zoom()
     case "palette": try await scenario.palette()
     case "palette-actions": try await scenario.paletteActions()
+    case "palette-questions": try await scenario.paletteQuestions()
     case "zen": try await scenario.zen()
     case "extensions": try await scenario.extensions()
     case "first-use": try await scenario.firstUse()
