@@ -12,7 +12,9 @@ public final class AppStore {
         case focus = "Focus Zone", alignment = "Alignment Zone", cycles = "Cycles", knowledge = "Knowledge"
     }
     enum Place: Hashable {
-        case day(Day), week(Day), duoCycle, year(Int), annualReview(Int), trackers
+        case day(Day), week(Day), duoCycle, year(Int), annualReview(Int)
+        /// Over a DuoCycle that is over, or `nil` for the present.
+        case trackers(RecordID<DuoCycle>? = nil)
         case overview, aspiration(RecordID<LifeAspiration>)
         case topics, topic(RecordID<Topic>), neuroBits, people, remembrance(Int)
 
@@ -557,7 +559,9 @@ public final class AppStore {
             case .duoCycle: if let cycle = life.duoCycle { reviews = try await repository.completedReviews(in: cycle) }
             case .overview: purpose = try await repository.pillars()
             case .topics, .topic, .neuroBits, .people, .remembrance: known = try await repository.knowledge()
-            case .trackers: weeks = try await repository.trackerWeeks(TrackerWeeks.mondays(of: life.duoCycle, today: today))
+            case .trackers(let past):
+                let cycle = life.pastDuoCycles.first { $0.id == past } ?? life.duoCycle
+                weeks = try await repository.trackerWeeks(of: cycle, today: today)
             case .aspiration: break
             }
             // A newer load, or another screen, has taken over.

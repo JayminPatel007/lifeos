@@ -166,6 +166,8 @@ public struct LifeData: Equatable, Sendable {
     public var plannedDuoCycles: [DuoCycle] { duoCycles.filter { $0.isAhead(of: today) } }
     /// The ones that are over.
     public var pastDuoCycles: [DuoCycle] { duoCycles.filter { $0.lastDay < today } }
+    /// What Trackers can go over week by week, the present last. `nil` there is a present without a DuoCycle.
+    public var trackerCycles: [DuoCycle?] { pastDuoCycles + [duoCycle] }
     /// Where a new one goes when nobody says: right after the last one there is, or on the next Monday.
     public var nextDuoCycleStart: Day {
         max(duoCycles.last.map { $0.lastDay.adding(1) } ?? today, today.adding(6).monday)

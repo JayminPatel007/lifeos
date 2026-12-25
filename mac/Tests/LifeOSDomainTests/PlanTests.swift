@@ -312,13 +312,23 @@ private struct World {
     func summary(_ tracker: Tracker, _ days: Int, _ average: String?, _ yes: Int? = nil) -> TrackerSummary {
         TrackerSummary(tracker: tracker.id, daysRecorded: days, average: average, yesDays: yes)
     }
-    let weeks = TrackerWeeks([
+    let weeks = TrackerWeeks(of: cycle, [
         mondays[1]: [summary(sleep, 5, "7"), summary(ran, 5, nil, 3), summary(unused, 0, nil)],
         mondays[0]: [summary(sleep, 4, "6.5"), summary(ran, 0, nil, 0), summary(energy, 3, "3")],
     ])
     let rows = weeks.rows([sleep, unused, ran, energy])
     #expect(rows.map(\.figures) == [["6.5", "7.0"], ["", "3 of 5"], ["3.0", ""]])
     #expect(rows[0].words == "Sleep, week of 4 Jan 6.5 h, week of 11 Jan 7.0 h")
+}
+
+@Test func trackersGoOverEachDuoCycleUpToThePresent() {
+    let w = World()
+    let summer = DuoCycle(start: Day(iso: "2026-07-06")!), autumn = DuoCycle(start: Day(iso: "2026-09-07")!)
+    let current = DuoCycle(start: Day(iso: "2027-01-04")!), next = DuoCycle(start: Day(iso: "2027-03-01")!)
+    #expect(w.life(duoCycles: [summer, autumn, current, next]).trackerCycles == [summer, autumn, current])
+    #expect(w.life(duoCycles: [summer, next]).trackerCycles == [summer, nil], "the last eight weeks after it")
+    #expect(w.life().trackerCycles == [nil])
+    #expect(TrackerWeeks.mondays(of: autumn, today: thursday).count == 8, "all of one that is over")
 }
 
 @Test func aCardSaysWhichProjectIsDueSoon() {

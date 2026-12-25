@@ -120,7 +120,7 @@ public protocol ScreenReader: Sendable {
     func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot
     func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot
     /// Every Tracker over each of the weeks that start on `mondays`.
-    func trackerWeeks(_ mondays: [Day]) async throws(ServerRefusal) -> TrackerWeeks
+    func trackerWeeks(of cycle: DuoCycle?, today: Day) async throws(ServerRefusal) -> TrackerWeeks
     func knowledge() async throws(ServerRefusal) -> KnowledgeData
     /// Every Action of `project`, whatever became of it, however long ago.
     func actions(in project: RecordID<Project>) async throws(ServerRefusal) -> [Action]

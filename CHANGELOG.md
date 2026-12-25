@@ -6,6 +6,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- Trackers goes back to the weeks of your earlier DuoCycles, with **Earlier DuoCycle** and **Later DuoCycle** over its table. ([#262])
 - The annual review lists the Goals that you dropped that year, under “Goals dropped”. LifeOS now keeps the day you drop a Goal. A Goal that you dropped before this version is in the year of its target. `lifeos annual-review show` has them too, as `goals_dropped` with `--json`. ([#263])
 - **Week** marks an Action that waits for someone with the hourglass, today and on coming days, so that you can ask again in time. Point at it to read on whom and since when, such as “waiting on Priya Nair since 20 Jan”. VoiceOver says it too. ([#269])
 - When the title of a new Action ends with how often, such as “Pay rent every 1st” or “Water the plants every Sunday”, New Action offers **Make it a Routine**. That opens **New Routine** with the title and the days filled in. Return still adds one Action. [How LifeOS reads a date or a time](docs/dates.md#something-that-repeats) says which days it knows. ([#256])
@@ -419,5 +420,6 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#259]: https://github.com/JayminPatel007/lifeos/issues/259
 [#260]: https://github.com/JayminPatel007/lifeos/issues/260
 [#261]: https://github.com/JayminPatel007/lifeos/issues/261
+[#262]: https://github.com/JayminPatel007/lifeos/issues/262
 [#263]: https://github.com/JayminPatel007/lifeos/issues/263
 [#269]: https://github.com/JayminPatel007/lifeos/issues/269

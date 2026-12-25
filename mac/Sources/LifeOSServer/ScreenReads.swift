@@ -37,17 +37,17 @@ extension GRPCRepository {
             })
     }
 
-    public func trackerWeeks(_ mondays: [Day]) async throws(ServerRefusal) -> TrackerWeeks {
+    public func trackerWeeks(of cycle: DuoCycle?, today: Day) async throws(ServerRefusal) -> TrackerWeeks {
         try await ask {
             try await withThrowingTaskGroup(of: (Day, [TrackerSummary]).self) { [cycles] group in
-                for monday in mondays {
+                for monday in TrackerWeeks.mondays(of: cycle, today: today) {
                     group.addTask {
                         let reply = try await cycles.summarizeTrackers(
                             .with { ($0.from, $0.to) = (monday.iso, monday.adding(6).iso) }, options: Self.options)
                         return (monday, try reply.trackers.map(TrackerSummary.init))
                     }
                 }
-                return TrackerWeeks(try await group.reduce(into: [:]) { $0[$1.0] = $1.1 })
+                return TrackerWeeks(of: cycle, try await group.reduce(into: [:]) { $0[$1.0] = $1.1 })
             }
         }
     }

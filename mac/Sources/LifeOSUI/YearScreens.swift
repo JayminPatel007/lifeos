@@ -535,7 +535,7 @@ struct TrackersScreen: View {
                 TwoColumns {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
-                            if let weeks = store.trackerWeeks { WeekTable(life: life, weeks: weeks, rows: weeks.rows(active + archived)) }
+                            if let weeks = store.trackerWeeks { WeekTable(store: store, life: life, weeks: weeks, rows: weeks.rows(active + archived)) }
                             Heading("Active", active.count).padding(.bottom, 8)
                             if active.isEmpty {
                                 Text("No Trackers yet. Add the first at the right.").foregroundStyle(theme.text3)
@@ -565,12 +565,26 @@ struct TrackersScreen: View {
     /// Each Tracker over each week, the average or the yes days.
     private struct WeekTable: View {
         @Environment(\.theme) private var theme
+        let store: AppStore
         let life: LifeData
         let weeks: TrackerWeeks
         let rows: [TrackerWeeks.Row]
         var body: some View {
+            let cycles = life.trackerCycles
+            let index = cycles.firstIndex { $0?.id == asked } ?? cycles.count - 1
+            if !rows.isEmpty || cycles.count > 1 {
+                HStack(spacing: 8) {
+                    Heading(title, "average of each week")
+                    Spacer(minLength: 0)
+                    if cycles.count > 1 {
+                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { store.go(.trackers(cycles[index - 1]?.id)) }
+                            .disabled(index == 0)
+                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { store.go(.trackers(cycles[index + 1]?.id)) }
+                            .disabled(index == cycles.count - 1)
+                    }
+                }.padding(.bottom, 4)
+            }
             if !rows.isEmpty {
-                Heading(life.duoCycle == nil ? "The last eight weeks" : "This DuoCycle", "average of each week").padding(.bottom, 4)
                 line("") { index in
                     let monday = weeks.mondays[index], isNow = monday == life.today.monday
                     Text(monday.short).type(12.5, isNow ? 650 : 400).foregroundStyle(isNow ? theme.text : theme.text2)
@@ -581,7 +595,17 @@ struct TrackersScreen: View {
                         .accessibilityElement(children: .ignore).accessibilityLabel(row.words)
                 }
                 Color.clear.frame(height: 26)
+            } else if cycles.count > 1 {
+                Text("Nothing recorded in these weeks.").foregroundStyle(theme.text3).padding(.bottom, 26)
             }
+        }
+        /// What was gone to, which `weeks` can still be on its way to.
+        private var asked: RecordID<DuoCycle>? {
+            if case .trackers(let past) = store.place { past } else { nil }
+        }
+        private var title: String {
+            guard let cycle = weeks.cycle else { return "The last eight weeks" }
+            return cycle.id == life.duoCycle?.id ? "This DuoCycle" : "DuoCycle of \(cycle.range(today: life.today))"
         }
         private func unit(_ tracker: Tracker) -> String {
             switch tracker.kind {

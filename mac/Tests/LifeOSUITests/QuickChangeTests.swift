@@ -60,7 +60,7 @@ private func cycle(_ titles: [String]) -> DuoCycle {
     try await eventually { await server.waiting(.life) == 1 }
     let two = Task { await store.toggleAchieved(1, in: cycle.id) }
     await server.hold(.life)
-    store.go(.trackers)
+    store.go(.trackers())
     try await eventually { await server.waiting(.life) == 2 }
     // The load after the first change ends first, and gives way to the one of the new screen.
     await server.release(.life)
@@ -75,7 +75,7 @@ private func cycle(_ titles: [String]) -> DuoCycle {
 @MainActor @Test func aTrackerMovedTwiceQuicklyGoesTwoPlaces() async throws {
     let trackers = ["Sleep", "Energy", "Ran"].enumerated().map { Tracker(name: $1, kind: .scale, position: $0, version: 1) }
     let server = FakeServer(today: thursday, trackers: trackers)
-    let store = try await open(.trackers, on: server)
+    let store = try await open(.trackers(), on: server)
     let down: @MainActor @Sendable () async -> Void = { _ = await store.moveTracker(trackers[0].id, by: 1) }
     try await quickly(.saveTracker, on: server, first: down, second: down)
     #expect(await server.trackers.map(\.name) == ["Energy", "Ran", "Sleep"])
@@ -89,7 +89,7 @@ private func cycle(_ titles: [String]) -> DuoCycle {
 @MainActor @Test func aTrackerRenamedWhileAnotherMovesKeepsItsName() async throws {
     let trackers = ["Sleep", "Energy"].enumerated().map { Tracker(name: $1, kind: .scale, position: $0, version: 1) }
     let server = FakeServer(today: thursday, trackers: trackers)
-    let store = try await open(.trackers, on: server)
+    let store = try await open(.trackers(), on: server)
     try await quickly(.life, on: server) { await store.moveTracker(trackers[0].id, by: 1) } second: {
         await store.changeTracker(trackers[1].id) { tracker, _ in tracker.with(name: "Mood") }
     }
@@ -139,7 +139,7 @@ private func starredDay() -> (action: Action, entry: DailyEntry) {
     let move = Task { await store.move(action, to: thursday.adding(1)) }
     try await eventually { await server.waiting(.reschedule) == 1 }
     // Leaving saves the reflection, and nothing loads the day again.
-    store.go(.trackers)
+    store.go(.trackers())
     await server.release(.reschedule)
     await move.value
     try await eventually { !store.hasUnsavedText || store.conflict != nil }

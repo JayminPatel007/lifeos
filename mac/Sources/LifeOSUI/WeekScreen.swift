@@ -312,7 +312,7 @@ struct WeekScreen: View {
         let largest = numbers.max() ?? 0
         let summary = week.trackers.first { $0.tracker == tracker.id }?.text(for: tracker) ?? ""
         ZStack(alignment: .topLeading) {
-            PlainButton([tracker.name, summary].filter { !$0.isEmpty }.joined(separator: ", ")) { store.go(.trackers) } label: {
+            PlainButton([tracker.name, summary].filter { !$0.isEmpty }.joined(separator: ", ")) { store.go(.trackers()) } label: {
                 HStack(spacing: 6) {
                     Text(tracker.name).foregroundStyle(theme.text2).lineLimit(1)
                     if tracker.isArchived { Text("archived").foregroundStyle(theme.text3) }

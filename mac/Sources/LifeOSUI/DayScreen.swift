@@ -837,7 +837,7 @@ struct EndOfDayPanel: View {
                 }
             }
             HStack(spacing: 8) {
-                PlainButton { store.go(.trackers) } label: {
+                PlainButton { store.go(.trackers()) } label: {
                     Text("Edit Trackers").underline().foregroundStyle(theme.text2)
                 }
                 Spacer()

@@ -46,7 +46,7 @@ private let thursday = Day(iso: "2027-01-28")!
 
 @MainActor @Test func everyWayOutOfTheMenuSavesTheTitle() async throws {
     let ways: [@MainActor (AppStore) -> Void] = [
-        { $0.closePanel() }, { _ = $0.closeTopmost() }, { $0.go(.trackers) }, { $0.planAction() },
+        { $0.closePanel() }, { _ = $0.closeTopmost() }, { $0.go(.trackers()) }, { $0.planAction() },
     ]
     for leave in ways {
         let (store, server, action) = try await openMenu()
