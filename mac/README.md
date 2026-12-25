@@ -1,6 +1,6 @@
 # LifeOS for Mac
 
-The Swift client, which will replace `crates/client`. It has every screen of [`docs/design.md`](../docs/design.md), and [`docs/swift-plan.md`](../docs/swift-plan.md) says what is left of the move.
+The LifeOS app. It has every screen of [`docs/design.md`](../docs/design.md).
 
 | Target | Holds |
 | --- | --- |

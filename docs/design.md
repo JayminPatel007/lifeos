@@ -1014,7 +1014,7 @@ One known flaw: in Week, a title over about 20 characters in a 150 wide column i
 
 ## 14. Building it in egui
 
-Checked in the source of egui and epaint 0.38.1. **The drawing speed of these screens has not been measured.** Measure Week and Life Aspiration first, against the frame-time gates in [`plan.md`](plan.md).
+Checked in the source of egui and epaint 0.38.1. **The drawing speed of these screens has not been measured.** Measure Week and Life Aspiration first, against the frame-time gates in [`plan.md`](archive/plan.md).
 
 | Need | In egui |
 |---|---|

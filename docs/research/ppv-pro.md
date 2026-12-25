@@ -86,7 +86,7 @@ Bradley calls the old system "PPV classic" (`_hbqV2C0MRM`).
 
 ## Gaps and LifeOS decisions
 
-The transcripts do not settle these points. LifeOS makes its own call on each, and `docs/plan.md` records the call.
+The transcripts do not settle these points. LifeOS makes its own call on each, and `docs/archive/plan.md` records the call.
 
 - How an Action is marked done. LifeOS decision: a Done state with a completion date, as in classic.
 - Status values for Goals and Projects.
