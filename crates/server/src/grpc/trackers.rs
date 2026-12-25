@@ -86,13 +86,14 @@ impl TrackerRpcs {
         let on = parse_date("on", &req.on)?;
         let value = parse_value(req.value)?;
         let today = parse_date("today", &req.today)?;
-        let entry = self
+        let recorded = self
             .zone
             .record(tracker, on, value, today)
             .await
             .map_err(|e| status(e, "tracker_id"))?;
         Ok(pb::RecordValueResponse {
-            entry: Some(entry_to_proto(&entry)),
+            entry: Some(entry_to_proto(recorded.entry())),
+            replaced_value: recorded.replaced().map(value_to_proto),
         })
     }
 
@@ -229,16 +230,20 @@ fn to_proto(tracker: &Tracker) -> pb::Tracker {
 }
 
 pub(super) fn entry_to_proto(entry: &TrackerEntry) -> pb::TrackerEntry {
-    let value = match entry.value() {
+    pb::TrackerEntry {
+        tracker_id: Uuid::from(entry.tracker()).to_string(),
+        on: format_date(entry.on()),
+        value: Some(value_to_proto(entry.value())),
+    }
+}
+
+fn value_to_proto(value: TrackedValue) -> pb::TrackedValue {
+    let value = match value {
         TrackedValue::Number(number) => Value::Number(number.to_string()),
         TrackedValue::Scale(point) => Value::Scale(point.get().into()),
         TrackedValue::YesNo(yes) => Value::YesNo(yes),
     };
-    pb::TrackerEntry {
-        tracker_id: Uuid::from(entry.tracker()).to_string(),
-        on: format_date(entry.on()),
-        value: Some(pb::TrackedValue { value: Some(value) }),
-    }
+    pb::TrackedValue { value: Some(value) }
 }
 
 pub(super) fn summary_to_proto(summary: &TrackerSummary) -> pb::TrackerSummary {

@@ -2,8 +2,9 @@ use std::ops::RangeInclusive;
 
 use chrono::NaiveDate;
 use domain::{
-    TrackedValue, Tracker, TrackerEntry, TrackerEntryRepository, TrackerError, TrackerId,
-    TrackerKind, TrackerLineup, TrackerName, TrackerRepository, TrackerRevision, TrackerSummary,
+    RecordedEntry, TrackedValue, Tracker, TrackerEntry, TrackerEntryRepository, TrackerError,
+    TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerRepository, TrackerRevision,
+    TrackerSummary,
 };
 
 /// The Tracker use cases. Callers pass already-parsed domain values.
@@ -59,19 +60,18 @@ impl<R: TrackerRepository, E: TrackerEntryRepository> Trackers<R, E> {
         self.trackers.lineup().await.map_err(storage)
     }
 
-    /// Stores `value` as the Tracker's value on `on`, over any it had.
+    /// Stores `value` as the Tracker's value on `on`, over any it had. See
+    /// `TrackerEntry::recorded_over`.
     pub async fn record(
         &self,
         tracker: TrackerId,
         on: NaiveDate,
         value: TrackedValue,
         today: NaiveDate,
-    ) -> Result<TrackerEntry, TrackersError> {
+    ) -> Result<RecordedEntry, TrackersError> {
         let entry = self.tracker(tracker).await?.entry(on, value, today)?;
-        if !self.entries.record(&entry).await.map_err(storage)? {
-            return Err(TrackerError::Archived.into());
-        }
-        Ok(entry)
+        let recorded = self.entries.record(entry).await.map_err(storage)?;
+        Ok(recorded.ok_or(TrackerError::Archived)?)
     }
 
     /// Removing a value that is not there changes nothing.

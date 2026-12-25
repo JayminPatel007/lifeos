@@ -246,6 +246,60 @@ async fn a_value_is_read_by_the_trackers_kind() {
 }
 
 #[tokio::test]
+async fn record_says_which_value_it_replaced() {
+    let life = LifeOs::start().await;
+    let (sleep, energy, ran) = (
+        create(&life, SLEEP),
+        create(&life, ENERGY),
+        create(&life, RAN),
+    );
+
+    for (id, typed, text, replaced) in [
+        (&sleep, "7.4", "\"Sleep\" on 2027-01-11: 7.4 h.", None),
+        (
+            &sleep,
+            "7",
+            "\"Sleep\" on 2027-01-11: 7 h. It was 7.4 h.",
+            Some("7.4"),
+        ),
+        // The same value again, also when it is typed in another way.
+        (&sleep, "7.0", "\"Sleep\" on 2027-01-11: 7 h.", None),
+        (&energy, "2", "\"Energy\" on 2027-01-11: 2 of 5.", None),
+        (
+            &energy,
+            "4",
+            "\"Energy\" on 2027-01-11: 4 of 5. It was 2 of 5.",
+            Some("2"),
+        ),
+        (&ran, "no", "\"Ran\" on 2027-01-11: no.", None),
+        (
+            &ran,
+            "yes",
+            "\"Ran\" on 2027-01-11: yes. It was no.",
+            Some("no"),
+        ),
+    ] {
+        // Two days with the same values, one for each kind of answer.
+        let run = life.run(&["tracker", "record", id, typed]);
+        assert_eq!(run.stdout, format!("Recorded {text}\n"));
+        let recorded = life.json(&["tracker", "record", id, typed, "--on", YESTERDAY]);
+        assert_eq!(recorded["replaced_value"], json!(replaced), "{typed}");
+    }
+
+    life.json(&["tracker", "clear", &sleep]);
+    let recorded = life.json(&["tracker", "record", &sleep, "8"]);
+    let sleep_ref = json!({ "id": sleep, "name": "Sleep", "kind": "number", "unit": "h" });
+    assert_eq!(
+        recorded,
+        json!({
+            "schema_version": 1,
+            "tracked_value": { "tracker": sleep_ref, "date": TODAY, "value": "8" },
+            "replaced_value": null,
+        })
+    );
+}
+
+#[tokio::test]
 async fn values_and_summary_name_each_tracker() {
     let life = LifeOs::start().await;
     let (sleep, ran, energy) = (

@@ -2,8 +2,9 @@ use std::ops::RangeInclusive;
 
 use chrono::NaiveDate;
 use domain::{
-    Decimal, Decimals, ScaleValue, TrackedValue, Tracker, TrackerEntry, TrackerEntryRepository,
-    TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerRepository, Unit,
+    Decimal, Decimals, RecordedEntry, ScaleValue, TrackedValue, Tracker, TrackerEntry,
+    TrackerEntryRepository, TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerRepository,
+    Unit,
 };
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -95,11 +96,20 @@ impl TrackerRepository for PgTrackers {
 impl TrackerEntryRepository for PgTrackerEntries {
     type Error = DbError;
 
-    async fn record(&self, entry: &TrackerEntry) -> Result<bool, DbError> {
+    async fn record(&self, entry: TrackerEntry) -> Result<Option<RecordedEntry>, DbError> {
         let mut tx = self.pool.begin().await?;
         if !lock_active(&mut tx, entry.tracker()).await? {
-            return Ok(false);
+            return Ok(None);
         }
+        let before: Option<EntryRow> = sqlx::query_as(
+            "SELECT tracker_id, on_date, hundredths, scale, yes_no FROM tracker_entries \
+             WHERE tracker_id = $1 AND on_date = $2",
+        )
+        .bind(Uuid::from(entry.tracker()))
+        .bind(entry.on())
+        .fetch_optional(&mut *tx)
+        .await?;
+        let before = before.map(parse_entry).transpose()?;
         let (kind, hundredths, scale, yes_no) = value_columns(entry.value());
         sqlx::query(
             "INSERT INTO tracker_entries (tracker_id, kind, on_date, hundredths, scale, yes_no) \
@@ -116,7 +126,7 @@ impl TrackerEntryRepository for PgTrackerEntries {
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
-        Ok(true)
+        Ok(Some(entry.recorded_over(before.map(|b| b.value()))))
     }
 
     async fn clear(&self, tracker: TrackerId, on: NaiveDate) -> Result<bool, DbError> {
@@ -157,14 +167,16 @@ impl TrackerEntryRepository for PgTrackerEntries {
     }
 }
 
-/// Share-locks the Tracker's row when it is active. An archive waits for
-/// the lock, and a write that waited on an archive sees it and stops.
+/// Locks the Tracker's row when it is active. An archive waits for the lock,
+/// and a write that waited on an archive sees it and stops. Value writes of
+/// one Tracker take turns too, so each reads the value that it replaces.
 async fn lock_active(conn: &mut PgConnection, tracker: TrackerId) -> Result<bool, DbError> {
-    let row: Option<(i32,)> =
-        sqlx::query_as("SELECT 1 FROM trackers WHERE id = $1 AND position IS NOT NULL FOR SHARE")
-            .bind(Uuid::from(tracker))
-            .fetch_optional(conn)
-            .await?;
+    let row: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM trackers WHERE id = $1 AND position IS NOT NULL FOR NO KEY UPDATE",
+    )
+    .bind(Uuid::from(tracker))
+    .fetch_optional(conn)
+    .await?;
     Ok(row.is_some())
 }
 

@@ -168,7 +168,7 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos tracker list` | Lists every Tracker with its id and today's value |
 | `lifeos tracker create "Sleep" --kind number --unit h --decimals 1` | Adds a Tracker. `--kind` is `number`, `scale`, or `yes-no` |
 | `lifeos tracker rename <id> "Rest"` | Changes its name. `move <id> 1` puts it first, and `archive` and `restore` hide it and bring it back |
-| `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names. `clear` removes it |
+| `lifeos tracker record <id> 7.5` | Records today's value, or that of the day that `--on` names, and says which value it replaced. `clear` removes it |
 | `lifeos tracker values --from <date> --to <date>` | Lists every value of those days |
 | `lifeos tracker summary --from <date> --to <date>` | Shows each Tracker's average, or its yes days |
 | `lifeos search "heart rate"` | Finds what has those words: Topics, NeuroBits, People, Actions of any day, interactions, reflections, and reviews. `--kind action` keeps it to one kind |

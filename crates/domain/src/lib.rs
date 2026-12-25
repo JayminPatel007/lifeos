@@ -77,9 +77,9 @@ pub use topic::{
     Topic, TopicLinkCounts, TopicPage, TopicSet, TopicSetError, TopicTitle, TopicTitleError,
 };
 pub use tracker::{
-    Decimals, DecimalsError, ScaleValue, ScaleValueError, TrackedValue, Tracker, TrackerEntry,
-    TrackerError, TrackerKind, TrackerLineup, TrackerName, TrackerNameError, TrackerRevision,
-    TrackerSummary, TrackerTally, Unit, UnitError,
+    Decimals, DecimalsError, RecordedEntry, ScaleValue, ScaleValueError, TrackedValue, Tracker,
+    TrackerEntry, TrackerError, TrackerKind, TrackerLineup, TrackerName, TrackerNameError,
+    TrackerRevision, TrackerSummary, TrackerTally, Unit, UnitError,
 };
 pub use week::{WeekStart, WeekStartError};
 pub use weekdays::{Weekdays, WeekdaysError};

@@ -536,6 +536,9 @@ message RecordValueRequest {
 
 message RecordValueResponse {
   TrackerEntry entry = 1;
+  // The other value that the day had until now. Unset when it had none, or
+  // the same one.
+  TrackedValue replaced_value = 2;
 }
 
 message ClearValueRequest {

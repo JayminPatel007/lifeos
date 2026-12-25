@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
     Decimal, DecimalError, Decimals, ScaleValue, ScaleValueError, TrackedValue, Tracker,
-    TrackerError, TrackerId, TrackerKind, TrackerLineup, TrackerName, TrackerNameError,
-    TrackerRevision, Unit,
+    TrackerEntry, TrackerError, TrackerId, TrackerKind, TrackerLineup, TrackerName,
+    TrackerNameError, TrackerRevision, Unit,
 };
 
 const TODAY: NaiveDate = NaiveDate::from_ymd_opt(2027, 3, 10).unwrap();
@@ -353,6 +353,22 @@ fn an_archived_tracker_takes_no_value() {
         Err(TrackerError::Archived)
     );
     assert_eq!(ran.check_open(), Err(TrackerError::Archived));
+}
+
+#[test]
+fn a_recorded_entry_names_only_another_value_as_replaced() {
+    let entry = TrackerEntry::restore(TrackerId::new(), TODAY, number("7"));
+
+    for (before, replaced) in [
+        (None, None),
+        (Some(number("7.4")), Some(number("7.4"))),
+        (Some(number("7.0")), None),
+    ] {
+        let recorded = entry.recorded_over(before);
+
+        assert_eq!(recorded.entry(), &entry);
+        assert_eq!(recorded.replaced(), replaced, "{before:?}");
+    }
 }
 
 #[test]

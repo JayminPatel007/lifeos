@@ -102,20 +102,34 @@ fn number(text: &str) -> Value {
     Value::Number(text.into())
 }
 
+fn recording(tracker: &Tracker, on: &str, value: Value) -> RecordValueRequest {
+    RecordValueRequest {
+        tracker_id: tracker.id.clone(),
+        on: on.into(),
+        value: Some(TrackedValue { value: Some(value) }),
+        today: TODAY.into(),
+    }
+}
+
 async fn try_record(
     c: &mut Client,
     tracker: &Tracker,
     on: &str,
     value: Value,
 ) -> Result<TrackerEntry, Status> {
-    c.record_value(RecordValueRequest {
-        tracker_id: tracker.id.clone(),
-        on: on.into(),
-        value: Some(TrackedValue { value: Some(value) }),
-        today: TODAY.into(),
-    })
-    .await
-    .map(|r| r.into_inner().entry.unwrap())
+    c.record_value(recording(tracker, on, value))
+        .await
+        .map(|r| r.into_inner().entry.unwrap())
+}
+
+/// Records `value`, and returns the one that it replaced.
+async fn replace(c: &mut Client, tracker: &Tracker, on: &str, value: Value) -> Option<Value> {
+    c.record_value(recording(tracker, on, value))
+        .await
+        .expect("RecordValue succeeds")
+        .into_inner()
+        .replaced_value
+        .and_then(|replaced| replaced.value)
 }
 
 async fn record(c: &mut Client, tracker: &Tracker, on: &str, value: Value) -> TrackerEntry {
@@ -231,7 +245,10 @@ async fn recording_again_replaces_the_value_and_clear_removes_it() {
     let mut c = connect(server.addr).await;
     let [sleep, energy, _] = define_three(&mut c).await;
     record(&mut c, &sleep, TODAY, number("7.5")).await;
-    record(&mut c, &sleep, TODAY, number("8")).await;
+    assert_eq!(
+        replace(&mut c, &sleep, TODAY, number("8")).await,
+        Some(number("7.5"))
+    );
     record(&mut c, &energy, TODAY, Value::Scale(2)).await;
 
     let trackers = list(&mut c).await;
@@ -248,6 +265,34 @@ async fn recording_again_replaces_the_value_and_clear_removes_it() {
         readable(&trackers, &values(&mut c, TODAY, TODAY).await),
         [("Energy", TODAY.to_owned(), Value::Scale(2))]
     );
+}
+
+#[tokio::test]
+async fn of_concurrent_records_each_replaces_the_one_before_it() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let [sleep, _, _] = define_three(&mut c).await;
+
+    let typed: Vec<Value> = (1..=12).map(|n| number(&n.to_string())).collect();
+    let mut records = tokio::task::JoinSet::new();
+    for value in typed.clone() {
+        let (mut client, sleep) = (connect(server.addr).await, sleep.clone());
+        records.spawn(async move { replace(&mut client, &sleep, TODAY, value).await });
+    }
+    let replaced = records.join_all().await;
+
+    // Every value but the last was replaced once, and one record found none.
+    let last = values(&mut c, TODAY, TODAY).await[0].value.clone().unwrap();
+    let mut seen: Vec<_> = (replaced.into_iter())
+        .flatten()
+        .chain(last.value)
+        .map(|value| format!("{value:?}"))
+        .collect();
+    let mut typed: Vec<_> = typed.iter().map(|value| format!("{value:?}")).collect();
+    seen.sort();
+    typed.sort();
+    assert_eq!(seen, typed);
 }
 
 #[tokio::test]

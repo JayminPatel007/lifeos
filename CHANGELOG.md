@@ -59,6 +59,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - **Move all…** of the Backlog moves all or nothing, so a lost connection no longer leaves half of it behind. An Action whose Routine has one on that day already stays, as before. ([#183])
 - A fourth star with `lifeos day star` says that three is the most, which three the day has, and that `lifeos day unstar` makes room. Before, it said “success_ids: more than 3”. ([#212])
 - `lifeos action move` and `drop` say when the Action loses its star by it: “It is no longer a success Action of 2027-01-28.” With `--json` that is `star_lost_on`. Dropping a Goal or a Project says so too. ([#226])
+- `lifeos tracker record` says which value it replaced: “Recorded "Sleep" on 2027-01-28: 7 h. It was 7.4 h.” With `--json` that is `replaced_value`. The same value again replaces nothing. ([#249])
 - `lifeos action add` repeats all that it saved: “Added "Book a room" for 2027-02-01 at 15:00, p2, in Open the beta.” A new Project, Person, or NeuroBit of an Action is named by its title, not by its id. ([#220])
 - `lifeos action done` is `lifeos action complete`. A command typed without its first word, such as `lifeos add`, names the one to use: “use lifeos action add”. ([#219])
 - In `lifeos`, a day something was done, such as `action complete --on`, no longer takes `tomorrow`. A date that does not exist says so, such as “February has no 31st”. ([#218])
@@ -389,3 +390,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#235]: https://github.com/JayminPatel007/lifeos/issues/235
 [#236]: https://github.com/JayminPatel007/lifeos/issues/236
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237
+[#249]: https://github.com/JayminPatel007/lifeos/issues/249

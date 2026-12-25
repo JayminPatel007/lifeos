@@ -8,8 +8,8 @@ use crate::{
     Goal, GoalId, GoalStatus, IdKind, IdMatch, IdStart, Interaction, InteractionId, LifeAspiration,
     LifeAspirationId, LinkTitles, NeuroBit, NeuroBitId, NeuroBitSummary, Notable, NotableEntry,
     NotableId, NotableKind, OpenActionCounts, Person, PersonId, PillarsAndPurpose, Project,
-    ProjectId, ProjectStatus, Routine, RoutineId, SearchEntry, Topic, TopicId, TopicLinkCounts,
-    TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
+    ProjectId, ProjectStatus, RecordedEntry, Routine, RoutineId, SearchEntry, Topic, TopicId,
+    TopicLinkCounts, TrackerEntry, TrackerId, TrackerLineup, WeekStart, WeeklyReview, Year,
 };
 
 /// What happened when a new Action was offered for storage.
@@ -889,13 +889,14 @@ pub trait TrackerRepository {
 pub trait TrackerEntryRepository {
     type Error: std::error::Error + Send + Sync + 'static;
 
-    /// Stores `entry` over any value its Tracker has on its day. Returns
-    /// `false` and changes nothing when the Tracker is archived or gone by
-    /// the time of the write, so a value never lands after an archive.
+    /// Stores `entry` over any value its Tracker has on its day, with no
+    /// other change of that value in between. Returns `None` and changes
+    /// nothing when the Tracker is archived or gone by the time of the
+    /// write, so a value never lands after an archive.
     fn record(
         &self,
-        entry: &TrackerEntry,
-    ) -> impl Future<Output = Result<bool, Self::Error>> + Send;
+        entry: TrackerEntry,
+    ) -> impl Future<Output = Result<Option<RecordedEntry>, Self::Error>> + Send;
 
     /// Removes the value `tracker` has on `on`, if any. Returns `false` and
     /// changes nothing when the Tracker is archived or gone.
