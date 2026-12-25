@@ -17,6 +17,25 @@ private let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1)
     await store.saveText(on: [.day(store.day)]).value
 }
 
+// MARK: Where something went
+
+@MainActor @Test func whatIsDoneAheadOfItsDayIsInTheListOfToday() async throws {
+    let ahead = Action(title: try Title("Write to Priya"), doDate: thursday.adding(1), priority: .p2)
+    let late = Action(title: try Title("Renew car insurance"), doDate: thursday.adding(-2), priority: .p2)
+    let server = FakeServer(today: thursday, actions: [ahead, late]), store = await open(server)
+    store.open(thursday.adding(1))
+    await store.load()
+    await store.toggleDone(ahead)
+    #expect(await server.actions.first?.completedOn == thursday)
+    #expect(store.notice?.text == "Done today. It is in today’s list.")
+    #expect(store.notice?.canUndo == true)
+    store.open(thursday)
+    await store.load()
+    #expect(store.plan?.sections.first { $0.kind == .completed }?.actions.map(\.id) == [ahead.id])
+    await store.apply(.complete(on: thursday.adding(-2)), to: late.id)
+    #expect(store.notice?.text == "Done on Tue 26 Jan")
+}
+
 // MARK: Tracker values
 
 @MainActor @Test func undoBringsBackTheTrackerValueBefore() async throws {

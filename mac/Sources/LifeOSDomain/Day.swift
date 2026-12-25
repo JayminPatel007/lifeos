@@ -73,22 +73,60 @@ public struct Day: Hashable, Comparable, Sendable {
         }
     }
     private init(words: [String], today: Day) throws(Unreadable) {
-        var words = words
-        if let first = words.first, Self.weekday(first) != nil { words.removeFirst() }
-        guard (2...3).contains(words.count),
-            let named = words.prefix(2).firstIndex(where: { $0.first!.isLetter }), words[named].count >= 3,
-            let month = Self.months.firstIndex(where: { $0.lowercased().hasPrefix(words[named]) || words[named] == "sept" && $0 == "September" }),
-            let day = Self.dayNumber(words[1 - named])
-        else { throw .notADate }
-        if words.count == 3 {
-            guard words[2].count == 4, let year = Int(words[2]) else { throw .notADate }
-            try self.init(named: day, month: month + 1, year: year)
-        } else {
-            // 29 February can be up to eight years away.
-            let coming = (0...8).lazy.compactMap { Day(year: today.year + $0, month: month + 1, day: day) }.first { $0 >= today }
-            guard let coming else { throw day == 0 ? .notADate : .noSuchDay(day, month: month + 1) }
-            self = coming
+        let (day, month, year) = try Self.dayAndMonth(words)
+        if let year {
+            try self.init(named: day, month: month, year: year)
+            return
         }
+        guard let coming = Self.nearest(day, month, today, 1, where: { $0 >= today }) else {
+            throw day == 0 ? .notADate : .noSuchDay(day, month: month)
+        }
+        self = coming
+    }
+    /// "1 may", "may 1 2027", or "sat 1 may"
+    private static func dayAndMonth(_ words: [String]) throws(Unreadable) -> (day: Int, month: Int, year: Int?) {
+        var words = words
+        if let first = words.first, weekday(first) != nil { words.removeFirst() }
+        guard (2...3).contains(words.count),
+            let named = words.prefix(2).firstIndex(where: { $0.first!.isLetter }), let month = month(words[named]),
+            let day = dayNumber(words[1 - named])
+        else { throw .notADate }
+        guard words.count == 3 else { return (day, month, nil) }
+        guard let year = yearNumber(words[2]) else { throw .notADate }
+        return (day, month, year)
+    }
+    /// The first such date in the years from today's on, or back with a `step` of -1. 29 February can be up to eight years away.
+    private static func nearest(_ day: Int, _ month: Int, _ today: Day, _ step: Int, where fits: (Day) -> Bool) -> Day? {
+        (0...8).lazy.compactMap { Day(year: today.year + $0 * step, month: month, day: day) }.first(where: fits)
+    }
+
+    /// The days that `text` can mean where a day is opened, which may have passed or be coming. The first is the
+    /// likely one: a date without a year, or a weekday, is the last that there was. The next one follows.
+    /// `docs/dates.md` says what each means.
+    public static func toOpen(written text: String, today: Day) throws(Unreadable) -> [Day] {
+        let words = text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        func pastAndComing(_ day: Int, _ month: Int) throws(Unreadable) -> [Day] {
+            let past = nearest(day, month, today, -1) { $0 <= today }, coming = nearest(day, month, today, 1) { $0 > today }
+            let days = [past, coming].compactMap(\.self)
+            if days.isEmpty { throw day == 0 ? .notADate : .noSuchDay(day, month: month) }
+            return days
+        }
+        if words == ["yesterday"] { return [today.adding(-1)] }
+        if let last = words.last, let weekday = weekday(last) {
+            let past = today.adding(-((today.weekday - weekday + 7) % 7))
+            if words.count == 1 { return [past, past.adding(7)] }
+            // The mirror of "next Thursday". Some mean the last one that there was.
+            if words == ["last", last] {
+                let ofLastWeek = today.monday.adding(weekday - 7)
+                return ofLastWeek == past || past == today ? [ofLastWeek] : [ofLastWeek, past]
+            }
+        }
+        if let first = words.first, let month = month(first) {
+            if words.count == 1 { return try pastAndComing(1, month) }
+            if words.count == 2, let year = yearNumber(words[1]) { return [try Day(named: 1, month: month, year: year)] }
+        }
+        if let (day, month, year) = try? dayAndMonth(words), year == nil { return try pastAndComing(day, month) }
+        return [try Day(written: text, today: today)]
     }
     private init(named day: Int, month: Int, year: Int) throws(Unreadable) {
         guard let real = Day(year: year, month: month, day: day) else {
@@ -106,6 +144,12 @@ public struct Day: Hashable, Comparable, Sendable {
     private static func weekday(_ word: String) -> Int? {
         word.count >= 3 ? weekdays.firstIndex { $0.lowercased().hasPrefix(word) } : nil
     }
+    /// "jul" to "july", as 1 to 12.
+    private static func month(_ word: String) -> Int? {
+        guard word.count >= 3 else { return nil }
+        return months.firstIndex { $0.lowercased().hasPrefix(word) || word == "sept" && $0 == "September" }.map { $0 + 1 }
+    }
+    private static func yearNumber(_ word: String) -> Int? { word.count == 4 ? Int(word) : nil }
     /// "1" or "1st"
     private static func dayNumber(_ word: String) -> Int? {
         let digits = word.prefix { $0.isNumber }
@@ -161,12 +205,15 @@ public struct Day: Hashable, Comparable, Sendable {
         let isRecent = self <= today && days(until: today) < 330
         return year == today.year || isRecent ? short : "\(short) \(year)"
     }
-    /// "25–31 January" or "29 March – 4 April"
-    public static func week(_ monday: Day) -> String {
-        let sunday = monday.adding(6)
-        return monday.month == sunday.month
-            ? "\(monday.dayOfMonth)–\(sunday.dayOfMonth) \(sunday.monthName)"
-            : "\(monday.dayOfMonth) \(monday.monthName) – \(sunday.dayOfMonth) \(sunday.monthName)"
+    /// "25–31 January" or "29 March – 4 April". Away from `today`'s year, "13–19 July 2026" or "28 Sep – 4 Oct 2026".
+    public static func week(_ monday: Day, today: Day) -> String {
+        let sunday = monday.adding(6), isThisYear = [monday.year, sunday.year].contains(today.year)
+        if monday.month != sunday.month {
+            return isThisYear
+                ? "\(monday.dayOfMonth) \(monday.monthName) – \(sunday.dayOfMonth) \(sunday.monthName)"
+                : "\(monday.short) – \(sunday.short) \(sunday.year)"
+        }
+        return "\(monday.dayOfMonth)–\(sunday.dayOfMonth) \(sunday.monthName)\(isThisYear ? "" : " \(sunday.year)")"
     }
     /// "28 Jan 2027", which is read as the same day whatever today is.
     public var shortWithYear: String { "\(short) \(year)" }

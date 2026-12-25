@@ -1,4 +1,5 @@
 import AppDriving
+import CoreGraphics
 import LifeOSDomain
 
 /// Comes back after a day, and after three weeks: sorts out what was left, and
@@ -46,9 +47,93 @@ extension Scenario {
             return try await action(anika)?.doDate == wednesday && stars == 2
         }
 
+        print("so does any other Action of the Backlog")
+        try app.press("Star Descale the kettle for today")
+        try await stored("it as a success Action of today") {
+            guard let kettle = try await action("Descale the kettle") else { return false }
+            return try await day(today).entry.isStarred(kettle.id) && kettle.doDate == today
+        }
+        try app.see("Backlog, 4")
+        undo()
+        try await stored("it in the Backlog again, without a star") {
+            let stars = try await day(today).entry.success.count
+            return try await action("Descale the kettle")?.doDate == tuesday && stars == 2
+        }
+
+        print("several of them, from the keyboard")
+        let shift = CGEventFlags.maskShift, library = "Return the library books"
+        func isOpen(_ titles: [String]) async throws -> Bool {
+            try await life().actions.filter { titles.contains($0.title.text) && $0.isOpen }.count == titles.count
+        }
+        try app.press("\(insurance), Urgent")
+        for _ in 1...2 { app.key(125, shift) }
+        try app.see("3 selected")
+        app.key(126, shift)
+        try app.see("2 selected")
+        let pair = try await life().actions.filter { action in
+            try app.names().contains { $0.hasPrefix(action.title.text) && (try? app.isSelected($0)) == true }
+        }.map(\.title.text)
+        try check(pair.count == 2 && pair.contains(insurance), "each row to say that it is selected, not \(pair)")
+        app.key(49)
+        try app.see("2 done")
+        try await stored("both as done") { try await !life().actions.contains { pair.contains($0.title.text) && $0.isOpen } }
+        undo()
+        try await stored("both as open on one ⌘Z") { try await isOpen(pair) }
+        try app.see("2 selected")
+        app.key(51)
+        try app.see("Dropped 2")
+        undo()
+        try await stored("both again") { try await isOpen(pair) }
+        app.key(36)
+        try app.see("Move 2 to")
+        try app.wait("the date to have the keyboard") { try app.isFocused("Move to date") }
+        app.typeKeys("fri")
+        try app.wait("the day it was read as") { app.names().contains { $0.hasPrefix("Friday, 29 January, ") } }
+        app.key(36)
+        try app.see("Moved 2 to tomorrow")
+        try await stored("both as due tomorrow") { try await overdue() == 3 }
+        undo()
+        try await stored("both back") { try await overdue() == 5 }
+
+        print("several of them, one by one")
+        try app.press("\(insurance), Urgent")
+        try app.gone("2 selected")
+        try app.perform("Select too", on: "Call Mum about the March visit, P2")
+        try app.see("2 selected")
+        try app.perform("Select too", on: "\(library), P3")
+        try app.see("3 selected")
+        try shoot(app, "past-days-selected")
+        try app.perform("Take out of the selection", on: "Call Mum about the March visit, P2")
+        try app.see("2 selected")
+        app.key(53)
+        try app.gone("2 selected")
+
+        print("End of day says what is still open, and moves it")
+        let wasOpen = try await life().stillOpen(after: today).count, stars = try await day(today).entry.success
+        try app.press("End of day")
+        try app.see("\(wasOpen) still open")
+        try shoot(app, "past-days-still-open")
+        try app.press("Move all that are still open")
+        try app.see("Move \(wasOpen) to")
+        try app.press("Tomorrow")
+        try app.see("Moved \(wasOpen) to tomorrow")
+        try app.gone("\(wasOpen) still open")
+        try await stored("nothing as left open") { try await life().stillOpen(after: today).isEmpty }
+        try shoot(app, "past-days-nothing-open")
+        undo()
+        try app.see("\(wasOpen) still open")
+        try await stored("all of it back, with its stars") { try await day(today).entry.success == stars }
+        app.key(53)
+        try app.gone("Long reflection")
+
         print("the whole Backlog moves at once")
         try app.press("Move all in the Backlog")
-        try app.see("Move all 5 to")
+        try app.see("Move 5 to")
+        let tomorrow = try await life().plannedCount(on: today.adding(1))
+        try check(try app.value(of: "Tomorrow") == "\(tomorrow) planned", "how full tomorrow is")
+        try check(try app.value(of: "Mon 1 Feb")?.hasSuffix(" planned") == true, "how full Monday is")
+        app.typeKeys("tomorrow")
+        try app.see("Friday, 29 January, \(tomorrow) planned")
         try shoot(app, "past-days-move-all")
         try app.press("Tomorrow")
         try app.see("Moved 5 to tomorrow")
@@ -119,8 +204,46 @@ extension Scenario {
         try app.press("Today")
         try app.see("Moved 4 to today")
         try await stored("the one left") { try await life().overdue.map(\.title.text) == ["Strength session"] }
-        try check(app.names().contains { $0.hasPrefix("1 could not move. ") }, "the reason to show")
+        try app.see("1 stays, because its Routine has an Action that day.")
         try shoot(app, "past-days-one-stayed")
+        app.quit()
+
+        print("a day of last summer, by its date")
+        let july = Day(iso: "2026-07-18")!, tent = Action(title: try Title("Borrow the big tent"), doDate: july, priority: .p2)
+        try await repository.create(tent)
+        try await repository.complete(tent.id, on: july)
+        var summer = try await day(july).entry
+        summer.reflect("Slept under the stars.")
+        _ = try await repository.save(summer)
+        app = try open()
+        try app.press("Thursday, 28 January")
+        try app.enter("31 feb", into: "Go to date")
+        try app.see("February has no 31st.")
+        try app.type("18 July", into: "Go to date")
+        try app.see("Saturday, 18 July 2026")
+        try app.see("Sunday, 18 July 2027")
+        try shoot(app, "past-days-go-to")
+        app.key(36)
+        try app.gone("Go to date")
+        try app.see("Borrow the big tent, P2")
+        try app.wait("what was written that day") { try app.text(in: "Reflection") == "Slept under the stars." }
+        try shoot(app, "past-days-last-summer")
+
+        print("Week comes back to where it was left")
+        try app.press("Week")
+        try app.see("13–19 July 2026")
+        try app.see("Back to this week")
+        try shoot(app, "past-days-last-summer-week")
+        try app.press("Knowledge")
+        try app.press("Day")
+        try app.see("Thursday, 28 January")
+        try app.press("Week")
+        try app.press("13–19 July 2026")
+        try app.enter("last tuesday", into: "Go to date")
+        try app.see("18–24 January")
+        try app.press("Back to this week")
+        try app.see("25–31 January")
+        try app.gone("Back to this week")
         app.quit()
 
         print("after three weeks")

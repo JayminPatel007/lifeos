@@ -5,7 +5,7 @@ import LifeOSDomain
 /// `hold` keeps back the next request of a kind until `release`, so that a test decides what happens meanwhile.
 /// What no test asks for yet refuses.
 actor FakeServer {
-    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, dropProject, life, search, createTopic }
+    enum Request: Hashable { case saveCycle, saveTracker, saveBit, saveEntry, record, reschedule, rename, changeTogether, dropProject, life, search, createTopic }
 
     let today: Day
     private(set) var alignment: Alignment
@@ -54,6 +54,13 @@ actor FakeServer {
             entries[day] = DailyEntry(
                 date: day, success: entry.success.filter { $0 != id }, reflection: entry.reflection, version: entry.version + 1)
         }
+    }
+    private func giveStar(to id: RecordID<Action>, at place: Int) {
+        guard let day = actions.first(where: { $0.id == id })?.doDate else { return }
+        let entry = entries[day] ?? DailyEntry(date: day)
+        var success = entry.success
+        success.insert(id, at: place)
+        entries[day] = DailyEntry(date: day, success: success, reflection: entry.reflection, version: entry.version + 1)
     }
     private var refusal: ServerRefusal { ServerRefusal(.refused, "The fake server cannot do this") }
 }
@@ -148,6 +155,48 @@ extension FakeServer: ActionRepository {
     }
     func reopen(_ id: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
     func drop(_ id: RecordID<Action>, on day: Day) async throws(ServerRefusal) { throw refusal }
+    func change(_ ids: [RecordID<Action>], _ change: SharedChange, today: Day) async throws(ServerRefusal) -> [ActionBefore] {
+        await arrive(.changeTogether)
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        // All of them or none.
+        let chosen = actions.filter { ids.contains($0.id) }
+        guard chosen.count == ids.count, chosen.allSatisfy(\.isOpen) else { throw refusal }
+        var before: [ActionBefore] = []
+        for action in chosen {
+            let star = entries[action.doDate]?.success.firstIndex(of: action.id)
+            switch change {
+            case .move(let day):
+                before.append(ActionBefore(action.id, .on(action.doDate), star: star))
+                try self.change(action.id) { $0.moved(to: day, today: today) }
+            case .complete(let day):
+                before.append(ActionBefore(action.id, .open))
+                try self.change(action.id) { Self.over($0, done: day) }
+            case .drop(let day):
+                before.append(ActionBefore(action.id, .open, star: star))
+                try self.change(action.id) { Self.over($0, dropped: day) }
+            }
+        }
+        if case .complete = change { return before }
+        for id in ids { takeStar(of: id) }
+        return before
+    }
+    func takeBack(_ before: [ActionBefore], today: Day) async throws(ServerRefusal) {
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+        for before in before {
+            try change(before.id) {
+                if case .on(let day) = before.was { $0.moved(to: day, today: today) } else { Self.over($0) }
+            }
+        }
+        for before in before.sorted(by: { ($0.star ?? 0) < ($1.star ?? 0) }) {
+            if let star = before.star { giveStar(to: before.id, at: star) }
+        }
+    }
+    /// With neither, it is open.
+    private static func over(_ action: Action, done: Day? = nil, dropped: Day? = nil) -> Action {
+        Action(
+            id: action.id, title: action.title, doDate: action.doDate, priority: action.priority, completedOn: done, droppedOn: dropped,
+            link: action.link, time: action.time, details: action.details)
+    }
     func rename(_ id: RecordID<Action>, to title: Title) async throws(ServerRefusal) {
         await arrive(.rename)
         if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
@@ -238,11 +287,7 @@ extension FakeServer: AlignmentRepository {
         for project in dropped.projects { change(project.id, to: project.status) }
         for item in dropped.actions {
             try change(item.id) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, link: $0.link) }
-            guard let star = item.star, let day = actions.first(where: { $0.id == item.id })?.doDate else { continue }
-            let entry = entries[day] ?? DailyEntry(date: day)
-            var success = entry.success
-            success.insert(item.id, at: star)
-            entries[day] = DailyEntry(date: day, success: success, reflection: entry.reflection, version: entry.version + 1)
+            if let star = item.star { giveStar(to: item.id, at: star) }
         }
     }
     func drop(_ project: RecordID<Project>, on day: Day) async throws(ServerRefusal) -> Dropped {

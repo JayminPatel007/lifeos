@@ -47,6 +47,14 @@ const CALLS: &[(&str, Use)] = &[
     ("SetActionPriority", By(&["action priority"])),
     ("DropAction", By(&["action drop"])),
     ("CompleteAction", By(&["action complete"])),
+    (
+        "ChangeActions",
+        Never("the app moves several selected Actions with it, and each command takes one id"),
+    ),
+    (
+        "TakeBackChange",
+        Never("⌘Z in the app sends back what its change returned, and the CLI has no undo"),
+    ),
     ("ReopenAction", By(&["action reopen"])),
     ("AddRoutineToday", By(&["routine add-today"])),
     ("PlanRoutines", By(&["today"])),

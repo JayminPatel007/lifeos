@@ -162,6 +162,17 @@ package final class AppDriver {
         guard result == .success || result == .failure else { throw Failure("could not press “\(name)”: error \(result.rawValue)") }
     }
 
+    /// Does one of the actions that VoiceOver offers for a button.
+    package func perform(_ action: String, on name: String) throws {
+        let button = try find(name, role: kAXButtonRole)
+        var names: CFArray?
+        AXUIElementCopyActionNames(button, &names)
+        guard let full = (names as? [String])?.first(where: { $0.hasPrefix("Name:\(action)\n") }) else {
+            throw Failure("“\(name)” has no action “\(action)”")
+        }
+        AXUIElementPerformAction(button, full as CFString)
+    }
+
     /// Types into a field and presses Return.
     package func enter(_ text: String, into name: String) throws {
         try type(text, into: name)

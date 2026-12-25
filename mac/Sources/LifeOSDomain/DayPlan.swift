@@ -24,6 +24,31 @@ public struct DaySnapshot: Equatable, Sendable {
     }
 }
 
+/// The star that an Action has in the list of one day.
+public enum RowStar: Equatable, Sendable {
+    /// It can be given and taken back.
+    case free(isOn: Bool)
+    /// An open Action of an earlier day, in the list of today. A star brings it to today.
+    case comesToday(wasSuccess: Bool)
+    /// Today lists it, as done or waiting, and it is planned for another day. Only that day can star it.
+    case ofAnotherDay
+    /// A past day keeps the star of a success Action, to be read only.
+    case was
+}
+extension DaySnapshot {
+    /// `nil` for one that has no star here and needs none: a dropped one, one that a Routine will bring, and
+    /// one that a past day has without a star.
+    public func star(of action: Action) -> RowStar? {
+        let isOn = entry.isStarred(action.id)
+        if day < today { return isOn ? .was : nil }
+        if action.isExpected { return nil }
+        if action.isOn(day) { return .free(isOn: isOn) }
+        if action.isDropped { return nil }
+        guard action.isOpen, action.doDate < today else { return .ofAnotherDay }
+        return .comesToday(wasSuccess: life.openSuccess.contains(action.id))
+    }
+}
+
 /// The Day screen: what to do, in order, and what each Goal gets from it.
 public struct DayPlan: Equatable, Sendable {
     public struct Section: Equatable, Sendable {
@@ -109,6 +134,12 @@ public struct DayPlan: Equatable, Sendable {
         sections.filter(\.isCounted).flatMap(\.actions)
     }
 
+    /// What is selected after a change. Of several, the ones that are still in the list.
+    public func remaining(_ selected: ActionSelection?, before: DayPlan) -> ActionSelection? {
+        guard let selected else { return nil }
+        if selected.isSeveral, let left = selected.among(actions.map(\.id)) { return left }
+        return selection(selected.lead, before: before).map(ActionSelection.init)
+    }
     /// What is selected after a change. When the selected Action has left the list,
     /// or was dropped, it is the one that took its place, so that going down the list goes on.
     public func selection(_ id: RecordID<Action>?, before: DayPlan) -> RecordID<Action>? {

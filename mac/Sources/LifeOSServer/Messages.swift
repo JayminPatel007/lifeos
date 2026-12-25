@@ -92,6 +92,35 @@ extension Lifeos_V1_Dropped {
         }
     }
 }
+extension ActionBefore {
+    init(_ m: Lifeos_V1_ActionBefore) throws {
+        let was: Was =
+            if m.hasMovedFrom {
+                .on(try Day(wire: m.movedFrom))
+            } else if m.hasCompletedOn {
+                .done(on: try Day(wire: m.completedOn))
+            } else if m.hasDroppedOn {
+                .dropped(on: try Day(wire: m.droppedOn))
+            } else {
+                .open
+            }
+        self.init(try RecordID(wire: m.id), was, star: m.hasStar ? Int(m.star) : nil)
+    }
+}
+extension Lifeos_V1_ActionBefore {
+    init(_ before: ActionBefore) {
+        self = .with {
+            $0.id = before.id.text
+            switch before.was {
+            case .on(let day): $0.movedFrom = day.iso
+            case .open: break
+            case .done(let day): $0.completedOn = day.iso
+            case .dropped(let day): $0.droppedOn = day.iso
+            }
+            if let star = before.star { $0.star = UInt32(star) }
+        }
+    }
+}
 extension Project.Status {
     init(_ m: Lifeos_V1_ProjectStatus) throws {
         switch m {

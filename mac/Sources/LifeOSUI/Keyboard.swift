@@ -30,8 +30,37 @@ extension AppStore {
             // Also from a text area, which would put a tab in the text. Option-Tab still does.
             if event.modifierFlags.contains(.shift) { window?.selectPreviousKeyView(nil) } else { window?.selectNextKeyView(nil) }
             return true
-        case 125 where !isTyping && !isScreenCovered: return moveSelection(1)
-        case 126 where !isTyping && !isScreenCovered: return moveSelection(-1)
+        case 125 where !isTyping && !isScreenCovered: return moveSelection(1, extending: event.modifierFlags.contains(.shift))
+        case 126 where !isTyping && !isScreenCovered: return moveSelection(-1, extending: event.modifierFlags.contains(.shift))
+        case 36, 76, 49, 51, 117:
+            if isOnList, !isScreenCovered, selected?.isSeveral == true { return changeSelected(event.keyCode) }
+            return changeOne(event.keyCode, isTyping: isTyping, isOnList: isOnList)
+        default: return false
+        }
+    }
+
+    /// A click on a row. With ⌘ it adds the row, or takes it out, and with ⇧ it adds the rows up to it.
+    func click(_ action: RecordID<Action>, _ keys: NSEvent.ModifierFlags) {
+        if keys.contains(.command) {
+            toggleSelection(of: action)
+        } else if keys.contains(.shift) {
+            extendSelection(to: action)
+        } else {
+            select(action)
+        }
+    }
+    /// Return, Space, and Delete, for several selected Actions.
+    private func changeSelected(_ key: UInt16) -> Bool {
+        guard !isUnreachable, key == 49 || canPlanSelected else { return false }
+        switch key {
+        case 49: Task { await completeSelected() }
+        case 36, 76: askToMoveSelected()
+        default: Task { await dropSelected() }
+        }
+        return true
+    }
+    private func changeOne(_ key: UInt16, isTyping: Bool, isOnList: Bool) -> Bool {
+        switch key {
         case 36, 76: return isOnList && !isScreenCovered && openMenuOfSelection()
         case 49 where !isTyping && !isScreenCovered && isOnList:
             guard let action = plan?.actions.first(where: { $0.id == selection }), !isUnreachable, !action.isExpected else { return false }
@@ -78,13 +107,15 @@ extension AppStore {
         }
     }
 
-    private func moveSelection(_ step: Int) -> Bool {
+    private func moveSelection(_ step: Int, extending: Bool) -> Bool {
         func next<T: Equatable>(_ items: [T], after current: T?) -> T? {
             guard let index = current.flatMap(items.firstIndex(of:)) else { return step > 0 ? items.first : items.last }
             return items[min(max(index + step, 0), items.count - 1)]
         }
         switch place {
-        case .day: select(next(plan?.actions.map(\.id) ?? [], after: selection))
+        case .day:
+            let action = next(plan?.actions.map(\.id) ?? [], after: selection)
+            if extending, let action { extendSelection(to: action) } else { select(action) }
         case .aspiration(let id):
             guard let life, let aspiration = life.alignment.aspiration(id) else { return false }
             let nodes = AspirationPlan(life, aspiration).goals.flatMap { goal in

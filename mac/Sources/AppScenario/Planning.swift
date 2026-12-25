@@ -37,6 +37,24 @@ extension Scenario {
             return left.success == [invited] && new.success.isEmpty
         }
 
+        print("a coming day’s Action that is done today")
+        try app.press("Complete \(invites)")
+        try app.see("Done today. It is in today’s list.")
+        try shoot(app, "planning-done-ahead")
+        try await stored("it as done today") { try await action(invites)?.completedOn == today }
+        try app.press("Back to today")
+        try app.press("Star \(invites)")
+        try app.see("Only Actions of today can be starred. This is one of 29 Jan.")
+        try shoot(app, "planning-no-star")
+        try app.press("Day after")
+        try app.see("Friday, 29 January")
+        app.key(6, .maskCommand)
+        try await stored("it as open, with its star") {
+            guard let invited = try await action(invites) else { return false }
+            let starred = try await day(friday).success
+            return invited.isOpen && starred == [invited.id]
+        }
+
         print("a Goal with nothing planned, in Week")
         try app.press("Week")
         try app.press("Next week")

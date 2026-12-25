@@ -19,6 +19,27 @@ private func documented(_ prefix: String) throws -> [[String]] {
         #expect((try? Day(written: cells[1], today: today))?.iso == cells[2], "\(cells)")
     }
 }
+@Test func aDayToOpenIsReadAsTheDocsSay() throws {
+    let rows = try documented("| **")
+    #expect(rows.count > 15)
+    for cells in rows {
+        let typed = String(cells[0].dropFirst(2).dropLast(2))
+        let days = try Day.toOpen(written: typed, today: Day(iso: "2027-01-28")!).map(\.iso)
+        #expect(days == cells.dropFirst().filter { !$0.isEmpty }, "\(cells)")
+    }
+}
+@Test func aDayToOpenThatIsNoneSaysWhy() {
+    let thursday = Day(iso: "2027-01-28")!
+    for (text, reason) in [
+        ("31 feb", "February has no 31st."), ("29 feb 2027", "February 2027 has no 29th."), ("", "Not a date. Try 1 May."),
+        ("last", "Not a date. Try 1 May."), ("last July", "Not a date. Try 1 May."), ("0 July", "Not a date. Try 1 May."),
+    ] {
+        do throws(Day.Unreadable) {
+            _ = try Day.toOpen(written: text, today: thursday)
+            Issue.record("“\(text)” was read")
+        } catch { #expect(error.reason == reason, "\(text)") }
+    }
+}
 @Test func theEndOfATitleIsReadAsTheDocsSay() throws {
     let rows = try documented("| \"")
     #expect(rows.count > 40)

@@ -45,7 +45,7 @@ extension Scenario {
         try app.see("February has no 31st.")
         try shoot(app, "menu-date")
         try app.type("next Thursday", into: "Move to date")
-        try app.see("Thursday, 4 February")
+        try app.see("Thursday, 4 February, 0 planned")
         try shoot(app, "menu-weekday")
         try app.press("Tomorrow")
         try await stored("its new day") { try await action("Buy coffee")?.doDate == today.adding(1) }
@@ -296,6 +296,8 @@ extension Scenario {
         print("Trackers")
         func names() async throws -> [String] { try await life().activeTrackers.map(\.name) }
         try app.press("Week")
+        try app.see("18–24 January")
+        try app.press("Back to this week")
         try app.press("Sleep, 7.0 h")
         try app.press("Move Sleep down")
         try await stored("the order") { try await names() == ["Energy", "Sleep", "Ran", "Deep work"] }

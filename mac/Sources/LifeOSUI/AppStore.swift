@@ -49,7 +49,7 @@ public final class AppStore {
         var text: TypedText?
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
-    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>) }
+    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected }
     /// What ⌘Z takes back at once.
     private enum Step {
         struct Part {
@@ -57,9 +57,10 @@ public final class AppStore {
             let action: Action
             let back: [ActionChange]
         }
-        /// A saved change to an Action, or one that was made to many. `entry` is the day whose star the change could
-        /// take or give, as it was before.
-        case actions([Part], entry: DailyEntry? = nil)
+        /// A saved change to an Action. `entry` is the day whose star the change could take or give, as it was before.
+        case action(Part, entry: DailyEntry? = nil)
+        /// One change that several Actions got at once, and what each was before.
+        case together([ActionBefore], inEndOfDay: Bool)
         /// The value that a Tracker had on a day, if any, before another took its place.
         case value(TrackedValue?, Tracker, Day)
         /// A dropped Goal or Project, and what brings it back with all that went along.
@@ -88,6 +89,8 @@ public final class AppStore {
     @ObservationIgnored private var newestLoad: Task<Void, Never>?
     private var failedPings = 0
     private var lastPlace: [Zone: Place] = [:]
+    /// The week that Week showed last. A new day starts at its own week again.
+    private var lastWeek: Day?
 
     private(set) var today: Day
     private(set) var place: Place
@@ -119,7 +122,12 @@ public final class AppStore {
     private var noticeTime: Task<Void, Never>?
 
     private(set) var theme: Theme
-    var selection: RecordID<Action>?
+    private(set) var selected: ActionSelection?
+    /// The selected Action. Of several, the one that the keyboard is on.
+    var selection: RecordID<Action>? {
+        get { selected?.lead }
+        set { selected = newValue.map(ActionSelection.init) }
+    }
     var node: Node?
     private(set) var selectedBit: RecordID<NeuroBit>?
     var selectedPerson: RecordID<Person>?
@@ -240,11 +248,22 @@ public final class AppStore {
         // Undo works where its effect can be seen.
         if case .day = place { notice = nil } else { forgetSteps() }
         lastPlace[self.place.zone] = self.place
+        if case .week(let monday) = self.place { lastWeek = monday }
         self.place = place
         (selection, node, failure, conflict, loadFailure, unmarked, keyRequest) = (nil, nil, nil, nil, nil, nil, nil)
         Task { await load() }
     }
     func open(_ day: Day) { go(.day(day)) }
+    /// Week, at the week of the open day, or else where it was left. From Week itself, at this week.
+    func openWeek() {
+        switch place {
+        case .day(let day) where day != today: go(.week(day.monday))
+        case .week: go(.week(today.monday))
+        default: go(.week(lastWeek ?? today.monday))
+        }
+    }
+    /// Shows `day` in Day, or its week in Week.
+    func goTo(_ day: Day) { if case .week = place { go(.week(day.monday)) } else { go(.day(day)) } }
     func open(_ goal: Goal) {
         go(.aspiration(goal.aspiration))
         node = .goal(goal.id)
@@ -385,6 +404,24 @@ public final class AppStore {
         selection = action
         keyRequest = action == nil ? nil : .actionList
     }
+    func isSelected(_ action: Action) -> Bool { selected?.ids.contains(action.id) == true }
+    /// The selected Actions in the order of the list, when they are more than one.
+    var severalSelected: [Action] {
+        guard let selected, selected.isSeveral, let plan else { return [] }
+        return plan.actions.filter { selected.ids.contains($0.id) }
+    }
+    /// ⇧: selects every row from where the selection started to this one.
+    func extendSelection(to action: RecordID<Action>) {
+        guard var next = selected else { return select(action) }
+        next.extend(to: action, in: plan?.actions.map(\.id) ?? [])
+        (selected, keyRequest) = (next, .actionList)
+    }
+    /// ⌘: selects this row too, or takes it out.
+    func toggleSelection(of action: RecordID<Action>) {
+        guard let selected else { return select(action) }
+        self.selected = selected.toggling(action, in: plan?.actions.map(\.id) ?? [])
+        keyRequest = .actionList
+    }
     /// The list got the keyboard. The selection shows it, so there is always one.
     func listGotKeyboard() { if selection == nil { selection = plan?.actions.first?.id } }
     /// `false` when the selected Action has no menu.
@@ -395,6 +432,11 @@ public final class AppStore {
     }
     /// An Action of a past day, a dropped one, and a Routine that is still to come can only be read.
     func hasMenu(_ action: Action) -> Bool { day >= today && !isUnreachable && !action.isExpected && !action.isDropped }
+    /// A past day is a record, so there several can only be completed.
+    var canPlanSelected: Bool { day >= today }
+    func askToMoveSelected() { keyRequest = .moveSelected }
+    func completeSelected() async { await changeTogether(severalSelected.map(\.id), .complete(on: min(day, today))) }
+    func dropSelected() async { await changeTogether(severalSelected.map(\.id), .drop(on: today)) }
     func didAnswer(_ request: KeyRequest) { if keyRequest == request { keyRequest = nil } }
     /// Something is open over the screen.
     var isScreenCovered: Bool { dialog != nil || !panels.isEmpty || isEndOfDayOpen }
@@ -501,7 +543,7 @@ public final class AppStore {
 
     private func show(_ fresh: DaySnapshot, _ takingTheirs: Bool) {
         if takingTheirs { reflections.accept(fresh.entry) } else { reflections.refresh(fresh.entry) }
-        if let before = plan, fresh.day == day { selection = DayPlan(fresh).selection(selection, before: before) }
+        if let before = plan, fresh.day == day { selected = DayPlan(fresh).remaining(selected, before: before) }
         daySnapshot = fresh
     }
     private func show(_ fresh: WeekSnapshot, reviewed: WeekSnapshot, _ takingTheirs: Bool) {
@@ -525,7 +567,7 @@ public final class AppStore {
         if now != today {
             let wasToday = place == .day(today)
             saveText(on: [textPlace])
-            today = now
+            (today, lastWeek) = (now, nil)
             if wasToday { place = .day(now) }
             await load()
             return
@@ -687,7 +729,7 @@ public final class AppStore {
         } else {
             (draftTitle, draftPriority, draftProject, draftNeuroBit, draftPerson) = ("", .p2, nil, nil, nil)
             // Nothing is deleted. The Action goes where every dropped one goes.
-            remember(.actions([.init(action: action, back: [.drop(on: today)])]))
+            remember(.action(.init(action: action, back: [.drop(on: today)])))
             // It has no row on the open day.
             if doDate != day { say("Added to \(name(of: doDate))", canUndo: true) }
         }
@@ -712,7 +754,7 @@ public final class AppStore {
                 change.canTakeStar(of: action, today: today) ? try await repository.day(action.doDate, in: life).entry : nil
             try await repository.apply(change, to: action, today: today)
             let back = change.undone(for: action)
-            if !back.isEmpty { step = .actions([.init(action: action, back: back)], entry: entry) }
+            if !back.isEmpty { step = .action(.init(action: action, back: back), entry: entry) }
             // What is typed for that day goes over the entry without the star, also when another screen is open by now.
             if let entry, entry.isStarred(id), let now = try? await repository.day(entry.date, in: life).entry { didStore(now) }
         }
@@ -723,7 +765,8 @@ public final class AppStore {
         case .move(let day): say("Moved to \(name(of: day))", canUndo: true)
         case .drop: say("Dropped", canUndo: true)
         // It is on that day now, not on this one.
-        case .complete(let past) where past < day: say("Done on \(name(of: past))", canUndo: true, toLog: toLog)
+        case .complete(let past) where past < day:
+            say(past == today ? "Done today. It is in today’s list." : "Done on \(name(of: past))", canUndo: true, toLog: toLog)
         case .complete where toLog != nil: say("Done", canUndo: true, toLog: toLog)
         case .wait(since: .some):
             let whom = life.flatMap { life in life.actions.first { $0.id == id }.flatMap(life.person) }
@@ -764,31 +807,58 @@ public final class AppStore {
         await apply(.move(to: day), to: action.id)
     }
 
-    /// Moves the whole Backlog to `day`, as one change to take back. An Action that cannot go there stays.
-    func moveBacklog(to day: Day) async {
+    /// Moves, completes, or drops several Actions, as one change to take back. The ones that it is not for stay.
+    func changeTogether(_ ids: [RecordID<Action>], _ change: SharedChange) async {
         closePanels()
+        for id in ids { await saveTyped(in: id) }
+        await inTurn { [self] in await changeTogetherNow(ids, change) }.value
+    }
+    private func changeTogetherNow(_ ids: [RecordID<Action>], _ change: SharedChange) async {
         forgetTyping()
-        while let subject = saving.first { await end(of: subject) }
-        var moved: [Step.Part] = [], stayed: [ServerRefusal] = []
+        var before: [ActionBefore] = [], stay: [Action] = []
+        let shown = plan, first = shown?.actions.first { ids.contains($0.id) }?.id
+        let wasSelected = selection.map(ids.contains) == true
         let refusal = await save(UUID()) { (repository, today) async throws(ServerRefusal) in
-            for action in life?.overdue ?? [] {
-                let change = ActionChange.move(to: day)
-                do throws(ServerRefusal) {
-                    try await repository.apply(change, to: action, today: today)
-                    moved.append(.init(action: action, back: change.undone(for: action)))
-                } catch {
-                    guard error.reason == .refused else { throw error }
-                    stayed.append(error)
-                }
-            }
+            guard let life else { return }
+            let split = life.split(ids, by: change)
+            stay = split.stay
+            guard !split.go.isEmpty else { return }
+            before = try await repository.change(split.go.map(\.id), change, today: today)
+            await followStars(of: before, repository)
         }
-        if !moved.isEmpty {
-            remember(.actions(moved))
-            say("Moved \(moved.count) to \(name(of: day))", canUndo: true)
+        if let refusal { return refuse(refusal.message) }
+        if !before.isEmpty {
+            remember(.together(before, inEndOfDay: isEndOfDayOpen))
+            say(summary(of: change, count: before.count), canUndo: true)
+            if wasSelected, let shown, let plan { selection = plan.selection(first, before: shown) }
         }
-        if let reason = refusal ?? stayed.first {
-            refuse((stayed.isEmpty ? "" : "\(stayed.count) could not move. ") + reason.message)
+        if !stay.isEmpty {
+            selected = ActionSelection(stay.map(\.id))
+            let (one, many) = ("1 stays, because its Routine has", "\(stay.count) stay, because their Routines have")
+            refuse("\(stay.count == 1 ? one : many) an Action that day.")
         }
+    }
+    private func summary(of change: SharedChange, count: Int) -> String {
+        switch change {
+        case .move(let to): "Moved \(count) to \(name(of: to))"
+        case .drop: "Dropped \(count)"
+        case .complete(let on) where on < day && on == today:
+            "\(count) done today. \(count == 1 ? "It is" : "They are") in today’s list."
+        case .complete(let on): "\(count) done\(on == today ? "" : " on \(name(of: on))")"
+        }
+    }
+    /// What is typed for a day goes over its entry as it is now, without or with the stars that changed.
+    private func followStars(of before: [ActionBefore], _ repository: any LifeOSRepository) async {
+        guard let life else { return }
+        let days = before.filter { $0.star != nil }.compactMap { before in
+            if case .on(let day) = before.was { day } else { life.actions.first { $0.id == before.id }?.doDate }
+        }
+        for day in Set(days) { if let now = try? await repository.day(day, in: life).entry { didStore(now) } }
+    }
+
+    /// Why a row in the list of today cannot be starred.
+    func ofAnotherDay(_ action: Action) -> String {
+        "Only Actions of today can be starred. This is one of \(action.doDate.short(today: today))."
     }
 
     /// Stars or unstars. For one of an earlier day, it brings the Action to today with a star.
@@ -804,7 +874,7 @@ public final class AppStore {
             try entry.toggleStar(comesToday ? action.moved(to: today, today: today) : action)
         } catch {
             return refuse(
-                error == .threeAlready ? "Three is the most for one day." : "Only this day’s Actions can be starred.",
+                error == .threeAlready ? "Three is the most for one day." : ofAnotherDay(action),
                 about: action.id.uuid)
         }
         forgetTyping()
@@ -815,10 +885,10 @@ public final class AppStore {
                 let move = ActionChange.move(to: today)
                 try await repository.apply(move, to: action, today: today)
                 back = move.undone(for: action)
-                step = .actions([.init(action: action, back: back)], entry: before)
+                step = .action(.init(action: action, back: back), entry: before)
             }
             didStore(try await repository.save(entry))
-            step = .actions([.init(action: action, back: back)], entry: before)
+            step = .action(.init(action: action, back: back), entry: before)
         }
         if let step { remember(step) }
     }
@@ -867,8 +937,13 @@ public final class AppStore {
         return steps.last.map(isInSight) == true || !saving.isEmpty || turns > 0
     }
     private func isInSight(_ step: Step) -> Bool {
-        // The End of day panel is over the Actions, and has the Trackers.
-        if case .value = step { isOnScreen(step) } else { isOnScreen(step) && !isEndOfDayOpen }
+        // The End of day panel is over the Actions. It has the Trackers, and what it moved itself.
+        let isInPanel =
+            switch step {
+            case .value, .together(_, inEndOfDay: true): true
+            default: false
+            }
+        return isOnScreen(step) && (isInPanel || !isEndOfDayOpen)
     }
     /// Whether the open screen shows what `step` brings back.
     private func isOnScreen(_ step: Step) -> Bool {
@@ -889,37 +964,54 @@ public final class AppStore {
         steps.removeLast()
         let refusal =
             switch step {
-            case .actions(let parts, let entry): await takeBack(parts, entry)
+            case .action(let part, let entry): await takeBack(part, entry)
+            case .together(let before, _): await takeBack(before)
             case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
             case .drop(let dropped, let node): await takeBack(dropped, node)
             }
         if refusal?.reason == .unreachable { steps.append(step) }
     }
-    private func takeBack(_ parts: [Step.Part], _ earlier: DailyEntry?) async -> ServerRefusal? {
-        let ids = parts.map(\.action.id)
+    private func takeBack(_ part: Step.Part, _ earlier: DailyEntry?) async -> ServerRefusal? {
+        let id = part.action.id
         // The open menu may be about another Action.
-        if selection.map(ids.contains) != true { closePanels() }
+        if selection != id { closePanels() }
         notice = nil
-        let refusal = await save(ids.count == 1 ? ids[0].uuid : UUID()) { (repository, today) async throws(ServerRefusal) in
+        let refusal = await save(id.uuid) { (repository, today) async throws(ServerRefusal) in
             guard let life else { return }
-            for part in parts {
-                let action = life.actions.first { $0.id == part.action.id } ?? part.action
-                for back in part.back { try await repository.apply(back, to: action, today: today) }
-            }
+            let action = life.actions.first { $0.id == id } ?? part.action
+            for back in part.back { try await repository.apply(back, to: action, today: today) }
             guard let earlier else { return }
             let stored = try await repository.day(earlier.date, in: life).entry
             var entry = stored
-            for id in ids { entry.restoreStar(of: id, from: earlier) }
+            entry.restoreStar(of: id, from: earlier)
             if entry != stored { didStore(try await repository.save(entry)) }
         }
         stepNumber += 1
-        let shown = plan?.actions.first { ids.contains($0.id) }?.id
+        let isShown = plan?.actions.contains { $0.id == id } == true
         if let refusal {
-            if shown == nil || ids.count > 1, refusal.reason != .changedElsewhere { refuse(refusal.message) }
-        } else if let shown {
-            selection = shown
-        } else if case .move(let day) = parts.first?.back.last {
+            if !isShown, refusal.reason != .changedElsewhere { refuse(refusal.message) }
+        } else if isShown {
+            selection = id
+        } else if case .move(let day) = part.back.last {
             say("Moved back to \(name(of: day))", canUndo: false)
+        } else {
+            say("Undone", canUndo: false)
+        }
+        return refusal
+    }
+    /// Selects the ones that are in the list again, unless the End of day panel is over it.
+    private func takeBack(_ before: [ActionBefore]) async -> ServerRefusal? {
+        closePanels()
+        notice = nil
+        let refusal = await save(UUID()) { (repository, today) async throws(ServerRefusal) in
+            try await repository.takeBack(before, today: today)
+            await followStars(of: before, repository)
+        }
+        stepNumber += 1
+        if let refusal {
+            refuse(refusal.message)
+        } else if !isEndOfDayOpen, let shown = ActionSelection(plan?.actions.map(\.id).filter { id in before.contains { $0.id == id } } ?? []) {
+            selected = shown
         } else {
             say("Undone", canUndo: false)
         }
@@ -1197,7 +1289,7 @@ public final class AppStore {
             "\(life?.trackers.first { $0.id == key.tracker }?.name ?? "Tracker"): \(typed.text)"
         }
         return reflections.unsavedKeys.map { "Reflection, \($0.long(today: today))" } + numbers
-            + weeklyNotes.unsavedKeys.map { "Weekly notes, \(Day.week($0))" }
+            + weeklyNotes.unsavedKeys.map { "Weekly notes, \(Day.week($0, today: today))" }
             + annualTexts.unsavedKeys.map { "Annual review, \($0)" } + unsavedInMenus + unsavable
     }
     private var unsavedInMenus: [String] {

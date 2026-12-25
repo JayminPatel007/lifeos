@@ -348,7 +348,7 @@ The New Action field is 36 high and takes the free width of the header. Inside i
 
 ### Star
 
-16 wide, icon at 15. Off is the outline in `text_3`. On is filled `star`. When three are used, the rest go to 40% and a click says "Three is the most for one day." In the Backlog, an Action that was a success Action on its Do Date has the outline in `star`. A click brings it to today with its star. The other overdue Actions have an empty space, because only an Action of the open day can be starred. A coming day has stars too. What a Routine will bring has the repeat icon in place of one, until its day begins. A rating is five stars at 12, or 18 in the NeuroBit panel where you set it.
+16 wide, icon at 15. Off is the outline in `text_3`. On is filled `star`. When three are used, the rest go to 40% and a click says "Three is the most for one day." On today, every open Action of an earlier day has a star too, in the Backlog and under **Waiting**. A click brings the Action to today with its star, if today has room for one more. One that was a success Action on its Do Date has the outline in `star`, and its tooltip says of which day. Today also lists Actions of another day that a star cannot bring: one that is done, and one that waits and is planned for later. Their outline is at 40%, and its tooltip and a click say "Only Actions of today can be starred. This is one of 29 Jan." A dropped Action has an empty space, and so has a row of a past day that was no success Action. A coming day has stars too. What a Routine will bring has the repeat icon in place of one, until its day begins. A rating is five stars at 12, or 18 in the NeuroBit panel where you set it.
 
 ### Segmented control
 
@@ -461,7 +461,7 @@ A menu opens under its button, and above it when it would leave the window. With
 | Invalid input | Under the field, `error` | What is wrong and what works: "A DuoCycle starts on a Monday. Try 1 March." |
 | Save failed | In the row or beside the button, `error` | "Could not move “Book physio”. Try again." |
 | Changed elsewhere | 38 high bar on `raised` above the content, with **Reload** | "Someone else changed this review, so the change was not saved." |
-| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z** |
+| An Action left the list, or a Goal or Project was dropped | For five seconds, 38 high above the footer at the right, in Day over the cards: `panel`, 1 point `text_3`, radius 10 | "Moved to tomorrow", "Moved 3 to tomorrow", "Done today. It is in today’s list." for one of a coming day, "Dropped", or "Dropped, with 1 Project and 3 Actions", with **Undo ⌘Z** |
 | Server unreachable | 38 high bar in `offline` | "Server unreachable. You are looking at the last loaded data. Changes cannot be saved until it is back." |
 
 ### Empty, loading, and failed screens
@@ -488,7 +488,9 @@ Coordinates are from the left edge of the content, which is 24 from the window's
 
 The picture is from before **Today** came above **Backlog**.
 
-**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January". On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
+**Header, 54 high.** Previous and next day buttons around "Thursday, 28 January", which opens **Go to** below. On any other day, **Back to today** follows. Then the New Action field, as wide as there is room, and at the far right "6 of 13 serve a Goal", which is left out while there is nothing to count.
+
+**Go to.** The title of Day and of Week has a caret, and opens a panel 300 wide with a date field, where the cursor starts. In Day it goes to that day, and in Week to its week. The field is mostly for looking back. So "18 July" is the last one that there was, and the next one is under it, each in full: "Saturday, 18 July 2026", "Sunday, 18 July 2027". A click opens either, and Return the first. `docs/dates.md` says how each text is read. What is not a date says so on Return, as in **Move to**.
 
 **Action list, x 0 to 650.** Section headings and rows are both 29 high. The sections are, in order:
 
@@ -510,6 +512,7 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | Click | Result |
 |---|---|
 | A row | Selects it, and lights its Goal card |
+| A row with ⌘, or with ⇧ | Selects it too or takes it out, or selects every row up to it |
 | The checkbox | Completes or reopens the Action |
 | The star | Adds or removes the success star |
 | A Goal card | Opens its Life Aspiration with the Goal selected |
@@ -517,6 +520,18 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 | The note mark | Opens the Action menu, which has the note. The tooltip has it too |
 | The NeuroBit icon | Opens the NeuroBit |
 | The Person icon | Opens the Person. The tooltip has the name |
+
+**Several Actions.** While more than one is selected, a bar like the one with **Undo** is over the cards at the bottom right: "3 selected", **Move to…**, **Complete**, and **Drop**. **Move to…** opens the choices of **Move to** for all of them, the same as **Move all…** of the Backlog. No row has its ⋯ button then, but for the one under the pointer. For VoiceOver, each row says whether it is selected, and has the actions "Select too" and "Take out of the selection". The number that is selected is announced.
+
+Each button changes the ones it is for, and says how many that is when it is not all of them, such as **Drop 2**:
+
+| Button | Changes | Leaves as it is |
+|---|---|---|
+| **Move to…** | Open ones. One that waits goes on waiting | Done and dropped ones, one that is there already, and one whose Routine has an Action on that day. The last stays selected, and a line says why it stays |
+| **Complete** | Open ones, also those that wait. On a past day, they were done on that day | Done and dropped ones |
+| **Drop** | Open ones, also those that wait | Done and dropped ones |
+
+A Routine that is still to come is in none of them. On a past day the bar has only **Complete**, because the day is a record. All of them change or none does, so a failure leaves no half. One ⌘Z brings all of them back, each star in its place, and selects them again.
 
 **Other days.** A past day shows **A success if**, with "2 of 3 done", then **Completed**, **Not done**, **Waiting** for what waited by then and still does, and **Dropped**. An Action dropped on a later day stays in its place there. An Action that was moved or done later stays too, as not done, and says what became of it. The stars can be read and not pressed, there is no New Action field, and the menu is hidden. The record can be corrected: the checkbox says whether an Action was done that day, and the footer and the End of day panel take the values and the reflection as they do today. A coming day shows **A success if**, with how many are starred, then **Planned**, and **Waiting** for the ones of that day. Its stars can be set ahead, up to three. Moving or dropping such an Action before the day takes its star, as a change of plan. A new Action gets that day as its Do Date, and the footer reads "Trackers open on the day."
 
@@ -543,7 +558,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 - **Title:** Return saves it, and so does any other change in the menu, closing it, and quitting. Until then, "Press Return to save." is under the field. A title that is too long stays in the field with its error, also after the menu closes. A field left empty goes back to the title. The field grows, so that a long title can be read in full.
 - **Note:** what the Action says beside its title, over any number of lines. It is right under the title, with "Note" as its hint and no heading, so that the menu keeps its height. It grows to eight lines and then scrolls. It saves on leaving the field, and in the same ways as the title. Return starts a new line.
-- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads a day such as "tomorrow", "Friday", or "next Friday". On Return, the line under the field says what is wrong: "February has no 31st.", or "Not a date. Try 1 May." for any other text. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action.
+- **Move to:** Today, Tomorrow, next Monday, or a date, which has its own line and also reads a day such as "tomorrow", "Friday", or "next Friday". On Return, the line under the field says what is wrong: "February has no 31st.", or "Not a date. Try 1 May." for any other text. Today is there only for an Action from another day, such as one in the Backlog. All of it is hidden for a done Action. Each day is 42 high with "14 planned" under its name, and a typed day has the same after it: "Friday, 29 January, 14 planned". That counts what the day still has to do: its open Actions, with the ones that a Routine will bring in the next 26 weeks. It leaves out what is done or dropped, what waits for someone else unless it has a star, and, for Today, the Backlog.
 - **Time:** a time of day, such as "15:30" or "3:30 pm". It saves in the same ways as the title. Return says "Saved" at the right in the field, and an empty field clears the time. Text that is not a time is still there when the menu opens again, with "Such as 15:30 or 3:30 pm." under it. The row shows it after the title, as "15:30". Moving the Action keeps it. It is hidden for a done Action.
 - **Reminders:** a macOS notification with the title, at the time of each Action. They are for all Actions with a time, or for none, so that you never wonder which one will speak up. They are off until you choose **Remind me at the time of each Action**, which is under **Time** in an open Action with a time, and in the **LifeOS** menu, where you also turn them off. macOS asks for permission then, not before. If it is refused, the app says so and everything else works. What is done, dropped, or waits for someone else gives none, and neither does what is overdue. The soonest 60 are given to macOS, which shows them also while the app is closed. Only prod reminds: see [releasing.md](releasing.md).
 - **Deadline:** the last day on which doing it still counts. It is beside **Time**, reads the dates of **Move to**, and saves as the time does. What Return would save, and what is wrong, show under the two. With a Do Date after it, "It is planned for after its deadline." is there in `attention`. The row says "Due 5 Feb" in `attention` when that is at most 7 days away, or when the Do Date is after it, and "Was due 5 Feb" in `error` once it has passed. Otherwise the row is silent, so that a second date is not taken for the Do Date. The word "Due" tells it apart from the date of an overdue Action. It is hidden for a done Action.
@@ -561,9 +576,11 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 **Log interaction.** When an Action about a Person is completed, "Done" shows for five seconds with **Log interaction** and **Undo ⌘Z**. The first opens the Person with the title as what you talked about, ready to change, and the day it was done. It adds nothing until you press Return there, because not every Action about someone is a talk with them. What was already typed there stays.
 
-**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, and the drop of a Goal or a Project (section 9.6). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A move of the whole Backlog is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
+**Undo.** ⌘Z takes back the last change to an Action or to a Tracker value, and the drop of a Goal or a Project (section 9.6). For an Action, that is adding, moving, dropping, restoring, completing, a star, and everything in the menu but the Notable. A change to several Actions at once, such as **Move all…** of the Backlog, is one change. An Action that moves back or is restored this way gets its star back in its place. Pressing it again takes back the change before that. While there is typing to take back in the field with the keyboard, ⌘Z does that first. The Action is then selected, or "Moved back to Mon 1 Feb" says where it is. Taking back a new Action drops it, because nothing is deleted. A Tracker gets the value it had before, or none, and "Sleep is 7.4 h again" says so. With the End of day panel open, ⌘Z takes back values and what **Move all…** there moved, and no Action behind it. Undo ends with a change to anything else and on leaving Day for another screen. There is no redo.
 
 **End of day panel.** 660 wide, above the footer at the right, for today and past days. It holds all Trackers in two columns, a four-line reflection, **Edit Trackers**, **Close**, and **Save reflection**. Tracker values save as you enter them. The reflection saves on leaving the field, and on every way of closing the panel. **Save reflection** closes it too, and the footer below then says "Saved".
+
+Under the reflection, "7 still open" says what the day leaves, with **Move all…** beside it, which opens the choices of **Move to**. For today, that is the open Actions of the day and the Backlog. For a past day, it is the ones of that day that are in the Backlog. What waits for someone else is not in it. Where they went shows at the right of that line for five seconds, with **Undo ⌘Z**, and so does every other message while the panel is open. The line is not there when nothing is open.
 
 ![End of day](design/eod.png)
 
@@ -571,7 +588,7 @@ The picture is from before **Title**, **Priority**, and **Drop**.
 
 ![Week](design/week.png)
 
-**Header, 46 high.** In the gutter, previous and next week buttons around "25–31 January". When another week is open, clicking the range returns to this week. Then the seven days, each with its number and "3 of 3" success Actions done, or only the number on a day without a star. Today is filled `accent` with round top corners. Clicking a day opens it in Day. **Week** in the view switch opens the week of the day that is open in Day.
+**Header, 46 high.** In the gutter, previous and next week buttons around "25–31 January", which opens **Go to** (section 9.1). A week of another year has the year too: "13–19 July 2026". When another week is open, **Back to this week** is under the range. Then the seven days, each with its number and "3 of 3" success Actions done, or only the number on a day without a star. Today is filled `accent` with round top corners. Clicking a day opens it in Day. **Week** in the view switch opens the week of the day that is open in Day. From today, or from any other screen, it opens the week that Week showed last, until the date changes. Pressed in Week, it goes to this week.
 
 **Columns.** The gutter is 230. In the current week a past day is 84, today is 220 or less in a narrow window, and the coming days share the rest equally. If no days are left, today takes the rest. In any other week all seven are equal.
 
@@ -877,10 +894,11 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 |---|---|
 | Tab, Shift+Tab | Move in reading order: navigation, header, content, footer. In Day, the Action list is one stop. Under a menu, dialog, or panel, Tab stays inside it. It also leaves a text area, where Option+Tab types a tab |
 | Up, Down | Move the selection in a list. In Day, the list takes the keyboard |
-| Space | Complete, reopen, or restore the selected Action, or press the focused button |
-| Enter | Submit a form, or open the menu of the selected Action |
-| Delete | Drop the selected Action |
-| ⌘Z | Take back typing, then the last change to an Action, to the whole Backlog, or to a Tracker value, or the last drop of a Goal or Project |
+| ⇧Up, ⇧Down | Select one more Action in Day, or one fewer |
+| Space | Complete, reopen, or restore the selected Action, or press the focused button. With several selected, complete them |
+| Enter | Submit a form, or open the menu of the selected Action. With several selected, open **Move to…** |
+| Delete | Drop the selected Actions |
+| ⌘Z | Take back typing, then the last change to an Action, to several at once, or to a Tracker value, or the last drop of a Goal or Project |
 | Escape | Close the menu, dialog, or drawer, then clear the selection. A form with something typed asks first |
 | ⌘D | Discard the form, when it asks |
 | ⌘1 to ⌘4 | The four zones |

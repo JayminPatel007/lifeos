@@ -135,6 +135,28 @@ extension GRPCRepository {
         }
     }
 
+    public func change(_ ids: [RecordID<Action>], _ change: SharedChange, today: Day) async throws(ServerRefusal) -> [ActionBefore] {
+        try await ask {
+            let reply = try await focus.changeActions(
+                .with {
+                    $0.ids = ids.map(\.text)
+                    switch change {
+                    case .move(let day): $0.move = .with { ($0.to, $0.today) = (day.iso, today.iso) }
+                    case .complete(let day): $0.completeOn = day.iso
+                    case .drop(let day): $0.dropOn = day.iso
+                    }
+                }, options: Self.options)
+            return try reply.before.map(ActionBefore.init)
+        }
+    }
+
+    public func takeBack(_ before: [ActionBefore], today: Day) async throws(ServerRefusal) {
+        try await ask {
+            _ = try await focus.takeBackChange(
+                .with { ($0.before, $0.today) = (before.map(Lifeos_V1_ActionBefore.init), today.iso) }, options: Self.options)
+        }
+    }
+
     public func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) {
         try await ask {
             _ = try await focus.setActionTime(

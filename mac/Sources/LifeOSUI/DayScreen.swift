@@ -17,7 +17,16 @@ struct DayScreen: View {
                         content(snapshot, plan)
                     }
                 }
-                .overlay(alignment: .bottomTrailing) { if let notice = store.notice { NoticeBar(store: store, notice: notice) } }
+                .overlay(alignment: .bottomTrailing) {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        // The End of day panel covers this corner, and has the notice in it.
+                        if !store.isEndOfDayOpen {
+                            if let notice = store.notice { NoticeBar(store: store, notice: notice) }
+                            let several = store.severalSelected
+                            if !several.isEmpty { SelectionBar(store: store, actions: several) }
+                        }
+                    }
+                }
                 DayFooter(store: store, snapshot: snapshot)
             } else {
                 Unloaded(store: store, what: store.day == store.today ? "today’s Actions" : "this day’s Actions") { skeleton }
@@ -131,7 +140,7 @@ struct DayScreen: View {
             .accessibilityElement(children: .combine)
             if section.kind == .backlog, section.actions.count > 1 {
                 Placed { frame in
-                    TextButton(title: "Move all…", name: "Move all in the Backlog") { store.show(.backlog, under: frame()) }
+                    TextButton(title: "Move all…", name: "Move all in the Backlog") { store.show(.move(section.actions.map(\.id)), under: frame()) }
                 }
                 .disabled(store.isUnreachable)
             }
@@ -211,7 +220,12 @@ private struct CurveLayer: View {
 
 /// Where something went, with a way back.
 struct NoticeBar: View {
-    @Environment(\.theme) private var theme
+    let store: AppStore
+    let notice: AppStore.Notice
+    var body: some View { NoticeLine(store: store, notice: notice).modifier(FloatingBar(endsInButton: notice.canUndo)) }
+}
+
+private struct NoticeLine: View {
     let store: AppStore
     let notice: AppStore.Notice
     var body: some View {
@@ -224,12 +238,57 @@ struct NoticeBar: View {
                 TextButton(title: "Undo ⌘Z", name: "Undo") { Task { await store.undo() } }.disabled(store.isUnreachable)
             }
         }
-        .padding(.leading, 14).padding(.trailing, notice.canUndo ? 8 : 14).frame(height: 38)
-        .background(theme.panel, in: .rect(cornerRadius: 10))
-        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.text3, lineWidth: 1) }
-        // In Day it is over the cards, so that it covers no Action.
-        .padding(.trailing, 24).padding(.bottom, 14)
     }
+}
+
+/// Above the footer at the right. In Day it is over the cards, so that it covers no Action.
+private struct FloatingBar: ViewModifier {
+    @Environment(\.theme) private var theme
+    let endsInButton: Bool
+    func body(content: Content) -> some View {
+        content.padding(.leading, 14).padding(.trailing, endsInButton ? 8 : 14).frame(height: 38)
+            .background(theme.panel, in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(theme.text3, lineWidth: 1) }
+            .padding(.trailing, 24).padding(.bottom, 14)
+    }
+}
+
+/// What can be done with several selected Actions at once.
+private struct SelectionBar: View {
+    let store: AppStore
+    let actions: [Action]
+
+    var body: some View {
+        let ids = actions.map(\.id), day = min(store.day, store.today)
+        let done = count(ids, .complete(on: day)), open = count(ids, .drop(on: store.today))
+        HStack(spacing: 8) {
+            Text("\(actions.count) selected").padding(.trailing, 4)
+                .onChange(of: actions.count, initial: true) { _, count in
+                    AccessibilityNotification.Announcement("\(count) selected").post()
+                }
+            if store.canPlanSelected {
+                Placed { frame in
+                    let move = { if open > 0 { store.show(.move(ids), under: frame()) } }
+                    TextButton(title: "Move\(part(open)) to…", name: name("Move", open), action: move)
+                        .answers(.moveSelected, of: store, move)
+                }
+                .help("Return").disabled(open == 0)
+            }
+            TextButton(title: "Complete\(part(done))", name: name("Complete", done)) { Task { await store.completeSelected() } }
+                .help("Space").disabled(done == 0)
+            if store.canPlanSelected {
+                TextButton(title: "Drop\(part(open))", name: name("Drop", open)) { Task { await store.dropSelected() } }
+                    .help("Delete").disabled(open == 0)
+            }
+        }
+        .modifier(FloatingBar(endsInButton: true))
+        .disabled(store.isUnreachable)
+    }
+
+    private func count(_ ids: [RecordID<Action>], _ change: SharedChange) -> Int { store.life?.split(ids, by: change).go.count ?? 0 }
+    /// Says how many of them it is for, when it is not for all.
+    private func part(_ count: Int) -> String { count == actions.count ? "" : " \(count)" }
+    private func name(_ verb: String, _ count: Int) -> String { "\(verb) \(count) selected Action\(count == 1 ? "" : "s")" }
 }
 
 // MARK: Header
@@ -242,7 +301,7 @@ private struct DayHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             IconButton(name: "Day before", glyph: .left) { store.open(store.day.adding(-1)) }
-            Text(store.day.long(today: store.today)).type(20, 650).fixedSize()
+            GoToButton(store: store, title: store.day.long(today: store.today), size: 20).fixedSize()
             IconButton(name: "Day after", glyph: .right) { store.open(store.day.adding(1)) }
             if store.day != store.today {
                 TextButton(title: "Back to today") { store.open(store.today) }
@@ -342,7 +401,7 @@ private struct ActionRow: View {
     let snapshot: DaySnapshot
     let action: Action
 
-    private var isSelected: Bool { store.selection == action.id }
+    private var isSelected: Bool { store.isSelected(action) }
     /// By the end of the open day.
     private var isDone: Bool { action.isDone(by: snapshot.day) }
     private var goal: Goal? { snapshot.alignment.goal(servedBy: action) }
@@ -386,7 +445,7 @@ private struct ActionRow: View {
                     }
                     .disabled(store.isUnreachable || store.saving.contains(action.id.uuid))
                 }
-                if store.hasMenu(action), isSelected || hovering { menu }
+                if store.hasMenu(action), hovering || isSelected && store.selected?.isSeveral == false { menu }
                 trailing
                 Circle().fill(theme.hue(goal.flatMap { snapshot.alignment.hue(of: $0.aspiration) }))
                     .frame(width: 10, height: 10)
@@ -430,7 +489,7 @@ private struct ActionRow: View {
     }
 
     private var title: some View {
-        Button { store.select(action.id) } label: {
+        Button { store.click(action.id, NSApp.currentEvent?.modifierFlags ?? []) } label: {
             let isOver = isDone || action.isDropped
             Text(action.title.text).type(13.5, isOver ? 400 : 500)
                 .strikethrough(isDone)
@@ -450,6 +509,7 @@ private struct ActionRow: View {
              action.isDropped ? "dropped" : nil, action.isDropped ? nil : sequel?.lowercased()]
                 .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction(named: isSelected ? "Take out of the selection" : "Select too") { store.toggleSelection(of: action.id) }
     }
 
     /// What became of it after this day, such as "Moved to 29 Jan".
@@ -463,31 +523,31 @@ private struct ActionRow: View {
     }
 
     @ViewBuilder private var star: some View {
-        let isOn = snapshot.entry.isStarred(action.id)
-        if action.isOn(snapshot.day), snapshot.day >= store.today, !action.isExpected {
-            Button { Task { await store.toggleStar(action) } } label: {
-                Icon(glyph: .star, size: 15, filled: isOn).foregroundStyle(isOn ? theme.star : theme.text3)
-                    .frame(width: 16).contentShape(.rect)
-            }
-            .buttonStyle(AsDrawn()).disabled(store.isUnreachable)
-            .accessibilityLabel("Star \(action.title.text)").accessibilityValue(isOn ? "on" : "off")
-        } else if snapshot.day == store.today, snapshot.life.openSuccess.contains(action.id) {
-            Button { Task { await store.toggleStar(action) } } label: {
-                Icon(glyph: .star, size: 15).foregroundStyle(theme.star).frame(width: 16).contentShape(.rect)
-            }
-            .buttonStyle(AsDrawn()).disabled(store.isUnreachable)
-            .help("A success Action of \(action.doDate.short(today: store.today)). Star it for today.")
-            .accessibilityLabel("Star \(action.title.text) for today")
-            .accessibilityValue("was a success Action")
-        } else if isOn, snapshot.day < store.today {
+        let title = action.title.text
+        switch snapshot.star(of: action) {
+        case .free(let isOn): starButton("Star \(title)", isOn ? "on" : "off", isOn ? theme.star : theme.text3, filled: isOn)
+        case .comesToday(let wasSuccess):
+            starButton("Star \(title) for today", wasSuccess ? "was a success Action" : "off", wasSuccess ? theme.star : theme.text3)
+                .help(
+                    wasSuccess
+                        ? "A success Action of \(action.doDate.short(today: store.today)). Star it for today."
+                        : "Star it, and it comes to today.")
+        case .ofAnotherDay:
+            starButton("Star \(title)", "not on this day", theme.text3).opacity(0.4).help(store.ofAnotherDay(action))
+        case .was:
             Icon(glyph: .star, size: 15, filled: true).foregroundStyle(theme.star).frame(width: 16)
-                .accessibilityElement().accessibilityLabel("\(action.title.text) was a success Action")
-        } else if action.isExpected {
+                .accessibilityElement().accessibilityLabel("\(title) was a success Action")
+        case .none where action.isExpected:
             Icon(glyph: .routine, size: 15).foregroundStyle(theme.text3).frame(width: 16)
                 .help("This Routine comes on the list when the day begins.").accessibilityHidden(true)
-        } else {
-            Color.clear.frame(width: 16, height: 16)
+        case .none: Color.clear.frame(width: 16, height: 16)
         }
+    }
+    private func starButton(_ name: String, _ value: String, _ color: Color, filled: Bool = false) -> some View {
+        Button { Task { await store.toggleStar(action) } } label: {
+            Icon(glyph: .star, size: 15, filled: filled).foregroundStyle(color).frame(width: 16).contentShape(.rect)
+        }
+        .buttonStyle(AsDrawn()).disabled(store.isUnreachable).accessibilityLabel(name).accessibilityValue(value)
     }
 
     private func openMenu(under frame: CGRect) {
@@ -757,6 +817,7 @@ struct EndOfDayPanel: View {
                         }
                         TextArea(name: "Long reflection", text: $store.reflection, lines: 4, startsFocused: true, leave: store.saveOpenText)
                     }
+                    stillOpen
                 }
             }
             HStack(spacing: 8) {
@@ -775,5 +836,26 @@ struct EndOfDayPanel: View {
         .type(13.5).padding(.horizontal, 22).padding(.vertical, 20).frame(width: 660)
         .background(theme.panel, in: .rect(cornerRadius: 12))
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.text3, lineWidth: 1) }
+    }
+
+    /// What the day leaves open, and where it went.
+    @ViewBuilder private var stillOpen: some View {
+        let open = snapshot.life.stillOpen(after: snapshot.day)
+        if !open.isEmpty || store.notice != nil {
+            HStack(spacing: 12) {
+                if !open.isEmpty {
+                    Text("\(open.count) still open").type(14, 650)
+                    Placed { frame in
+                        TextButton(title: "Move all…", name: "Move all that are still open") {
+                            store.show(.move(open.map(\.id)), under: frame())
+                        }
+                    }
+                    .disabled(store.isUnreachable)
+                }
+                Spacer()
+                if let notice = store.notice { NoticeLine(store: store, notice: notice) }
+            }
+            .frame(height: 28)
+        }
     }
 }

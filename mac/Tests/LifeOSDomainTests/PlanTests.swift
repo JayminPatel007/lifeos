@@ -98,6 +98,66 @@ private struct World {
     #expect(plan.actions.map(\.title.text) == ["star too", "star", "urgent"])
 }
 
+@Test func everyRowOfTodayHasAStarOrSaysWhyNot() {
+    let w = World(), friday = thursday.adding(1), tuesday = thursday.adding(-2)
+    func waits(_ title: String, on day: Day) -> Action {
+        var details = Action.Details()
+        details.waitingSince = tuesday
+        return Action(title: try! Title(title), doDate: day, priority: .p2, details: details)
+    }
+    let star = action("star"), plain = action("plain"), wasStar = action("was star", on: tuesday)
+    let cases: [(Action, RowStar?)] = [
+        (star, .free(isOn: true)), (plain, .free(isOn: false)), (action("done", done: thursday), .free(isOn: false)),
+        (wasStar, .comesToday(wasSuccess: true)), (action("late", on: tuesday), .comesToday(wasSuccess: false)),
+        (waits("waits late", on: tuesday), .comesToday(wasSuccess: false)),
+        (waits("waits ahead", on: friday), .ofAnotherDay),
+        (action("done ahead", on: friday, done: thursday), .ofAnotherDay),
+        (action("done late", on: tuesday, done: thursday), .ofAnotherDay),
+        (Action(title: try! Title("dropped"), doDate: thursday, priority: .p2, droppedOn: thursday), nil),
+    ]
+    let life = w.life(cases.map(\.0), openSuccess: [wasStar])
+    let today = DaySnapshot(life: life, day: thursday, entry: DailyEntry(date: thursday, success: [star.id]))
+    #expect(DayPlan(today).actions.count == cases.count, "all of them are on the list")
+    for (action, expected) in cases { #expect(today.star(of: action) == expected, "\(action.title.text)") }
+    let past = DaySnapshot(life: life, day: tuesday, entry: DailyEntry(date: tuesday, success: [wasStar.id]))
+    #expect(past.star(of: wasStar) == .was)
+    #expect(past.star(of: cases[4].0) == nil, "a past day is only read")
+}
+
+@Test func aDayCountsWhatItHasToDo() {
+    let w = World(), friday = thursday.adding(1)
+    let running = Goal(
+        id: RecordID(), aspiration: w.health.id, title: "Run", target: Day(iso: "2027-06-30")!, status: .active, createdOn: thursday)
+    let jog = Routine(id: RecordID(), goal: running.id, title: "Jog", status: .active, days: Weekdays(iso: [4, 5]))
+    var details = Action.Details()
+    details.waitingSince = thursday
+    let waits = Action(title: try! Title("waits"), doDate: friday, priority: .p2, details: details)
+    let waitingStar = Action(title: try! Title("waiting star"), doDate: friday, priority: .p2, details: details)
+    let dropped = Action(title: try! Title("dropped"), doDate: friday, priority: .p2, droppedOn: thursday)
+    let actions = [
+        action("a"), action("done", done: thursday), action("late", on: thursday.adding(-1)), action("b", on: friday),
+        action("done ahead", on: friday, done: thursday), waits, waitingStar, dropped,
+    ]
+    func life(_ actions: [Action]) -> LifeData { w.life(actions, openSuccess: [waitingStar], goals: [running], routines: [jog]) }
+    #expect(life(actions).plannedCount(on: thursday) == 1, "without the Backlog")
+    #expect(life(actions).plannedCount(on: friday) == 3, "b, the starred one, and what the Routine will bring")
+    #expect(life(actions + [action("Jog", on: friday, .routine(jog.id))]).plannedCount(on: friday) == 3, "the Routine counts once")
+    #expect(life(actions).plannedCount(on: friday.adding(1)) == 0)
+}
+
+@Test func theEndOfADayLeavesWhatIsOpenAndWaitsForNoOne() {
+    let w = World(), wednesday = thursday.adding(-1)
+    var details = Action.Details()
+    details.waitingSince = wednesday
+    let waits = Action(title: try! Title("waits"), doDate: thursday, priority: .p2, details: details)
+    let life = w.life([
+        action("open"), action("done", done: thursday), action("late", on: wednesday), action("older", on: thursday.adding(-2)),
+        action("done late", on: wednesday, done: thursday), action("ahead", on: thursday.adding(1)), waits,
+    ])
+    #expect(life.stillOpen(after: thursday).map(\.title.text) == ["open", "late", "older"])
+    #expect(life.stillOpen(after: wednesday).map(\.title.text) == ["late"])
+}
+
 @Test func theSelectionStaysInPlaceWhenItsActionLeavesTheList() {
     let w = World()
     let a = action("a", .p1), b = action("b", .p2), c = action("c", .p3)
@@ -814,8 +874,12 @@ func weekdaysAreNamedInShort(days: [Int], summary: String) { #expect(Weekdays(is
 // MARK: Small rules
 
 @Test func weeksAreNamedAcrossMonths() {
-    #expect(Day.week(thursday.monday) == "25–31 January")
-    #expect(Day.week(Day(iso: "2027-03-29")!) == "29 March – 4 April")
+    func week(_ monday: String) -> String { Day.week(Day(iso: monday)!, today: thursday) }
+    #expect(week("2027-01-25") == "25–31 January")
+    #expect(week("2027-03-29") == "29 March – 4 April")
+    #expect(week("2026-12-28") == "28 December – 3 January")
+    #expect(week("2026-07-13") == "13–19 July 2026")
+    #expect(week("2026-09-28") == "28 Sep – 4 Oct 2026")
 }
 
 @Test func pillarsAreCheckedByPlace() {

@@ -29,7 +29,7 @@ struct Choice: Identifiable {
 /// A menu that opens under a control.
 struct Panel: Identifiable {
     enum Content {
-        case choices([Choice]), action(RecordID<Action>), backlog, goalTopics(RecordID<Goal>), gaps(Gap.Scope)
+        case choices([Choice]), action(RecordID<Action>), move([RecordID<Action>]), goalTopics(RecordID<Goal>), gaps(Gap.Scope), goTo
     }
     let id = UUID()
     let content: Content
@@ -93,14 +93,18 @@ private struct PanelContent: View {
             if let life = store.life, let action = life.actions.first(where: { $0.id == id }) {
                 ActionMenu(store: store, life: life, action: action)
             }
-        case .backlog:
-            if let count = store.life?.overdue.count {
+        case .move(let ids):
+            if let life = store.life {
+                let open = life.actions.filter { ids.contains($0.id) && $0.isOpen && !$0.isExpected }, days = Set(open.map(\.doDate))
                 VStack(alignment: .leading, spacing: 9) {
-                    PanelHeading(title: "Move all \(count) to")
-                    MoveTo(store: store) { day in Task { await store.moveBacklog(to: day) } }
+                    PanelHeading(title: "Move \(open.count) to")
+                    MoveTo(store: store, except: days.count == 1 ? days.first : nil) { day in
+                        Task { await store.changeTogether(ids, .move(to: day)) }
+                    }
                 }
                 .padding(14).frame(width: 300, alignment: .leading)
             }
+        case .goTo: GoTo(store: store)
         case .goalTopics(let id):
             if let life = store.life, let goal = life.alignment.goal(id) {
                 VStack(alignment: .leading, spacing: 9) {
@@ -195,7 +199,7 @@ private struct ChoiceList: View {
 private struct MoveTo: View {
     @Environment(\.theme) private var theme
     let store: AppStore
-    /// The day to leave out, because the Action is on it.
+    /// The day to leave out, because all that would move is on it.
     var except: Day?
     let move: (Day) -> Void
     private struct DateDraft { var text = "", isSubmitted = false }
@@ -217,7 +221,9 @@ private struct MoveTo: View {
                 height: 30, startsFocused: true
             ) { if let day { move(day) } else { draft.isSubmitted = true } }
             switch reading {
-            case .success(let day): Text(day.long(today: store.today)).type(12.5).foregroundStyle(theme.text2)
+            case .success(let day):
+                let planned = planned(day).map { ", \($0)" } ?? ""
+                Text(day.long(today: store.today) + planned).type(12.5).foregroundStyle(theme.text2)
             case .failure(let why): if isWrong { ErrorLine(why.reason) }
             }
         }
@@ -225,9 +231,77 @@ private struct MoveTo: View {
 
     private func button(_ title: String, _ day: Day) -> some View {
         PlainButton(title) { move(day) } label: {
-            Text(title).type(12.5, 600).fixedSize().padding(.horizontal, 10).frame(height: 30)
-                .background(theme.raised, in: .rect(cornerRadius: 6))
+            VStack(spacing: 1) {
+                Text(title).type(12.5, 600)
+                if let planned = planned(day) { Text(planned).type(11.5).foregroundStyle(theme.text2) }
+            }
+            .fixedSize().padding(.horizontal, 8).frame(minWidth: 76).frame(height: 42)
+            .background(theme.raised, in: .rect(cornerRadius: 6))
         }
+        .accessibilityValue(planned(day) ?? "")
+    }
+    /// How full a day is that is still to be planned.
+    private func planned(_ day: Day) -> String? {
+        day < store.today ? nil : store.life.map { "\($0.plannedCount(on: day)) planned" }
+    }
+}
+
+/// The title of Day or Week. It opens **Go to**.
+struct GoToButton: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let title: String
+    let size: CGFloat
+    var body: some View {
+        MenuButton(name: title) { store.show(.goTo, under: $0) } label: {
+            HStack(spacing: 5) {
+                Text(title).type(size, 650).lineLimit(1).minimumScaleFactor(0.7)
+                Icon(glyph: .down).foregroundStyle(theme.text3)
+            }
+        }
+        .help("Go to a date").accessibilityHint("Opens a field to go to a date")
+    }
+}
+
+/// A date to look at in Day, or its week in Week. It says how the text was read, and offers the other day it could mean.
+private struct GoTo: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    private struct DateDraft { var text = "", isSubmitted = false }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            PanelHeading(title: "Go to")
+            Local(DateDraft()) { $draft in
+                let reading = Result { () throws(Day.Unreadable) in try Day.toOpen(written: draft.text, today: store.today) }
+                let days = (try? reading.get()) ?? []
+                let isWrong = draft.isSubmitted && days.isEmpty
+                Field(
+                    name: "Go to date", text: $draft.text, prompt: "Such as 18 July or last Friday", isInvalid: isWrong, height: 30,
+                    startsFocused: true
+                ) { if let day = days.first { store.goTo(day) } else { draft.isSubmitted = true } }
+                VStack(spacing: 0) {
+                    ForEach(days, id: \.self) { day in
+                        Hovering { hovering in
+                            // Two that differ by the year both say it.
+                            let title = day.long(today: days.first { $0.year != day.year } ?? store.today)
+                            PlainButton(title) { store.goTo(day) } label: {
+                                HStack {
+                                    Text(title)
+                                    Spacer(minLength: 8)
+                                    if day == days.first { Text("Return").type(12.5).foregroundStyle(theme.text3) }
+                                }
+                                .type(13.5).padding(.horizontal, 10).frame(height: 30)
+                                .background(hovering ? theme.raised : .clear, in: .rect(cornerRadius: 6))
+                            }
+                        }
+                    }
+                }
+                // Half a date is not a mistake until Return.
+                if isWrong, case .failure(let why) = reading { ErrorLine(why.reason) }
+            }
+        }
+        .padding(14).frame(width: 300, alignment: .leading)
     }
 }
 
