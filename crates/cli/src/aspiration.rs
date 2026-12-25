@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::args::parse_id;
 use crate::error::Error;
 use crate::goal::GoalView;
+use crate::id::IdArg;
 use crate::long_text::LongText;
 use crate::project::ProjectView;
 use crate::routine::RoutineView;
@@ -27,8 +28,7 @@ pub enum AspirationCommand {
     /// Show a Life Aspiration with its Goals, and their Projects and Routines
     Show {
         /// An id from `lifeos aspiration list`
-        #[arg(value_parser = parse_id::<LifeAspirationId>)]
-        id: LifeAspirationId,
+        id: IdArg<LifeAspirationId>,
     },
     /// Add an active Life Aspiration
     #[command(alias = "add")]
@@ -69,6 +69,7 @@ impl AspirationCommand {
                 .into())
             }
             AspirationCommand::Show { id } => {
+                let id = id.whole(server).await?;
                 let request = pb::GetAspirationDashboardRequest {
                     aspiration_id: Uuid::from(id).to_string(),
                 };

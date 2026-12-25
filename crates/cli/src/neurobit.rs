@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use crate::args::parse_id;
 use crate::error::Error;
+use crate::id::{self, IdArg};
 use crate::long_text::{LongText, long_text_args};
 use crate::server::Server;
 use crate::text::{OneLine, Paragraphs};
@@ -45,8 +46,7 @@ pub enum NeurobitCommand {
     /// Show a NeuroBit with its text
     Show {
         /// An id from `lifeos neurobit list`
-        #[arg(value_parser = parse_id::<NeuroBitId>)]
-        id: NeuroBitId,
+        id: IdArg<NeuroBitId>,
     },
     /// Create a NeuroBit. New Media is in the stage plan, unless you name another
     ///
@@ -57,8 +57,7 @@ pub enum NeurobitCommand {
     /// Change a NeuroBit's title, URL, text, or Topics. Its kind never changes
     Edit {
         /// An id from `lifeos neurobit list`
-        #[arg(value_parser = parse_id::<NeuroBitId>)]
-        id: NeuroBitId,
+        id: IdArg<NeuroBitId>,
         #[command(flatten)]
         edit: NeuroBitEdit,
         /// Save only if it still has this version, from `lifeos neurobit show --json`
@@ -71,8 +70,7 @@ pub enum NeurobitCommand {
     /// Nothing goes back to plan.
     Stage {
         /// The id of Media
-        #[arg(value_parser = parse_id::<NeuroBitId>)]
-        id: NeuroBitId,
+        id: IdArg<NeuroBitId>,
         /// viewing or completed
         #[arg(value_parser = |raw: &str| STAGES.parse(raw))]
         stage: pb::MediaStage,
@@ -85,8 +83,7 @@ pub enum NeurobitCommand {
     /// `lifeos neurobit stage <ID> completed` completes it first.
     Rate {
         /// The id of completed Media
-        #[arg(value_parser = parse_id::<NeuroBitId>)]
-        id: NeuroBitId,
+        id: IdArg<NeuroBitId>,
         /// 1 to 5
         #[arg(value_name = "1-5", value_parser = parse_rating)]
         #[arg(required_unless_present = "no_rating", conflicts_with = "no_rating")]
@@ -120,8 +117,8 @@ pub struct NewNeuroBit {
     #[command(flatten)]
     body: BodyText,
     /// A Topic it links to. Repeat it for more, up to 5
-    #[arg(long = "topic", value_name = "ID", value_parser = parse_id::<TopicId>)]
-    topics: Vec<TopicId>,
+    #[arg(long = "topic", value_name = "ID")]
+    topics: Vec<IdArg<TopicId>>,
     /// A UUID for the new NeuroBit. A repeat with the same id and kind adds nothing
     #[arg(long, value_name = "UUID", value_parser = parse_id::<NeuroBitId>)]
     id: Option<NeuroBitId>,
@@ -183,6 +180,7 @@ impl NeurobitCommand {
                 .into())
             }
             NeurobitCommand::Show { id } => {
+                let id = id.whole(server).await?;
                 let bit = read(server, id).await?;
                 let titles = topic::titles(server).await?;
                 Ok(NeuroBitView::new("", bit, &titles)?.into())
@@ -192,12 +190,16 @@ impl NeurobitCommand {
                 id,
                 edit,
                 if_version,
-            } => edit.save(server, id, if_version).await,
+            } => {
+                let id = id.whole(server).await?;
+                edit.save(server, id, if_version).await
+            }
             NeurobitCommand::Stage {
                 id,
                 stage,
                 if_version,
             } => {
+                let id = id.whole(server).await?;
                 change(server, id, if_version, |bit| {
                     bit.stage = Some(stage.into());
                     if stage != pb::MediaStage::Completed {
@@ -212,6 +214,7 @@ impl NeurobitCommand {
                 if_version,
                 ..
             } => {
+                let id = id.whole(server).await?;
                 change(server, id, if_version, |bit| {
                     bit.rating = rating.map(|rating| rating.get().into());
                 })
@@ -223,6 +226,7 @@ impl NeurobitCommand {
 
 impl NewNeuroBit {
     async fn create(self, server: &Server) -> Result<Answer, Error> {
+        let topics = id::all_whole(server, self.topics).await?;
         let id = self.id.unwrap_or_else(NeuroBitId::new);
         let request = pb::CreateNeuroBitRequest {
             id: Uuid::from(id).to_string(),
@@ -230,7 +234,7 @@ impl NewNeuroBit {
             kind: self.kind.into(),
             url: self.url.map_or_else(String::new, |url| url.as_str().into()),
             body: self.body.read()?.unwrap_or_default(),
-            topic_ids: topic_flags::ids(&self.topics),
+            topic_ids: topic_flags::ids(&topics),
             stage: self.stage.map(Into::into),
             rating: self.rating.map(|rating| rating.get().into()),
         };
@@ -252,7 +256,8 @@ impl NeuroBitEdit {
         if_version: Option<i64>,
     ) -> Result<Answer, Error> {
         let body = self.body.read()?;
-        let only_members = self.topics.changes_members()
+        let topics = self.topics.whole(server).await?;
+        let only_members = topics.changes_members()
             && self.title.is_none()
             && self.url.is_none()
             && !self.no_url
@@ -271,7 +276,7 @@ impl NeuroBitEdit {
                 if let Some(new) = &body {
                     bit.body = LongText::over(new.clone(), &bit.body, self.append);
                 }
-                self.topics.apply(&mut bit.topic_ids);
+                topics.apply(&mut bit.topic_ids);
             })
             .await
         };

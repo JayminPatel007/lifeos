@@ -10,9 +10,9 @@ use common::{ServerProcess, TestDatabase};
 use proto::lifeos::v1::cycle_service_client::CycleServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
-    Action, CompleteActionRequest, CreateActionRequest, DailyEntry, GetDailyEntryRequest,
-    GetWeeklyReviewRequest, ListActionsRequest, ListActionsResponse, Priority, ReopenActionRequest,
-    RescheduleActionRequest, SaveDailyEntryRequest,
+    Action, CompleteActionRequest, CreateActionRequest, DailyEntry, GetActionRequest,
+    GetDailyEntryRequest, GetWeeklyReviewRequest, ListActionsRequest, ListActionsResponse,
+    Priority, RescheduleActionRequest, SaveDailyEntryRequest,
 };
 use sqlx::migrate::Migrate;
 use sqlx::{Connection, PgConnection};
@@ -199,7 +199,7 @@ async fn an_action_completed_late_counts_that_day_until_it_gets_the_day_it_was_d
 }
 
 #[tokio::test]
-async fn the_open_success_actions_are_those_starred_on_their_do_date() {
+async fn the_success_actions_are_those_starred_on_their_do_date() {
     let db = TestDatabase::create().await;
     let server = ServerProcess::start(&db.url());
     let (mut focus, mut cycles) = connect(server.addr).await;
@@ -214,16 +214,21 @@ async fn the_open_success_actions_are_those_starred_on_their_do_date() {
     try_move(&mut focus, &moved, FRIDAY, FRIDAY).await.unwrap();
     complete(&mut focus, &done, THURSDAY).await;
 
-    let expected = [left];
-    assert_eq!(list(&mut focus, FRIDAY).await.open_success_ids, expected);
-    let id = done.clone();
-    focus
-        .reopen_action(ReopenActionRequest { id })
-        .await
-        .unwrap();
-    let mut open = list(&mut focus, FRIDAY).await.open_success_ids;
-    open.sort();
-    assert_eq!(open, [expected[0].clone(), done]);
+    // Friday lists the open one, and Thursday the done one too.
+    assert_eq!(
+        list(&mut focus, FRIDAY).await.success_ids,
+        std::slice::from_ref(&left)
+    );
+    let mut success = list(&mut focus, THURSDAY).await.success_ids;
+    success.sort();
+    let mut expected = [left, done.clone()];
+    expected.sort();
+    assert_eq!(success, expected);
+    for (id, is_success) in [(done, true), (moved, false)] {
+        let request = GetActionRequest { id };
+        let got = focus.get_action(request).await.unwrap().into_inner();
+        assert_eq!(got.is_success, is_success);
+    }
 }
 
 /// A reflection saved for the day before, while its success Action moves.
@@ -342,7 +347,11 @@ async fn the_passed_days_migration_keeps_what_was_stored_before_it() {
         (&*stored.success_ids, &*stored.reflection, stored.version),
         (&stars[..], "Calm", 4)
     );
-    assert_eq!(listed.open_success_ids, [stars[1].clone()]);
+    let mut success = listed.success_ids;
+    success.sort();
+    let mut starred = stars.clone();
+    starred.sort();
+    assert_eq!(success, starred);
 
     // An old star is kept by a move after its day, like a new one.
     try_move(&mut focus, &stars[1], SATURDAY, SATURDAY)

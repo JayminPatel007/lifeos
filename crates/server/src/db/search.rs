@@ -1,6 +1,9 @@
 use chrono::NaiveDate;
-use domain::{ActionState, SearchEntry, SearchItem, SearchRepository, WeekStart, Year};
-use sqlx::PgPool;
+use domain::{
+    ActionState, IdKind, IdMatch, IdStart, SearchEntry, SearchItem, SearchRepository, WeekStart,
+    Year,
+};
+use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
 pub struct PgSearch {
@@ -123,6 +126,52 @@ impl SearchRepository for PgSearch {
             )
         }));
         Ok(entries)
+    }
+
+    async fn starting_with(
+        &self,
+        kind: IdKind,
+        start: IdStart,
+        limit: usize,
+    ) -> Result<Vec<IdMatch>, sqlx::Error> {
+        // Each has the ids as `id` and what they are called as `title`.
+        let things = match kind {
+            IdKind::Action => "SELECT id, title FROM actions",
+            IdKind::LifeAspiration => "SELECT id, title FROM life_aspirations",
+            IdKind::Goal => "SELECT id, title FROM goals",
+            IdKind::Project => "SELECT id, title FROM projects",
+            IdKind::Routine => "SELECT id, title FROM routines",
+            IdKind::Topic => "SELECT id, title FROM topics",
+            IdKind::NeuroBit => "SELECT id, title FROM neurobits",
+            IdKind::Person => "SELECT id, name AS title FROM people",
+            IdKind::Tracker => "SELECT id, name AS title FROM trackers",
+            IdKind::Interaction => {
+                "SELECT i.id, p.name || ', ' || i.on_date AS title \
+                 FROM interactions i JOIN people p ON p.id = i.person_id"
+            }
+            IdKind::Notable => {
+                "SELECT n.id, COALESCE(a.title, g.title, p.title, b.title, h.name) AS title \
+                 FROM notables n \
+                 LEFT JOIN actions a ON a.id = n.action_id \
+                 LEFT JOIN goals g ON g.id = n.goal_id \
+                 LEFT JOIN projects p ON p.id = n.project_id \
+                 LEFT JOIN neurobits b ON b.id = n.neurobit_id \
+                 LEFT JOIN people h ON h.id = n.person_id"
+            }
+        };
+        let rows: Vec<(Uuid, String)> = sqlx::query_as(AssertSqlSafe(format!(
+            "SELECT id, title FROM ({things}) AS things \
+             WHERE id BETWEEN $1 AND $2 ORDER BY id DESC LIMIT $3"
+        )))
+        .bind(start.lowest())
+        .bind(start.highest())
+        .bind(limit as i64)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(id, title)| IdMatch { id, title })
+            .collect())
     }
 }
 

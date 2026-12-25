@@ -8,8 +8,8 @@ use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::search_hit::Item;
 use proto::lifeos::v1::search_service_client::SearchServiceClient;
 use proto::lifeos::v1::{
-    AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest, CreateRoutineRequest,
-    Priority, SearchHit, SearchRequest,
+    AddRoutineTodayRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
+    CreateRoutineRequest, FindByIdStartRequest, IdKind, Priority, SearchHit, SearchRequest,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -110,4 +110,42 @@ async fn the_title_of_a_routine_finds_one_of_its_actions() {
         })
         .collect();
     assert_eq!(days, ["2027-01-13"]);
+}
+
+#[tokio::test]
+async fn the_start_of_an_id_finds_the_newest_of_its_kind() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let url = format!("http://{}", server.addr);
+    let mut focus = FocusServiceClient::connect(url.clone()).await.unwrap();
+    let mut client = SearchServiceClient::connect(url).await.unwrap();
+    let id = |number: u32| format!("0198b1c2-7d3e-7a10-9c44-0000000000{number:02}");
+    for number in 1..=11 {
+        let request = CreateActionRequest {
+            id: id(number),
+            title: format!("Action {number}"),
+            do_date: "2027-01-11".into(),
+            priority: Priority::P2.into(),
+            ..Default::default()
+        };
+        focus.create_action(request).await.unwrap();
+    }
+    let mut find = async |start: &str, kind: IdKind| {
+        let (start, kind) = (start.to_owned(), kind.into());
+        let request = FindByIdStartRequest { start, kind };
+        client.find_by_id_start(request).await
+    };
+
+    let all = find("0198b1c2", IdKind::Action).await.unwrap().into_inner();
+    let newest: Vec<_> = (2..=11).rev().map(id).collect();
+    let found: Vec<_> = all.matches.iter().map(|found| found.id.clone()).collect();
+    assert_eq!((found, all.more), (newest, true));
+    let one = find(&id(1)[..36], IdKind::Action).await.unwrap();
+    assert_eq!(one.into_inner().matches[0].title, "Action 1");
+    let other = find("0198b1c2", IdKind::Goal).await.unwrap().into_inner();
+    assert_eq!((other.matches.len(), other.more), (0, false));
+    for (start, kind) in [("019", IdKind::Action), ("0198", IdKind::Unspecified)] {
+        let refused = find(start, kind).await.unwrap_err();
+        assert_eq!(refused.code(), Code::InvalidArgument);
+    }
 }

@@ -13,6 +13,8 @@ pub struct DroppedView {
     projects: Option<Vec<DroppedProject>>,
     /// Each was open.
     action_ids: Vec<String>,
+    /// Those of them that were success Actions of their day, and lost the star.
+    star_lost_ids: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -38,15 +40,17 @@ impl DroppedView {
     }
 
     pub fn of_project(dropped: pb::Dropped) -> Self {
+        let starred = (dropped.actions.iter()).filter(|action| action.star.is_some());
         DroppedView {
             projects: None,
+            star_lost_ids: starred.map(|action| action.action_id.clone()).collect(),
             action_ids: (dropped.actions.into_iter())
                 .map(|action| action.action_id)
                 .collect(),
         }
     }
 
-    /// Such as `, with 1 Project and 2 Actions`, or nothing.
+    /// Such as `, with 1 Project and 2 Actions (1 of them starred)`, or nothing.
     pub fn with(&self) -> String {
         let projects = self.projects.as_ref().map_or(0, Vec::len);
         let counts = [(projects, "Project"), (self.action_ids.len(), "Action")];
@@ -57,6 +61,10 @@ impl DroppedView {
         if counts.is_empty() {
             return String::new();
         }
-        format!(", with {}", counts.join(" and "))
+        let stars = match self.star_lost_ids.len() {
+            0 => String::new(),
+            stars => format!(" ({stars} of them starred)"),
+        };
+        format!(", with {}{stars}", counts.join(" and "))
     }
 }

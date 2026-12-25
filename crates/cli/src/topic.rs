@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::args::parse_id;
 use crate::error::Error;
 use crate::goal::GoalView;
+use crate::id::IdArg;
 use crate::interaction;
 use crate::long_text::{LongText, long_text_args};
 use crate::neurobit::NeuroBitSummary;
@@ -31,8 +32,7 @@ pub enum TopicCommand {
     /// which `lifeos interaction list` has.
     Show {
         /// An id from `lifeos topic list`
-        #[arg(value_parser = parse_id::<TopicId>)]
-        id: TopicId,
+        id: IdArg<TopicId>,
     },
     /// Create a Topic
     #[command(alias = "add")]
@@ -49,8 +49,7 @@ pub enum TopicCommand {
     /// Change a Topic's title or description
     Edit {
         /// An id from `lifeos topic list`
-        #[arg(value_parser = parse_id::<TopicId>)]
-        id: TopicId,
+        id: IdArg<TopicId>,
         #[command(flatten)]
         edit: TopicEdit,
     },
@@ -79,7 +78,10 @@ impl TopicCommand {
                 let reply = server.call(server.knowledge().list_topics(request)).await?;
                 Ok(TopicsView::new(reply)?.into())
             }
-            TopicCommand::Show { id } => show(server, id, today).await,
+            TopicCommand::Show { id } => {
+                let id = id.whole(server).await?;
+                show(server, id, today).await
+            }
             TopicCommand::Create {
                 title,
                 description,
@@ -98,6 +100,7 @@ impl TopicCommand {
                 changed("Added", reply.topic)
             }
             TopicCommand::Edit { id, edit } => {
+                let id = id.whole(server).await?;
                 let description = edit.description.read()?;
                 let mut topic = page(server, id, today).await?.topic.ok_or_else(no_topic)?;
                 if let Some(title) = edit.title {

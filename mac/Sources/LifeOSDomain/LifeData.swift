@@ -106,8 +106,8 @@ public struct LifeData: Equatable, Sendable {
     /// Every open Action, the ones that were on a day lately or in the open week, and the
     /// ones that Routines will bring in the next half year.
     public let actions: [Action]
-    /// The open ones that are success Actions of their Do Date.
-    public let openSuccess: Set<RecordID<Action>>
+    /// Those of `actions` that are success Actions of their Do Date.
+    public let success: Set<RecordID<Action>>
     /// Every one there is, by start. No two share a day.
     public let duoCycles: [DuoCycle]
     /// Active ones in order, then archived ones.
@@ -132,14 +132,14 @@ public struct LifeData: Equatable, Sendable {
     private let openByProject: [RecordID<Project>: [Action]]
 
     public init(
-        today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycles: [DuoCycle] = [],
+        today: Day, alignment: Alignment, actions: [Action], success: Set<RecordID<Action>> = [], duoCycles: [DuoCycle] = [],
         trackers: [Tracker] = [], topics: [Topic] = [],
         neuroBits: [NeuroBitSummary] = [], people: [Person] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
         (self.today, self.alignment, self.actions) = (today, alignment, actions)
         self.duoCycles = duoCycles.sorted { $0.start < $1.start }
-        (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
+        (self.trackers, self.topics, self.notables, self.success) = (trackers, topics, notables, success)
         (self.lastDone, self.recentTrackers, self.neuroBits, self.people) = (lastDone, recentTrackers, neuroBits, people)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
         var byGoal: [RecordID<Goal>: [Action]] = [:], byProject: [RecordID<Project>: [Action]] = [:]
@@ -185,7 +185,7 @@ public struct LifeData: Equatable, Sendable {
     /// How many Actions `day` has to do, today or later: the open ones, with the ones that a Routine will bring.
     /// Today's own do not include the Backlog. One that waits counts only as a success Action, as Day lists it.
     public func plannedCount(on day: Day) -> Int {
-        actions.count { $0.isOpen && $0.doDate == day && (!$0.isWaiting || openSuccess.contains($0.id)) }
+        actions.count { $0.isOpen && $0.doDate == day && (!$0.isWaiting || success.contains($0.id)) }
     }
 
     /// What the end of `day` leaves to decide on: open Actions that wait for no one. For today, the Backlog too.

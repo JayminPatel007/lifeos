@@ -13,12 +13,14 @@ use crate::aspiration;
 use crate::date::{Day, parse_coming_day};
 use crate::dropped::DroppedView;
 use crate::error::Error;
+use crate::id::{self, IdArg};
 use crate::project::ProjectView;
 use crate::rollup::value_text;
 use crate::routine::RoutineView;
 use crate::server::Server;
 use crate::text::OneLine;
-use crate::topic_flags::RequiredTopicFlags;
+use crate::topic_flags::{RequiredTopicFlags, TopicChange};
+use crate::undo::Left;
 use crate::view::{Answer, Titled, View, linked, titled};
 
 pub const NAMES: (&str, &str) = ("Goal", "goal");
@@ -28,8 +30,8 @@ pub enum GoalCommand {
     /// List the Goals, by Life Aspiration and then by target
     List {
         /// Only those of this Life Aspiration
-        #[arg(long, value_name = "ID", value_parser = parse_id::<LifeAspirationId>)]
-        aspiration: Option<LifeAspirationId>,
+        #[arg(long, value_name = "ID")]
+        aspiration: Option<IdArg<LifeAspirationId>>,
         /// Only those with this status
         #[arg(long)]
         status: Option<GoalStatus>,
@@ -37,8 +39,7 @@ pub enum GoalCommand {
     /// Show a Goal with its Topics, Tracker, Projects, and Routines
     Show {
         /// An id from `lifeos goal list`
-        #[arg(value_parser = parse_id::<GoalId>)]
-        id: GoalId,
+        id: IdArg<GoalId>,
     },
     /// Add a Goal. It is not started yet
     #[command(alias = "add")]
@@ -46,8 +47,7 @@ pub enum GoalCommand {
     /// Change a Goal's title, target, start, or Life Aspiration
     Edit {
         /// The id of the Goal
-        #[arg(value_parser = parse_id::<GoalId>)]
-        id: GoalId,
+        id: IdArg<GoalId>,
         #[command(flatten)]
         edit: GoalEdit,
     },
@@ -59,8 +59,7 @@ pub enum GoalCommand {
     /// use `lifeos project status` and `lifeos action reopen` for each.
     Status {
         /// The id of the Goal
-        #[arg(value_parser = parse_id::<GoalId>)]
-        id: GoalId,
+        id: IdArg<GoalId>,
         /// The new status
         status: GoalStatus,
     },
@@ -69,12 +68,10 @@ pub enum GoalCommand {
     /// Without --reach, a number to reach that it had is cleared.
     Tracker {
         /// The id of the Goal
-        #[arg(value_parser = parse_id::<GoalId>)]
-        id: GoalId,
+        id: IdArg<GoalId>,
         /// The id of the Tracker
-        #[arg(value_parser = parse_id::<TrackerId>)]
         #[arg(required_unless_present = "no_tracker", conflicts_with = "no_tracker")]
-        tracker: Option<TrackerId>,
+        tracker: Option<IdArg<TrackerId>>,
         /// Measure it with none
         #[arg(long)]
         no_tracker: bool,
@@ -86,8 +83,7 @@ pub enum GoalCommand {
     /// Change the Topics that a Goal links to
     Topics {
         /// The id of the Goal
-        #[arg(value_parser = parse_id::<GoalId>)]
-        id: GoalId,
+        id: IdArg<GoalId>,
         #[command(flatten)]
         topics: RequiredTopicFlags,
     },
@@ -99,8 +95,8 @@ pub struct NewGoal {
     #[arg(value_parser = Title::parse)]
     title: Title,
     /// The Life Aspiration it serves, with an id from `lifeos aspiration list`
-    #[arg(long, value_name = "ID", value_parser = parse_id::<LifeAspirationId>)]
-    aspiration: LifeAspirationId,
+    #[arg(long, value_name = "ID")]
+    aspiration: IdArg<LifeAspirationId>,
     /// The day to reach it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Day,
@@ -128,8 +124,8 @@ pub struct GoalEdit {
     #[arg(long, conflicts_with = "starts")]
     no_start: bool,
     /// The Life Aspiration it serves now
-    #[arg(long, value_name = "ID", value_parser = parse_id::<LifeAspirationId>)]
-    aspiration: Option<LifeAspirationId>,
+    #[arg(long, value_name = "ID")]
+    aspiration: Option<IdArg<LifeAspirationId>>,
 }
 
 /// The words for a status, in arguments and in JSON.
@@ -152,7 +148,7 @@ impl GoalStatus {
         }
     }
 
-    fn from_proto(status: pb::GoalStatus) -> Result<Self, Error> {
+    pub fn from_proto(status: pb::GoalStatus) -> Result<Self, Error> {
         Ok(match status {
             pb::GoalStatus::Unspecified => {
                 return Err(Error::unreadable("a Goal with an unknown status"));
@@ -169,13 +165,20 @@ impl GoalCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         let mut alignment = server.alignment();
         match self {
-            GoalCommand::List { aspiration, status } => list(server, aspiration, status).await,
-            GoalCommand::Show { id } => show(server, id, today).await,
+            GoalCommand::List { aspiration, status } => {
+                let aspiration = id::whole(server, aspiration).await?;
+                list(server, aspiration, status).await
+            }
+            GoalCommand::Show { id } => {
+                let id = id.whole(server).await?;
+                show(server, id, today).await
+            }
             GoalCommand::Create(new) => {
+                let aspiration = new.aspiration.whole(server).await?;
                 let id = new.id.unwrap_or_else(GoalId::new);
                 let request = pb::CreateGoalRequest {
                     id: Uuid::from(id).to_string(),
-                    aspiration_id: Uuid::from(new.aspiration).to_string(),
+                    aspiration_id: Uuid::from(aspiration).to_string(),
                     title: new.title.as_str().to_owned(),
                     target: new.target.date(today).to_string(),
                     created_on: today.to_string(),
@@ -192,11 +195,13 @@ impl GoalCommand {
                 })
             }
             GoalCommand::Edit { id, edit } => {
+                let id = id.whole(server).await?;
+                let aspiration = id::whole(server, edit.aspiration).await?;
                 let stored = alignment::read(server).await?.goals;
                 let stored = alignment::find(NAMES, id, stored, |goal| &goal.id)?;
                 let request = pb::EditGoalRequest {
                     goal_id: stored.id,
-                    aspiration_id: (edit.aspiration)
+                    aspiration_id: aspiration
                         .map_or(stored.aspiration_id, |id| Uuid::from(id).to_string()),
                     title: (edit.title).map_or(stored.title, |title| title.as_str().to_owned()),
                     target: (edit.target)
@@ -215,31 +220,36 @@ impl GoalCommand {
                 })
             }
             GoalCommand::Status { id, status } => {
+                let id = id.whole(server).await?;
                 let goal_id = Uuid::from(id).to_string();
-                let (goal, dropped) = if status == GoalStatus::Dropped {
+                let (goal, dropped, left) = if status == GoalStatus::Dropped {
                     let request = pb::DropGoalRequest {
                         goal_id,
                         today: today.to_string(),
                     };
                     let reply = server.call(alignment.drop_goal(request)).await?;
+                    let left = Left::by_drop(reply.dropped.as_ref());
                     let dropped = reply.dropped.map(DroppedView::of_goal).transpose()?;
-                    (reply.goal, dropped)
+                    (reply.goal, dropped, left)
                 } else {
                     let request = pb::SetGoalStatusRequest {
                         goal_id,
                         status: status.to_proto().into(),
                     };
                     let reply = server.call(alignment.set_goal_status(request)).await?;
-                    (reply.goal, None)
+                    (reply.goal, None, Left::NoWay)
                 };
                 let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
-                changed(goal, dropped, |goal, title| {
+                let answer = changed(goal, dropped, |goal, title| {
                     format!("The Goal \"{title}\" is {} now{with}.", word(goal.status))
-                })
+                })?;
+                Ok(answer.leaving(left))
             }
             GoalCommand::Tracker {
                 id, tracker, reach, ..
             } => {
+                let id = id.whole(server).await?;
+                let tracker = id::whole(server, tracker).await?;
                 let request = pb::SetGoalTrackerRequest {
                     goal_id: Uuid::from(id).to_string(),
                     tracker_id: tracker.map(|id| Uuid::from(id).to_string()),
@@ -256,13 +266,14 @@ impl GoalCommand {
                 })
             }
             GoalCommand::Topics { id, topics } => {
-                let topic_ids = match topics.flags.whole_set() {
-                    Some(whole) => whole,
-                    None => {
+                let id = id.whole(server).await?;
+                let topic_ids = match topics.flags.whole(server).await? {
+                    TopicChange::Set(whole) => whole,
+                    members => {
                         let stored = alignment::read(server).await?.goals;
                         let mut stored =
                             alignment::find(NAMES, id, stored, |goal| &goal.id)?.topic_ids;
-                        topics.flags.apply(&mut stored);
+                        members.apply(&mut stored);
                         stored
                     }
                 };

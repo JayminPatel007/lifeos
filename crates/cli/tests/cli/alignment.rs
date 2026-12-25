@@ -756,6 +756,7 @@ async fn a_dropped_goal_names_what_went_with_it() {
     }
     let added = life.json(&["action", "add", "Easy run", "--project", &base]);
     let run = id_of(&added, "action");
+    life.json(&["day", "star", &run]);
 
     let mut answer = life.json(&["goal", "status", &goal, "dropped"]);
 
@@ -767,6 +768,7 @@ async fn a_dropped_goal_names_what_went_with_it() {
     ]);
     assert_eq!(answer["dropped"]["projects"], expected);
     assert_eq!(answer["dropped"]["action_ids"], json!([run]));
+    assert_eq!(answer["dropped"]["star_lost_ids"], json!([run]));
 
     let again = life.run(&["goal", "status", &goal, "dropped"]);
     let says = "The Goal \"Run a 10K\" is dropped now.";
@@ -774,10 +776,12 @@ async fn a_dropped_goal_names_what_went_with_it() {
     let next = create_goal(&life, "Swim", &health, "2027-06-30");
     let pool = create_project(&life, "Find a pool", &next, "2027-03-31");
     for title in ["Ask about lanes", "Buy goggles"] {
-        life.json(&["action", "add", title, "--project", &pool]);
+        let added = life.json(&["action", "add", title, "--project", &pool]);
+        life.json(&["day", "star", &id_of(&added, "action")]);
     }
     let run = life.run(&["goal", "status", &next, "dropped"]);
-    let says = "The Goal \"Swim\" is dropped now, with 1 Project and 2 Actions.";
+    let says =
+        "The Goal \"Swim\" is dropped now, with 1 Project and 2 Actions (2 of them starred).";
     assert_eq!(run.stdout, format!("{says}\nId: {next}\n"));
 }
 

@@ -10,6 +10,7 @@ publish = false
 [workspace.dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["std"] }
 clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions"] }
+clap_complete = { version = "4.6.12", default-features = false }
 client = { path = "crates/client" }
 eframe = "0.38.1"
 egui = "0.38.1"

@@ -39,10 +39,17 @@ pub enum FocusError {
     Routine(#[from] RoutineError),
     #[error("the Routine already has an Action that day")]
     RoutineDayTaken(NaiveDate),
-    #[error("{0}. None of them changed")]
-    Group(#[from] GroupError),
-    #[error("“{}”: the Routine already has an Action that day. None of them changed", .0.as_str())]
-    RoutineDayTakenInGroup(Title),
+    /// One of `asked` Actions refused, so that none of them changed.
+    #[error(
+        "“{}”: {reason}{}",
+        .title.as_str(),
+        if *.asked > 1 { ". None of them changed" } else { "" }
+    )]
+    Group {
+        title: Title,
+        reason: Box<FocusError>,
+        asked: usize,
+    },
     #[error("storage failed: {0}")]
     Storage(Box<dyn std::error::Error + Send + Sync>),
 }
@@ -147,6 +154,14 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             Ok(())
         })
         .await
+    }
+
+    /// The Action, and whether it is a success Action of its Do Date.
+    pub async fn get_action(&self, id: ActionId) -> Result<(Action, bool), FocusError> {
+        let action = self.actions.get(id).await.map_err(storage)?;
+        let action = action.ok_or(FocusError::NotFound(id))?;
+        let success = self.entries.starred(&[id]).await.map_err(storage)?;
+        Ok((action, !success.is_empty()))
     }
 
     pub async fn rename_action(&self, id: ActionId, title: Title) -> Result<Action, FocusError> {
@@ -268,10 +283,12 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok((group.actions, before))
     }
 
-    /// Takes back what `change_actions` did, all of it or nothing.
+    /// Takes back what `change_actions` did, all of it or nothing. With
+    /// `change`, nothing goes back when one of the Actions changed since.
     pub async fn take_back_change(
         &self,
         before: &[ActionBefore],
+        change: Option<SharedChange>,
         today: NaiveDate,
     ) -> Result<Vec<Action>, FocusError> {
         let ids: Vec<_> = before.iter().map(|before| before.id).collect();
@@ -283,7 +300,7 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             .collect();
         let (group, ()) = self
             .change_group(&ids, &days, |group| {
-                Ok((group.taken_back(before, today)?, ()))
+                Ok((group.taken_back(before, change, today)?, ()))
             })
             .await?;
         Ok(group.actions)
@@ -302,13 +319,20 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
             if let Some(missing) = ids.iter().find(|id| !is_stored(id)) {
                 return Err(FocusError::NotFound(*missing));
             }
-            let (group, result) = change(&loaded)?;
+            let refused = |title: &Title, reason| FocusError::Group {
+                title: title.clone(),
+                reason: Box::new(reason),
+                asked: loaded.actions.len(),
+            };
+            let (group, result) =
+                change(&loaded).map_err(|e| refused(&e.title, FocusError::Action(e.reason)))?;
             match (self.actions.save_group(&group, &loaded).await).map_err(storage)? {
                 GroupSave::Stored => return Ok((group, result)),
                 GroupSave::RoutineDayTaken(id) => {
-                    let action = group.actions.into_iter().find(|action| action.id() == id);
+                    let action = group.actions.iter().find(|action| action.id() == id);
                     let action = action.ok_or(FocusError::NotFound(id))?;
-                    return Err(FocusError::RoutineDayTakenInGroup(action.title().clone()));
+                    let taken = FocusError::RoutineDayTaken(action.do_date());
+                    return Err(refused(action.title(), taken));
                 }
                 GroupSave::Stale => {}
             }
@@ -380,17 +404,18 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         Ok((FocusView::build(candidates, today), link_titles))
     }
 
-    /// Every open Action, and every Action that `days` show. Beside them, the
-    /// open ones that are success Actions of their Do Date, and what was last
-    /// done for each Project and Routine.
+    /// Every open Action, and every Action that `days` show. Beside them, those
+    /// that are success Actions of their Do Date, and what was last done for
+    /// each Project and Routine.
     pub async fn list_actions(
         &self,
         days: RangeInclusive<NaiveDate>,
     ) -> Result<(Vec<Action>, Vec<ActionId>, Vec<Action>), FocusError> {
         let actions = self.actions.open_or_on(days).await.map_err(storage)?;
-        let open_success = self.entries.open_success().await.map_err(storage)?;
+        let ids: Vec<_> = actions.iter().map(Action::id).collect();
+        let success = self.entries.starred(&ids).await.map_err(storage)?;
         let last_done = self.actions.last_done().await.map_err(storage)?;
-        Ok((actions, open_success, last_done))
+        Ok((actions, success, last_done))
     }
 
     /// Every Action of `project`, by Do Date.
@@ -642,7 +667,7 @@ mod tests {
             unreachable!("a change never rolls up a week")
         }
 
-        async fn open_success(&self) -> Result<Vec<ActionId>, Infallible> {
+        async fn starred(&self, _: &[ActionId]) -> Result<Vec<ActionId>, Infallible> {
             unreachable!("a change never lists Actions")
         }
 

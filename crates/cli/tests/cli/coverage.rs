@@ -11,24 +11,31 @@ use crate::rig::lifeos;
 enum Use {
     /// The commands that make the call.
     By(&'static [&'static str]),
+    /// Any command can make it, when it is used so.
+    #[expect(dead_code, reason = "the use is for the reader")]
+    Any(&'static str),
     /// No command makes it, for this reason.
     #[expect(dead_code, reason = "the reason is for the reader")]
     Never(&'static str),
 }
-use Use::{By, Never};
+use Use::{Any, By, Never};
 
 const CALLS: &[(&str, Use)] = &[
     // System
     ("Ping", By(&["status"])),
     // Focus
     ("CreateAction", By(&["action add"])),
-    ("ListFocus", By(&["today"])),
+    (
+        "GetAction",
+        By(&["action note", "action show", "action topics", "undo"]),
+    ),
+    ("ListFocus", By(&["action move", "today"])),
     (
         "ListActions",
         By(&[
             "today",
             "action list",
-            "action topics",
+            "action move",
             "day show",
             "day star",
             "day unstar",
@@ -38,7 +45,10 @@ const CALLS: &[(&str, Use)] = &[
     ("ListProjectActions", By(&["project show"])),
     ("LinkAction", By(&["action link"])),
     ("SetActionNeuroBit", By(&["action neurobit"])),
-    ("RescheduleAction", By(&["action move"])),
+    (
+        "RescheduleAction",
+        Never("`action move` calls ChangeActions, for one Action too"),
+    ),
     ("SetActionTime", By(&["action add", "action time"])),
     ("SetActionPerson", By(&["action person"])),
     ("SetActionDeadline", By(&["action add", "action deadline"])),
@@ -46,19 +56,22 @@ const CALLS: &[(&str, Use)] = &[
     ("SetActionNote", By(&["action add", "action note"])),
     ("RenameAction", By(&["action rename"])),
     ("SetActionPriority", By(&["action priority"])),
-    ("DropAction", By(&["action drop"])),
-    ("CompleteAction", By(&["action complete"])),
+    (
+        "DropAction",
+        Never("`action drop` calls ChangeActions, for one Action too"),
+    ),
+    (
+        "CompleteAction",
+        Never("`action complete` calls ChangeActions, for one Action too"),
+    ),
     (
         "ChangeActions",
-        Never("the app moves several selected Actions with it, and each command takes one id"),
+        By(&["action complete", "action drop", "action move"]),
     ),
-    (
-        "TakeBackChange",
-        Never("⌘Z in the app sends back what its change returned, and the CLI has no undo"),
-    ),
+    ("TakeBackChange", By(&["undo"])),
     ("ReopenAction", By(&["action reopen"])),
     ("AddRoutineToday", By(&["routine add-today"])),
-    ("PlanRoutines", By(&["today"])),
+    ("PlanRoutines", By(&["action move", "today"])),
     // Alignment
     ("CreateAspiration", By(&["aspiration create"])),
     ("CreateGoal", By(&["goal create"])),
@@ -69,16 +82,18 @@ const CALLS: &[(&str, Use)] = &[
     ("SetGoalStatus", By(&["goal status"])),
     ("DropGoal", By(&["goal status"])),
     ("DropProject", By(&["project status"])),
-    (
-        "TakeBackDrop",
-        Never("⌘Z in the app sends back what its drop returned, and the CLI has no undo"),
-    ),
+    ("TakeBackDrop", By(&["undo"])),
     ("ListAspirations", By(&["aspiration list"])),
     ("GetAspirationDashboard", By(&["aspiration show"])),
     (
         "ListAlignment",
         By(&[
+            "action add",
+            "action link",
             "action list",
+            "action neurobit",
+            "action person",
+            "action show",
             "annual-review show",
             "duo-cycle create",
             "duo-cycle list",
@@ -100,6 +115,7 @@ const CALLS: &[(&str, Use)] = &[
             "routine edit",
             "routine list",
             "routine show",
+            "undo",
         ]),
     ),
     ("GetPillars", By(&["pillars edit", "pillars show"])),
@@ -118,7 +134,7 @@ const CALLS: &[(&str, Use)] = &[
         "SaveDailyEntry",
         By(&["day star", "day unstar", "day reflect"]),
     ),
-    ("CreateDuoCycle", By(&["duo-cycle create"])),
+    ("CreateDuoCycle", By(&["duo-cycle create", "undo"])),
     ("ListDuoCycles", By(&["duo-cycle list"])),
     ("RemoveDuoCycle", By(&["duo-cycle remove"])),
     (
@@ -221,7 +237,12 @@ const CALLS: &[(&str, Use)] = &[
     (
         "ListTopics",
         By(&[
+            "action add",
+            "action link",
             "action list",
+            "action neurobit",
+            "action person",
+            "action show",
             "goal show",
             "goal topics",
             "interaction add",
@@ -258,14 +279,29 @@ const CALLS: &[(&str, Use)] = &[
             "neurobit stage",
         ]),
     ),
-    ("ListNeuroBitSummaries", By(&["action list"])),
+    (
+        "ListNeuroBitSummaries",
+        By(&[
+            "action add",
+            "action link",
+            "action list",
+            "action neurobit",
+            "action person",
+            "action show",
+        ]),
+    ),
     ("CreatePerson", By(&["person create"])),
     ("SavePerson", By(&["person edit"])),
     (
         "ListPeople",
         By(&[
             "today",
+            "action add",
+            "action link",
             "action list",
+            "action neurobit",
+            "action person",
+            "action show",
             "person list",
             "topic show",
             "interaction list",
@@ -286,6 +322,7 @@ const CALLS: &[(&str, Use)] = &[
     ("ListNotables", By(&["notable list", "notable unmark"])),
     // Across the zones
     ("Search", By(&["search"])),
+    ("FindByIdStart", Any("with the start of an id")),
 ];
 
 #[test]
@@ -311,7 +348,7 @@ fn every_command_has_a_row_and_an_example() {
     let in_rows: BTreeSet<_> = (CALLS.iter())
         .flat_map(|(_, by)| match by {
             By(commands) => *commands,
-            Never(_) => &[],
+            Any(_) | Never(_) => &[],
         })
         .map(|command| (*command).to_owned())
         .collect();
@@ -342,7 +379,8 @@ fn the_skill_has_every_command() {
     }
 }
 
-/// Every command that `--help` lists, such as "action add".
+/// Every command that `--help` lists, such as "action add". But for
+/// `completions`, which is for a shell and calls no server.
 fn commands() -> BTreeSet<String> {
     let mut commands = BTreeSet::new();
     let mut groups = vec![String::new()];
@@ -361,6 +399,7 @@ fn commands() -> BTreeSet<String> {
             .filter(|name| *name != "help");
         groups.extend(names.map(|name| format!("{group} {name}").trim().to_owned()));
     }
+    assert!(commands.remove("completions"));
     commands
 }
 

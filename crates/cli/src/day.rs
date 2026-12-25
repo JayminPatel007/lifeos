@@ -2,14 +2,14 @@ use std::collections::HashMap;
 
 use chrono::NaiveDate;
 use clap::Subcommand;
-use domain::ActionId;
+use domain::{ActionId, DailyEntry};
 use proto::lifeos::v1 as pb;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::args::parse_id;
 use crate::date::{Day, parse_day};
 use crate::error::Error;
+use crate::id::IdArg;
 use crate::long_text::LongText;
 use crate::server::Server;
 use crate::text::{OneLine, Paragraphs};
@@ -27,8 +27,7 @@ pub enum DayCommand {
     /// Make an Action one of the day's success Actions, of which it has up to 3
     Star {
         /// The id of an Action that is on that day
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
+        id: IdArg<ActionId>,
         /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
@@ -36,8 +35,7 @@ pub enum DayCommand {
     /// Take the star from an Action
     Unstar {
         /// The id of the Action
-        #[arg(value_parser = parse_id::<ActionId>)]
-        id: ActionId,
+        id: IdArg<ActionId>,
         /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
         #[arg(long, value_name = "DATE", default_value = "today", value_parser = parse_day)]
         on: Day,
@@ -78,18 +76,20 @@ impl DayCommand {
                 DayView::new(false, date, read(server, date).await?, &titles)?
             }
             DayCommand::Star { id, on } => {
+                let id = id.whole(server).await?;
                 let id = Uuid::from(id).to_string();
                 let star = |stars: &mut Vec<String>| {
                     if !stars.contains(&id) {
                         stars.push(id.clone());
                     }
                 };
-                change_stars(server, on.date(today), star).await?
+                change_stars(server, on.date(today), today, star).await?
             }
             DayCommand::Unstar { id, on } => {
+                let id = id.whole(server).await?;
                 let id = Uuid::from(id).to_string();
                 let unstar = |stars: &mut Vec<String>| stars.retain(|star| *star != id);
-                change_stars(server, on.date(today), unstar).await?
+                change_stars(server, on.date(today), today, unstar).await?
             }
             DayCommand::Reflect {
                 reflection,
@@ -125,16 +125,42 @@ async fn titles_on(server: &Server, date: NaiveDate) -> Result<HashMap<String, S
 async fn change_stars(
     server: &Server,
     date: NaiveDate,
+    today: NaiveDate,
     change: impl Fn(&mut Vec<String>),
 ) -> Result<DayView, Error> {
     let titles = titles_on(server, date).await?;
     let entry = version::retry_when_stale(async || {
         let mut entry = read(server, date).await?;
+        let before = entry.success_ids.clone();
         change(&mut entry.success_ids);
-        save(server, entry).await
+        let is_over = entry.success_ids.len() > DailyEntry::MAX_SUCCESS;
+        match save(server, entry).await {
+            Err(e) if is_over && e.is_invalid() => Err(stars_taken(date, today, &before, &titles)?),
+            saved => saved,
+        }
     })
     .await?;
     DayView::new(true, date, entry, &titles)
+}
+
+/// The refusal of one star too many, with the ones that hold the day's.
+fn stars_taken(
+    date: NaiveDate,
+    today: NaiveDate,
+    stars: &[String],
+    titles: &HashMap<String, String>,
+) -> Result<Error, Error> {
+    let on = match date == today {
+        true => String::new(),
+        false => format!(" --on {date}"),
+    };
+    Ok(Error::StarsTaken {
+        date,
+        stars: (stars.iter())
+            .map(|id| titled(id, titles))
+            .collect::<Result<_, _>>()?,
+        unstar: format!("lifeos day unstar <id>{on}"),
+    })
 }
 
 async fn read(server: &Server, date: NaiveDate) -> Result<pb::DailyEntry, Error> {

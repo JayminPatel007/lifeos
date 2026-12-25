@@ -43,6 +43,8 @@ pub enum ActionError {
     AlreadyDone,
     #[error("a dropped Action cannot be moved, and cannot wait")]
     Dropped,
+    #[error("it changed after that, so it cannot go back")]
+    ChangedSince,
 }
 
 /// What an Action can hold beside its plan. A new Action has none of it.

@@ -16,7 +16,7 @@ extension GRPCRepository {
             async let recent = readRecentTrackers(until: today)
 
             return try await LifeData(
-                today: today, alignment: Alignment(records), actions: actions.all, openSuccess: actions.openSuccess,
+                today: today, alignment: Alignment(records), actions: actions.all, success: actions.success,
                 duoCycles: duoCycles.duoCycles.map(DuoCycle.init),
                 trackers: trackers.trackers.map(Tracker.init), topics: topics.topics.map { try Topic($0.topic) },
                 neuroBits: bits.neurobits.map(NeuroBitSummary.init), people: people.people.map { try Person($0.person) },
@@ -52,7 +52,7 @@ extension GRPCRepository {
         }
     }
 
-    private typealias Actions = (all: [Action], openSuccess: Set<RecordID<Action>>, lastDone: [Action])
+    private typealias Actions = (all: [Action], success: Set<RecordID<Action>>, lastDone: [Action])
 
     /// Every open Action, and what was on a day of the last nine weeks, which
     /// hold a whole DuoCycle, or of `week`.
@@ -62,14 +62,14 @@ extension GRPCRepository {
         async let old = readActions(from: week, to: week.adding(6))
         let known = try await recent
         let ids = Set(known.all.map(\.id))
-        return try await (known.all + old.all.filter { !ids.contains($0.id) }, known.openSuccess, known.lastDone)
+        return try await (known.all + old.all.filter { !ids.contains($0.id) }, known.success.union(old.success), known.lastDone)
     }
 
     private func readActions(from: Day, to: Day) async throws -> Actions {
         let reply = try await focus.listActions(
             .with { ($0.from, $0.to) = (from.iso, to.iso) }, options: Self.options)
         return (
-            try reply.actions.map(Action.init), Set(try reply.openSuccessIds.map { try RecordID(wire: $0) }),
+            try reply.actions.map(Action.init), Set(try reply.successIds.map { try RecordID(wire: $0) }),
             try reply.lastDone.map(Action.init)
         )
     }

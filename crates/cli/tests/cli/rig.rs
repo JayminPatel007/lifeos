@@ -183,7 +183,7 @@ pub struct Run {
 }
 
 impl Run {
-    fn of(output: Output) -> Self {
+    pub fn of(output: Output) -> Self {
         Run {
             exit: output.status.code().expect("lifeos exits by itself"),
             stdout: String::from_utf8(output.stdout).expect("stdout is UTF-8"),
@@ -204,9 +204,17 @@ pub fn lifeos(args: &[&str]) -> Run {
     Run::of(lifeos_command(args).output().expect("run lifeos"))
 }
 
+/// Away from the folder of the user's own `lifeos`.
+pub fn undo_folder() -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join("undo")
+}
+
 pub fn lifeos_command(args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_lifeos"));
-    command.args(args).stdin(Stdio::null());
+    command
+        .args(args)
+        .env("LIFEOS_UNDO_DIR", undo_folder())
+        .stdin(Stdio::null());
     command
 }
 

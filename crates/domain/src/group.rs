@@ -57,7 +57,11 @@ impl ActionGroup {
         let mut before = Vec::new();
         for (action, was) in group.actions.iter_mut().zip(&self.actions) {
             let done = match change {
-                SharedChange::Move { to, .. } if to == was.do_date() => Ok(()),
+                SharedChange::Move { to, .. }
+                    if to == was.do_date() && was.state() == ActionState::Open =>
+                {
+                    Ok(())
+                }
                 SharedChange::Move { to, today } => action.reschedule(to, today),
                 SharedChange::Complete { on } => {
                     action.complete(on);
@@ -85,12 +89,20 @@ impl ActionGroup {
     }
 
     /// The group with what a shared change did taken back. A star returns to
-    /// its place, while its day has room for it.
+    /// its place, while its day has room for it. With `change`, which is that
+    /// change, an Action that is not as it left it refuses.
     pub fn taken_back(
         &self,
         before: &[ActionBefore],
+        change: Option<SharedChange>,
         today: NaiveDate,
     ) -> Result<ActionGroup, GroupError> {
+        if let Some(change) = change
+            && let Some(other) =
+                (self.actions.iter()).find(|action| !self.is_as_left(action, change))
+        {
+            return Err(refused(other, ActionError::ChangedSince));
+        }
         let mut group = self.clone();
         for ActionBefore { id, was, .. } in before {
             let Some(action) = group.actions.iter_mut().find(|action| action.id() == *id) else {
@@ -127,6 +139,23 @@ impl ActionGroup {
             }
         }
         Ok(group)
+    }
+
+    fn is_as_left(&self, action: &Action, change: SharedChange) -> bool {
+        match change {
+            SharedChange::Move { to, today } => {
+                // A move brings no star along, but an Action that goes back to
+                // a day that has passed still has the one of that day.
+                let starred_since = to >= today
+                    && (self.entries.iter())
+                        .any(|entry| entry.date() == to && entry.success().contains(&action.id()));
+                action.state() == ActionState::Open && action.do_date() == to && !starred_since
+            }
+            SharedChange::Complete { on } => {
+                action.state() == ActionState::Done { completed_on: on }
+            }
+            SharedChange::Drop { on } => action.state() == ActionState::Dropped { dropped_on: on },
+        }
     }
 
     /// A day that had passed keeps the Action, and its star.

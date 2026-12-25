@@ -3,6 +3,7 @@
 
 mod actions;
 mod alignment;
+mod completions;
 mod coverage;
 mod day;
 mod duo_cycle;
@@ -15,3 +16,4 @@ mod status;
 mod today;
 mod today_perf;
 mod trackers;
+mod undo;

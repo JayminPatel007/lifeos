@@ -12,6 +12,9 @@ service FocusService {
   // A `project_id` that names no Project fails with NOT_FOUND, and so does a
   // `neurobit_id` that names no NeuroBit or a `person_id` that names no Person.
   rpc CreateAction(CreateActionRequest) returns (CreateActionResponse);
+  // One Action, whatever its state and however long ago. An unknown id fails
+  // with NOT_FOUND.
+  rpc GetAction(GetActionRequest) returns (GetActionResponse);
   // The Focus Zone for `today`, the client's local date.
   rpc ListFocus(ListFocusRequest) returns (ListFocusResponse);
   // Every open Action, whatever its Do Date, every Action completed or dropped
@@ -86,7 +89,8 @@ service FocusService {
   // means nothing, and a repeated one counts once. No ids, or no change, fail
   // with INVALID_ARGUMENT, and an unknown id with NOT_FOUND. When one of them
   // cannot change, such as a done Action that would move, the call fails with
-  // FAILED_PRECONDITION and names it, and none of them changes.
+  // FAILED_PRECONDITION and names it, and none of them changes. One id is
+  // fine: the answer says what the Action was before.
   rpc ChangeActions(ChangeActionsRequest) returns (ChangeActionsResponse);
   // Takes back what one `ChangeActions` did, all of it or nothing. A star
   // comes back in its place, if the day still has room for it. An Action that
@@ -194,6 +198,16 @@ message CreateActionResponse {
   Action action = 1;
 }
 
+message GetActionRequest {
+  string id = 1;
+}
+
+message GetActionResponse {
+  Action action = 1;
+  // Whether it is a success Action of its Do Date, also when it is done.
+  bool is_success = 2;
+}
+
 message ListFocusRequest {
   string today = 1;
 }
@@ -225,8 +239,9 @@ message ListActionsRequest {
 
 message ListActionsResponse {
   repeated Action actions = 1;
-  // The open Actions that are success Actions of their Do Date.
-  repeated string open_success_ids = 2;
+  // Those of `actions` that are success Actions of their Do Date, also when
+  // they are done, in no set order.
+  repeated string success_ids = 2;
   // For each Project and Routine that has a done Action, the one completed
   // last, latest first. Of two completed on the same day, the newer one.
   repeated Action last_done = 3;
@@ -346,6 +361,10 @@ message TakeBackChangeRequest {
   repeated ActionBefore before = 1;
   // The client's local date.
   string today = 2;
+  // The call that is taken back, of which only `change` counts. With it, an
+  // Action that is not as that call left it fails with FAILED_PRECONDITION,
+  // so that nothing done since is lost. Without it, what was done since goes.
+  optional ChangeActionsRequest made = 3;
 }
 
 message TakeBackChangeResponse {

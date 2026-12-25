@@ -59,12 +59,13 @@ impl DailyEntryRepository for PgDailyEntries {
             .collect()
     }
 
-    async fn open_success(&self) -> Result<Vec<ActionId>, DbError> {
+    async fn starred(&self, actions: &[ActionId]) -> Result<Vec<ActionId>, DbError> {
         let ids: Vec<Uuid> = sqlx::query_scalar(
             "SELECT a.id FROM actions a \
              JOIN daily_entry_stars s ON s.action_id = a.id AND s.date = a.do_date \
-             WHERE a.completed_on IS NULL AND a.dropped_on IS NULL",
+             WHERE a.id = ANY($1)",
         )
+        .bind(actions.iter().map(|id| Uuid::from(*id)).collect::<Vec<_>>())
         .fetch_all(&self.pool)
         .await?;
         Ok(ids.into_iter().map(ActionId::from).collect())

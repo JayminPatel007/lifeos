@@ -11,6 +11,7 @@ use crate::args::{parse_id, word};
 use crate::date::{Day, parse_coming_day};
 use crate::error::Error;
 use crate::goal;
+use crate::id::IdArg;
 use crate::priority;
 use crate::server::Server;
 use crate::text::OneLine;
@@ -28,8 +29,7 @@ pub enum RoutineCommand {
     /// Show a Routine and its Goal
     Show {
         /// An id from `lifeos routine list`
-        #[arg(value_parser = parse_id::<RoutineId>)]
-        id: RoutineId,
+        id: IdArg<RoutineId>,
     },
     /// Add an active Routine to a Goal
     #[command(alias = "add")]
@@ -37,28 +37,24 @@ pub enum RoutineCommand {
     /// Change a Routine's title, days, or start
     Edit {
         /// The id of the Routine
-        #[arg(value_parser = parse_id::<RoutineId>)]
-        id: RoutineId,
+        id: IdArg<RoutineId>,
         #[command(flatten)]
         edit: RoutineEdit,
     },
     /// Stop a Routine for now, so that it brings no Actions
     Pause {
         /// The id of the Routine
-        #[arg(value_parser = parse_id::<RoutineId>)]
-        id: RoutineId,
+        id: IdArg<RoutineId>,
     },
     /// Make a paused Routine active again
     Resume {
         /// The id of the Routine
-        #[arg(value_parser = parse_id::<RoutineId>)]
-        id: RoutineId,
+        id: IdArg<RoutineId>,
     },
     /// Put a Routine on today's list. A repeat adds nothing
     AddToday {
         /// The id of an Active Routine
-        #[arg(value_parser = parse_id::<RoutineId>)]
-        id: RoutineId,
+        id: IdArg<RoutineId>,
         /// urgent, scheduled, p1, p2, p3, p4, quick, or reminder
         #[arg(long, default_value = "p2", value_parser = priority::parse)]
         priority: Priority,
@@ -71,8 +67,8 @@ pub struct NewRoutine {
     #[arg(value_parser = Title::parse)]
     title: Title,
     /// The Goal it serves, with an id from `lifeos goal list`
-    #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
-    goal: GoalId,
+    #[arg(long, value_name = "ID")]
+    goal: IdArg<GoalId>,
     /// The days it comes by itself, such as mon,wed,fri
     #[arg(long, value_name = "DAYS", value_parser = parse_days)]
     days: Option<Weekdays>,
@@ -159,16 +155,18 @@ impl RoutineCommand {
             }
             .into()),
             RoutineCommand::Show { id } => {
+                let id = id.whole(server).await?;
                 let all = listed(&alignment::read(server).await?)?;
                 let routine = alignment::find(NAMES, id, all, |routine| &routine.routine.id)?;
                 Ok(ShownView { routine }.into())
             }
             RoutineCommand::Create(new) => {
+                let goal = new.goal.whole(server).await?;
                 let id = new.id.unwrap_or_else(RoutineId::new);
                 let days = chosen(new.days, new.month_day).unwrap_or(RoutineDays::NONE);
                 let request = pb::CreateRoutineRequest {
                     id: Uuid::from(id).to_string(),
-                    goal_id: Uuid::from(new.goal).to_string(),
+                    goal_id: Uuid::from(goal).to_string(),
                     title: new.title.as_str().to_owned(),
                     weekdays: days.weekdays().iso_numbers().collect(),
                     month_day: days.month_day().map(MonthDay::number),
@@ -182,6 +180,7 @@ impl RoutineCommand {
                 })
             }
             RoutineCommand::Edit { id, edit } => {
+                let id = id.whole(server).await?;
                 let stored = alignment::read(server).await?.routines;
                 let stored = alignment::find(NAMES, id, stored, |routine| &routine.id)?;
                 let (days, month_day) = (edit.no_days.then_some(RoutineDays::NONE))
@@ -207,12 +206,15 @@ impl RoutineCommand {
                 })
             }
             RoutineCommand::Pause { id } => {
+                let id = id.whole(server).await?;
                 set_status(server, id, pb::RoutineStatus::Paused, "Paused").await
             }
             RoutineCommand::Resume { id } => {
+                let id = id.whole(server).await?;
                 set_status(server, id, pb::RoutineStatus::Active, "Resumed").await
             }
             RoutineCommand::AddToday { id, priority } => {
+                let id = id.whole(server).await?;
                 let request = pb::AddRoutineTodayRequest {
                     routine_id: Uuid::from(id).to_string(),
                     action_id: Uuid::from(ActionId::new()).to_string(),

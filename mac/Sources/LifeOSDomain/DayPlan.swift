@@ -45,7 +45,7 @@ extension DaySnapshot {
         if action.isOn(day) { return .free(isOn: isOn) }
         if action.isDropped { return nil }
         guard action.isOpen, action.doDate < today else { return .ofAnotherDay }
-        return .comesToday(wasSuccess: life.openSuccess.contains(action.id))
+        return .comesToday(wasSuccess: life.success.contains(action.id))
     }
 }
 
@@ -209,7 +209,7 @@ public struct DayPlan: Equatable, Sendable {
         let dropped = section(.dropped, ordered(s.life.dropped(on: s.day)))
         let all: [Section]
         if s.day == s.today {
-            let wasStarred = { (a: Action) in s.life.openSuccess.contains(a.id) }
+            let wasStarred = { (a: Action) in s.life.success.contains(a.id) }
             let overdue = ordered(s.life.overdue)
             all = [
                 success,

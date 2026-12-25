@@ -12,12 +12,15 @@ pub const COMMANDS: &[&[&str]] = &[
     &["status"],
     &["today"],
     &["projects"],
+    &["undo"],
     &["action", "add", "Buy milk"],
     &["action", "complete", ID],
     &["action", "reopen", ID],
     &["action", "move", ID, "--to", "tomorrow"],
+    &["action", "move", "--backlog", "--to", "today"],
     &["action", "drop", ID],
     &["action", "list", "--from", TODAY],
+    &["action", "show", ID],
     &["action", "rename", ID, "Buy oat milk"],
     &["action", "priority", ID, "p1"],
     &["action", "time", ID, "15:30"],
@@ -164,8 +167,18 @@ const LONG_TITLE: &str = "A Topic title of more than sixty characters, which is 
 #[test]
 fn a_wrong_argument_says_what_to_type() {
     for (args, says) in [
-        (&["action", "add", "Buy", "milk"] as &[&str], "quotes"),
-        (&["action", "move", ID, "2027-02-01"], "may need a flag"),
+        (&["add", "Buy milk"] as &[&str], "use lifeos action add\n"),
+        (&["done", ID], "use lifeos action complete\n"),
+        (&["star", ID], "tip: use lifeos day star\n"),
+        (&["action", "star", ID], "use lifeos day star\n"),
+        (&["pause", ID], "use lifeos routine pause\n"),
+        (&["tody"], "'today'"),
+        (&["action", "add", "Buy", "milk"], "quotes"),
+        (&["action", "move", ID, "2027-02-01"], "such as --to"),
+        (
+            &["action", "complete", ID, "monday"],
+            "such as --to or --on",
+        ),
         (
             &["action", "add", "Buy milk", "--date", "today"],
             "lists its flags",
@@ -208,10 +221,24 @@ fn a_wrong_argument_says_what_to_type() {
             "reminder",
         ),
         (
-            &["action", "drop", "0198b1c2"],
-            "The list commands print them",
+            &["action", "drop", "Order running socks"],
+            "at least its first 4 characters",
+        ),
+        (
+            &["action", "add", "Buy milk", "--project", "019"],
+            "at least its first 4 characters",
+        ),
+        (
+            &["action", "add", "Buy milk", "--id", "0198b1c2"],
+            "leave it out to get a new one",
         ),
         (&["action", "move", ID], "--to"),
+        (&["action", "move", "--to", "today"], "<ID>"),
+        (
+            &["action", "move", ID, "--backlog", "--to", "today"],
+            "cannot be used with",
+        ),
+        (&["action", "complete"], "<ID>"),
         (&["action", "time", ID], "TIME"),
         (&["action", "time", ID, "9"], "15:30, 3pm"),
         (&["action", "time", ID, "09:30", "--no-time"], "--no-time"),
@@ -514,7 +541,8 @@ fn every_command_is_unreachable_when_the_server_never_answers() {
 
 fn every_command_is_unreachable(addr: &str) {
     thread::scope(|scope| {
-        for command in COMMANDS {
+        // An undo first looks for what it can take back. `undo` tests it.
+        for command in COMMANDS.iter().filter(|command| **command != ["undo"]) {
             scope.spawn(move || {
                 let started = Instant::now();
                 let run = lifeos(&[command, &["--json", "--server", addr] as &[&str]].concat());
@@ -532,7 +560,7 @@ fn every_command_is_unreachable(addr: &str) {
 }
 
 #[test]
-fn add_and_create_name_the_same_command() {
+fn the_words_people_try_first_name_the_same_command() {
     for thing in [
         "action",
         "routine",
@@ -552,4 +580,8 @@ fn add_and_create_name_the_same_command() {
             "{thing}"
         );
     }
+    assert_eq!(
+        lifeos(&["action", "done", "--help"]).stdout,
+        lifeos(&["action", "complete", "--help"]).stdout
+    );
 }

@@ -43,6 +43,8 @@ The app contains the `lifeos` command and an [Agent Skill](https://agentskills.i
 
 If something else is already at one of these paths, such as a file or folder of your own, or a link to another place, it stays, and the install prints a warning that says what is there. Move it away and run `scripts/links.sh make` to get the link. A problem with a link never stops an install or puts the old app back.
 
+`lifeos` keeps the last change it made, for `lifeos undo`, in `~/Library/Application Support/LifeOS/undo`. Each server has a file of its own there, named after its address, so prod, development, and a rehearsal never mix. Only you can read it, because it can hold text of yours, such as the priorities of a DuoCycle. `LIFEOS_UNDO_DIR` names another folder, as the tests do. You can delete the files at any time. Then there is nothing to take back.
+
 A rehearsal makes no links and removes none. [`scripts/links.sh`](../scripts/links.sh) holds these rules.
 
 ## Release

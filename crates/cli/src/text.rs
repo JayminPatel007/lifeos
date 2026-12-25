@@ -4,8 +4,8 @@ use std::fmt::{self, Write};
 
 use crate::error::Error;
 use crate::view::{
-    Change, ChangedAction, ChangedView, FocusItem, ProjectsView, StatusView, Timing, TodayView,
-    View,
+    Change, ChangedAction, ChangedTogetherView, ChangedView, FocusItem, ProjectsView, StatusView,
+    Stayed, Timing, TodayView, View,
 };
 
 pub fn error(e: &Error) -> String {
@@ -14,6 +14,18 @@ pub fn error(e: &Error) -> String {
             message,
             help: Some(help),
         } => format!("error: {message}\n\n{}", help.trim_end()),
+        Error::StarsTaken { stars, .. } => {
+            let stars: String = (stars.iter())
+                .map(|star| format!("\n  {}  ★ {}", star.id, OneLine(&star.title)))
+                .collect();
+            format!("error: {e}\n{stars}")
+        }
+        Error::Ambiguous { matches, .. } => {
+            let matches: String = (matches.iter())
+                .map(|found| format!("\n  {}  {}", found.id, OneLine(&found.title)))
+                .collect();
+            format!("error: {e}\n{matches}")
+        }
         _ => format!("error: {e}"),
     }
 }
@@ -39,6 +51,12 @@ impl View for ProjectsView {
 impl View for ChangedView {
     fn text(&self) -> String {
         changed_text(self)
+    }
+}
+
+impl View for ChangedTogetherView {
+    fn text(&self) -> String {
+        changed_together_text(self)
     }
 }
 
@@ -72,8 +90,10 @@ fn today_text(today: &TodayView) -> String {
             }
         }
     }
-    let mut open = today.open.iter().chain(&today.waiting);
-    if open.any(|item| item.starred == Some(true)) {
+    let mut items = (today.open.iter())
+        .chain(&today.waiting)
+        .chain(&today.completed_today);
+    if items.any(|item| item.starred) {
         text += "\n★ is a success Action: it would make the day a success.\n";
     }
     text
@@ -89,26 +109,58 @@ fn projects_text(ProjectsView { projects }: &ProjectsView) -> String {
         .collect()
 }
 
-fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
+fn changed_text(
+    ChangedView {
+        change,
+        names,
+        action,
+    }: &ChangedView,
+) -> String {
     let ChangedAction {
         action,
         project_id,
         neurobit_id,
         person_id,
         topic_ids,
+        moved_from,
+        star_lost_on,
         ..
     } = action;
     let title = OneLine(&action.title);
     let do_date = &action.do_date;
     let what = match change {
         Change::Added => {
-            let at = action.time.as_ref().map(|time| format!(" at {time}"));
-            let at = at.unwrap_or_default();
-            format!("Added \"{title}\" for {do_date}{at}, {}.", action.priority)
+            let mut added = format!("Added \"{title}\" for {do_date}");
+            if let Some(time) = &action.time {
+                added += &format!(" at {time}");
+            }
+            added += &format!(", {}", action.priority);
+            for (how, value) in [
+                ("in", &names.project),
+                ("about", &names.person),
+                ("using", &names.neurobit),
+                ("due by", &action.deadline),
+            ] {
+                if let Some(value) = value {
+                    added += &format!(", {how} {}", OneLine(value));
+                }
+            }
+            if !action.note.is_empty() {
+                added += ", with a note";
+            }
+            match topic_ids.len() {
+                0 => {}
+                1 => added += ", linked to 1 Topic",
+                n => added += &format!(", linked to {n} Topics"),
+            }
+            added + "."
         }
         Change::Completed => format!("Completed \"{title}\"{}.", on(&action.completed_on)),
         Change::Reopened => format!("Reopened \"{title}\", for {do_date}."),
-        Change::Moved => format!("Moved \"{title}\" to {do_date}."),
+        Change::Moved => match moved_from {
+            Some(from) => format!("Moved \"{title}\" from {from} to {do_date}."),
+            None => format!("\"{title}\" is on {do_date} already."),
+        },
         Change::Dropped => format!("Dropped \"{title}\"{}.", on(&action.dropped_on)),
         Change::Renamed => format!("Renamed it to \"{title}\"."),
         Change::Prioritized => {
@@ -123,11 +175,17 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             false => format!("Wrote the note of \"{title}\"."),
         },
         Change::Linked => match project_id {
-            Some(id) => format!("Linked \"{title}\" to the Project {id}."),
+            Some(id) => {
+                let project = OneLine(names.project.as_ref().unwrap_or(id));
+                format!("Linked \"{title}\" to the Project {project}.")
+            }
             None => format!("\"{title}\" belongs to no Project now."),
         },
         Change::NeuroBitSet => match neurobit_id {
-            Some(id) => format!("\"{title}\" uses the NeuroBit {id} now."),
+            Some(id) => {
+                let neurobit = OneLine(names.neurobit.as_ref().unwrap_or(id));
+                format!("\"{title}\" uses the NeuroBit {neurobit} now.")
+            }
             None => format!("\"{title}\" uses no NeuroBit now."),
         },
         Change::DeadlineSet => match &action.deadline {
@@ -135,7 +193,10 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             None => format!("\"{title}\" has no deadline now."),
         },
         Change::PersonSet => match person_id {
-            Some(id) => format!("\"{title}\" is about the Person {id} now."),
+            Some(id) => {
+                let person = OneLine(names.person.as_ref().unwrap_or(id));
+                format!("\"{title}\" is about {person} now.")
+            }
             None => format!("\"{title}\" is about no Person now."),
         },
         Change::Waits => format!(
@@ -153,7 +214,64 @@ fn changed_text(ChangedView { change, action }: &ChangedView) -> String {
             action.priority
         ),
     };
-    format!("{what}\nId: {}", action.id)
+    let star = (star_lost_on.as_ref())
+        .map(|day| format!(" It is no longer a success Action of {day}."))
+        .unwrap_or_default();
+    format!("{what}{star}\nId: {}", action.id)
+}
+
+fn changed_together_text(view: &ChangedTogetherView) -> String {
+    let ChangedTogetherView {
+        change,
+        actions,
+        stayed,
+    } = view;
+    let mut text = match actions.as_slice() {
+        [] => "Nothing in the Backlog moved.\n".to_owned(),
+        [first, ..] => {
+            let count = counted(actions.len());
+            match change {
+                Change::Moved => format!("Moved {count} to {}.\n", first.action.do_date),
+                Change::Dropped => format!("Dropped {count}.\n"),
+                _ => format!("Completed {count}.\n"),
+            }
+        }
+    };
+    for ChangedAction {
+        action,
+        moved_from,
+        star_lost_on,
+        ..
+    } in actions
+    {
+        let ended = match (&action.completed_on, &action.dropped_on) {
+            (Some(day), _) => format!("  [done {day}]"),
+            (_, Some(day)) => format!("  [dropped {day}]"),
+            (None, None) => String::new(),
+        };
+        text += &format!("  {}  {}{ended}", action.id, OneLine(&action.title));
+        if let Some(day) = moved_from {
+            text += &format!("  [from {day}]");
+        }
+        if let Some(day) = star_lost_on {
+            text += &format!("  [no longer a success Action of {day}]");
+        }
+        text.push('\n');
+    }
+    if let Some(Stayed { on, actions }) = stayed
+        && !actions.is_empty()
+    {
+        let count = counted(actions.len());
+        text += &format!("{count} left, as the Routine has another on {on}:\n");
+        for action in actions {
+            text += &format!("  {}  {}\n", action.id, OneLine(&action.title));
+        }
+    }
+    text
+}
+
+fn counted(actions: usize) -> String {
+    format!("{actions} Action{}", if actions == 1 { "" } else { "s" })
 }
 
 fn since(day: &Option<String>) -> String {
@@ -186,7 +304,7 @@ impl fmt::Display for FocusLine<'_> {
             f,
             "  {}  {} {:<9} {:<5}  {}",
             action.id,
-            if *starred == Some(true) { "★" } else { " " },
+            if *starred { "★" } else { " " },
             action.priority,
             action.time.as_deref().unwrap_or(""),
             OneLine(&action.title)

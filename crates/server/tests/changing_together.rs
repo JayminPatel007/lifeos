@@ -149,6 +149,7 @@ impl Rig {
         let request = TakeBackChangeRequest {
             before: before.to_vec(),
             today: TODAY.into(),
+            made: None,
         };
         self.focus.take_back_change(request).await.map(drop)
     }
@@ -246,6 +247,11 @@ async fn one_that_cannot_change_leaves_all_as_they_were() {
         assert_eq!(refused.message(), why);
         assert_eq!(rig.everything().await, was);
     }
+    let alone = rig.change(&[&done], to(TOMORROW)).await.unwrap_err();
+    assert_eq!(
+        alone.message(),
+        "“Call Mum”: a done Action cannot be moved or dropped, and cannot wait"
+    );
     let unknown = rig.change(&[&open, &new_id()], to(TOMORROW)).await;
     assert_eq!(unknown.unwrap_err().code(), Code::NotFound);
     assert_eq!(rig.everything().await, was);

@@ -11,6 +11,7 @@ use serde::{Serialize, Serializer};
 
 use crate::error::Error;
 use crate::priority;
+use crate::undo::Left;
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -29,6 +30,14 @@ pub trait View: Serialize {
 pub struct Answer {
     pub json: String,
     pub text: String,
+    /// What an undo can do about it.
+    pub left: Left,
+}
+
+impl Answer {
+    pub fn leaving(self, left: Left) -> Self {
+        Answer { left, ..self }
+    }
 }
 
 impl<V: View> From<V> for Answer {
@@ -46,6 +55,7 @@ impl<V: View> From<V> for Answer {
             })
             .expect("a view has only string keys"),
             text: view.text(),
+            left: Left::NoWay,
         }
     }
 }
@@ -85,8 +95,8 @@ pub struct FocusItem {
     pub action: ActionView,
     /// Absent for one that waits or is done, which is in neither.
     pub timing: Option<Timing>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub starred: Option<bool>,
+    /// Whether it is a success Action of its Do Date, also when it is done.
+    pub starred: bool,
     pub project: Option<Titled>,
     pub routine: Option<Titled>,
     pub neurobit_id: Option<String>,
@@ -105,7 +115,38 @@ pub struct ProjectsView {
 pub struct ChangedView {
     #[serde(skip)]
     pub change: Change,
+    #[serde(skip)]
+    pub names: LinkNames,
     pub action: ChangedAction,
+}
+
+/// What a changed Action links to, by name, for the ones that the change set.
+#[derive(Debug, Default)]
+pub struct LinkNames {
+    pub project: Option<String>,
+    pub neurobit: Option<String>,
+    pub person: Option<String>,
+}
+
+/// The answer of a command that changes several Actions at once.
+#[derive(Debug, Serialize)]
+pub struct ChangedTogetherView {
+    #[serde(skip)]
+    pub change: Change,
+    pub actions: Vec<ChangedAction>,
+    /// Only for the Backlog.
+    #[serde(flatten)]
+    pub stayed: Option<Stayed>,
+}
+
+/// What was in the Backlog and could not move, because its Routine has an
+/// Action on the day `on` already.
+#[derive(Debug, Serialize)]
+pub struct Stayed {
+    #[serde(skip)]
+    pub on: NaiveDate,
+    #[serde(rename = "stayed")]
+    pub actions: Vec<Titled>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +180,13 @@ pub struct ChangedAction {
     pub neurobit_id: Option<String>,
     pub person_id: Option<String>,
     pub topic_ids: Vec<String>,
+    /// The Do Date it had before this move.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moved_from: Option<String>,
+    /// The day of which it is no success Action any more, because this change
+    /// took it off that day before the day had passed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub star_lost_on: Option<String>,
 }
 
 /// What every answer says about an Action.
@@ -186,14 +234,14 @@ pub enum Timing {
 }
 
 /// Something that another thing links to, by its name.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Titled {
     pub id: String,
     pub title: String,
 }
 
 impl TodayView {
-    /// `starred` holds the ids of the open success Actions, and `people` every
+    /// `starred` holds the ids of the success Actions, and `people` every
     /// Person's name.
     pub fn new(
         date: NaiveDate,
@@ -224,22 +272,18 @@ impl TodayView {
                     let action = item
                         .action
                         .ok_or_else(|| Error::unreadable("an item without its Action"))?;
-                    let starred = starred.contains(&action.id);
-                    FocusItem::new(action, Some(timing), Some(starred), &titles)
+                    FocusItem::new(action, Some(timing), starred, &titles)
                 })
                 .collect::<Result<_, _>>()?,
             waiting: focus
                 .waiting
                 .into_iter()
-                .map(|action| {
-                    let starred = starred.contains(&action.id);
-                    FocusItem::new(action, None, Some(starred), &titles)
-                })
+                .map(|action| FocusItem::new(action, None, starred, &titles))
                 .collect::<Result<_, _>>()?,
             completed_today: focus
                 .completed_today
                 .into_iter()
-                .map(|action| FocusItem::new(action, None, None, &titles))
+                .map(|action| FocusItem::new(action, None, starred, &titles))
                 .collect::<Result<_, _>>()?,
         })
     }
@@ -260,17 +304,37 @@ impl ProjectsView {
 }
 
 impl ChangedView {
-    pub fn new(change: Change, action: pb::Action) -> Result<Self, Error> {
-        Ok(ChangedView {
+    pub fn new(change: Change, action: ChangedAction) -> Self {
+        ChangedView {
             change,
-            action: ChangedAction {
-                project_id: action.project_id.clone(),
-                routine_id: action.routine_id.clone(),
-                neurobit_id: action.neurobit_id.clone(),
-                person_id: action.person_id.clone(),
-                topic_ids: action.topic_ids.clone(),
-                action: ActionView::new(action)?,
-            },
+            names: LinkNames::default(),
+            action,
+        }
+    }
+}
+
+impl ChangedAction {
+    /// `before` is what the server says that a change took from it.
+    pub fn after(action: pb::Action, before: Option<&pb::ActionBefore>) -> Result<Self, Error> {
+        let left = before.filter(|before| before.star.is_some());
+        let star_lost_on = left.map(|before| before.moved_from.as_ref().unwrap_or(&action.do_date));
+        Ok(ChangedAction {
+            moved_from: before.and_then(|before| before.moved_from.clone()),
+            star_lost_on: star_lost_on.cloned(),
+            ..Self::new(action)?
+        })
+    }
+
+    pub fn new(action: pb::Action) -> Result<Self, Error> {
+        Ok(ChangedAction {
+            moved_from: None,
+            star_lost_on: None,
+            project_id: action.project_id.clone(),
+            routine_id: action.routine_id.clone(),
+            neurobit_id: action.neurobit_id.clone(),
+            person_id: action.person_id.clone(),
+            topic_ids: action.topic_ids.clone(),
+            action: ActionView::new(action)?,
         })
     }
 }
@@ -285,7 +349,7 @@ impl FocusItem {
     fn new(
         action: pb::Action,
         timing: Option<Timing>,
-        starred: Option<bool>,
+        starred: &[String],
         titles: &LinkTitles,
     ) -> Result<Self, Error> {
         Ok(FocusItem {
@@ -294,9 +358,9 @@ impl FocusItem {
             neurobit_id: action.neurobit_id.clone(),
             person: linked(action.person_id.as_ref(), &titles.people)?,
             topic_ids: action.topic_ids.clone(),
+            starred: starred.contains(&action.id),
             action: ActionView::new(action)?,
             timing,
-            starred,
         })
     }
 }

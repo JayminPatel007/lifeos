@@ -1,4 +1,4 @@
-use domain::{ActionState, SearchHit, SearchItem, SearchKind, SearchQuery};
+use domain::{ActionState, IdKind, IdStart, SearchHit, SearchItem, SearchKind, SearchQuery};
 use proto::lifeos::v1 as pb;
 use proto::lifeos::v1::search_hit::Item;
 use proto::lifeos::v1::search_service_server::SearchService;
@@ -30,15 +30,55 @@ impl SearchService for SearchRpcs {
         let query = SearchQuery::parse(&request.query)
             .map_err(|e| invalid("query", e))?
             .only(kinds);
-        let found = self.search.find(&query).await.map_err(|e| {
-            eprintln!("error: storage failed: {e}");
-            Status::internal("internal error")
-        })?;
+        let found = self.search.find(&query).await.map_err(storage)?;
         Ok(Response::new(pb::SearchResponse {
             total: u32::try_from(found.total).unwrap_or(u32::MAX),
             hits: found.hits.into_iter().map(to_proto).collect(),
         }))
     }
+
+    async fn find_by_id_start(
+        &self,
+        request: Request<pb::FindByIdStartRequest>,
+    ) -> Result<Response<pb::FindByIdStartResponse>, Status> {
+        let request = request.into_inner();
+        let kind = parse_id_kind(request.kind)?;
+        let start = IdStart::parse(&request.start).map_err(|e| invalid("start", e))?;
+        let found = self.search.find_by_id_start(kind, start).await;
+        let (matches, more) = found.map_err(storage)?;
+        Ok(Response::new(pb::FindByIdStartResponse {
+            matches: (matches.into_iter())
+                .map(|found| pb::IdMatch {
+                    id: found.id.to_string(),
+                    title: found.title,
+                })
+                .collect(),
+            more,
+        }))
+    }
+}
+
+fn parse_id_kind(raw: i32) -> Result<IdKind, Status> {
+    let unknown = || invalid("kind", "not a known kind");
+    Ok(match pb::IdKind::try_from(raw).map_err(|_| unknown())? {
+        pb::IdKind::Unspecified => return Err(unknown()),
+        pb::IdKind::Action => IdKind::Action,
+        pb::IdKind::LifeAspiration => IdKind::LifeAspiration,
+        pb::IdKind::Goal => IdKind::Goal,
+        pb::IdKind::Project => IdKind::Project,
+        pb::IdKind::Routine => IdKind::Routine,
+        pb::IdKind::Topic => IdKind::Topic,
+        pb::IdKind::NeuroBit => IdKind::NeuroBit,
+        pb::IdKind::Person => IdKind::Person,
+        pb::IdKind::Interaction => IdKind::Interaction,
+        pb::IdKind::Notable => IdKind::Notable,
+        pb::IdKind::Tracker => IdKind::Tracker,
+    })
+}
+
+fn storage(e: impl std::fmt::Display) -> Status {
+    eprintln!("error: storage failed: {e}");
+    Status::internal("internal error")
 }
 
 /// Never skips a kind that it does not know: with none left, a search would

@@ -3,7 +3,8 @@ use std::net::SocketAddr;
 
 use chrono::NaiveDate;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+use clap::{ArgMatches, Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use clap_complete::Shell;
 use uuid::Uuid;
 
 use crate::action::ActionCommand;
@@ -31,14 +32,17 @@ use crate::weekly_review::WeeklyReviewCommand;
 /// What the arguments ask for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
-    /// The text that `--help` or `--version` prints.
-    Help(String),
+    /// The text that `--help`, `--version`, or `completions` prints. It needs
+    /// no server.
+    Text(String),
     Run(Box<Invocation>),
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Invocation {
     pub target: Target,
+    /// The words of the command, such as "action move".
+    pub name: String,
     pub command: Command,
 }
 
@@ -46,7 +50,8 @@ pub struct Invocation {
 #[derive(Debug, Parser)]
 #[command(name = "lifeos", version = VERSION)]
 #[command(
-    after_help = "Every command needs --prod, --dev, or --server, as in: lifeos today --prod"
+    after_help = "Every command but completions needs --prod, --dev, or --server, as in: lifeos today --prod\n\
+                  An <ID> can be the start of one, such as 0198b1c2, when only one thing has it"
 )]
 struct Cli {
     #[expect(dead_code, reason = "`ask_for_json` reads it, also when parsing fails")]
@@ -56,7 +61,28 @@ struct Cli {
     #[command(flatten)]
     server: ServerArgs,
     #[command(subcommand)]
-    command: Command,
+    command: AnyCommand,
+}
+
+#[derive(Debug, Subcommand)]
+enum AnyCommand {
+    #[command(flatten)]
+    OfLifeOs(Box<Command>),
+    /// Print the script that lets a shell complete the commands with Tab
+    ///
+    /// For zsh, add this to ~/.zshrc, after compinit:
+    ///
+    ///     eval "$(lifeos completions zsh)"
+    ///
+    /// For bash, add `eval "$(lifeos completions bash)"` to ~/.bash_profile. For
+    /// fish, add `lifeos completions fish | source` to its config.fish.
+    ///
+    /// It needs no --prod, --dev, or --server.
+    #[command(verbatim_doc_comment)]
+    Completions {
+        #[arg(value_name = "SHELL")]
+        shell: Shell,
+    },
 }
 
 #[derive(Debug, Args)]
@@ -84,6 +110,16 @@ pub enum Command {
     Today,
     /// List the Active Projects, with their ids
     Projects,
+    /// Take back the last change that lifeos made
+    ///
+    /// It takes back `action complete`, `move`, and `drop`, `goal status` and
+    /// `project status` with `dropped`, and `duo-cycle remove`, with all that
+    /// went along. It goes back one change. After any other change it says
+    /// that it cannot take that back, and does nothing.
+    ///
+    /// When an Action, or what was dropped, changed since, nothing goes back.
+    /// Changes of the app do not count. It has an undo of its own.
+    Undo,
     /// List, add, complete, or change Actions
     #[command(subcommand)]
     Action(ActionCommand),
@@ -185,10 +221,16 @@ impl ServerArgs {
 
 /// `args` starts with the program's name.
 pub fn parse(args: &[OsString]) -> Result<Request, Error> {
-    let cli = match Cli::try_parse_from(args) {
-        Ok(cli) => cli,
-        Err(e) if !e.use_stderr() => return Ok(Request::Help(e.render().to_string())),
+    let parsed = (Cli::command().try_get_matches_from(args))
+        .and_then(|matches| Ok((Cli::from_arg_matches(&matches)?, name_of(&matches))));
+    let (cli, name) = match parsed {
+        Ok(parsed) => parsed,
+        Err(e) if !e.use_stderr() => return Ok(Request::Text(e.render().to_string())),
         Err(e) => return Err(usage_error(e)),
+    };
+    let command = match cli.command {
+        AnyCommand::OfLifeOs(command) => *command,
+        AnyCommand::Completions { shell } => return Ok(Request::Text(completions(shell))),
     };
     // clap refuses a repeat on one side of the subcommand. With one on each
     // side, it takes the last and says nothing.
@@ -199,8 +241,41 @@ pub fn parse(args: &[OsString]) -> Result<Request, Error> {
     }
     Ok(Request::Run(Box::new(Invocation {
         target: cli.server.target()?,
-        command: cli.command,
+        name,
+        command,
     })))
+}
+
+fn completions(shell: Shell) -> String {
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut Cli::command(), "lifeos", &mut script);
+    String::from_utf8(script).expect("clap writes UTF-8")
+}
+
+fn name_of(mut matches: &ArgMatches) -> String {
+    let mut words = Vec::new();
+    while let Some((word, of_word)) = matches.subcommand() {
+        words.push(word);
+        matches = of_word;
+    }
+    words.join(" ")
+}
+
+impl Invocation {
+    /// Whether it may change something. What is not known to only read does,
+    /// so that an undo never takes back the change before it by mistake.
+    pub fn changes(&self) -> bool {
+        match &self.command {
+            Command::Status
+            | Command::Today
+            | Command::Projects
+            | Command::Undo
+            | Command::Search { .. } => false,
+            _ => !["list", "show", "values", "summary"]
+                .iter()
+                .any(|read| self.name.ends_with(&format!(" {read}"))),
+        }
+    }
 }
 
 /// Read apart from the rest, so that an error in the other arguments can be
@@ -237,6 +312,15 @@ fn usage_error(mut e: clap::Error) -> Error {
         ErrorKind::UnknownArgument if e.get(ContextKind::SuggestedArg).is_none() => {
             let dash = "put -- before a value that starts with -";
             tip(&mut e, &[NAMES_FLAGS, dash]);
+        }
+        ErrorKind::InvalidSubcommand => {
+            if let Some(ContextValue::String(word)) = e.get(ContextKind::InvalidSubcommand)
+                && let Some(place) = place_of(word)
+            {
+                // This one is sure, and what clap names is a guess.
+                e.insert(ContextKind::SuggestedSubcommand, ContextValue::None);
+                tip(&mut e, &[&place]);
+            }
         }
         _ => {}
     }
@@ -276,8 +360,36 @@ fn help_of(e: &clap::Error) -> String {
 
 const NAMES_FLAGS: &str = "a value may need a flag. --help after the command lists its flags";
 
-fn tip(e: &mut clap::Error, tips: &[&'static str]) {
-    let tips = tips.iter().map(|tip| (*tip).into()).collect();
+/// Where a word that is no command here is one, such as "use lifeos action
+/// add" for `lifeos add`. An Action is what most commands are about, so its
+/// own comes alone. A word that most groups have, such as `edit`, says too
+/// little to name one.
+fn place_of(word: &str) -> Option<String> {
+    let mut root = Cli::command();
+    root.build();
+    let mut found = Vec::new();
+    let mut groups = vec![(root.get_name().to_owned(), &root)];
+    while let Some((path, group)) = groups.pop() {
+        for command in group.get_subcommands() {
+            let path = format!("{path} {}", command.get_name());
+            if command.get_name() == word || command.get_all_aliases().any(|name| name == word) {
+                found.push(path.clone());
+            }
+            groups.push((path, command));
+        }
+    }
+    found.retain(|path| !path.contains(" help"));
+    found.sort_unstable();
+    if let Some(of_actions) = found.iter().find(|path| path.starts_with("lifeos action ")) {
+        found = vec![of_actions.clone()];
+    }
+    (1..=3)
+        .contains(&found.len())
+        .then(|| format!("use {}", found.join(" or ")))
+}
+
+fn tip(e: &mut clap::Error, tips: &[&str]) {
+    let tips = tips.iter().map(|tip| tip.to_string().into()).collect();
     e.insert(ContextKind::Suggested, ContextValue::StyledStrs(tips));
 }
 
@@ -287,7 +399,7 @@ fn names_a_flag(e: &clap::Error) -> bool {
 
 pub fn parse_id<T: From<Uuid>>(raw: &str) -> Result<T, String> {
     Uuid::parse_str(raw).map(T::from).map_err(|_| {
-        "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71. The list commands print them"
+        "use a full id, such as 0198b1c2-7d3e-7a10-9c44-5a1f0e6b2d71, or leave it out to get a new one"
             .to_owned()
     })
 }
@@ -310,7 +422,7 @@ mod tests {
     fn invocation(line: &str) -> Result<Invocation, Error> {
         match parse(&words(line))? {
             Request::Run(invocation) => Ok(*invocation),
-            Request::Help(help) => panic!("{line} printed {help}"),
+            Request::Text(help) => panic!("{line} printed {help}"),
         }
     }
 
@@ -319,6 +431,33 @@ mod tests {
             .chain(line.split_whitespace())
             .map(OsString::from)
             .collect()
+    }
+
+    #[test]
+    fn a_command_that_can_change_something_is_known_by_its_name() {
+        let id = "0198b1c2";
+        for (line, name, changes) in [
+            ("today", "today", false),
+            ("undo", "undo", false),
+            ("action list", "action list", false),
+            (
+                "tracker summary --from today --to today",
+                "tracker summary",
+                false,
+            ),
+            (&format!("action done {id}"), "action complete", true),
+            (&format!("goal status {id} dropped"), "goal status", true),
+            (
+                "duo-cycle priority remove 1",
+                "duo-cycle priority remove",
+                true,
+            ),
+        ] {
+            let Ok(Request::Run(run)) = parse(&words(&format!("{line} --dev"))) else {
+                panic!("{line} does not parse");
+            };
+            assert_eq!((run.name.as_str(), run.changes()), (name, changes));
+        }
     }
 
     #[test]
@@ -344,6 +483,7 @@ mod tests {
             assert_eq!(
                 invocation(line),
                 Ok(Invocation {
+                    name: "today".to_owned(),
                     target,
                     command: Command::Today
                 }),

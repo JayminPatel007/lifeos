@@ -11,8 +11,10 @@ use crate::date::{Day, parse_coming_day};
 use crate::dropped::DroppedView;
 use crate::error::Error;
 use crate::goal;
+use crate::id::{self, IdArg};
 use crate::server::Server;
 use crate::text::OneLine;
+use crate::undo::Left;
 use crate::view::{ActionView, Answer, Titled, View, titled};
 
 pub const NAMES: (&str, &str) = ("Project", "project");
@@ -22,8 +24,8 @@ pub enum ProjectCommand {
     /// List the Projects, by target
     List {
         /// Only those of this Goal
-        #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
-        goal: Option<GoalId>,
+        #[arg(long, value_name = "ID")]
+        goal: Option<IdArg<GoalId>>,
         /// Only those with this status
         #[arg(long)]
         status: Option<ProjectStatus>,
@@ -33,8 +35,7 @@ pub enum ProjectCommand {
     /// `lifeos action list --project <ID>` says more about its open Actions.
     Show {
         /// An id from `lifeos project list`
-        #[arg(value_parser = parse_id::<ProjectId>)]
-        id: ProjectId,
+        id: IdArg<ProjectId>,
     },
     /// Add a Project to a Goal. It is planned, and not active yet
     #[command(alias = "add")]
@@ -42,8 +43,7 @@ pub enum ProjectCommand {
     /// Change a Project's title or target
     Edit {
         /// The id of the Project
-        #[arg(value_parser = parse_id::<ProjectId>)]
-        id: ProjectId,
+        id: IdArg<ProjectId>,
         #[command(flatten)]
         edit: ProjectEdit,
     },
@@ -54,8 +54,7 @@ pub enum ProjectCommand {
     /// Actions too. `lifeos action reopen` brings one of those back.
     Status {
         /// The id of the Project
-        #[arg(value_parser = parse_id::<ProjectId>)]
-        id: ProjectId,
+        id: IdArg<ProjectId>,
         /// The new status
         status: ProjectStatus,
     },
@@ -67,8 +66,8 @@ pub struct NewProject {
     #[arg(value_parser = Title::parse)]
     title: Title,
     /// The Goal it moves forward, with an id from `lifeos goal list`
-    #[arg(long, value_name = "ID", value_parser = parse_id::<GoalId>)]
-    goal: GoalId,
+    #[arg(long, value_name = "ID")]
+    goal: IdArg<GoalId>,
     /// The day to finish it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Day,
@@ -129,6 +128,7 @@ impl ProjectCommand {
         let mut alignment = server.alignment();
         match self {
             ProjectCommand::List { goal, status } => {
+                let goal = id::whole(server, goal).await?;
                 let all = alignment::read(server).await?;
                 let mut projects = listed(&all)?;
                 if let Some(id) = goal {
@@ -141,6 +141,7 @@ impl ProjectCommand {
                 Ok(ProjectsView { projects }.into())
             }
             ProjectCommand::Show { id } => {
+                let id = id.whole(server).await?;
                 let all = listed(&alignment::read(server).await?)?;
                 let project = alignment::find(NAMES, id, all, |project| &project.project.id)?;
                 let actions = (server.project_actions(id).await?.into_iter())
@@ -149,10 +150,11 @@ impl ProjectCommand {
                 Ok(ShownView { project, actions }.into())
             }
             ProjectCommand::Create(new) => {
+                let goal = new.goal.whole(server).await?;
                 let id = new.id.unwrap_or_else(ProjectId::new);
                 let request = pb::CreateProjectRequest {
                     id: Uuid::from(id).to_string(),
-                    goal_id: Uuid::from(new.goal).to_string(),
+                    goal_id: Uuid::from(goal).to_string(),
                     title: new.title.as_str().to_owned(),
                     target: new.target.date(today).to_string(),
                 };
@@ -166,6 +168,7 @@ impl ProjectCommand {
                 })
             }
             ProjectCommand::Edit { id, edit } => {
+                let id = id.whole(server).await?;
                 let stored = alignment::read(server).await?.projects;
                 let stored = alignment::find(NAMES, id, stored, |project| &project.id)?;
                 let request = pb::EditProjectRequest {
@@ -183,27 +186,34 @@ impl ProjectCommand {
                 })
             }
             ProjectCommand::Status { id, status } => {
+                let id = id.whole(server).await?;
                 let project_id = Uuid::from(id).to_string();
-                let (project, dropped) = if status == ProjectStatus::Dropped {
+                let (project, dropped, left) = if status == ProjectStatus::Dropped {
                     let request = pb::DropProjectRequest {
                         project_id,
                         today: today.to_string(),
                     };
                     let reply = server.call(alignment.drop_project(request)).await?;
-                    (reply.project, reply.dropped.map(DroppedView::of_project))
+                    let left = Left::by_drop(reply.dropped.as_ref());
+                    (
+                        reply.project,
+                        reply.dropped.map(DroppedView::of_project),
+                        left,
+                    )
                 } else {
                     let request = pb::SetProjectStatusRequest {
                         project_id,
                         status: status.to_proto().into(),
                     };
                     let reply = server.call(alignment.set_project_status(request)).await?;
-                    (reply.project, None)
+                    (reply.project, None, Left::NoWay)
                 };
                 let with = dropped.as_ref().map(DroppedView::with).unwrap_or_default();
-                changed(project, dropped, |project, title| {
+                let answer = changed(project, dropped, |project, title| {
                     let status = word(project.status);
                     format!("The Project \"{title}\" is {status} now{with}.")
-                })
+                })?;
+                Ok(answer.leaving(left))
             }
         }
     }

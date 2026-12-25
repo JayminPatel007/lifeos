@@ -123,12 +123,14 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos status` | Says whether LifeOS answers, and its version |
 | `lifeos today` | Lists the Backlog, today's Actions, what waits for someone else, and what is done today, each with its id |
 | `lifeos projects` | Lists the Active Projects, each with its id |
+| `lifeos undo` | Takes back the last change that `lifeos` made, if it completed, moved, or dropped Actions, dropped a Goal or a Project, or removed a DuoCycle |
 | `lifeos action add "Buy milk"` | Adds an Action. `--do` sets the Do Date, `--time` the time, `--priority` the priority, and `--project` the Project |
-| `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names |
+| `lifeos action complete <id>` | Marks an Action done, today or on the day that `--on` names. `done` does the same. It takes several ids, and so do `move` and `drop`: all of them change, or none does |
 | `lifeos action reopen <id>` | Opens a done or dropped Action again |
-| `lifeos action move <id> --to tomorrow` | Moves an open Action to another day |
+| `lifeos action move <id> --to tomorrow` | Moves an open Action to another day. `--backlog` in place of the id moves all of the Backlog |
 | `lifeos action drop <id>` | Drops an open Action |
 | `lifeos action list` | Lists every open Action, and those done, dropped, or due from `--from` to `--to`. `--days-only` leaves out the open ones of other days, and `--project <id>` lists one Project's |
+| `lifeos action show <id>` | Shows one Action with its note and all that it links to |
 | `lifeos action rename <id> "Buy oat milk"` | Changes an Action's title |
 | `lifeos action priority <id> p1` | Changes its priority |
 | `lifeos action time <id> 3pm` | Sets its time of day, or clears it with `--no-time` |
@@ -191,13 +193,25 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos notable list` | Lists what you marked Notable. `--year` lists one year |
 | `lifeos notable mark goal <id>` | Marks an Action, Goal, Project, NeuroBit, or Person Notable. `edit <id>` changes its note, and `unmark <id>` removes the mark |
 
-Every command needs exactly one of these, so that nothing changes your own data by accident:
+For Tab to complete the commands and their flags in zsh, add this line to `~/.zshrc`, after the one with `compinit`. The install changes none of your shell's files:
+
+```sh
+eval "$(lifeos completions zsh)"
+```
+
+For bash, add `eval "$(lifeos completions bash)"` to `~/.bash_profile`, and for fish `lifeos completions fish | source` to `~/.config/fish/config.fish`. A new release brings its own commands without another step. `lifeos completions` needs none of the flags below.
+
+Every other command needs exactly one of these, so that nothing changes your own data by accident:
 
 - `--prod` for the installed app, with your own data
 - `--dev` for the development server
 - `--server <ip:port>` for any other server, such as one for a test. `--today <date>` then sets the day it takes as today.
 
 A date is `today`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. A day to plan for, such as in `--do`, `action move --to`, `action deadline`, `--target`, or `--start`, can also be a weekday: `monday` is the first one from today on, and `'next monday'` is the one in next week. A day in the past can also be `yesterday`. A day something was done, such as in `lifeos action complete --on`, takes only `today`, `yesterday`, or a full date. A time is `15:30`, `3pm`, or `'3:30 pm'`. The answer has the full date. [docs/dates.md](docs/dates.md) says how each is read.
+
+An `<id>` can be the start of one, of at least 4 characters, when only one thing of that kind has it: `lifeos action complete 0198b1c2`. When several do, the error lists them, and nothing changes. What was added within the same minute starts with the same 8 characters, so type a few more for it.
+
+`lifeos undo` takes back one change, the last that `lifeos` made on that server, also from Raycast or an AI agent. It covers `action complete`, `action move`, and `action drop`, of one Action or several, `goal status` and `project status` with `dropped`, and `duo-cycle remove`. Everything the change took along comes back too, such as stars. When the last change was any other one, or when an Action changed since, it says so and does nothing. **Undo** in the app is separate. [docs/releasing.md](docs/releasing.md#the-command-line-and-the-skill) says where the last change is kept.
 
 `lifeos action add --help` lists the priorities.
 
@@ -227,7 +241,7 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
 {
   "permissions": {
     "allow": [
-      "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
+      "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)", "Bash(lifeos action show *)",
       "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
       "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos duo-cycle list *)", "Bash(lifeos tracker list *)",

@@ -111,15 +111,27 @@ impl FocusService for Focus {
                 format!("the range is over {MAX_LISTED_DAYS} days"),
             ));
         }
-        let (actions, open_success, last_done) =
+        let (actions, success, last_done) =
             self.zone.list_actions(from..=to).await.map_err(status)?;
         Ok(Response::new(pb::ListActionsResponse {
             actions: actions.iter().map(to_proto).collect(),
-            open_success_ids: open_success
+            success_ids: success
                 .into_iter()
                 .map(|id| Uuid::from(id).to_string())
                 .collect(),
             last_done: last_done.iter().map(to_proto).collect(),
+        }))
+    }
+
+    async fn get_action(
+        &self,
+        request: Request<pb::GetActionRequest>,
+    ) -> Result<Response<pb::GetActionResponse>, Status> {
+        let id = parse_id(&request.into_inner().id)?;
+        let (action, is_success) = self.zone.get_action(id).await.map_err(status)?;
+        Ok(Response::new(pb::GetActionResponse {
+            action: Some(to_proto(&action)),
+            is_success,
         }))
     }
 
@@ -350,7 +362,10 @@ impl FocusService for Focus {
             .map(parse_before)
             .collect::<Result<Vec<_>, _>>()?;
         let today = parse_date("today", &req.today)?;
-        let taken_back = self.zone.take_back_change(&before, today).await;
+        let change = (req.made)
+            .map(|made| parse_change(made.change))
+            .transpose()?;
+        let taken_back = self.zone.take_back_change(&before, change, today).await;
         Ok(Response::new(pb::TakeBackChangeResponse {
             actions: taken_back.map_err(status)?.iter().map(to_proto).collect(),
         }))
@@ -409,8 +424,7 @@ fn status(e: FocusError) -> Status {
         FocusError::Action(_)
         | FocusError::Routine(_)
         | FocusError::RoutineDayTaken(_)
-        | FocusError::Group(_)
-        | FocusError::RoutineDayTakenInGroup(_) => Status::failed_precondition(e.to_string()),
+        | FocusError::Group { .. } => Status::failed_precondition(e.to_string()),
         FocusError::Storage(_) => {
             eprintln!("error: {e}");
             Status::internal("internal error")

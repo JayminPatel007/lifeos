@@ -13,8 +13,9 @@ Run `lifeos` in a shell. Put the command first and the flags after it, as below,
 | `lifeos projects --prod --json` | Lists the Active Projects |
 | `lifeos status --prod --json` | Says whether LifeOS answers, and its version |
 | `lifeos action add '<title>' --prod --json` | Adds an Action. `--do <date>` sets its day (default `today`), and `--project <id>` its Project |
-| `lifeos action complete <id> --prod --json` | Marks it done. `--on <date>` if it was done on an earlier day |
-| `lifeos action move <id> --to <date> --prod --json` | Moves an open Action to another Do Date |
+| `lifeos action complete <id> --prod --json` | Marks it done. `--on <date>` if it was done on an earlier day. Takes several ids |
+| `lifeos action move <id> --to <date> --prod --json` | Moves an open Action to another Do Date. Takes several ids, or `--backlog` for the whole Backlog |
+| `lifeos undo --prod --json` | Takes back the last change that `lifeos` made. See [Undo](#undo) |
 
 For anything else, read the file for it first. Each has its commands, their answers, and its own rules.
 
@@ -26,7 +27,7 @@ For anything else, read the file for it first. Each has its commands, their answ
 | A Tracker, or a value to record or look up, such as hours of sleep | [references/trackers.md](references/trackers.md) |
 | Something half remembered, an Action by a word of it, Topics, something to watch or read, a Note or Document, a Person, or what mattered | [references/knowledge.md](references/knowledge.md) |
 
-- A date is `today`, `yesterday`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. An id is a full UUID.
+- A date is `today`, `yesterday`, `tomorrow`, `+2d`, or `YYYY-MM-DD`. An id is a full UUID. The first 4 or more characters of one also work, when only one thing of its kind has them. Pass the full id from an answer all the same, because what was added within a minute starts alike.
 - A day to plan for (`--do`, `action move --to`, `--target`, `--start`) does not take `yesterday`, and also takes a weekday. `thursday` is the first one from today on, so on a Thursday it is today. `'next thursday'` is the one in next week, from Monday on. If the user may mean another day, ask.
 - A day something was done (`--on` of `action complete`, `tracker`, and `interaction`) takes only `today`, `yesterday`, or a full date. For "on Monday", work out the date.
 - After you use a word for a date, tell the user the full date from the answer.
@@ -44,7 +45,7 @@ Use these words with the user.
 - **Do Date**: the day the user plans to do it.
 - **Backlog**: open Actions whose Do Date has passed.
 - **Waiting**: an open Action whose next move is someone else's. It is not in the Backlog.
-- **Success Action**: one of up to three that would make the day a success. It is starred.
+- **Success Action**: one of up to three that would make the day a success. It is starred, and keeps its star when done. Moving or dropping it before its day has passed takes the star, and the answer says so in `star_lost_on`.
 - **Routine**: a behavior the user repeats for a Goal. It puts its Actions on the day by itself.
 - **Life Aspiration**: a direction for the user's life. Its Goals serve it.
 - **Goal**: what to reach in 3 to 12 months. It has Projects and Routines.
@@ -58,7 +59,7 @@ Use these words with the user.
 
 ## Answers
 
-`today` has `open`, `waiting`, and `completed_today`, each in the order LifeOS shows. An Action in `open` has `timing`, which is `backlog` or `today`, and `starred`, which marks a Success Action, in the Backlog one of an earlier day. An error leaves stdout empty and prints `{"error": {"code", "message"}}` on stderr.
+`today` has `open`, `waiting`, and `completed_today`, each in the order LifeOS shows. An Action in `open` has `timing`, which is `backlog` or `today`. In each list, `starred` marks a Success Action of its `do_date`, in the Backlog one of an earlier day. An error leaves stdout empty and prints `{"error": {"code", "message"}}` on stderr.
 
 | Exit | Code | Do |
 | --- | --- | --- |
@@ -67,16 +68,29 @@ Use these words with the user.
 | 2 | `usage` | Nothing was sent. Correct the command. `lifeos <command> --help` lists its options |
 | 3 | `unreachable` | LifeOS does not answer. See below |
 | 4 | `not_found`, `conflict`, `invalid`, `refused` | LifeOS said no, and nothing changed. Tell the user why |
+| 4 | `ambiguous` | The start of an id fits several things, which `matches` in the error has with their titles. Nothing changed. Ask which one |
 | 4 | `stale` | It changed after you read it, and nothing was saved. Read it again and show the user what changed |
 
 **When an error has an `action_id`, or an `id`, what you added may be there.** Run the same command once more with `--id <id>`, which adds it only once. If that fails too, tell the user that it may or may not be there.
 
 **When `--prod` still exits 3, or there is no `lifeos` command, tell the user and stop.** The LifeOS icon in the menu bar says what is wrong. Do not start or restart LifeOS.
 
+## Undo
+
+`lifeos undo` takes back one change: the last one that any `lifeos` made on this data, also one from Raycast or another agent. It cannot take back a change made in the app.
+
+- It covers `action complete` (and `done`), `action move`, `action drop`, `goal status <id> dropped`, `project status <id> dropped`, and `duo-cycle remove`. All that went along comes back, with stars and statuses.
+- It covers nothing else. After any other change it exits 4 with `refused` and does nothing, also when an older change could be taken back. Take that other change back by hand, with the old value from an earlier answer, such as `action rename` with the old title.
+- It also exits 4 when an Action or what was dropped changed since. Nothing goes back then. Tell the user what changed.
+- Run it only when the user wants the last change back, and right after that change. When something else may have changed since, use the command for that one thing instead, such as `action move <id> --to <moved_from>` or `action reopen <id>`.
+- The answer has `undone`, with the `command` that was taken back and the `actions`, `goal`, `projects`, or `duo_cycle` as they are now. Tell the user from it what came back. `star_stays_lost` on an Action means that it had a star and has none now, such as when its day has three others. An Action still `dropped` stayed so because its Routine has another one that day.
+- There is no redo, and a second `undo` is refused.
+- When a change prints a `warning` with the code `no_undo` on stderr and exits 0, the change was made, and undo cannot take it back. Do not run `undo` then, because it could take back an older change.
+
 ## Rules
 
 - Take an id from an answer of `lifeos`. Never guess one. If more than one thing fits what the user said, show them and ask which.
-- Ask before you drop an Action, a Goal, or a Project, before you replace a text that the user wrote, and before you change several things at once. To add to a text, use `--append`.
+- Ask before you drop an Action, a Goal, or a Project, before you replace a text that the user wrote, and before you change several things at once. Then change them with one command, such as `action move <id> <id> --to <date>`, so that all of them change or none does. To add to a text, use `--append`.
 - To rewrite a text, read it first, and save it with `--if-version` and the `version` you read.
 - Ask before you complete or reopen a review.
 - Reflections, reviews, notes, and People are private. Read one only when the request needs it, and do not copy it into other tools or files. `lifeos search` shows lines of all of them, so add `--kind` with the kind you need, such as `--kind action`.
