@@ -220,7 +220,13 @@ extension FakeServer: ActionRepository {
         if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
         try change(id) { Action(id: id, title: title, doDate: $0.doDate, priority: $0.priority, time: $0.time, details: $0.details) }
     }
-    func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal) { throw refusal }
+    func prioritize(_ id: RecordID<Action>, _ priority: Priority) async throws(ServerRefusal) {
+        try change(id) {
+            Action(
+                id: $0.id, title: $0.title, doDate: $0.doDate, priority: priority, completedOn: $0.completedOn, droppedOn: $0.droppedOn,
+                link: $0.link, neuroBit: $0.neuroBit, topics: $0.topics, time: $0.time, passedDays: $0.passedDays, details: $0.details)
+        }
+    }
     func setTime(_ time: TimeOfDay?, of action: RecordID<Action>) async throws(ServerRefusal) {
         try change(action) { Action(id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, time: time, details: $0.details) }
     }

@@ -55,7 +55,7 @@ public final class AppStore {
         var text: TypedText?
     }
     /// What a key or a search asked for. It waits for the view that does it, which may not be on screen yet.
-    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected, nextFocus, pastDuoCycle(RecordID<DuoCycle>) }
+    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected, newInteraction(RecordID<Person>), nextFocus, pastDuoCycle(RecordID<DuoCycle>) }
     /// What ⌘Z takes back at once.
     private enum Step {
         struct Part {
@@ -206,7 +206,11 @@ public final class AppStore {
     /// What is typed in the open palette. `nil` is closed, so no second flag can disagree with it.
     var palette: Palette?
     struct Palette {
-        var text = "" { didSet { if text != oldValue { highlighted = nil } } }
+        /// What a command asked for. `nil` while there is a command to choose.
+        var question: Question?
+        var text = "" { didSet { if text != oldValue { (highlighted, isSubmitted) = (nil, false) } } }
+        /// Return came, and nothing was there to run.
+        var isSubmitted = false
         /// The row that the arrow keys went to. Typing goes back to the best match.
         var highlighted: PaletteCommand.ID?
         var isTyped: Bool { !text.allSatisfy(\.isWhitespace) }
@@ -529,6 +533,12 @@ public final class AppStore {
     func canPlan(_ action: Action) -> Bool { canPlanSelected && !action.isExpected && !action.isDropped }
     /// A past day is a record, so there several can only be completed.
     var canPlanSelected: Bool { day >= today }
+    /// Opens the Person, with the cursor where the interaction is written.
+    func logInteraction(with person: RecordID<Person>) {
+        go(.people)
+        selectedPerson = person
+        keyRequest = .newInteraction(person)
+    }
     func askToMoveSelected() { keyRequest = .moveSelected }
     func completeSelected() async { await changeTogether(severalSelected.map(\.id), .complete(on: min(day, today))) }
     func dropSelected() async { await changeTogether(severalSelected.map(\.id), .drop(on: today)) }

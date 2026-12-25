@@ -487,6 +487,8 @@ A menu opens under its button, and above it when it would leave the window. With
 | Under the pointer | `raised` fill |
 | Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
 | Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |
+| Question | The prompt of the empty field says what is asked, such as "Which Goal?". The answers are rows, with no headings. At the right is what each belongs to or changes, and how much is planned on a day |
+| Nothing fits, or no date | One line in `error` in place of the rows. Half a date is not a mistake until Enter |
 
 ### Extensions
 
@@ -986,6 +988,8 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 - Every typed word has to start a word of the title, or one of the other words that the command is found by. Case and accents do not matter. Whole words of the title come first, then the start of its words, then the other words. When nothing matches, first letters do, so "na" finds New Action.
 - The last row searches for what is typed.
 - With Actions selected in Day, their commands come first before anything is typed, and after every other match once something is. So Enter on "today" opens today, and moves nothing.
+- A command that ends in "…" asks for one more thing: a Goal, a Life Aspiration, a Person, a priority, or a date. **Extensions…** opens a form instead. Escape goes back to the commands, and out the second time. A question with nothing to choose from has no command.
+- A date shows as it was read before Enter. **Go to a date…** reads it as **Go to** does, with the last such day first and the next one after it. Moving takes the coming one.
 - What applies to an Action is as in its menu (section 9.1). On a past day, it can only be completed, reopened, or restored. Several can be completed, moved, and dropped.
 - It closes an open menu, which saves its text, and a form with nothing typed. A form with something typed asks first. **End of day** and the weekly review stay open under it.
 - When it closes, the keyboard is back where it was, with the same text selected. Only then does the command run.

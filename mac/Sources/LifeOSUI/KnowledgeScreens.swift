@@ -1021,6 +1021,7 @@ struct InteractionDraft: Equatable {
 
 private struct NewInteraction: View {
     @Environment(\.theme) private var theme
+    @FocusState private var isWriting: Bool
     let store: AppStore
     let person: Person
     var body: some View {
@@ -1055,7 +1056,8 @@ private struct NewInteraction: View {
                     }
                 }
                 PlainField(name: "What you talked about", text: $draft.note, prompt: "What you talked about", axis: .vertical)
-                    .onSubmit(add)
+                    .focused($isWriting).onSubmit(add)
+                    .answers(.newInteraction(person.id), of: store) { isWriting = true }
             }
             .type(13.5).padding(.horizontal, 12).padding(.vertical, 9).frame(minHeight: 36)
             .background(theme.raised, in: .rect(cornerRadius: 8)).disabled(store.isUnreachable)
