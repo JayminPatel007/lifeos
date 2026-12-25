@@ -195,6 +195,8 @@ if store.canRemind {
 let goMenu = NSMenu(title: "Go")
 for id in [PaletteCommand.ID.focus, .alignment, .cycles, .knowledge, .search, .newAction] { addItem(for: id, to: goMenu) }
 let viewMenu = NSMenu(title: "View")
+addItem(for: .palette, to: viewMenu)
+viewMenu.addItem(.separator())
 for id in [PaletteCommand.ID.zoomIn, .zoomOut, .actualSize] { addItem(for: id, to: viewMenu) }
 // ⌘+ without Shift, where + is over =.
 let unshifted = addItem(for: .zoomIn, to: viewMenu)

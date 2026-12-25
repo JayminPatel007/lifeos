@@ -191,6 +191,16 @@ public final class AppStore {
     }
     var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveOpenText() } } }
     private(set) var isReviewOpen = false
+    /// What is typed in the open palette. `nil` is closed, so no second flag can disagree with it.
+    var palette: Palette?
+    struct Palette {
+        var text = "" { didSet { if text != oldValue { highlighted = nil } } }
+        /// The row that the arrow keys went to. Typing goes back to the best match.
+        var highlighted: PaletteCommand.ID?
+        var isTyped: Bool { !text.allSatisfy(\.isWhitespace) }
+    }
+    /// What gets the keyboard back when the palette closes.
+    @ObservationIgnored private(set) var paletteKeyboard: KeyboardPlace?
     private(set) var keyRequest: KeyRequest?
 
     var draftTitle = "" {
@@ -490,7 +500,7 @@ public final class AppStore {
     func dropSelected() async { await changeTogether(severalSelected.map(\.id), .drop(on: today)) }
     func didAnswer(_ request: KeyRequest) { if keyRequest == request { keyRequest = nil } }
     /// Something is open over the screen.
-    var isScreenCovered: Bool { dialog != nil || !panels.isEmpty || isEndOfDayOpen }
+    var isScreenCovered: Bool { dialog != nil || !panels.isEmpty || isEndOfDayOpen || palette != nil }
     /// After the Action menu or a dialog, the keyboard goes back to the selected Action.
     private func returnToList() { if case .day = place, selection != nil { keyRequest = .actionList } }
 
@@ -503,12 +513,29 @@ public final class AppStore {
         saveOpenText()
     }
     private func closeEverything() {
+        closePalette()
         if isReviewOpen { closeReview() }
         (panels, dialog, isEndOfDayOpen, search, newTopic) = ([], nil, false, "", nil)
     }
+    /// Opens the palette over the screen, **End of day**, or the weekly review. Menus and a form with nothing typed close.
+    func togglePalette(in window: ZoomWindow?) {
+        guard palette == nil else { return closePalette() }
+        // The form takes its fields along.
+        paletteKeyboard = window.map { KeyboardPlace(in: $0, isGoing: dialog != nil) }
+        (panels, dialog, newTopic) = ([], nil, nil)
+        palette = Palette()
+        // What closed wants the keyboard back in the list, which now has to wait.
+        keyRequest = nil
+    }
+    func closePalette() {
+        guard palette != nil else { return }
+        palette = nil
+        if paletteKeyboard?.giveBack() != true { returnToList() }
+        paletteKeyboard = nil
+    }
     /// Escape: closes the topmost thing. `false` when nothing was open.
     func closeTopmost() -> Bool {
-        if newTopic != nil, !isAskingToDiscard { newTopic = nil } else if !panels.isEmpty { closePanel() } else if dialog != nil { leaveForm() } else if isEndOfDayOpen {
+        if palette != nil { closePalette() } else if newTopic != nil, !isAskingToDiscard { newTopic = nil } else if !panels.isEmpty { closePanel() } else if dialog != nil { leaveForm() } else if isEndOfDayOpen {
             isEndOfDayOpen = false
         } else if isReviewOpen { closeReview() } else if !search.isEmpty { search = "" } else if selection != nil { selection = nil } else { return false }
         return true
@@ -1020,7 +1047,7 @@ public final class AppStore {
         case .day, .overview, .aspiration, .duoCycle, .year: break
         default: return false
         }
-        guard dialog == nil, !isUnreachable else { return false }
+        guard dialog == nil, palette == nil, !isUnreachable else { return false }
         return steps.last.map(isInSight) == true || !saving.isEmpty || turns > 0
     }
     private func isInSight(_ step: Step) -> Bool {

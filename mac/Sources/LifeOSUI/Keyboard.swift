@@ -19,6 +19,7 @@ extension AppStore {
             return true
         }
         guard isPlain else { return false }
+        if palette != nil { return handleInPalette(event.keyCode, isComposing: (responder as? NSTextView)?.hasMarkedText() == true) }
         switch event.keyCode {
         case 53:
             if closeTopmost() { return true }
@@ -37,6 +38,21 @@ extension AppStore {
             return changeOne(event.keyCode, isTyping: isTyping, isOnList: isOnList)
         default: return false
         }
+    }
+
+    /// The field has every other key. An input method has all of them while it composes, such as Return to take a word.
+    private func handleInPalette(_ key: UInt16, isComposing: Bool) -> Bool {
+        guard !isComposing else { return false }
+        switch key {
+        case 125: moveHighlight(1)
+        case 126: moveHighlight(-1)
+        case 36, 76: if let highlighted { run(highlighted) }
+        case 53: closePalette()
+        // The field is all there is to type in.
+        case 48: break
+        default: return false
+        }
+        return true
     }
 
     /// A click on a row. With ⌘ it adds the row, or takes it out, and with ⇧ it adds the rows up to it.
@@ -119,6 +135,37 @@ extension AppStore {
         case .people: selectedPerson = next(knowledge?.quietestFirst.map(\.id) ?? [], after: selectedPerson)
         default: return false
         }
+        return true
+    }
+}
+
+/// Who had the keyboard when the palette opened, and what was selected there.
+@MainActor struct KeyboardPlace {
+    private(set) weak var window: ZoomWindow?
+    private weak var view: NSView?
+    private var selection: NSRange?
+
+    /// Takes the keyboard away at once, so that no fast letter lands in the old field.
+    /// `isGoing` when what has the keyboard closes with the palette's opening.
+    init(in window: ZoomWindow, isGoing: Bool) {
+        self.window = window
+        if !isGoing {
+            let text = window.firstResponder as? NSTextView
+            // A text field types through an editor that every field of the window shares.
+            view = text?.isFieldEditor == true ? text?.delegate as? NSView : window.firstResponder as? NSView
+            selection = text?.selectedRange()
+        }
+        window.makeFirstResponder(nil)
+    }
+
+    /// Focusing a field selects all of its text, and the next key would erase it, so the selection comes back too.
+    /// `false` when it has left the window.
+    func giveBack() -> Bool {
+        guard let window else { return false }
+        // The palette leaves the window, and what it covered takes the keyboard again.
+        window.contentView?.layoutSubtreeIfNeeded()
+        guard let view, view.window === window, window.makeFirstResponder(view) else { return false }
+        if let selection, let text = window.firstResponder as? NSTextView { text.setSelectedRange(selection) }
         return true
     }
 }
