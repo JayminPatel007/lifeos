@@ -69,6 +69,7 @@ async fn list_notables_p95_over_500_notables_is_within_budget() {
                 title: format!("Seeded Goal {n}"),
                 target: "2027-12-31".into(),
                 created_on: "2027-01-04".into(),
+                starts_on: None,
             })
             .await
             .expect("seed CreateGoal");

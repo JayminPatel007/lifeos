@@ -8,6 +8,7 @@ use uuid::Uuid;
 use crate::action;
 use crate::alignment;
 use crate::args::{parse_id, word};
+use crate::date::{Day, parse_coming_day};
 use crate::error::Error;
 use crate::goal;
 use crate::priority;
@@ -33,7 +34,7 @@ pub enum RoutineCommand {
     /// Add an active Routine to a Goal
     #[command(alias = "add")]
     Create(NewRoutine),
-    /// Change a Routine's title or days
+    /// Change a Routine's title, days, or start
     Edit {
         /// The id of the Routine
         #[arg(value_parser = parse_id::<RoutineId>)]
@@ -81,6 +82,9 @@ pub struct NewRoutine {
     /// Bring no Action by itself, as without --days and --month-day
     #[arg(long, conflicts_with_all = ["days", "month_day"])]
     no_days: bool,
+    /// The first day it can come by itself: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
+    starts: Option<Day>,
     /// A UUID for the new Routine. A repeat with the same id and fields adds nothing
     #[arg(long, value_name = "UUID", value_parser = parse_id::<RoutineId>)]
     id: Option<RoutineId>,
@@ -101,6 +105,12 @@ pub struct RoutineEdit {
     /// Bring no Action by itself. `lifeos routine add-today` still can
     #[arg(long, conflicts_with_all = ["days", "month_day"])]
     no_days: bool,
+    /// The first day it can come by itself
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
+    starts: Option<Day>,
+    /// Come from now on
+    #[arg(long, conflicts_with = "starts")]
+    no_start: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
@@ -162,6 +172,8 @@ impl RoutineCommand {
                     title: new.title.as_str().to_owned(),
                     weekdays: days.weekdays().iso_numbers().collect(),
                     month_day: days.month_day().map(MonthDay::number),
+                    created_on: today.to_string(),
+                    starts_on: new.starts.map(|start| start.date(today).to_string()),
                 };
                 let reply = server.call(alignment.create_routine(request)).await;
                 let routine = reply.map_err(|e| e.of_create("Routine", id))?.routine;
@@ -185,6 +197,9 @@ impl RoutineCommand {
                     title: (edit.title).map_or(stored.title, |title| title.as_str().to_owned()),
                     weekdays: days,
                     month_day,
+                    starts_on: (edit.starts.map(|start| start.date(today).to_string()))
+                        .or(stored.starts_on)
+                        .filter(|_| !edit.no_start),
                 };
                 let reply = server.call(alignment.edit_routine(request)).await?;
                 changed(reply.routine, |routine, title| {
@@ -269,6 +284,9 @@ pub struct RoutineView {
     days: Vec<&'static str>,
     /// The day of every month it comes instead, or the last one of a shorter month.
     month_day: Option<u32>,
+    /// The first day it can come by itself.
+    starts_on: Option<String>,
+    created_on: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -322,6 +340,8 @@ impl RoutineView {
                 .map(|(_, name)| name)
                 .collect(),
             month_day: days.month_day().map(MonthDay::number),
+            starts_on: routine.starts_on.clone(),
+            created_on: routine.created_on.clone(),
             id: routine.id.clone(),
             title: routine.title.clone(),
         })
@@ -329,18 +349,25 @@ impl RoutineView {
 
     pub fn line(&self) -> String {
         format!(
-            "{}  {:<6}  {:<27}  {}",
+            "{}  {:<6}  {:<27}  {}{}",
             self.id,
             word(self.status),
             match self.month_day {
                 Some(day) => format!("every month on day {day}"),
                 None => self.days.join(","),
             },
-            OneLine(&self.title)
+            OneLine(&self.title),
+            self.from()
         )
     }
 
+    /// Empty without a start.
+    fn from(&self) -> String {
+        (self.starts_on.as_ref()).map_or_else(String::new, |start| format!(", from {start}"))
+    }
+
     fn when(&self) -> String {
+        let from = self.from();
         if let Some(day) = self.month_day.and_then(|day| MonthDay::new(day).ok()) {
             let number = day.number();
             let or_last = if day.can_be_missing() {
@@ -348,11 +375,11 @@ impl RoutineView {
             } else {
                 ""
             };
-            format!("every month on day {number}{or_last}")
+            format!("every month on day {number}{or_last}{from}")
         } else if self.days.is_empty() {
-            "on no days by itself".to_owned()
+            format!("on no days by itself{from}")
         } else {
-            format!("on {}", self.days.join(","))
+            format!("on {}{from}", self.days.join(","))
         }
     }
 }
@@ -375,11 +402,12 @@ impl View for ShownView {
     fn text(&self) -> String {
         let ListedRoutine { routine, goal } = &self.routine;
         format!(
-            "{}\nId: {}\nStatus: {}\nComes {}\nGoal: {}  {}",
+            "{}\nId: {}\nStatus: {}\nComes {}\nCreated: {}\nGoal: {}  {}",
             OneLine(&routine.title),
             routine.id,
             word(routine.status),
             routine.when(),
+            routine.created_on,
             goal.id,
             OneLine(&goal.title)
         )

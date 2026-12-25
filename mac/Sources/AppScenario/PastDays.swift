@@ -254,5 +254,45 @@ extension Scenario {
         try app.see("This week")
         try check(!app.names().contains { $0.contains("0 done") || $0.contains("0 of") }, "no counts of nothing")
         try shoot(app, "past-days-three-weeks-week")
+
+        print("the DuoCycles that are over")
+        let goals = try await life().alignment.goals
+        func past(_ start: String, _ priorities: [DuoCycle.Priority]) async throws {
+            try await repository.create(DuoCycle(start: Day(iso: start)!, priorities: priorities))
+        }
+        try await past("2026-07-06", [.init(title: "A month without a deadline", isAchieved: true)])
+        try await past(
+            "2026-09-07",
+            [
+                .init(title: "Run 5 km without stopping", goal: goals.first { $0.title.hasPrefix("Run a 10K") }?.id, isAchieved: true),
+                .init(title: "Call Mum every Sunday"), .init(title: "Three months of savings, with nothing taken out of it"),
+            ])
+        try app.press("Year")
+        try app.press("Show 2026")
+        try app.see("DuoCycles, 2 in 2026")
+        try app.press("DuoCycle from 7 Sep, 1 of 3 achieved")
+        try app.see("7 Sep – 1 Nov")
+        try app.see("Call Mum every Sunday")
+        try shoot(app, "past-cycle")
+        // It can turn out better than the last day showed.
+        try app.press("Mark Call Mum every Sunday achieved")
+        try app.see("2 of 3 achieved")
+        try await stored("the priority as achieved") { try await life().pastDuoCycles.last?.achieved == 2 }
+        try app.press("Earlier DuoCycle")
+        try app.see("A month without a deadline")
+        try app.see("6 Jul – 30 Aug")
+        app.key(53)
+        try app.gone("A month without a deadline")
+        try app.press("Open annual review")
+        try app.press("7 Sep – 1 Nov, 2 of 3 achieved")
+        try app.see("Call Mum every Sunday")
+        try shoot(app, "past-cycle-annual")
+        app.key(53)
+        try app.press("DuoCycle")
+        try app.press("Last DuoCycle")
+        try app.see("7 Sep – 1 Nov")
+        try shoot(app, "past-cycle-back")
+        try app.press("Open Run a 10K under 60 minutes")
+        try app.see("Goal, Active, target 30 Jun")
     }
 }

@@ -46,6 +46,8 @@ pub async fn create_monday_routine(life: &LifeOs, goal_id: &str, title: &str) ->
             title: title.into(),
             weekdays: vec![MONDAY],
             month_day: None,
+            created_on: "2027-01-04".into(),
+            starts_on: None,
         })
         .await
         .expect("CreateRoutine succeeds");

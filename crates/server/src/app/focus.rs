@@ -114,50 +114,6 @@ impl<A: ActionRepository, R: RoutineRepository, E: DailyEntryRepository> FocusZo
         }
     }
 
-    /// Puts each Routine that is due by today on the list, once, and returns
-    /// the Actions it stored. An Action the Routine already has today counts.
-    pub async fn plan_routines(&self, today: NaiveDate) -> Result<Vec<Action>, FocusError> {
-        let mut planned = Vec::new();
-        for (mut routine, goal) in self
-            .routines
-            .list_with_goal_status()
-            .await
-            .map_err(storage)?
-        {
-            let before = routine.planned_through();
-            let Some(action) = routine.plan(ActionId::new(), goal, today) else {
-                if routine.planned_through() != before {
-                    self.routines
-                        .save_planned_through(&routine)
-                        .await
-                        .map_err(storage)?;
-                }
-                continue;
-            };
-            match self.actions.insert(&action).await.map_err(storage)? {
-                ActionInsert::Stored => planned.push(action),
-                ActionInsert::RoutineDayTaken => {}
-                ActionInsert::LinkMissing => {
-                    return Err(FocusError::RoutineNotFound(routine.id()));
-                }
-                ActionInsert::NeuroBitMissing(bit) => {
-                    return Err(FocusError::NeuroBitNotFound(bit));
-                }
-                ActionInsert::PersonMissing(person) => {
-                    return Err(FocusError::PersonNotFound(person));
-                }
-                ActionInsert::IdTaken => return Err(FocusError::AlreadyExists(action.id())),
-            }
-            // After the insert: a failure in between is retried, and the
-            // stored Action then counts.
-            self.routines
-                .save_planned_through(&routine)
-                .await
-                .map_err(storage)?;
-        }
-        Ok(planned)
-    }
-
     /// Moves the Action's Do Date. A day before `today` keeps the Action, and
     /// its star. A reschedule that races a completion fails as `AlreadyDone`.
     pub async fn reschedule_action(
@@ -657,12 +613,6 @@ mod tests {
         }
 
         async fn save_planned_through(&self, _: &Routine) -> Result<(), Infallible> {
-            unreachable!()
-        }
-
-        async fn list_with_goal_status(
-            &self,
-        ) -> Result<Vec<(Routine, domain::GoalStatus)>, Infallible> {
             unreachable!()
         }
 

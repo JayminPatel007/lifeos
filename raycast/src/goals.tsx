@@ -1,6 +1,7 @@
 import { Action, ActionPanel, Icon, Keyboard, List } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { useState } from "react";
+import { startAccessory } from "./routine-item.tsx";
 import { GoalScreen, GoalStatusActions, statusAccessory, targetAccessory } from "./goal.tsx";
 import { GoalForm } from "./goal-forms.tsx";
 import type { Goal } from "./lifeos.ts";
@@ -67,7 +68,11 @@ export default function Goals() {
                 icon={Icon.BullsEye}
                 title={goal.title}
                 keywords={goal.aspiration.title.split(/\s+/)}
-                accessories={[targetAccessory(goal.target), statusAccessory(goal.status)]}
+                accessories={[
+                  ...(goal.status === "not-started" ? startAccessory(goal.starts_on) : []),
+                  targetAccessory(goal.target),
+                  statusAccessory(goal.status),
+                ]}
                 actions={
                   <ActionPanel>
                     <Action.Push

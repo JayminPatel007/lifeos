@@ -139,6 +139,35 @@ private func alignment() -> Alignment { Alignment(aspirations: [health], goals: 
     #expect(!store.canUndo)
 }
 
+@MainActor @Test func aRemovedDuoCycleComesBackWithItsPriorities() async throws {
+    let cycle = DuoCycle(
+        start: Day(iso: "2027-03-01")!, priorities: [.init(title: "Swim", goal: swim.id), .init(title: "Host Mum")], version: 4)
+    for place in [AppStore.Place.duoCycle, .year(2027)] {
+        let server = FakeServer(today: thursday, alignment: alignment(), cycle: cycle), store = await open(server)
+        store.go(place)
+        await store.load()
+        #expect(await store.remove(cycle) == nil)
+        #expect(await server.cycle == nil)
+        #expect(store.notice?.text == "Removed the DuoCycle from 1 Mar" && store.notice?.canUndo == true)
+        await store.undo()
+        let back = await server.cycle
+        #expect((back?.id, back?.start) == (cycle.id, cycle.start) && back?.priorities == cycle.priorities)
+        #expect(!store.canUndo)
+    }
+}
+
+@MainActor @Test func aRemovedDuoCycleSaysWhyItCannotComeBack() async throws {
+    let start = Day(iso: "2027-03-01")!, cycle = DuoCycle(start: start, priorities: [.init(title: "Swim")])
+    let server = FakeServer(today: thursday, alignment: alignment(), cycle: cycle), store = await open(server)
+    store.go(.duoCycle)
+    await store.load()
+    #expect(await store.remove(cycle) == nil)
+    // From another client.
+    try await server.create(DuoCycle(start: start, priorities: [.init(title: "Rest")]))
+    await store.undo()
+    #expect(store.notice?.text == "The fake server cannot do this" && store.notice?.canUndo == false)
+}
+
 @MainActor @Test func aDropCanBeTakenBackInDayAndNoLongerAnywhereElse() async throws {
     for (place, comesBack) in [(AppStore.Place.day(thursday), true), (.overview, false)] {
         let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)

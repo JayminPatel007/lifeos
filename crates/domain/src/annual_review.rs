@@ -1,11 +1,11 @@
 use std::ops::RangeInclusive;
 
-use chrono::{Datelike, Weekday};
+use chrono::{Datelike, NaiveDate};
 
 use crate::tracker::rollup_trackers;
 use crate::{
     Action, ActionState, Decimal, DuoCycle, Goal, GoalStatus, NotableKind, TrackedValue,
-    TrackerEntry, TrackerLineup, TrackerSummary, WeeklyReview, Year,
+    TrackerEntry, TrackerLineup, TrackerSummary, WeekStart, WeeklyReview, Year,
 };
 
 /// The text of one reflection field: free text over any number of lines,
@@ -155,8 +155,12 @@ pub struct YearRollup {
     pub duo_cycles: Vec<(DuoCycle, u8)>,
     /// The complete weekly reviews of the weeks whose Monday is in the year.
     pub weekly_reviews_completed: u32,
-    /// The weeks whose Monday is in the year: 52 or 53.
+    /// The weeks whose Monday is in the year, from the first week with
+    /// anything in it: 52 or 53, fewer in the year LifeOS was first used, and
+    /// none in a year before that.
     pub weeks: u32,
+    /// The week that `weeks` starts from, when it is not the year's first.
+    pub weeks_since: Option<WeekStart>,
     /// In `NotableKind::ALL` order.
     pub notables_by_kind: [(NotableKind, u32); 5],
     /// Every active Tracker, and each archived one with a value in the
@@ -185,6 +189,8 @@ pub struct YearData<'a> {
     pub duo_cycles: &'a [DuoCycle],
     /// Must hold the stored review of every week whose Monday is in the year.
     pub weekly_reviews: &'a [WeeklyReview],
+    /// The first day that has anything of the user's, in any year.
+    pub first_day: Option<NaiveDate>,
     /// The Notables marked in the year, counted by kind.
     pub notables_by_kind: [(NotableKind, u32); 5],
     /// Every Tracker, archived ones included.
@@ -226,12 +232,14 @@ impl YearRollup {
             .filter(|r| r.completed() && in_year(r.week().monday()))
             .count();
         let days = year.days();
-        let weeks = days
+        let first_week = data.first_day.map(WeekStart::of);
+        let of_year = days
             .start()
             .iter_days()
             .take_while(|d| d <= days.end())
-            .filter(|d| d.weekday() == Weekday::Mon)
-            .count();
+            .filter_map(|d| WeekStart::parse(d).ok());
+        let (before, counted): (Vec<_>, Vec<_>) =
+            of_year.partition(|week| first_week.is_some_and(|first| *week < first));
         let trackers = rollup_trackers(data.trackers, data.tracker_entries, days)
             .into_iter()
             .map(|(tracker, entries)| {
@@ -251,7 +259,8 @@ impl YearRollup {
             goals_completed,
             duo_cycles,
             weekly_reviews_completed: u32::try_from(weekly_reviews_completed).unwrap_or(u32::MAX),
-            weeks: weeks as u32,
+            weeks: counted.len() as u32,
+            weeks_since: counted.first().copied().filter(|_| !before.is_empty()),
             notables_by_kind: data.notables_by_kind,
             trackers,
         }

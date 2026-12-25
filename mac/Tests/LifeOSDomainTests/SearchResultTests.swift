@@ -20,7 +20,7 @@ private let thursday = Day(iso: "2027-01-28")!
     let goal = Goal(
         id: RecordID(), aspiration: aspiration.id, title: "Half marathon", target: thursday.adding(90), status: .active, createdOn: thursday)
     let routine = Routine(
-        id: RecordID(), goal: goal.id, title: "Morning run", status: .active, days: .weekly(Weekdays(iso: [1, 2, 3, 4, 5, 6, 7])))
+        id: RecordID(), goal: goal.id, title: "Morning run", status: .active, days: .weekly(Weekdays(iso: [1, 2, 3, 4, 5, 6, 7])), createdOn: thursday)
     func action(_ day: Int, of routine: Routine? = nil, waiting: Day? = nil) throws -> Action {
         var details = Action.Details()
         details.waitingSince = waiting

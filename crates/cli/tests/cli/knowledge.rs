@@ -517,7 +517,7 @@ async fn the_topics_of_an_action_and_a_goal_change_alone() {
     let page = life.json(&["topic", "show", second]);
     assert_eq!(
         page["goals"],
-        json!([{ "id": goal, "title": "Run a 10K", "status": "active", "target": "2027-06-30", "created_on": "2027-01-04" }])
+        json!([{ "id": goal, "title": "Run a 10K", "status": "active", "target": "2027-06-30", "starts_on": null, "created_on": "2027-01-04" }])
     );
 }
 

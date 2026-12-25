@@ -31,6 +31,7 @@ fn goal_in(status: GoalStatus) -> Goal {
         TopicSet::empty(),
         NaiveDate::from_ymd_opt(2027, 1, 4).unwrap(),
         None,
+        None,
     )
 }
 
@@ -193,13 +194,54 @@ fn an_edit_moves_a_goal_and_keeps_its_status_and_first_day() {
     let mut g = goal_in(GoalStatus::Completed);
     let (id, first_day, elsewhere) = (g.id(), g.created_on(), LifeAspirationId::new());
     let target = date(2027, 9, 30);
-    g.edit(elsewhere, Title::parse("Run a half").unwrap(), target);
+    g.edit(elsewhere, Title::parse("Run a half").unwrap(), target, None)
+        .unwrap();
     assert_eq!((g.id(), g.aspiration()), (id, elsewhere));
     assert_eq!((g.title().as_str(), g.target()), ("Run a half", target));
     assert_eq!(
         (g.status(), g.created_on()),
         (GoalStatus::Completed, first_day)
     );
+}
+
+#[test]
+fn a_goal_begins_by_itself_once_its_start_has_come() {
+    let start = date(2027, 3, 1);
+    let mut g = goal_in(NotStarted);
+    assert!(!g.begin(start), "it has none");
+    g.start_on(Some(start)).unwrap();
+    assert!(!g.begin(date(2027, 2, 28)));
+    assert_eq!(g.status(), NotStarted);
+    // LifeOS was closed on the day itself.
+    assert!(g.begin(date(2027, 3, 5)));
+    assert_eq!((g.status(), g.starts_on()), (Active, Some(start)));
+    assert!(!g.begin(date(2027, 3, 6)), "once");
+    let other = Some(date(2027, 4, 1));
+    assert_eq!(g.start_on(other), Err(GoalError::AlreadyStarted(Active)));
+
+    g.change_status(Dropped).unwrap();
+    assert!(!g.begin(date(2027, 3, 6)), "a dropped one stays dropped");
+}
+
+#[test]
+fn a_goal_that_you_activate_begins_now() {
+    let mut g = goal_in(NotStarted);
+    g.start_on(Some(date(2027, 3, 1))).unwrap();
+    g.change_status(Active).unwrap();
+    assert_eq!(g.starts_on(), None);
+}
+
+#[test]
+fn a_goal_starts_by_its_target() {
+    let mut g = goal_in(NotStarted);
+    let (title, target) = (g.title().clone(), g.target());
+    g.start_on(Some(target)).unwrap();
+    let after = Some(target + chrono::Days::new(1));
+    assert_eq!(g.start_on(after), Err(GoalError::StartsAfterTarget));
+    let earlier = target - chrono::Days::new(1);
+    let refused = g.edit(g.aspiration(), title, earlier, Some(target));
+    assert_eq!(refused, Err(GoalError::StartsAfterTarget));
+    assert_eq!((g.target(), g.starts_on()), (target, Some(target)));
 }
 
 #[test]

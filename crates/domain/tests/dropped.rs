@@ -179,6 +179,7 @@ fn goal(status: GoalStatus) -> Goal {
         topics,
         day(4),
         None,
+        None,
     )
 }
 

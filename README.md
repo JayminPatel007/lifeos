@@ -142,22 +142,24 @@ export PATH="$HOME/.local/bin:$PATH"
 | `lifeos aspiration list` | Lists the Life Aspirations. `show <id>` has one with its Goals, and `create "Health that lasts"` adds one |
 | `lifeos goal list` | Lists the Goals, of one Life Aspiration with `--aspiration` or of one status with `--status` |
 | `lifeos goal show <id>` | Shows a Goal with its Topics, Tracker, Projects, and Routines |
-| `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet |
-| `lifeos goal edit <id> --target 2027-07-31` | Changes a Goal's title, target, or Life Aspiration |
+| `lifeos goal create "Run a 10K" --aspiration <id> --target 2027-06-30` | Adds a Goal, which is not started yet. `--starts 2027-03-01` starts it by itself that day |
+| `lifeos goal edit <id> --target 2027-07-31` | Changes a Goal's title, target, start, or Life Aspiration |
 | `lifeos goal status <id> active` | Starts, completes, drops, or reopens a Goal. `dropped` also drops its Projects that are not completed, and its open Actions |
 | `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it, or none with `--no-tracker`. `--reach 20` sets the number to reach |
 | `lifeos project list` | Lists the Projects of every status, or some with `--goal` and `--status`. `show <id>` has one, with every Action it has had |
 | `lifeos project create "Build a base" --goal <id> --target 2027-03-31` | Adds a planned Project. `edit <id>` changes its title or target |
 | `lifeos project status <id> active` | Starts, holds, completes, drops, or reopens a Project. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists the Routines. `show <id>` has one |
-| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead. `edit <id>` changes its title or days |
+| `lifeos routine create "Morning run" --goal <id> --days mon,wed,fri` | Adds a Routine. `--month-day 1` brings it once a month instead, and `--starts 2027-03-01` brings nothing before that day. `edit <id>` changes its title, days, or start |
 | `lifeos routine pause <id>` | Pauses a Routine. `resume` makes it active again |
 | `lifeos pillars show` | Shows your Pillars and Purpose. `edit` changes what you name |
 | `lifeos day show` | Shows a day's success Actions and its reflection |
 | `lifeos day star <action-id>` | Stars a success Action of the day. `unstar` takes the star away |
 | `lifeos day reflect --reflection "Slept well."` | Writes the day's reflection |
+| `lifeos duo-cycle list` | Lists every DuoCycle: the past ones, the current one, and what is planned |
 | `lifeos duo-cycle show` | Shows the current DuoCycle and its priorities, or with `--on` the one of another day |
 | `lifeos duo-cycle create --start 2027-01-11 --priority "Run a 10K"` | Starts a DuoCycle with 1 to 3 priorities |
+| `lifeos duo-cycle move --on 2027-03-15 --to 2027-04-05` | Moves the DuoCycle that holds a day, until it begins. `remove --on <day>` removes it |
 | `lifeos duo-cycle priority add "Write weekly"` | Adds a priority. `edit <n>` and `remove <n>` change one, and `achieve <n>` and `unachieve <n>` mark it |
 | `lifeos weekly-review show` | Shows the week's review and what happened on its days, or with `--week` those of another week |
 | `lifeos weekly-review check pillars` | Checks off a step. `uncheck` takes the check away |
@@ -228,7 +230,7 @@ To let Claude Code read LifeOS without asking you each time, add this to `~/.cla
       "Bash(lifeos today *)", "Bash(lifeos projects *)", "Bash(lifeos status *)", "Bash(lifeos action list *)",
       "Bash(lifeos aspiration list *)", "Bash(lifeos aspiration show *)", "Bash(lifeos goal list *)", "Bash(lifeos goal show *)",
       "Bash(lifeos project list *)", "Bash(lifeos project show *)", "Bash(lifeos routine list *)", "Bash(lifeos routine show *)",
-      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos tracker list *)",
+      "Bash(lifeos pillars show *)", "Bash(lifeos duo-cycle show *)", "Bash(lifeos duo-cycle list *)", "Bash(lifeos tracker list *)",
       "Bash(lifeos topic list *)", "Bash(lifeos topic show *)", "Bash(lifeos neurobit list *)", "Bash(lifeos neurobit show *)",
       "Bash(lifeos person list *)", "Bash(lifeos notable list *)"
     ]

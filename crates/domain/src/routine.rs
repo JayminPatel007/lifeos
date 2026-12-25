@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 
 use crate::{
-    Action, ActionId, ActionLink, GoalId, GoalStatus, Priority, RoutineDays, RoutineId, Title,
+    Action, ActionId, ActionLink, Goal, GoalId, GoalStatus, Priority, RoutineDays, RoutineId, Title,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,21 +24,43 @@ pub struct Routine {
     title: Title,
     status: RoutineStatus,
     days: RoutineDays,
+    /// It brings nothing before this day.
+    starts_on: Option<NaiveDate>,
+    created_on: NaiveDate,
     /// The last day that is done with: it came, or it was passed over.
     planned_through: Option<NaiveDate>,
 }
 
 impl Routine {
-    pub fn create(id: RoutineId, goal: GoalId, title: Title, days: RoutineDays) -> Self {
-        Self::restore(id, goal, title, RoutineStatus::Active, days, None)
+    pub fn create(
+        id: RoutineId,
+        goal: GoalId,
+        title: Title,
+        days: RoutineDays,
+        starts_on: Option<NaiveDate>,
+        created_on: NaiveDate,
+    ) -> Self {
+        Self::restore(
+            id,
+            goal,
+            title,
+            RoutineStatus::Active,
+            days,
+            starts_on,
+            created_on,
+            None,
+        )
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn restore(
         id: RoutineId,
         goal: GoalId,
         title: Title,
         status: RoutineStatus,
         days: RoutineDays,
+        starts_on: Option<NaiveDate>,
+        created_on: NaiveDate,
         planned_through: Option<NaiveDate>,
     ) -> Self {
         Self {
@@ -47,6 +69,8 @@ impl Routine {
             title,
             status,
             days,
+            starts_on,
+            created_on,
             planned_through,
         }
     }
@@ -73,25 +97,37 @@ impl Routine {
         self.days
     }
 
+    /// The first day it can come by itself. Its Goal may start later.
+    pub fn starts_on(&self) -> Option<NaiveDate> {
+        self.starts_on
+    }
+
+    pub fn created_on(&self) -> NaiveDate {
+        self.created_on
+    }
+
     pub fn planned_through(&self) -> Option<NaiveDate> {
         self.planned_through
     }
 
-    /// True when `other` carries the id, Goal, title and days that created
+    /// True when `other` carries the id, Goal, title, days and start that created
     /// `self`, so a create of `other` is a retry of that create. The status
-    /// is not compared: a retry after a pause still matches.
+    /// is not compared: a retry after a pause still matches. Neither is the day,
+    /// so a retry after midnight does too.
     pub fn matches_creation(&self, other: &Routine) -> bool {
         self.id == other.id
             && self.goal == other.goal
             && self.title == other.title
             && self.days == other.days
+            && self.starts_on == other.starts_on
     }
 
-    /// Changes what the coming Actions are called and the days they come on.
-    /// Actions that are already on a list stay as they are.
-    pub fn edit(&mut self, title: Title, days: RoutineDays) {
+    /// Changes what the coming Actions are called, the days they come on, and
+    /// the first day they do. Actions that are already on a list stay as they are.
+    pub fn edit(&mut self, title: Title, days: RoutineDays, starts_on: Option<NaiveDate>) {
         self.title = title;
         self.days = days;
+        self.starts_on = starts_on;
     }
 
     /// The Action to put on the list of `today`, once per day: moving that
@@ -101,17 +137,21 @@ impl Routine {
     ///
     /// Call it for every Routine, also one that brings nothing because it is
     /// Paused or `goal` is not Active. The days until then are passed over, and
-    /// do not come once it is Active again.
-    pub fn plan(&mut self, id: ActionId, goal: GoalStatus, today: NaiveDate) -> Option<Action> {
+    /// do not come once it is Active again. Neither do the days before the
+    /// start of either, also when no call came between that day and `today`.
+    pub fn plan(&mut self, id: ActionId, goal: &Goal, today: NaiveDate) -> Option<Action> {
         if self.planned_through.is_some_and(|day| day >= today) {
             return None;
         }
         // Today stays open, for an edit or a start that makes it come today.
         let yesterday = today.pred_opt()?;
         let planned = self.planned_through.replace(yesterday).unwrap_or(yesterday);
-        if goal != GoalStatus::Active {
+        let start = self.starts_on.max(goal.starts_on());
+        if goal.status() != GoalStatus::Active || start.is_some_and(|start| start > today) {
             return None;
         }
+        let before_start = start.and_then(|start| start.pred_opt());
+        let planned = before_start.map_or(planned, |day| day.max(planned));
         let day = self.days.due(planned, today)?;
         let action = self.action_for(id, day, Priority::P2).ok()?;
         self.planned_through = Some(today);

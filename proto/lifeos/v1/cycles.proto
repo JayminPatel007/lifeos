@@ -39,7 +39,20 @@ service CycleService {
   // nothing changes. A save that changes something adds 1 to the version.
   // A save equal to the stored cycle changes nothing and keeps the version.
   // An unknown id or a `goal_id` that names no Goal fails with NOT_FOUND.
+  // With a `start`, it also moves the cycle there. One that has begun, or a
+  // start that shares a day with another cycle, fails with
+  // FAILED_PRECONDITION, and a start that is not a Monday with
+  // INVALID_ARGUMENT.
   rpc SaveDuoCycle(SaveDuoCycleRequest) returns (SaveDuoCycleResponse);
+  // Removes a DuoCycle and its priorities. FAILED_PRECONDITION from its first
+  // day on, because its weeks have happened. ABORTED when expected_version is
+  // not the stored version. An id that is not stored succeeds and changes
+  // nothing, so a retry of a removal that landed succeeds. CreateDuoCycle
+  // with the same id, start, and priorities brings it back.
+  rpc RemoveDuoCycle(RemoveDuoCycleRequest) returns (RemoveDuoCycleResponse);
+  // Every DuoCycle there is: the past ones, the current one, and each one
+  // that is planned, by start.
+  rpc ListDuoCycles(ListDuoCyclesRequest) returns (ListDuoCyclesResponse);
   // The DuoCycle that holds `today` and which of its weeks `today` is in.
   rpc CurrentDuoCycle(CurrentDuoCycleRequest) returns (CurrentDuoCycleResponse);
   // The review of one week and its roll-up. A week that was never saved has
@@ -183,10 +196,26 @@ message SaveDuoCycleRequest {
   repeated DuoPriority priorities = 2;
   string today = 3;
   int64 expected_version = 4;
+  // The Monday to move it to. Unset leaves it where it is.
+  optional string start = 5;
 }
+
+message RemoveDuoCycleRequest {
+  string id = 1;
+  string today = 2;
+  int64 expected_version = 3;
+}
+
+message RemoveDuoCycleResponse {}
 
 message SaveDuoCycleResponse {
   DuoCycle duo_cycle = 1;
+}
+
+message ListDuoCyclesRequest {}
+
+message ListDuoCyclesResponse {
+  repeated DuoCycle duo_cycles = 1;
 }
 
 message CurrentDuoCycleRequest {
@@ -359,7 +388,9 @@ message YearRollup {
   repeated YearDuoCycle duo_cycles = 3;
   // Complete weekly reviews of the weeks whose Monday is in the year.
   uint32 weekly_reviews_completed = 4;
-  // The weeks whose Monday is in the year: 52 or 53.
+  // The weeks whose Monday is in the year, from the first week with anything
+  // in it: an Action, a daily entry, a Tracker value, or a weekly review. So
+  // 52 or 53, fewer in the year LifeOS was first used, and 0 in a year before.
   uint32 weeks = 5;
   // Notables marked in the year, one count per kind in kind order, zero
   // counts included.
@@ -367,6 +398,8 @@ message YearRollup {
   // Every active Tracker, and each archived one with a value in the year,
   // in the order of the week's `trackers`.
   repeated TrackerYear trackers = 7;
+  // The Monday that `weeks` counts from, when it is not the year's first.
+  optional string weeks_since = 8;
 }
 
 // One Tracker over a year.

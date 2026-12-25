@@ -108,10 +108,40 @@ extension Scenario {
         try app.press("Routine Spanish lesson")
         try app.see("Routine, starts with the Goal, Tue, Fri")
         try shoot(app, "goals-routine-waiting")
+
+        print("a Goal that starts on a later day")
+        try app.press("Goal Speak Spanish with Lucia, Not started")
+        try app.press("Edit, Speak Spanish with Lucia")
+        try app.type("1 September", into: "Starts")
+        try app.see("It has to start by its target.")
+        try app.type("", into: "Starts")
+        try app.press("After this DuoCycle, 1 Mar")
+        try app.see("Monday, 1 March")
+        try shoot(app, "goals-start-form")
+        try app.press("Save")
+        try app.see("Goal, Starts 1 Mar, target 31 Aug")
+        try app.press("Routine Spanish lesson")
+        try app.see("Routine, starts 1 Mar, Tue, Fri")
+        try shoot(app, "goals-start")
         try app.press("Goal Speak Spanish with Lucia, Not started")
         try app.press("Activate, Speak Spanish with Lucia")
         try app.see("Add Spanish lesson today")
-        try app.gone("Starts with the Goal")
+        try await stored("no start for what has begun") {
+            guard let spanish = try await goal("Speak Spanish with Lucia") else { return false }
+            return spanish.isActive && spanish.startsOn == nil
+        }
+        // LifeOS was closed on its day.
+        let budget = Goal(
+            id: RecordID(), aspiration: try await aspiration("Money without worry").id, title: "Keep a budget",
+            target: Day(iso: "2027-10-31")!, status: .notStarted, createdOn: today.adding(-9), startsOn: today.adding(-1))
+        try await repository.create(budget)
+        try app.press("Overview")
+        try app.press("Money without worry, 1 to fix")
+        try app.see("Goal Keep a budget, Active")
+        try await repository.set(.completed, of: budget.id)
+        try app.press("Overview")
+        try app.press("Money without worry")
+        try app.press("Goal Speak Spanish with Lucia, Active")
 
         print("another Tracker, then none")
         try app.press("Edit, Speak Spanish with Lucia")

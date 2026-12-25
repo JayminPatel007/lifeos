@@ -49,7 +49,7 @@ public final class AppStore {
         var text: TypedText?
     }
     /// What a key asked for. It waits for the view that does it, which may not be on screen yet.
-    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected }
+    enum KeyRequest: Equatable { case search, newAction, actionList, actionMenu(RecordID<Action>), moveSelected, nextFocus }
     /// What ⌘Z takes back at once.
     private enum Step {
         struct Part {
@@ -65,6 +65,8 @@ public final class AppStore {
         case value(TrackedValue?, Tracker, Day)
         /// A dropped Goal or Project, and what brings it back with all that went along.
         case drop(Dropped, Node)
+        /// A DuoCycle that was removed, all of it.
+        case removal(DuoCycle)
     }
     /// Says where something went that left its place.
     struct Notice {
@@ -302,7 +304,7 @@ public final class AppStore {
     }
 
     /// The day that a new Action is for: the open day, or the first day of the open week, unless that has passed.
-    private var dayToPlan: Day {
+    var dayToPlan: Day {
         switch place {
         case .day(let day), .week(let day): max(day, today)
         default: today
@@ -353,6 +355,14 @@ public final class AppStore {
             closePanels()
             dialog = .project(goal, editing: nil)
         }
+    }
+
+    /// Whether `year` still needs a focus that can be of use. The first year has no review before it.
+    func canSetFocus(for year: Int) -> Bool { self.year?.focus.isEmpty == true && year >= today.year && year > 1 }
+    /// Opens the review of the year before `year`, which is where its focus is written.
+    func setFocus(for year: Int) {
+        go(.annualReview(year - 1))
+        keyRequest = .nextFocus
     }
 
     /// Puts the keyboard in the search field, from any screen.
@@ -749,6 +759,12 @@ public final class AppStore {
         }
     }
 
+    /// Adds the next Action of `project` from the weekly review, which stays open.
+    func addAction(_ title: Title, on day: Day, at time: TimeOfDay?, to project: Project) async -> ServerRefusal? {
+        let action = Action(title: title, doDate: day, priority: .p2, link: .project(project.id), time: time)
+        return await change(action.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.create(action) }
+    }
+
     /// Changes an Action, so that ⌘Z can take it back. What is typed in its menu is saved first.
     @discardableResult
     func apply(_ change: ActionChange, to id: RecordID<Action>) async -> ServerRefusal? {
@@ -944,7 +960,7 @@ public final class AppStore {
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
         switch place {
-        case .day, .aspiration: break
+        case .day, .aspiration, .duoCycle, .year: break
         default: return false
         }
         guard dialog == nil, !isUnreachable else { return false }
@@ -962,6 +978,8 @@ public final class AppStore {
     /// Whether the open screen shows what `step` brings back.
     private func isOnScreen(_ step: Step) -> Bool {
         switch (place, step) {
+        case (.duoCycle, .removal), (.year, .removal): true
+        case (_, .removal): false
         // What was dropped has left Day too.
         case (.day, _), (.aspiration, .drop): true
         default: false
@@ -982,6 +1000,7 @@ public final class AppStore {
             case .together(let before, _): await takeBack(before)
             case .value(let earlier, let tracker, let day): await takeBack(tracker, on: day, to: earlier)
             case .drop(let dropped, let node): await takeBack(dropped, node)
+            case .removal(let cycle): await takeBack(cycle)
             }
         if refusal?.reason == .unreachable { steps.append(step) }
     }
@@ -1058,6 +1077,16 @@ public final class AppStore {
         } else {
             say("Undone", canUndo: false)
         }
+        return refusal
+    }
+
+    private func takeBack(_ cycle: DuoCycle) async -> ServerRefusal? {
+        closePanels()
+        notice = nil
+        let refusal = await save(cycle.id.uuid) { (repository, _) async throws(ServerRefusal) in try await repository.create(cycle) }
+        stepNumber += 1
+        // Neither screen has a place for an error. Another client may have planned over these weeks.
+        say(refusal?.message ?? "Undone", canUndo: false)
         return refusal
     }
 
@@ -1383,6 +1412,21 @@ public final class AppStore {
         }.value
     }
 
+    /// Removes a DuoCycle that has not begun, with its priorities, so that ⌘Z can bring it back.
+    func remove(_ cycle: DuoCycle) async -> ServerRefusal? {
+        var refusal: ServerRefusal?
+        await inTurn { [self] in
+            forgetTyping()
+            refusal = await save(cycle.id.uuid) { (repository, today) async throws(ServerRefusal) in
+                try await repository.remove(cycle, today: today)
+            }
+            guard refusal == nil else { return }
+            remember(.removal(cycle))
+            say("Removed the DuoCycle from \(cycle.start.short(today: today))", canUndo: true)
+        }.value
+        return refusal
+    }
+
     // MARK: DuoCycles, Trackers, and NeuroBits
 
     // The server refuses a save over a newer version. So each change waits for the ones
@@ -1390,7 +1434,7 @@ public final class AppStore {
 
     func toggleAchieved(_ index: Int, in id: RecordID<DuoCycle>) async {
         await inTurn { [self] in
-            guard var cycle = life?.duoCycle, cycle.id == id else { return }
+            guard var cycle = life?.duoCycles.first(where: { $0.id == id }) else { return }
             cycle.toggleAchieved(index)
             await change { [cycle] (repository, today) async throws(ServerRefusal) in
                 try await repository.save(cycle, today: today)

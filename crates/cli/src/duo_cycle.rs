@@ -20,6 +20,8 @@ use crate::view::{Answer, Titled, View, iso_date, linked};
 
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 pub enum DuoCycleCommand {
+    /// List every DuoCycle: the past ones, this one, and what is planned
+    List,
     /// Show the DuoCycle that holds a day, with its priorities
     Show {
         /// The day: today, yesterday, tomorrow, +2d, or YYYY-MM-DD
@@ -38,6 +40,27 @@ pub enum DuoCycleCommand {
         /// A UUID for the new DuoCycle. A repeat with the same id and start adds nothing
         #[arg(long, value_name = "UUID", value_parser = parse_id::<DuoCycleId>)]
         id: Option<DuoCycleId>,
+    },
+    /// Move a DuoCycle that has not begun to another Monday
+    Move {
+        /// A day of the DuoCycle, such as +60d or 2027-03-15
+        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        on: Day,
+        /// The Monday it starts on instead, such as 2027-03-08
+        #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
+        to: Day,
+        /// Save only if the DuoCycle still has this version, from `lifeos duo-cycle list --json`
+        #[arg(long, value_name = "N")]
+        if_version: Option<i64>,
+    },
+    /// Remove a DuoCycle that has not begun, with its priorities
+    Remove {
+        /// A day of the DuoCycle, such as +60d or 2027-03-15
+        #[arg(long, value_name = "DATE", value_parser = parse_day)]
+        on: Day,
+        /// Remove it only if it still has this version, from `lifeos duo-cycle list --json`
+        #[arg(long, value_name = "N")]
+        if_version: Option<i64>,
     },
     /// Change one priority. After the first week, only achieve and unachieve work
     #[command(subcommand)]
@@ -132,6 +155,18 @@ impl PriorityChange {
 impl DuoCycleCommand {
     pub async fn run(self, server: &Server, today: NaiveDate) -> Result<Answer, Error> {
         match self {
+            DuoCycleCommand::List => {
+                let request = pb::ListDuoCyclesRequest {};
+                let listed = server
+                    .call(server.cycles().list_duo_cycles(request))
+                    .await?;
+                // After the DuoCycles, so that each of their Goals is there.
+                let goals = goal_titles(server).await?;
+                let duo_cycles = (listed.duo_cycles.into_iter())
+                    .map(|cycle| CycleView::new(cycle, None, &goals))
+                    .collect::<Result<_, _>>()?;
+                Ok(ListView { duo_cycles }.into())
+            }
             DuoCycleCommand::Show { on } => Ok(Found::read(server, on.date(today))
                 .await?
                 .view(false)?
@@ -166,6 +201,30 @@ impl DuoCycleCommand {
                     goals,
                 };
                 Ok(found.view(true)?.into())
+            }
+            DuoCycleCommand::Move { on, to, if_version } => {
+                let found = Found::read(server, on.date(today)).await?;
+                version::check(found.cycle.version, if_version)?;
+                let moved = Found {
+                    // The day it was found by may not be in it any more.
+                    week: None,
+                    ..found.save_from(server, today, Some(to.date(today))).await?
+                };
+                Ok(moved.view(true)?.into())
+            }
+            DuoCycleCommand::Remove { on, if_version } => {
+                let found = Found::read(server, on.date(today)).await?;
+                version::check(found.cycle.version, if_version)?;
+                let request = pb::RemoveDuoCycleRequest {
+                    id: found.cycle.id.clone(),
+                    today: today.to_string(),
+                    expected_version: found.cycle.version,
+                };
+                server
+                    .call(server.cycles().remove_duo_cycle(request))
+                    .await?;
+                let removed = CycleView::new(found.cycle, None, &found.goals)?;
+                Ok(RemovedView { removed }.into())
             }
             DuoCycleCommand::Priority(command) => {
                 Ok(command.run(server, today).await?.view(true)?.into())
@@ -298,7 +357,18 @@ impl Found {
     /// Saves over the version it was read at. The server locks the titles and
     /// Goals by the real `today`, not by the day the DuoCycle was found by.
     async fn save(self, server: &Server, today: NaiveDate) -> Result<Self, Error> {
+        self.save_from(server, today, None).await
+    }
+
+    /// `start` is the Monday to move it to, if any.
+    async fn save_from(
+        self,
+        server: &Server,
+        today: NaiveDate,
+        start: Option<NaiveDate>,
+    ) -> Result<Self, Error> {
         let request = pb::SaveDuoCycleRequest {
+            start: start.map(|start| start.to_string()),
             id: self.cycle.id,
             priorities: self.cycle.priorities,
             today: today.to_string(),
@@ -312,18 +382,9 @@ impl Found {
     }
 
     fn view(self, saved: bool) -> Result<DuoCycleView, Error> {
-        let start = parse_date(&self.cycle.start)
-            .map_err(|_| Error::unreadable("a DuoCycle with no start date"))?;
         Ok(DuoCycleView {
             saved,
-            duo_cycle: CycleView {
-                id: self.cycle.id,
-                start,
-                end: start + Days::new(7 * DuoCycle::WEEKS as u64 - 1),
-                week: self.week,
-                priorities: priorities(self.cycle.priorities, &self.goals)?,
-                version: self.cycle.version,
-            },
+            duo_cycle: CycleView::new(self.cycle, self.week, &self.goals)?,
         })
     }
 }
@@ -335,6 +396,18 @@ fn no_cycle() -> Error {
 /// The title of each Goal, by its id.
 pub async fn goal_titles(server: &Server) -> Result<HashMap<String, String>, Error> {
     Ok(goal::titles(&alignment::read(server).await?.goals))
+}
+
+/// By start.
+#[derive(Debug, Serialize)]
+struct ListView {
+    duo_cycles: Vec<CycleView>,
+}
+
+#[derive(Debug, Serialize)]
+struct RemovedView {
+    /// All that it was, so that `create` can bring it back.
+    removed: CycleView,
 }
 
 #[derive(Debug, Serialize)]
@@ -352,10 +425,44 @@ struct CycleView {
     /// Its last day, a Sunday.
     #[serde(serialize_with = "iso_date")]
     end: NaiveDate,
-    /// 1 to 8, for the day that was asked about. Absent for a new one.
+    /// 1 to 8, for the day that was asked about. Absent for a new one, and in a list.
     week: Option<u32>,
     priorities: Vec<PriorityView>,
     version: i64,
+}
+
+impl CycleView {
+    fn new(
+        cycle: pb::DuoCycle,
+        week: Option<u32>,
+        goals: &HashMap<String, String>,
+    ) -> Result<Self, Error> {
+        let start = parse_date(&cycle.start)
+            .map_err(|_| Error::unreadable("a DuoCycle with no start date"))?;
+        Ok(CycleView {
+            id: cycle.id,
+            start,
+            end: start + Days::new(7 * DuoCycle::WEEKS as u64 - 1),
+            week,
+            priorities: priorities(cycle.priorities, goals)?,
+            version: cycle.version,
+        })
+    }
+
+    /// Its days, then its priorities.
+    fn lines(&self) -> String {
+        let CycleView {
+            start,
+            end,
+            priorities,
+            ..
+        } = self;
+        let mut text = format!("{start} to {end}\n");
+        for priority in priorities {
+            text += &format!("  {priority}\n");
+        }
+        text
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -381,6 +488,21 @@ pub fn priorities(
             })
         })
         .collect()
+}
+
+impl View for ListView {
+    fn text(&self) -> String {
+        if self.duo_cycles.is_empty() {
+            return "No DuoCycles.".to_owned();
+        }
+        (self.duo_cycles.iter()).map(CycleView::lines).collect()
+    }
+}
+
+impl View for RemovedView {
+    fn text(&self) -> String {
+        format!("Removed the DuoCycle\n{}", self.removed.lines())
+    }
 }
 
 impl View for DuoCycleView {

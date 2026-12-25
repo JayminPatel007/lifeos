@@ -12,22 +12,25 @@ use uuid::Uuid;
 
 use super::{format_date, invalid, parse_date, parse_uuid, topic_ids};
 use crate::app::focus::{FocusError, FocusZone};
+use crate::app::planning::Planning;
 use crate::db::actions::PgActions;
-use crate::db::alignment::PgRoutines;
+use crate::db::alignment::{PgGoals, PgRoutines};
 use crate::db::cycles::PgDailyEntries;
 
 type Zone = FocusZone<PgActions, PgRoutines, PgDailyEntries>;
+type DayPlanning = Planning<PgActions, PgGoals, PgRoutines>;
 
 /// The longest range `ListActions` takes: a year and the weeks around it.
 const MAX_LISTED_DAYS: i64 = 400;
 
 pub struct Focus {
     zone: Zone,
+    planning: DayPlanning,
 }
 
 impl Focus {
-    pub fn new(zone: Zone) -> Self {
-        Focus { zone }
+    pub fn new(zone: Zone, planning: DayPlanning) -> Self {
+        Focus { zone, planning }
     }
 }
 
@@ -388,7 +391,7 @@ impl FocusService for Focus {
         request: Request<pb::PlanRoutinesRequest>,
     ) -> Result<Response<pb::PlanRoutinesResponse>, Status> {
         let today = parse_date("today", &request.into_inner().today)?;
-        let actions = self.zone.plan_routines(today).await.map_err(status)?;
+        let actions = self.planning.plan(today).await.map_err(status)?;
         Ok(Response::new(pb::PlanRoutinesResponse {
             actions: actions.iter().map(to_proto).collect(),
         }))

@@ -251,7 +251,10 @@ struct RollupView {
     goals_completed: Vec<GoalView>,
     duo_cycles: Vec<CycleView>,
     weekly_reviews_completed: u32,
+    /// From the first week with anything in it.
     weeks: u32,
+    /// The Monday they count from, when it is not the year's first.
+    weeks_since: Option<String>,
     notables: Vec<NotableCount>,
     trackers: Vec<TrackerYear>,
 }
@@ -315,6 +318,7 @@ impl RollupView {
                 .collect::<Result<_, _>>()?,
             weekly_reviews_completed: rollup.weekly_reviews_completed,
             weeks: rollup.weeks,
+            weeks_since: rollup.weeks_since,
             notables: (rollup.notables_by_kind.iter())
                 .map(|notables| {
                     Ok(NotableCount {
@@ -379,9 +383,17 @@ impl View for AnnualReviewView {
 impl RollupView {
     fn text(&self) -> String {
         let mut text = format!(
-            "\nActions completed: {}\nWeekly reviews completed: {} of {}\n",
-            self.actions_completed, self.weekly_reviews_completed, self.weeks
+            "\nActions completed: {}\nWeekly reviews completed: {}",
+            self.actions_completed, self.weekly_reviews_completed
         );
+        // There was nothing to review in a year before the first use.
+        if self.weeks > 0 {
+            text += &format!(" of {}", self.weeks);
+        }
+        if let Some(monday) = &self.weeks_since {
+            text += &format!(", since {monday}");
+        }
+        text += "\n";
         if !self.goals_completed.is_empty() {
             text += "\nCompleted Goals\n";
             for goal in &self.goals_completed {

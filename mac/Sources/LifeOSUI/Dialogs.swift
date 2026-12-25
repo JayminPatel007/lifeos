@@ -4,7 +4,8 @@ import SwiftUI
 /// The forms. Each is a dialog over the open screen.
 enum Dialog {
     case goal(LifeAspiration, editing: Goal?), project(Goal, editing: Project?), routine(Goal, editing: Routine?)
-    case duoCycle(editing: DuoCycle?)
+    /// A new one starts on `start`, or after the last one there is.
+    case duoCycle(editing: DuoCycle?, start: Day? = nil)
     case purpose(PillarsAndPurpose)
     case topic(editing: Topic?, title: String)
     case neuroBit(editing: NeuroBit?, topics: [RecordID<Topic>], title: String)
@@ -33,7 +34,7 @@ struct DialogLayer: View {
                 case .goal(let aspiration, let goal): GoalForm(store: store, aspiration: aspiration, editing: goal)
                 case .project(let goal, let project): ProjectForm(store: store, goal: goal, editing: project)
                 case .routine(let goal, let routine): RoutineForm(store: store, goal: goal, editing: routine)
-                case .duoCycle(let cycle): DuoCycleForm(store: store, editing: cycle)
+                case .duoCycle(let cycle, let start): DuoCycleForm(store: store, editing: cycle, start: start)
                 case .purpose(let stored): PurposeForm(store: store, stored: stored)
                 case .topic(let topic, let title): TopicForm(store: store, editing: topic, title: title)
                 case .neuroBit(let bit, let topics, let title):
@@ -87,17 +88,19 @@ private struct DialogBox<Content: View>: View {
     let canSave: Bool
     /// What is still to fill in, while `canSave` is off.
     var missing = ""
+    /// What takes away the thing that the form is about, with a way back.
+    var remove: (() async -> ServerRefusal?)?
     /// Returns what the server refused.
     let save: () async -> ServerRefusal?
     @ViewBuilder let content: (_ submit: @escaping () -> Void) -> Content
 
     var body: some View {
         Local(false) { $isSaving in
-            let submit = {
-                guard canSave, !store.isNamingTopic, !isSaving, !store.isUnreachable else { return }
+            let run = { (work: @escaping () async -> ServerRefusal?) in
+                guard !isSaving, !store.isUnreachable else { return }
                 isSaving = true
                 Task {
-                    let refusal = await save()
+                    let refusal = await work()
                     isSaving = false
                     if let refusal {
                         if store.dialog != nil { store.refuse(refusal.message, typedIn: .form) }
@@ -106,10 +109,11 @@ private struct DialogBox<Content: View>: View {
                     }
                 }
             }
+            let submit = { if canSave, !store.isNamingTopic { run(save) } }
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).type(20, 650).frame(height: 26).accessibilityAddTraits(.isHeader)
                 FittingScroll(margin: 4) { VStack(alignment: .leading, spacing: 14) { content(submit) } }
-                if store.isAskingToDiscard { question } else { buttons(isSaving, submit) }
+                if store.isAskingToDiscard { question } else { buttons(isSaving, submit, remove.map { remove in { run(remove) } }) }
             }
             .type(13.5).padding(24).frame(width: width)
             .background(theme.panel, in: .rect(cornerRadius: 14))
@@ -118,8 +122,9 @@ private struct DialogBox<Content: View>: View {
         }
     }
 
-    private func buttons(_ isSaving: Bool, _ submit: @escaping () -> Void) -> some View {
+    private func buttons(_ isSaving: Bool, _ submit: @escaping () -> Void, _ remove: (() -> Void)?) -> some View {
         HStack(spacing: 8) {
+            if let remove { TextButton(title: "Remove", size: .page, action: remove).disabled(isSaving || store.isUnreachable) }
             if store.isRefused(.form), let failure = store.failure {
                 ErrorLine(failure.message)
             } else if canSave, store.isNamingTopic {
@@ -192,6 +197,10 @@ private struct DateRow: View {
     let label, hint: String
     /// The date before this edit, which may be past.
     var stored: Day?
+    /// What is wrong with a date that can be read.
+    var problem: (Day) -> String? = { _ in nil }
+    /// One to fill in with a press while there is none.
+    var offer: (title: String, day: Day)?
     @Binding var text: String
     let submit: () -> Void
     var body: some View {
@@ -199,14 +208,24 @@ private struct DateRow: View {
         let day = try? reading.get()
         let isPast = day.map { $0 < store.today && $0 != stored } ?? false
         let words = day.map { $0.long(today: store.today) + (isPast ? ". That is in the past." : "") }
-        let error: String? = if case .failure(let why) = reading, why != .notADate { why.reason } else { nil }
+        let error: String? = if case .failure(let why) = reading, why != .notADate { why.reason } else { day.flatMap(problem) }
         FormRow(
             label: label, hint: text.isEmpty ? hint : words ?? "Such as 1 May 2027 or 2027-05-01.", isDoubtful: isPast,
             error: error
         ) {
-            Field(name: label, text: $text, prompt: "1 May 2027", isInvalid: error != nil, submit: submit).frame(width: 180)
+            HStack(spacing: 8) {
+                Field(name: label, text: $text, prompt: "1 May 2027", isInvalid: error != nil, submit: submit).frame(width: 180)
+                if let offer, text.isEmpty {
+                    TextButton(title: offer.title, name: "\(offer.title), \(offer.day.short(today: store.today))") { text = offer.day.iso }
+                }
+            }
         }
     }
+}
+
+/// The date in a field that may stay empty. The outer `nil` is for a text that is no date.
+private func optionalDay(_ text: String, today: Day) -> Day?? {
+    trimmed(text).isEmpty ? .some(nil) : (try? Day(written: text, today: today)).map(Optional.some)
 }
 
 /// "Still needs a title and a target date."
@@ -223,30 +242,37 @@ private struct GoalForm: View {
     let aspiration: LifeAspiration
     let editing: Goal?
     private struct Draft: Equatable {
-        var title, target: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, tracker: RecordID<Tracker>?, number: String
+        var title, target, start: String, topics: [RecordID<Topic>], aspiration: LifeAspiration, tracker: RecordID<Tracker>?, number: String
         var id: RecordID<Goal>
     }
     private var draft: Draft {
         Draft(
-            title: editing?.title ?? "", target: editing?.target.iso ?? "", topics: editing?.topics ?? [],
+            title: editing?.title ?? "", target: editing?.target.iso ?? "", start: editing?.startsOn?.iso ?? "", topics: editing?.topics ?? [],
             aspiration: aspiration, tracker: editing?.tracker, number: editing?.numberToReach ?? "", id: editing?.id ?? RecordID())
+    }
+    private var nextDuoCycle: (title: String, day: Day)? {
+        (store.life?.nextDuoCycle).map { ("With the next DuoCycle", $0.start) }
+            ?? (store.life?.duoCycle).map { ("After this DuoCycle", $0.lastDay.adding(1)) }
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
             let title = try? Title(draft.title), target = try? Day(written: draft.target, today: store.today)
             let tracker = store.life?.trackers.first { $0.id == draft.tracker }, number = tracker?.isNumber == true ? trimmed(draft.number) : ""
+            let hasStart = editing == nil || editing?.status == .notStarted
+            let start = hasStart ? optionalDay(draft.start, today: store.today) : .some(editing?.startsOn)
+            let startsLate = { (start: Day) in target.map { start > $0 } == true ? "It has to start by its target." : nil }
             let wrongNumber = number.isEmpty ? nil : tracker?.problem(withNumber: number)
             DialogBox(
                 store: store, title: editing == nil ? "New Goal" : "Edit Goal", verb: editing == nil ? "Create" : "Save",
-                canSave: title != nil && target != nil && wrongNumber == nil,
+                canSave: title != nil && target != nil && wrongNumber == nil && start != nil && (start ?? nil).flatMap(startsLate) == nil,
                 missing: stillNeeds(title: title, target: target)
             ) {
-                guard let title, let target else { return nil }
+                guard let title, let target, let start else { return nil }
                 let goal = Goal(
                     id: draft.id, aspiration: draft.aspiration.id, title: title.text, target: target,
                     status: editing?.status ?? .notStarted, topics: draft.topics,
                     createdOn: editing?.createdOn ?? store.today, tracker: draft.tracker,
-                    numberToReach: number.isEmpty ? nil : number)
+                    numberToReach: number.isEmpty ? nil : number, startsOn: start)
                 let refusal = await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(goal) } else { try await repository.save(goal) }
                 }
@@ -272,6 +298,11 @@ private struct GoalForm: View {
                 DateRow(
                     store: store, label: "Target", hint: "3 to 12 months away works best.", stored: editing?.target,
                     text: $draft.target, submit: submit)
+                if hasStart {
+                    DateRow(
+                        store: store, label: "Starts", hint: "Optional. It becomes active by itself that day.", stored: editing?.startsOn,
+                        problem: startsLate, offer: nextDuoCycle, text: $draft.start, submit: submit)
+                }
                 TopicsRow(store: store, topics: $draft.topics)
                 TrackerRow(store: store, tracker: $draft.tracker)
                 if let tracker, tracker.isNumber {
@@ -360,11 +391,11 @@ private struct RoutineForm: View {
     let editing: Routine?
     /// It keeps what is chosen of either kind of days, so that looking at the other loses nothing.
     private struct Draft: Equatable {
-        var title: String, isMonthly = false, weekdays = Weekdays(), monthDay = MonthDay.all[0], id: RecordID<Routine>
+        var title, start: String, isMonthly = false, weekdays = Weekdays(), monthDay = MonthDay.all[0], id: RecordID<Routine>
         var days: RoutineDays { isMonthly ? .monthly(monthDay) : .weekly(weekdays) }
     }
     private var draft: Draft {
-        var draft = Draft(title: editing?.title ?? "", id: editing?.id ?? RecordID())
+        var draft = Draft(title: editing?.title ?? "", start: editing?.startsOn?.iso ?? "", id: editing?.id ?? RecordID())
         switch editing?.days ?? .none {
         case .weekly(let days): draft.weekdays = days
         case .monthly(let day): (draft.isMonthly, draft.monthDay) = (true, day)
@@ -373,14 +404,15 @@ private struct RoutineForm: View {
     }
     var body: some View {
         FormDraft(store, draft) { $draft in
-            let title = try? Title(draft.title)
+            let title = try? Title(draft.title), start = optionalDay(draft.start, today: store.today)
             DialogBox(
                 store: store, title: editing == nil ? "New Routine" : "Edit Routine",
-                verb: editing == nil ? "Create" : "Save", canSave: title != nil
+                verb: editing == nil ? "Create" : "Save", canSave: title != nil && start != nil
             ) {
-                guard let title else { return nil }
+                guard let title, let start else { return nil }
                 let routine = Routine(
-                    id: draft.id, goal: goal.id, title: title.text, status: editing?.status ?? .active, days: draft.days)
+                    id: draft.id, goal: goal.id, title: title.text, status: editing?.status ?? .active, days: draft.days,
+                    startsOn: start, createdOn: editing?.createdOn ?? store.today)
                 return await store.change { (repository, _) async throws(ServerRefusal) in
                     if editing == nil { try await repository.create(routine) } else { try await repository.save(routine) }
                 }
@@ -413,10 +445,17 @@ private struct RoutineForm: View {
                         }
                     }
                 }
+                DateRow(
+                    store: store, label: "Starts", hint: startHint, stored: editing?.startsOn, text: $draft.start, submit: submit)
             }
         }
     }
 
+    private var startHint: String {
+        let own = "Optional. It brings nothing by itself before that day."
+        guard goal.status == .notStarted else { return own }
+        return goal.startsOn.map { "Optional. The Goal starts on \($0.short(today: store.today))." } ?? "Optional. It waits for the Goal as well."
+    }
     private func weekdays(_ days: Binding<Weekdays>) -> some View {
         HStack(spacing: 6) {
             ForEach(Weekdays.names.indices, id: \.self) { index in
@@ -494,6 +533,7 @@ private struct DuoCycleForm: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let editing: DuoCycle?
+    let start: Day?
     private struct Draft: Equatable {
         var start: String
         var priorities: [DuoCycle.Priority]
@@ -506,35 +546,39 @@ private struct DuoCycleForm: View {
             let missing = DuoCycle.maxPriorities - editing.priorities.count
             return Draft(start: editing.start.iso, priorities: editing.priorities + Array(repeating: empty, count: missing))
         }
-        // Next Monday, or the Monday after the current DuoCycle.
-        let start = store.life?.duoCycle.map { $0.lastDay.adding(1) } ?? store.today.adding(6).monday
+        let start = start ?? store.life?.nextDuoCycleStart ?? store.today.adding(6).monday
         return Draft(start: start.iso, priorities: Array(repeating: empty, count: DuoCycle.maxPriorities))
     }
 
     var body: some View {
         FormDraft(store, draft) { $draft in
-            let existing = editing == nil ? [store.life?.duoCycle, store.life?.nextDuoCycle].compactMap { $0 } : []
+            let others = (store.life?.duoCycles ?? []).filter { $0.id != editing?.id }
+            // Once it has begun, its start is a fact.
+            let canMove = editing?.isAhead(of: store.today) ?? true
             let startError: String? = {
-                do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: existing) } catch {
+                guard canMove else { return nil }
+                do throws(DuoCycle.Invalid) { _ = try DuoCycle.checkedStart(draft.start, today: store.today, existing: others) } catch {
                     return error == .unreadable(.notADate) ? nil : error.reason
                 }
                 return nil
             }()
             let cycle: DuoCycle? = {
                 if var editing {
-                    guard (try? editing.replacePriorities(draft.priorities)) != nil else { return nil }
-                    return editing
+                    let replanned: Void? = try? editing.replan(
+                        start: draft.start, today: store.today, priorities: draft.priorities, existing: others)
+                    return replanned.map { editing }
                 }
                 guard
                     let new = try? DuoCycle.new(
-                        start: draft.start, today: store.today, priorities: draft.priorities, existing: existing)
+                        start: draft.start, today: store.today, priorities: draft.priorities, existing: others)
                 else { return nil }
                 return DuoCycle(id: draft.id, start: new.start, priorities: new.priorities)
             }()
             DialogBox(
                 store: store, title: editing == nil ? "New DuoCycle" : "Edit DuoCycle", width: 680,
                 verb: editing == nil ? "Create" : "Save", canSave: cycle != nil,
-                missing: draft.priorities.allSatisfy { trimmed($0.title).isEmpty } ? DuoCycle.Invalid.noPriority.reason : ""
+                missing: draft.priorities.allSatisfy { trimmed($0.title).isEmpty } ? DuoCycle.Invalid.noPriority.reason : "",
+                remove: canMove ? editing.map { cycle in { await store.remove(cycle) } } : nil
             ) {
                 guard let cycle else { return nil }
                 return await store.change { (repository, today) async throws(ServerRefusal) in
@@ -555,7 +599,7 @@ private struct DuoCycleForm: View {
                     Field(
                         name: "Starts", text: $draft.start, prompt: "1 March", isInvalid: startError != nil,
                         startsFocused: editing == nil, submit: submit
-                    ).disabled(editing != nil)
+                    ).disabled(!canMove)
                 }
                 ForEach(0..<DuoCycle.maxPriorities, id: \.self) { index in
                     let priority = draft.priorities[index]
@@ -591,8 +635,10 @@ private struct DuoCycleForm: View {
             store: store, name: "Goal of priority \(index + 1)",
             chosen: alignment?.goal(priority.goal)?.title ?? "No Goal",
             choices: [Choice(title: "No Goal", isOn: priority.goal == nil) { choose(nil) }]
-                + (alignment?.activeGoals ?? []).map { goal in
-                    Choice(title: goal.title, isOn: goal.id == priority.goal) { choose(goal.id) }
+                + (alignment?.goalsForPriority(with: priority.goal) ?? []).map { goal in
+                    Choice(title: goal.title, note: goal.isActive ? "" : goal.status.name, isOn: goal.id == priority.goal) {
+                        choose(goal.id)
+                    }
                 })
     }
 }

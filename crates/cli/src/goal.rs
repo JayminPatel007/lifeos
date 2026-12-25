@@ -43,7 +43,7 @@ pub enum GoalCommand {
     /// Add a Goal. It is not started yet
     #[command(alias = "add")]
     Create(NewGoal),
-    /// Change a Goal's title, target, or Life Aspiration
+    /// Change a Goal's title, target, start, or Life Aspiration
     Edit {
         /// The id of the Goal
         #[arg(value_parser = parse_id::<GoalId>)]
@@ -104,6 +104,9 @@ pub struct NewGoal {
     /// The day to reach it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Day,
+    /// The day it becomes active by itself: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
+    starts: Option<Day>,
     /// A UUID for the new Goal. A repeat with the same id and fields adds nothing
     #[arg(long, value_name = "UUID", value_parser = parse_id::<GoalId>)]
     id: Option<GoalId>,
@@ -118,6 +121,12 @@ pub struct GoalEdit {
     /// The new day to reach it by: today, tomorrow, monday, 'next monday', +2d, or YYYY-MM-DD
     #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
     target: Option<Day>,
+    /// The new day a Goal that is not started becomes active by itself
+    #[arg(long, value_name = "DATE", value_parser = parse_coming_day)]
+    starts: Option<Day>,
+    /// Wait for `lifeos goal status <id> active` instead
+    #[arg(long, conflicts_with = "starts")]
+    no_start: bool,
     /// The Life Aspiration it serves now
     #[arg(long, value_name = "ID", value_parser = parse_id::<LifeAspirationId>)]
     aspiration: Option<LifeAspirationId>,
@@ -170,11 +179,16 @@ impl GoalCommand {
                     title: new.title.as_str().to_owned(),
                     target: new.target.date(today).to_string(),
                     created_on: today.to_string(),
+                    starts_on: new.starts.map(|start| start.date(today).to_string()),
                 };
                 let reply = server.call(alignment.create_goal(request)).await;
                 let goal = reply.map_err(|e| e.of_create("Goal", id))?.goal;
                 changed(goal, None, |goal, title| {
-                    format!("Added the Goal \"{title}\", to reach by {}.", goal.target)
+                    let starts = goal.starts();
+                    format!(
+                        "Added the Goal \"{title}\", to reach by {}{starts}.",
+                        goal.target
+                    )
                 })
             }
             GoalCommand::Edit { id, edit } => {
@@ -187,10 +201,17 @@ impl GoalCommand {
                     title: (edit.title).map_or(stored.title, |title| title.as_str().to_owned()),
                     target: (edit.target)
                         .map_or(stored.target, |target| target.date(today).to_string()),
+                    starts_on: (edit.starts.map(|start| start.date(today).to_string()))
+                        .or(stored.starts_on)
+                        .filter(|_| !edit.no_start),
                 };
                 let reply = server.call(alignment.edit_goal(request)).await?;
                 changed(reply.goal, None, |goal, title| {
-                    format!("Saved the Goal \"{title}\", to reach by {}.", goal.target)
+                    let starts = goal.starts();
+                    format!(
+                        "Saved the Goal \"{title}\", to reach by {}{starts}.",
+                        goal.target
+                    )
                 })
             }
             GoalCommand::Status { id, status } => {
@@ -384,6 +405,8 @@ pub struct GoalView {
     title: String,
     status: GoalStatus,
     target: String,
+    /// The day it becomes active by itself, or did.
+    starts_on: Option<String>,
     created_on: String,
 }
 
@@ -456,17 +479,26 @@ impl GoalView {
             id: goal.id.clone(),
             title: goal.title.clone(),
             target: goal.target.clone(),
+            starts_on: goal.starts_on.clone(),
             created_on: goal.created_on.clone(),
         })
     }
 
+    /// Empty unless it is to start by itself.
+    fn starts(&self) -> String {
+        (self.starts_on.as_ref())
+            .filter(|_| self.status == GoalStatus::NotStarted)
+            .map_or_else(String::new, |start| format!(", starting on {start}"))
+    }
+
     pub fn line(&self) -> String {
         format!(
-            "{}  {}  {:<11}  {}",
+            "{}  {}  {:<11}  {}{}",
             self.id,
             self.target,
             word(self.status),
-            OneLine(&self.title)
+            OneLine(&self.title),
+            self.starts()
         )
     }
 }
@@ -505,6 +537,9 @@ impl View for ShownView {
             goal.target,
             goal.created_on
         );
+        if let Some(start) = &goal.starts_on {
+            text += &format!("Starts: {start}\n");
+        }
         let links = [("Life Aspiration", aspiration)]
             .into_iter()
             .chain(tracker.iter().map(|tracker| ("Tracker", tracker)))

@@ -210,7 +210,7 @@ struct WeekScreen: View {
                         .at(layout.starts[day] + 4, row.cells[day].done.isEmpty ? 3 : 28)
                 }
             case .noGoal(let aspiration, _):
-                GutterLabel(hue: hue, small: aspiration.title, title: week.life.alignment.missingGoal(of: aspiration.id),
+                GutterLabel(hue: hue, small: aspiration.title, title: week.life.alignment.missingGoal(of: aspiration.id, today: week.life.today),
                     height: placed.height - 8)
                 GoalStarter(store: store, alignment: week.life.alignment, aspiration: aspiration)
                 .patch(todayIndex == nil ? theme.bg : theme.panel)
@@ -393,20 +393,14 @@ private struct ReviewSteps: View {
 
     var body: some View {
         ForEach(ReviewStep.allCases, id: \.self) { step in
-            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life)
+            let isOn = week.review.done.contains(step), finding = step.finding(in: week.life, week: week.monday)
             HStack(alignment: isWide ? .top : .center, spacing: isWide ? 10 : 8) {
                 Checkbox(name: step.title, isOn: isOn) { Task { await store.changeReview { $0.toggle(step) } } }
                     .disabled(week.review.isComplete || store.isUnreachable)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(isShort ? step.shortTitle : step.title)
                         .foregroundStyle(isOn ? (isWide ? theme.text2 : theme.text3) : theme.text).help(isShort ? step.title : "")
-                    if let finding {
-                        GapCount(
-                            store: store, gaps: week.life.gaps(finding.scope), scope: finding.scope,
-                            text: isWide ? finding.text : "\(finding.count) to fix",
-                            name: finding.text
-                        ).type(12.5)
-                    }
+                    if let finding { link(to: finding).type(12.5) }
                 }
                 .type(isWide ? 13.5 : 12.5).fixedSize(horizontal: false, vertical: true)
             }
@@ -414,6 +408,21 @@ private struct ReviewSteps: View {
         }
     }
 
+    @ViewBuilder private func link(to finding: ReviewStep.Finding) -> some View {
+        switch finding.place {
+        case .gaps(let scope):
+            GapCount(
+                store: store, gaps: week.life.gaps(scope), scope: scope,
+                text: isWide ? finding.text : "\(finding.count) to fix", name: finding.text)
+        // Beside that week, the footer has no need to lead there. The drawer is over it.
+        case .week(let monday) where isWide || store.place != .week(monday):
+            PlainButton(finding.text) { store.go(.week(monday)) } label: {
+                Text(isWide ? finding.text : finding.count == 0 ? "Open it" : "\(finding.count) to plan").underline()
+                    .foregroundStyle(finding.count == 0 ? theme.text2 : theme.attention)
+            }
+        case .week: EmptyView()
+        }
+    }
 }
 
 private struct ReviewButton: View {
@@ -484,6 +493,10 @@ struct ReviewDrawer: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(subtitle).foregroundStyle(theme.text2)
                     VStack(alignment: .leading, spacing: 0) { ReviewSteps(store: store, week: week, isWide: true) }
+                    Heading("What you did", week.doneCount).padding(.top, 8)
+                    let done = week.doneWork
+                    if done.isEmpty { Text("No Actions done this week.").foregroundStyle(theme.text3) }
+                    ForEach(done, id: \.goal?.id) { doneWork($0) }
                     Text("What you wrote").type(14, 650).padding(.top, 8)
                     let written = week.reflections
                     if written.isEmpty { Text("No reflections this week.").foregroundStyle(theme.text3) }
@@ -518,6 +531,23 @@ struct ReviewDrawer: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background { theme.panel.shadow(color: .black.opacity(0.4), radius: 24, x: -24) }
         .overlay(alignment: .leading) { theme.line.frame(width: 1) }
+    }
+
+    private func doneWork(_ work: WeekSnapshot.DoneWork) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Circle().fill(theme.hue(week.life.alignment.hue(of: work.goal))).frame(width: 8, height: 8)
+                Text(work.goal?.title ?? "Upkeep").type(12.5, 600).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+            }
+            ForEach(work.lines, id: \.title) { line in
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(line.title).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Text(line.when).type(12.5).foregroundStyle(theme.text2).fixedSize()
+                }
+                .padding(.leading, 16).accessibilityElement(children: .combine)
+            }
+        }
     }
 
     private var subtitle: String {

@@ -6,6 +6,8 @@ export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as con
 const goal = titled.extend({
   status: z.enum(["not-started", "active", "completed", "dropped"]),
   target: z.string(),
+  /** The day it becomes active by itself, or did. */
+  starts_on: z.string().nullable(),
   aspiration: titled,
 });
 const project = titled.extend({
@@ -17,6 +19,8 @@ const routine = titled.extend({
   days: z.array(z.enum(WEEKDAYS)),
   /** The day of every month it comes instead, or the last one of a shorter month. */
   month_day: z.number().nullable(),
+  /** The first day it can come by itself. */
+  starts_on: z.string().nullable(),
 });
 const shownGoal = goal.extend({
   topics: z.array(titled),
@@ -78,16 +82,20 @@ export const PROJECT_CHANGES: Record<Project["status"], Change<Project["status"]
   dropped: [{ title: "Reopen", to: "active" }],
 };
 
-/** `target` is YYYY-MM-DD. */
+/** The dates are YYYY-MM-DD. */
 export interface GoalFields {
   title: string;
   aspirationId: string;
   target: string;
+  /** `null` for a Goal that waits to be activated. */
+  starts: string | null;
 }
 export type ProjectFields = Pick<GoalFields, "title" | "target">;
 export interface RoutineFields {
   title: string;
   when: RoutineDays;
+  /** The first day it can come, or `null` for now. */
+  starts: string | null;
 }
 
 export function alignmentCalls(run: Run) {
@@ -103,17 +111,19 @@ export function alignmentCalls(run: Run) {
     goals: () => run(only("goals", z.array(goal)), ["goal", "list"]),
     goal: (id: string) => run(only("goal", shownGoal), ["goal", "show", id]),
     /** The same id and fields, sent twice, add one. */
-    addGoal: (id: string, { title, aspirationId, target }: GoalFields) =>
+    addGoal: (id: string, { title, aspirationId, target, starts }: GoalFields) =>
       run(changedGoal, [
         ...["goal", "create", "--id", id, "--aspiration", aspirationId, "--target", target],
+        ...flag("starts", starts ?? undefined),
         ...["--", title],
       ]),
-    editGoal: (id: string, { title, aspirationId, target }: Partial<GoalFields>) =>
+    editGoal: (id: string, { title, aspirationId, target, starts }: Partial<GoalFields>) =>
       run(changedGoal, [
         ...["goal", "edit", id],
         ...flag("title", title),
         ...flag("aspiration", aspirationId),
         ...flag("target", target),
+        ...startFlags(starts),
       ]),
     setGoalStatus: (id: string, status: Goal["status"]) =>
       run(changedGoal, ["goal", "status", id, status]),
@@ -134,17 +144,19 @@ export function alignmentCalls(run: Run) {
 
     routines: () =>
       run(only("routines", z.array(routine.extend({ goal: titled }))), ["routine", "list"]),
-    addRoutine: (id: string, goalId: string, { title, when }: RoutineFields) =>
+    addRoutine: (id: string, goalId: string, { title, when, starts }: RoutineFields) =>
       run(changedRoutine, [
         ...["routine", "create", "--id", id, "--goal", goalId],
         ...dayFlags(when),
+        ...flag("starts", starts ?? undefined),
         ...["--", title],
       ]),
-    editRoutine: (id: string, { title, when }: Partial<RoutineFields>) =>
+    editRoutine: (id: string, { title, when, starts }: Partial<RoutineFields>) =>
       run(changedRoutine, [
         ...["routine", "edit", id],
         ...flag("title", title),
         ...(when ? dayFlags(when) : []),
+        ...startFlags(starts),
       ]),
     pauseRoutine: (id: string) => run(changedRoutine, ["routine", "pause", id]),
     resumeRoutine: (id: string) => run(changedRoutine, ["routine", "resume", id]),
@@ -156,6 +168,11 @@ export function alignmentCalls(run: Run) {
 /** One argument, so that a value that starts with `-` is not a flag. */
 function flag(name: string, value?: string): string[] {
   return value === undefined ? [] : [`--${name}=${value}`];
+}
+
+/** For an edit, where nothing changes the start and `null` takes it away. */
+function startFlags(starts?: string | null): string[] {
+  return starts === null ? ["--no-start"] : flag("starts", starts);
 }
 
 function dayFlags({ days, month_day }: RoutineDays): string[] {

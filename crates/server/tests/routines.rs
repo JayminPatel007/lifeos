@@ -10,7 +10,7 @@ use proto::lifeos::v1::alignment_service_client::AlignmentServiceClient;
 use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::{
     Action, AddRoutineTodayRequest, CreateAspirationRequest, CreateGoalRequest,
-    CreateRoutineRequest, EditRoutineRequest, GetAspirationDashboardRequest,
+    CreateRoutineRequest, EditGoalRequest, EditRoutineRequest, GetAspirationDashboardRequest,
     GetAspirationDashboardResponse, GoalStatus, ListFocusRequest, ListFocusResponse,
     PlanRoutinesRequest, Priority, RescheduleActionRequest, Routine, RoutineStatus,
     SetGoalStatusRequest, SetRoutineStatusRequest, Timing,
@@ -60,6 +60,7 @@ async fn seed_goal(c: &mut Clients) -> (String, String) {
             title: "Run a 10K".into(),
             target: "2027-06-30".into(),
             created_on: "2027-01-04".into(),
+            starts_on: None,
         })
         .await
         .expect("CreateGoal succeeds");
@@ -73,6 +74,8 @@ fn create_request(goal_id: &str, title: &str) -> CreateRoutineRequest {
         title: title.into(),
         weekdays: vec![],
         month_day: None,
+        created_on: "2027-01-04".into(),
+        starts_on: None,
     }
 }
 
@@ -335,7 +338,12 @@ async fn create_routine_is_idempotent_and_refuses_a_changed_retry() {
 
     let first = c.alignment.create_routine(req.clone()).await.unwrap();
     set_status(&mut c, &req.id, RoutineStatus::Paused).await;
-    let retried = c.alignment.create_routine(req.clone()).await.unwrap();
+    // A retry after midnight has another day.
+    let tomorrow = CreateRoutineRequest {
+        created_on: "2027-01-05".into(),
+        ..req.clone()
+    };
+    let retried = c.alignment.create_routine(tomorrow).await.unwrap();
     let changed = c
         .alignment
         .create_routine(CreateRoutineRequest {
@@ -349,6 +357,7 @@ async fn create_routine_is_idempotent_and_refuses_a_changed_retry() {
     assert_eq!(first.status(), RoutineStatus::Active);
     let retried = retried.into_inner().routine.unwrap();
     assert_eq!(retried.status(), RoutineStatus::Paused);
+    assert_eq!(retried.created_on, "2027-01-04");
     assert_eq!(changed.code(), Code::AlreadyExists, "{changed:?}");
     let view = dashboard(&mut c, &aspiration).await;
     assert_eq!(view.goals[0].routines, [retried]);
@@ -521,6 +530,7 @@ async fn a_routine_puts_itself_on_the_list_once_on_each_of_its_days() {
             title: "Spanish lesson".into(),
             weekdays: vec![6],
             month_day: None,
+            starts_on: None,
         })
         .await
         .expect("EditRoutine succeeds")
@@ -594,6 +604,7 @@ async fn a_monthly_routine_comes_on_its_day_or_the_last_of_a_shorter_month() {
         title: "Pay rent".into(),
         weekdays: vec![],
         month_day: None,
+        starts_on: None,
     };
     let edited = c.alignment.edit_routine(edit).await.unwrap().into_inner();
     assert_eq!(edited.routine.unwrap().month_day, None);
@@ -613,4 +624,92 @@ async fn a_day_that_no_month_has_and_both_kinds_of_days_are_refused() {
         assert_eq!(status.code(), Code::InvalidArgument);
         assert!(status.message().starts_with("month_day"), "{status:?}");
     }
+}
+
+/// 1 March 2027 is a Monday.
+#[tokio::test]
+async fn a_goal_begins_on_its_start_and_its_routine_brings_nothing_before() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (aspiration_id, _) = seed_goal(&mut c).await;
+    let spanish = CreateGoalRequest {
+        id: Uuid::now_v7().to_string(),
+        aspiration_id: aspiration_id.clone(),
+        title: "Learn Spanish".into(),
+        target: "2027-06-30".into(),
+        created_on: "2027-01-04".into(),
+        starts_on: Some("2027-03-01".into()),
+    };
+    let created = c.alignment.create_goal(spanish.clone()).await.unwrap();
+    let goal = created.into_inner().goal.unwrap();
+    assert_eq!(goal.starts_on.as_deref(), Some("2027-03-01"));
+    let mut paid = create_request(&goal.id, "Pay the teacher");
+    paid.month_day = Some(2);
+    let mut lesson = create_request(&goal.id, "Lesson");
+    (lesson.weekdays, lesson.starts_on) = ((1..=7).collect(), Some("2027-03-06".into()));
+    for request in [paid, lesson] {
+        c.alignment.create_routine(request).await.unwrap();
+    }
+
+    assert!(plan(&mut c, "2027-02-28").await.is_empty());
+    let view = dashboard(&mut c, &aspiration_id).await;
+    let status = |view: &GetAspirationDashboardResponse| {
+        let goals = view.goals.iter().filter_map(|health| health.goal.as_ref());
+        goals
+            .map(|goal| (goal.title.clone(), goal.status()))
+            .collect::<Vec<_>>()
+    };
+    let at = |status| ("Learn Spanish".to_owned(), status);
+    assert!(status(&view).contains(&at(GoalStatus::NotStarted)));
+
+    // LifeOS was closed until the 5th. The 2nd is caught up with, and 2 February is not.
+    let planned = plan(&mut c, "2027-03-05").await;
+    let dates = planned.iter().map(|a| (&*a.title, &*a.do_date));
+    assert_eq!(
+        dates.collect::<Vec<_>>(),
+        [("Pay the teacher", "2027-03-02")]
+    );
+    let view = dashboard(&mut c, &aspiration_id).await;
+    assert!(status(&view).contains(&at(GoalStatus::Active)));
+    assert_eq!(plan(&mut c, "2027-03-06").await.len(), 1);
+
+    // A retry of the create finds the Goal as it is now.
+    let again = c.alignment.create_goal(spanish).await.unwrap();
+    assert_eq!(
+        again.into_inner().goal.unwrap().status(),
+        GoalStatus::Active
+    );
+}
+
+#[tokio::test]
+async fn a_goal_activated_by_hand_has_no_start_left() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let mut c = connect(server.addr).await;
+    let (aspiration_id, goal_id) = seed_goal(&mut c).await;
+    let edit = |target: &str, start: Option<&str>| EditGoalRequest {
+        goal_id: goal_id.clone(),
+        aspiration_id: aspiration_id.clone(),
+        title: "Run a 10K".into(),
+        target: target.into(),
+        starts_on: start.map(Into::into),
+    };
+    let late = edit("2027-02-28", Some("2027-03-01"));
+    let refused = c.alignment.edit_goal(late).await.unwrap_err();
+    assert_eq!(refused.code(), Code::InvalidArgument);
+    assert!(refused.message().starts_with("starts_on"), "{refused:?}");
+
+    let planned = edit("2027-06-30", Some("2027-03-01"));
+    c.alignment.edit_goal(planned.clone()).await.unwrap();
+    activate_goal(&mut c, &goal_id).await;
+
+    let view = dashboard(&mut c, &aspiration_id).await;
+    let goal = view.goals[0].goal.as_ref().unwrap();
+    assert_eq!(
+        (goal.status(), &goal.starts_on),
+        (GoalStatus::Active, &None)
+    );
+    let refused = c.alignment.edit_goal(planned).await.unwrap_err();
+    assert_eq!(refused.code(), Code::FailedPrecondition);
 }

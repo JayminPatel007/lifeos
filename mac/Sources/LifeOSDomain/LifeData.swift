@@ -2,12 +2,15 @@
 public enum Gap: Equatable, Sendable, Identifiable {
     case stalledProject(Project)
     case unplannedGoal(Goal)
+    /// It comes on no day by itself, and has not been done for four weeks.
+    case idleRoutine(Routine, reason: String)
     case aspirationWithoutGoal(LifeAspiration, reason: String)
 
     public var id: String {
         switch self {
         case .stalledProject(let p): p.id.text
         case .unplannedGoal(let g): g.id.text
+        case .idleRoutine(let r, _): r.id.text
         case .aspirationWithoutGoal(let a, _): a.id.text
         }
     }
@@ -15,6 +18,7 @@ public enum Gap: Equatable, Sendable, Identifiable {
         switch self {
         case .stalledProject(let p): p.title
         case .unplannedGoal(let g): g.title
+        case .idleRoutine(let r, _): r.title
         case .aspirationWithoutGoal(let a, _): a.title
         }
     }
@@ -22,20 +26,22 @@ public enum Gap: Equatable, Sendable, Identifiable {
         switch self {
         case .stalledProject: "No next Action"
         case .unplannedGoal: "Nothing planned"
-        case .aspirationWithoutGoal(_, let reason): reason
+        case .idleRoutine(_, let reason), .aspirationWithoutGoal(_, let reason): reason
         }
     }
     public var target: Day? {
         switch self {
         case .stalledProject(let p): p.target
         case .unplannedGoal(let g): g.target
-        case .aspirationWithoutGoal: nil
+        case .idleRoutine, .aspirationWithoutGoal: nil
         }
     }
 
     /// Which ones a count is of, so that the count can open the list of them.
     public enum Scope: Equatable, Sendable {
-        case all, aspiration(RecordID<LifeAspiration>), stalledProjects, aspirationsWithoutGoal
+        case all, aspiration(RecordID<LifeAspiration>), aspirationsWithoutGoal
+        /// The Projects and the Routines that nothing happens in, which the weekly review asks about.
+        case standingStill
     }
 }
 
@@ -102,10 +108,8 @@ public struct LifeData: Equatable, Sendable {
     public let actions: [Action]
     /// The open ones that are success Actions of their Do Date.
     public let openSuccess: Set<RecordID<Action>>
-    /// The DuoCycle that holds today.
-    public let duoCycle: DuoCycle?
-    /// The first one that has not begun.
-    public let nextDuoCycle: DuoCycle?
+    /// Every one there is, by start. No two share a day.
+    public let duoCycles: [DuoCycle]
     /// Active ones in order, then archived ones.
     public let trackers: [Tracker]
     public let topics: [Topic]
@@ -119,7 +123,7 @@ public struct LifeData: Equatable, Sendable {
     public let lastDone: [Action]
     /// The Trackers over the four weeks up to today.
     public let recentTrackers: RecentTrackers?
-    /// Earliest target first, then Life Aspirations with no active Goal.
+    /// Earliest target first, then Routines that are never done, then Life Aspirations with no active Goal.
     public private(set) var gaps: [Gap] = []
 
     /// Screens ask about these for every row, so they are looked up once. Each list is by day.
@@ -128,13 +132,13 @@ public struct LifeData: Equatable, Sendable {
     private let openByProject: [RecordID<Project>: [Action]]
 
     public init(
-        today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycle: DuoCycle? = nil,
-        nextDuoCycle: DuoCycle? = nil, trackers: [Tracker] = [], topics: [Topic] = [],
+        today: Day, alignment: Alignment, actions: [Action], openSuccess: Set<RecordID<Action>> = [], duoCycles: [DuoCycle] = [],
+        trackers: [Tracker] = [], topics: [Topic] = [],
         neuroBits: [NeuroBitSummary] = [], people: [Person] = [], notables: [Notable] = [], lastDone: [Action] = [], recentTrackers: RecentTrackers? = nil
     ) {
         let actions = actions + Self.expected(after: today, alignment, actions)
-        (self.today, self.alignment, self.actions, self.duoCycle, self.nextDuoCycle) =
-            (today, alignment, actions, duoCycle, nextDuoCycle)
+        (self.today, self.alignment, self.actions) = (today, alignment, actions)
+        self.duoCycles = duoCycles.sorted { $0.start < $1.start }
         (self.trackers, self.topics, self.notables, self.openSuccess) = (trackers, topics, notables, openSuccess)
         (self.lastDone, self.recentTrackers, self.neuroBits, self.people) = (lastDone, recentTrackers, neuroBits, people)
         var served: [RecordID<Action>: RecordID<Goal>] = [:]
@@ -151,6 +155,21 @@ public struct LifeData: Equatable, Sendable {
     }
 
     public var activeTrackers: [Tracker] { trackers.filter { !$0.isArchived } }
+
+    // MARK: DuoCycles
+
+    /// The DuoCycle that holds today.
+    public var duoCycle: DuoCycle? { duoCycles.first { $0.contains(today) } }
+    /// The first one that has not begun.
+    public var nextDuoCycle: DuoCycle? { plannedDuoCycles.first }
+    /// The ones that have not begun.
+    public var plannedDuoCycles: [DuoCycle] { duoCycles.filter { $0.isAhead(of: today) } }
+    /// The ones that are over.
+    public var pastDuoCycles: [DuoCycle] { duoCycles.filter { $0.lastDay < today } }
+    /// Where a new one goes when nobody says: right after the last one there is, or on the next Monday.
+    public var nextDuoCycleStart: Day {
+        max(duoCycles.last.map { $0.lastDay.adding(1) } ?? today, today.adding(6).monday)
+    }
 
     // MARK: Actions
 
@@ -212,9 +231,9 @@ public struct LifeData: Equatable, Sendable {
                 if case .routine(let id) = action.link, !action.isDropped { Slot(routine: id, day: action.doDate) } else { nil }
             })
         let days = (1...182).map(today.adding)
-        return alignment.routines.filter { !$0.days.isEmpty && alignment.isRunning($0) }
+        return alignment.routines.filter { !$0.days.isEmpty }
             .flatMap { routine in
-                days.filter { routine.days.includes($0) && !taken.contains(Slot(routine: routine.id, day: $0)) }
+                days.filter { routine.days.includes($0) && alignment.isRunning(routine, on: $0) && !taken.contains(Slot(routine: routine.id, day: $0)) }
                     .compactMap { Action(expectedOf: routine, on: $0) }
             }
     }
@@ -224,6 +243,13 @@ public struct LifeData: Equatable, Sendable {
     /// Open Actions for `goal` from today on, by day. One that waits is a plan too, also after its Do Date.
     public func planned(for goal: Goal) -> [Action] {
         (openByGoal[goal.id] ?? []).filter { !$0.isOverdue(on: today) }
+    }
+    /// The active Goals with nothing planned from today on in the week from `monday`, which Week marks as well.
+    public func unplannedGoals(in monday: Day) -> [Goal] {
+        let ahead = monday.week.filter { $0 >= today }
+        let work = ahead.flatMap(open(on:)) + (ahead.contains(today) ? overdue : [])
+        let served = Set(work.compactMap { alignment.goal(servedBy: $0)?.id })
+        return ahead.isEmpty ? [] : alignment.activeGoals.filter { !served.contains($0.id) }
     }
     /// What is left to do for `goal`.
     public func work(for goal: Goal) -> OpenWork { listed(openByGoal[goal.id] ?? []) }
@@ -252,6 +278,8 @@ public struct LifeData: Equatable, Sendable {
         case paused
         /// It stands still, because its Goal is not active.
         case waiting(Goal.Status)
+        /// It comes from that day on.
+        case starts(Day)
         case notAdded, added, done
 
         /// What the calendar says. `nil` when an Action can be added.
@@ -260,6 +288,7 @@ public struct LifeData: Equatable, Sendable {
             case .paused: "Paused"
             case .waiting(.notStarted): "Starts with the Goal"
             case .waiting: "Stopped with the Goal"
+            case .starts(let day): "Starts \(day.short)"
             case .notAdded: nil
             case .added: "Added for today"
             case .done: "Done today"
@@ -268,7 +297,12 @@ public struct LifeData: Equatable, Sendable {
     }
     public func state(of routine: Routine) -> RoutineState {
         if !routine.isActive { return .paused }
-        if let goal = alignment.goal(routine.goal), !goal.isActive { return .waiting(goal.status) }
+        let goal = alignment.goal(routine.goal), own = routine.startsOn ?? today
+        if let goal, !goal.isActive {
+            guard goal.status == .notStarted, let start = goal.startsOn else { return .waiting(goal.status) }
+            return .starts(max(start, own))
+        }
+        if own > today { return .starts(own) }
         return todaysAction(of: routine).map { $0.isDone ? .done : .added } ?? .notAdded
     }
 
@@ -337,18 +371,34 @@ public struct LifeData: Equatable, Sendable {
             project.isActive && work(in: project).isEmpty
                 && alignment.goal(project.goal).flatMap(alignment.aspiration(of:))?.isActive == true
         }
-        let dated =
-            projects.map(Gap.stalledProject) + goals.filter { planned(for: $0).isEmpty }.map(Gap.unplannedGoal)
-        return dated.sorted { $0.target! < $1.target! }
-            + active.filter { a in !goals.contains { $0.aspiration == a.id } }.map {
-                Gap.aspirationWithoutGoal($0, reason: alignment.missingGoal(of: $0.id))
+        let unplanned = goals.filter { planned(for: $0).isEmpty }
+        // A Goal with nothing planned has a button of its own, so its Routines are not listed beside it.
+        let idle = alignment.routines.filter { routine in
+            goals.contains { $0.id == routine.goal } && !unplanned.contains { $0.id == routine.goal } && isIdle(routine)
+        }
+        return (projects.map(Gap.stalledProject) + unplanned.map(Gap.unplannedGoal)).sorted { $0.target! < $1.target! }
+            + idle.map { routine in
+                let last = lastDone(of: routine)?.completedOn
+                return .idleRoutine(routine, reason: last.map { "Not done since \($0.short(today: today))" } ?? "Never done")
             }
+            + active.filter { a in !goals.contains { $0.aspiration == a.id } }.map {
+                Gap.aspirationWithoutGoal($0, reason: alignment.missingGoal(of: $0.id, today: today))
+            }
+    }
+
+    /// Whether `routine` waits to be added by hand, and was not for four weeks. A newer one had no time to be.
+    private func isIdle(_ routine: Routine) -> Bool {
+        let begins = [routine.createdOn, routine.startsOn, alignment.goal(routine.goal)?.startsOn, lastDone(of: routine)?.completedOn]
+        let since = begins.compactMap { $0 }.max()!
+        return routine.isActive && routine.days.isEmpty && since <= today.adding(-7 * RecentTrackers.weeks)
+            && !actions.contains { $0.isOpen && $0.link == .routine(routine.id) }
     }
 
     public func aspiration(of gap: Gap) -> RecordID<LifeAspiration>? {
         switch gap {
         case .stalledProject(let p): alignment.goal(p.goal)?.aspiration
         case .unplannedGoal(let g): g.aspiration
+        case .idleRoutine(let r, _): alignment.goal(r.goal)?.aspiration
         case .aspirationWithoutGoal(let a, _): a.id
         }
     }
@@ -357,8 +407,12 @@ public struct LifeData: Equatable, Sendable {
             switch scope {
             case .all: true
             case .aspiration(let id): aspiration(of: gap) == id
-            case .stalledProjects: if case .stalledProject = gap { true } else { false }
             case .aspirationsWithoutGoal: if case .aspirationWithoutGoal = gap { true } else { false }
+            case .standingStill:
+                switch gap {
+                case .stalledProject, .idleRoutine: true
+                case .unplannedGoal, .aspirationWithoutGoal: false
+                }
             }
         }
     }

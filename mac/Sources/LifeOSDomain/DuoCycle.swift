@@ -31,7 +31,7 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
     }
 
     public let id: RecordID<DuoCycle>
-    public let start: Day
+    public private(set) var start: Day
     public private(set) var priorities: [Priority]
     public let version: Int64
 
@@ -52,8 +52,7 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
         let start: Day
         do { start = try Day(written: raw, today: today) } catch { throw .unreadable(error) }
         guard start.weekday == 0 else { throw .notAMonday(before: start.monday) }
-        let last = start.adding(weeks * 7 - 1)
-        if let other = existing.first(where: { $0.start <= last && start <= $0.lastDay }) { throw .overlaps(other) }
+        if let other = existing.first(where: { $0.overlaps(from: start) }) { throw .overlaps(other) }
         return start
     }
 
@@ -64,23 +63,38 @@ public struct DuoCycle: Identifiable, Equatable, Sendable {
         }
     }
 
-    /// Other titles or Goals. The server refuses them from week 2 on.
-    public mutating func replacePriorities(_ new: [Priority]) throws(Invalid) {
+    /// Whether it still can move to another Monday, or go away. Later there are weeks to look back on.
+    public func isAhead(of today: Day) -> Bool { start > today }
+
+    /// Another start, titles, or Goals, from what was typed. The start stays once it has begun, and the server
+    /// refuses other titles and Goals from week 2 on.
+    public mutating func replan(
+        start raw: String, today: Day, priorities new: [Priority], existing: [DuoCycle]
+    ) throws(Invalid) {
+        let start = isAhead(of: today) ? try Self.checkedStart(raw, today: today, existing: existing.filter { $0.id != id }) : start
         let named = Self.named(new)
         guard !named.isEmpty else { throw .noPriority }
-        priorities = named
+        (self.start, priorities) = (start, named)
     }
 
     public mutating func toggleAchieved(_ index: Int) { priorities[index].isAchieved.toggle() }
 
     public var lastDay: Day { start.adding(Self.weeks * 7 - 1) }
+    /// Whether it shares a day with a DuoCycle from `start`.
+    public func overlaps(from start: Day) -> Bool { self.start <= start.adding(Self.weeks * 7 - 1) && start <= lastDay }
     /// The days after `today`, so the last day has none left.
     public func daysLeft(after today: Day) -> Int { max(0, today.days(until: lastDay)) }
     public var weekStarts: [Day] { (0..<Self.weeks).map { start.adding($0 * 7) } }
+    public func contains(_ day: Day) -> Bool { start <= day && day <= lastDay }
     public func week(of day: Day) -> Int { start.days(until: day) / 7 }
     /// The day the titles and Goals lock.
     public var lockDay: Day { start.adding(7) }
     public func isLocked(on day: Day) -> Bool { day >= lockDay }
+    public var achieved: Int { priorities.count(where: \.isAchieved) }
+    /// "2 of 3 achieved"
+    public var score: String { "\(achieved) of \(priorities.count) achieved" }
     /// "4 Jan – 28 Feb"
     public var range: String { "\(start.short) – \(lastDay.short)" }
+    /// With the year where it could be read as another one: "7 Sep – 1 Nov 2025".
+    public func range(today: Day) -> String { "\(start.short) – \(lastDay.short(today: today))" }
 }

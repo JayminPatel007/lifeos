@@ -108,6 +108,7 @@ async fn a_goal_keeps_the_tracker_it_names_until_it_names_none() {
         aspiration_id: goal.aspiration_id.clone(),
         title: "Sleep well".into(),
         target: goal.target.clone(),
+        starts_on: None,
     };
     alignment.edit_goal(edit).await.unwrap();
     let status = SetGoalStatusRequest {
@@ -328,6 +329,8 @@ async fn what_was_last_done_is_found_however_long_ago() {
         title: "Morning run".into(),
         weekdays: vec![],
         month_day: None,
+        created_on: "2027-01-04".into(),
+        starts_on: None,
     };
     alignment.create_routine(routine).await.unwrap();
     let run = Uuid::now_v7().to_string();

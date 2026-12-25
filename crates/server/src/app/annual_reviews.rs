@@ -66,8 +66,20 @@ where
     pub async fn get(&self, year: Year) -> Result<(AnnualReview, YearRollup), AnnualReviewsError> {
         let empty = AnnualReview::empty(year)?;
         let days = year.days();
-        let (review, actions, goals, cycles, weekly, notables_by_kind, trackers, values) = tokio::try_join!(
-            async { self.reviews.get(year).await.map_err(storage) },
+        let (
+            (review, first_day),
+            actions,
+            goals,
+            cycles,
+            weekly,
+            notables_by_kind,
+            trackers,
+            values,
+        ) = tokio::try_join!(
+            async {
+                let review = self.reviews.get(year).await.map_err(storage)?;
+                Ok((review, self.reviews.first_day().await.map_err(storage)?))
+            },
             async {
                 self.actions
                     .completed_in(days.clone())
@@ -88,6 +100,7 @@ where
                 goals: &goals,
                 duo_cycles: &cycles,
                 weekly_reviews: &weekly,
+                first_day,
                 notables_by_kind,
                 trackers: &trackers,
                 tracker_entries: &values,

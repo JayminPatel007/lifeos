@@ -75,6 +75,7 @@ async fn seed_items(c: &mut Clients) -> Items {
             title: "Run a 10K".into(),
             target: "2027-06-30".into(),
             created_on: "2027-01-04".into(),
+            starts_on: None,
         })
         .await
         .expect("CreateGoal succeeds");

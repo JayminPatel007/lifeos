@@ -93,6 +93,7 @@ async fn seed_goal(c: &mut Clients, title: &str) -> (String, Goal) {
             title: title.into(),
             target: "2027-06-30".into(),
             created_on: "2027-01-04".into(),
+            starts_on: None,
         })
         .await
         .expect("CreateGoal succeeds")

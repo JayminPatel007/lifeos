@@ -633,8 +633,14 @@ impl Dashboard {
                         let Some(title) = draft.parse_title() else {
                             return;
                         };
-                        let routine =
-                            Routine::create(RoutineId::new(), goal, title, RoutineDays::NONE);
+                        let routine = Routine::create(
+                            RoutineId::new(),
+                            goal,
+                            title,
+                            RoutineDays::NONE,
+                            None,
+                            today,
+                        );
                         self.saving_routines.push(routine.clone());
                         worker.send(Command::CreateRoutine(routine));
                     }

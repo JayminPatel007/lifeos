@@ -8,6 +8,7 @@ struct YearScreen: View {
     let year: Int
     private static let goalRow: CGFloat = 44
     private static let check: CGFloat = 18
+    private static let dates: CGFloat = 44
 
     var body: some View {
         VStack(spacing: 0) {
@@ -25,6 +26,8 @@ struct YearScreen: View {
                         }
                     }
                     .padding(.leading, 40).help(focus)
+                } else if store.canSetFocus(for: year) {
+                    SetFocusButton(store: store, year: year)
                 } else {
                     Text("Where each Life Aspiration lands").foregroundStyle(theme.text2)
                 }
@@ -32,8 +35,9 @@ struct YearScreen: View {
             .modifier(HeaderBar(height: 46))
             if let snapshot = store.year {
                 ScrollingContent { width in
-                    calendar(snapshot, YearPlan(snapshot.life, year: year, cycles: snapshot.cycles), width)
+                    calendar(snapshot, YearPlan(snapshot.life, year: year), width)
                 }
+                .showsNotice(of: store)
                 footer(snapshot)
             } else {
                 Unloaded(store: store, what: String(year)) { BlockSkeleton() }
@@ -46,7 +50,8 @@ struct YearScreen: View {
         let days = CGFloat(first.days(until: last) + 1), calendar = width - Chart.gutter
         let x = { (day: Day) in Chart.gutter + min(max(CGFloat(first.days(until: day)) / days, 0), 1) * calendar }
         let today = store.today.year == year ? x(store.today) : nil
-        var tops: [CGFloat] = [], y: CGFloat = 60
+        let datesTop: CGFloat = 60
+        var tops: [CGFloat] = [], y = datesTop + (plan.fixedDates.isEmpty ? 0 : Self.dates)
         let heights = plan.rows.map { max(CGFloat($0.marks.count) * Self.goalRow + 12, 62) }
         for height in heights { tops.append(y); y += height }
         let height = y
@@ -63,6 +68,7 @@ struct YearScreen: View {
                         draw(mark, row.hue, top + 6 + CGFloat(index) * Self.goalRow, x, in: context)
                     }
                 }
+                if !plan.fixedDates.isEmpty { context.rule(y: datesTop, width: width, theme.line) }
                 if let today { context.today(x: today, height: height, theme.text) }
                 for ((row, top), height) in zip(zip(plan.rows, tops), heights) where row.marks.isEmpty && year >= store.today.year {
                     context.line(today ?? Chart.gutter, width, y: top + height / 2, theme.hue(row.hue), dotted: true)
@@ -79,6 +85,7 @@ struct YearScreen: View {
             ForEach(plan.slots, id: \.start) { slot in
                 slotButton(slot, snapshot.life).at(x(slot.start) + 1, 12, min(56 / days * calendar, width - x(slot.start)) - 3, 36, .center)
             }
+            if !plan.fixedDates.isEmpty { fixedDates(plan.fixedDates, x, width).offset(y: datesTop) }
             ForEach(plan.rows.indices, id: \.self) { index in
                 let row = plan.rows[index], top = tops[index]
                 PlainButton("\(row.aspiration.title), \(row.status)") { store.go(.aspiration(row.id)) } label: {
@@ -97,6 +104,54 @@ struct YearScreen: View {
             }
         }
         .frame(width: width, height: height + 6, alignment: .topLeading)
+    }
+
+    /// One line, however many there are, so that the Life Aspirations keep their place.
+    private func fixedDates(_ dates: [YearPlan.FixedDate], _ x: (Day) -> CGFloat, _ width: CGFloat) -> some View {
+        let start = store.today.year == year ? x(store.today) + 12 : Chart.gutter
+        func title(_ range: Range<Int>) -> String { dates[range.lowerBound].action.title.text }
+        func rest(_ range: Range<Int>) -> String {
+            (range.count > 1 ? "+\(range.count - 1), " : "") + dates[range.lowerBound].when
+        }
+        /// With little room, the title says more than the day, which the place of the mark tells roughly.
+        func rest(_ range: Range<Int>, within room: CGFloat) -> String {
+            let all = rest(range)
+            return room >= min(length(range), Fonts.width(all, 12.5) + 76) ? all : range.count > 1 ? "+\(range.count - 1)" : ""
+        }
+        func length(_ range: Range<Int>) -> CGFloat { Fonts.width(title(range), 12.5) + 6 + Fonts.width(rest(range), 12.5) }
+        let places = YearDatePlaces(marks: dates.map { x($0.day) }, in: start...width, length: length).places
+        return ZStack(alignment: .topLeading) {
+            GutterLabel(hue: nil, title: "Fixed dates", status: "\(dates.count) to come", height: Self.dates - 8).offset(y: 4)
+            ForEach(places, id: \.dates) { place in
+                let first = dates[place.dates.lowerBound], label = place.label ?? (place.x + 8, 0)
+                let left = min(place.x - 8, label.x), right = max(place.x + 8, label.x + label.room)
+                let all = dates[place.dates].map { "\($0.action.title.text), \($0.when)" }
+                MenuButton(name: all.joined(separator: "; ")) { button in
+                    if all.count == 1 { return open(first) }
+                    store.show(.choices(dates[place.dates].map { date in
+                        Choice(title: date.action.title.text, note: date.when) { open(date) }
+                    }), under: button)
+                } label: {
+                    ZStack(alignment: .topLeading) {
+                        Canvas { context, _ in context.planned(x: 8, y: 8, theme.hue(first.hue), on: theme.bg) }
+                            .frame(width: 16, height: 16).offset(x: place.x - 8 - left, y: 14)
+                        if label.room > 0 {
+                            HStack(spacing: 6) {
+                                Text(title(place.dates)).foregroundStyle(theme.text)
+                                Text(rest(place.dates, within: label.room)).foregroundStyle(theme.text2).fixedSize()
+                            }
+                            .type(12.5).lineLimit(1).truncationMode(.tail)
+                            .frame(width: label.room, height: Self.dates, alignment: .leading).offset(x: label.x - left)
+                        }
+                    }
+                    .frame(width: right - left, height: Self.dates, alignment: .topLeading).contentShape(.rect)
+                }
+                .help(all.joined(separator: "\n")).offset(x: left)
+            }
+        }
+    }
+    private func open(_ date: YearPlan.FixedDate) {
+        store.open(.init(id: date.action.id, doDate: date.action.doDate, waitingSince: date.action.waitingSince))
     }
 
     private func draw(_ mark: YearPlan.Mark, _ hue: Hue, _ y: CGFloat, _ x: (Day) -> CGFloat, in context: GraphicsContext) {
@@ -159,19 +214,36 @@ struct YearScreen: View {
         .offset(x: place.x)
     }
 
-    /// The DuoCycle that is planned next opens its form.
+    /// A DuoCycle that is planned opens its form, one that is over what became of it, the current one its screen, and
+    /// an empty place the form of a new one.
     @ViewBuilder private func slotButton(_ slot: YearPlan.Slot, _ life: LifeData) -> some View {
-        if let next = life.nextDuoCycle, next.start == slot.start {
-            PlainButton("Edit the DuoCycle from \(slot.start.short)") { store.dialog = .duoCycle(editing: next) } label: {
+        if let planned = life.plannedDuoCycles.first(where: { $0.start == slot.start }) {
+            PlainButton("Edit the DuoCycle from \(slot.start.short)") { store.dialog = .duoCycle(editing: planned) } label: {
                 slotView(slot)
             }
-            .help(next.priorities.map(\.title).joined(separator: "\n")).disabled(store.isUnreachable)
+            .help(planned.priorities.map(\.title).joined(separator: "\n")).disabled(store.isUnreachable)
+        } else if slot.kind == .free {
+            Hovering { isOver in
+                PlainButton("Plan a DuoCycle from \(slot.start.short)") {
+                    store.dialog = .duoCycle(editing: nil, start: slot.start)
+                } label: {
+                    slotView(slot, isOver: isOver)
+                }
+            }
+            .help("Plan a DuoCycle from \(slot.start.short)").disabled(store.isUnreachable)
+        } else if let past = life.pastDuoCycles.first(where: { $0.start == slot.start }) {
+            MenuButton(name: "DuoCycle from \(slot.start.short), \(past.score)") {
+                store.show(.pastDuoCycle(past.id), under: $0)
+            } label: {
+                slotView(slot)
+            }
+            .help(past.priorities.map(\.title).joined(separator: "\n"))
         } else {
-            slotView(slot)
+            PlainButton("Open this DuoCycle, from \(slot.start.short)") { store.go(.duoCycle) } label: { slotView(slot) }
         }
     }
 
-    private func slotView(_ slot: YearPlan.Slot) -> some View {
+    private func slotView(_ slot: YearPlan.Slot, isOver: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: 7)
         let text =
             switch slot.kind {
@@ -180,13 +252,14 @@ struct YearScreen: View {
             case .free, .planned: slot.start.short
             }
         return Text(text).type(slot.kind == .current ? 13.5 : 12.5, slot.kind == .current ? 650 : 400).lineLimit(1)
-            .foregroundStyle(slot.kind == .current ? theme.onAccent : theme.text2)
+            .foregroundStyle(slot.kind == .current ? theme.onAccent : isOver ? theme.text : theme.text2)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 switch slot.kind {
                 case .current: shape.fill(theme.accent)
                 case .past, .planned: shape.fill(theme.raised)
-                case .free: shape.strokeBorder(theme.text3, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+                case .free: shape.strokeBorder(isOver ? theme.text : theme.text3, style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+                        .contentShape(.rect)
                 }
             }
             .accessibilityElement().accessibilityLabel("DuoCycle from \(slot.start.short), \(text)")
@@ -210,7 +283,7 @@ struct YearScreen: View {
                     "\(year.priorities.count(where: \.isAchieved)) of \(year.priorities.count)", "priorities achieved",
                     "in \(year.begunCycles.count) DuoCycle\(year.begunCycles.count == 1 ? "" : "s")")
             }
-            fact("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews", "complete")
+            if let reviews = year.reviews { fact(reviews.count, "weekly reviews", reviews.since ?? "complete") }
             PlainButton("\(year.notables.count) Notables, see Remembrance") { store.go(.remembrance(self.year)) } label: {
                 fact("\(year.notables.count)", year.notables.count == 1 ? "Notable" : "Notables", "see Remembrance")
             }
@@ -240,6 +313,13 @@ struct YearScreen: View {
 
 // MARK: Annual review
 
+/// Leads to where the focus of `year` is written, which is the review of the year before.
+private struct SetFocusButton: View {
+    let store: AppStore
+    let year: Int
+    var body: some View { TextButton(title: "Set a focus for \(year)") { store.setFocus(for: year) }.disabled(store.isUnreachable) }
+}
+
 /// A page with a wide column and a side panel of 366.
 struct TwoColumns<Main: View, Side: View>: View {
     @Environment(\.theme) private var theme
@@ -262,6 +342,7 @@ struct AnnualReviewScreen: View {
     @Environment(\.theme) private var theme
     @Bindable var store: AppStore
     let year: Int
+    private static let focus = "focus"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -288,20 +369,30 @@ struct AnnualReviewScreen: View {
             .modifier(HeaderBar())
             if let snapshot = store.year {
                 TwoColumns {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 20) {
-                            if !snapshot.focus.isEmpty {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text("Focus for \(String(year))").type(14, 650)
-                                    Text(snapshot.focus).lineSpacing(3).textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
+                    // Someone who came to write the focus starts there.
+                    let isFocusAsked = store.keyRequest == .nextFocus
+                    ScrollViewReader { reader in
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 20) {
+                                if !snapshot.focus.isEmpty || store.canSetFocus(for: year) {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("Focus for \(String(year))").type(14, 650)
+                                        if snapshot.focus.isEmpty { SetFocusButton(store: store, year: year) } else {
+                                            Text(snapshot.focus).lineSpacing(3).textSelection(.enabled)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
+                                    }
                                 }
-                            }
-                            text("Highlights", "What went well this year?", $store.annual.highlights, snapshot)
-                            text("Lessons", "What did this year teach you?", $store.annual.lessons, snapshot)
-                            text("Next year’s focus", "What matters most next year?", $store.annual.nextFocus, snapshot)
-                        }.padding(.horizontal, 24).padding(.vertical, 18)
-                    }.scrollIndicators(.never)
+                                text("Highlights", "What went well this year?", $store.annual.highlights, snapshot)
+                                text("Lessons", "What did this year teach you?", $store.annual.lessons, snapshot)
+                                text(
+                                    "Next year’s focus", "What matters most next year?", $store.annual.nextFocus, snapshot,
+                                    startsFocused: isFocusAsked
+                                ).id(Self.focus)
+                            }.padding(.horizontal, 24).padding(.vertical, 18)
+                        }
+                        .scrollIndicators(.never).task { if isFocusAsked { reader.scrollTo(Self.focus) } }
+                    }
                 } side: {
                     side(snapshot)
                 }
@@ -311,12 +402,17 @@ struct AnnualReviewScreen: View {
         }
     }
 
-    private func text(_ title: String, _ prompt: String, _ text: Binding<String>, _ year: YearSnapshot) -> some View {
+    private func text(
+        _ title: String, _ prompt: String, _ text: Binding<String>, _ year: YearSnapshot, startsFocused: Bool = false
+    ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).type(14, 650)
+            if startsFocused, year.review.isComplete {
+                Text("The review of \(String(self.year)) is complete. Reopen it to write this.").foregroundStyle(theme.attention)
+            }
             TextArea(
                 name: title, text: text, prompt: prompt, lines: 6, isReadOnly: year.review.isComplete || store.isCompleting,
-                leave: store.saveOpenText)
+                startsFocused: startsFocused, leave: store.saveOpenText)
             if text.wrappedValue.count > AnnualReview.maxCharacters {
                 ErrorLine("\(text.wrappedValue.count) of \(AnnualReview.maxCharacters) characters")
             }
@@ -327,7 +423,9 @@ struct AnnualReviewScreen: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 0) {
                 total("\(year.actionsCompleted)", "Actions completed")
-                total("\(year.reviewsCompleted) of \(year.weeks)", "weekly reviews")
+                if let reviews = year.reviews {
+                    total(reviews.count, ["weekly reviews", reviews.since].compactMap { $0 }.joined(separator: ", "))
+                }
             }
             let goals = year.goalsCompleted.compactMap(year.life.alignment.goal)
             Heading("Goals completed", goals.count).padding(.top, 9)
@@ -336,7 +434,9 @@ struct AnnualReviewScreen: View {
             }
             Heading("DuoCycles", year.begunCycles.count).padding(.top, 9)
             ForEach(year.begunCycles) { cycle in
-                fact(cycle.range, "\(cycle.priorities.count(where: \.isAchieved)) of \(cycle.priorities.count) achieved", isBold: true)
+                MenuButton(name: "\(cycle.range), \(cycle.score)") {
+                    if cycle.lastDay < year.life.today { store.show(.pastDuoCycle(cycle.id), under: $0) } else { store.go(.duoCycle) }
+                } label: { fact(cycle.range, cycle.score, isBold: true) }
             }
             Heading("Notables", year.notables.count).padding(.top, 9)
             HStack(spacing: 0) {

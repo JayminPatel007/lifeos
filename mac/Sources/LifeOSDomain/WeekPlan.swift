@@ -22,18 +22,46 @@ public enum ReviewStep: Int, CaseIterable, Sendable {
         }
     }
 
-    /// What two of the steps look for, and what they found. `nil` when there is none.
-    public func finding(in life: LifeData) -> (scope: Gap.Scope, count: Int, text: String)? {
-        let scope: Gap.Scope, one: String, many: String
+    /// What a step is about, and where that is.
+    public struct Finding: Equatable, Sendable {
+        public enum Place: Equatable, Sendable {
+            case gaps(Gap.Scope)
+            /// The week from this Monday, to plan it.
+            case week(Day)
+        }
+        public let place: Place
+        /// How many there are to fix. A week with nothing left to plan has 0, and still opens.
+        public let count: Int
+        /// "1 Project with no next Action"
+        public let text: String
+    }
+    /// What the review of the week from `monday` has under this step. `nil` when there is nothing to lead to.
+    public func finding(in life: LifeData, week monday: Day) -> Finding? {
+        let scope: Gap.Scope, text: String
+        func counted(_ count: Int, _ one: String, _ many: String) -> String? { count == 0 ? nil : "\(count) \(count == 1 ? one : many)" }
         switch self {
         case .aspirationsWithoutGoal:
-            (scope, one, many) = (.aspirationsWithoutGoal, "aspiration without an active Goal", "aspirations without an active Goal")
+            scope = .aspirationsWithoutGoal
+            text = counted(life.gaps(scope).count, "aspiration without an active Goal", "aspirations without an active Goal") ?? ""
         case .stalledProjects:
-            (scope, one, many) = (.stalledProjects, "Project with no next Action", "Projects with no next Action")
-        default: return nil
+            scope = .standingStill
+            let projects = life.gaps(scope).count { if case .stalledProject = $0 { true } else { false } }
+            text = [
+                counted(projects, "Project with no next Action", "Projects with no next Action"),
+                counted(life.gaps(scope).count - projects, "Routine that is not done", "Routines that are not done"),
+            ].compactMap { $0 }.joined(separator: ", ")
+        case .planNextWeek:
+            let next = monday.adding(7)
+            guard next.adding(6) >= life.today else { return nil }
+            let count = life.unplannedGoals(in: next).count
+            return Finding(
+                place: .week(next), count: count,
+                text: count == 0
+                    ? "Open \(Day.week(next, today: life.today))" : "\(count) Goal\(count == 1 ? "" : "s") with nothing planned")
+        case .pillars, .priorities: return nil
         }
         let count = life.gaps(scope).count
-        return count == 0 ? nil : (scope, count, "\(count) \(count == 1 ? one : many)")
+        return count == 0 ? nil : Finding(place: .gaps(scope), count: count, text: text)
     }
 }
 
@@ -94,6 +122,43 @@ public struct WeekSnapshot: Equatable, Sendable {
     public var reflections: [(day: Day, text: String)] {
         zip(monday.week, days).filter { !$1.reflection.isEmpty }.map { ($0, $1.reflection) }
     }
+
+    /// What was done in the week for one Goal, or for none.
+    public struct DoneWork: Equatable, Sendable {
+        public struct Line: Equatable, Sendable {
+            public let title: String
+            /// Each once, in order. What a Routine brings is one line, and not one for each day.
+            public let days: [Day]
+            /// "Mon, Wed", or "5 days" where the names would crowd out the title.
+            public var when: String {
+                days.count > 3 ? "\(days.count) days" : days.map(\.weekdayShort).joined(separator: ", ")
+            }
+        }
+        /// `nil` for Upkeep.
+        public let goal: Goal?
+        /// By the day each was first done.
+        public let lines: [Line]
+    }
+    /// By Goal, in the order that every screen but Day lists them, and Upkeep last.
+    public var doneWork: [DoneWork] {
+        let done = monday.week.flatMap { life.done(on: $0) }
+        func work(_ goal: Goal?) -> DoneWork? {
+            let own = done.filter { life.alignment.goal(servedBy: $0)?.id == goal?.id }
+            var titles: [String] = [], days: [String: [Day]] = [:]
+            for action in own {
+                let title = action.title.text, day = action.completedOn!
+                if days[title] == nil { titles.append(title) }
+                if days[title]?.last != day { days[title, default: []].append(day) }
+            }
+            return own.isEmpty ? nil : DoneWork(goal: goal, lines: titles.map { .init(title: $0, days: days[$0]!) })
+        }
+        let goals = life.alignment.aspirations.flatMap { aspiration in
+            life.alignment.goals.filter { $0.aspiration == aspiration.id }
+        }
+        return (goals + [nil]).compactMap(work)
+    }
+    /// How many Actions were done in the week.
+    public var doneCount: Int { life.actions.count { $0.completedOn.map(monday.week.contains) == true } }
 }
 
 /// The Week screen: is every Goal moving?
@@ -162,7 +227,7 @@ public struct WeekPlan: Equatable, Sendable {
             for goal in goals {
                 let isUnderWay = goal.isActive && aspiration.isActive
                 let row = row(
-                    .goal(goal, aspiration, hue), state: goal.isActive ? nil : goal.status.name, needsPlan: isUnderWay
+                    .goal(goal, aspiration, hue), state: goal.isActive ? nil : goal.state(today: today), needsPlan: isUnderWay
                 ) { life.serves($0, goal) }
                 // What was done for another one, or is still open, belongs to the week all the same.
                 if isUnderWay || !row.cells.allSatisfy(\.isEmpty) { rows.append(row) }

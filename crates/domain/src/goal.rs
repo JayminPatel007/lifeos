@@ -42,6 +42,10 @@ pub enum GoalError {
     InvalidTransition { from: GoalStatus, to: GoalStatus },
     #[error("a {0:?} Goal cannot be dropped, so no drop of one can be taken back")]
     NeverDropped(GoalStatus),
+    #[error("a Goal cannot start after its target")]
+    StartsAfterTarget,
+    #[error("a {0:?} Goal has started, so its start cannot change")]
+    AlreadyStarted(GoalStatus),
 }
 
 /// What measures a Goal: a Tracker, and perhaps the number it has to reach,
@@ -100,10 +104,13 @@ pub struct Goal {
     topics: TopicSet,
     created_on: NaiveDate,
     measure: Option<GoalMeasure>,
+    /// The day it becomes Active by itself. It stays after that day, for what
+    /// a Routine still has to catch up with.
+    starts_on: Option<NaiveDate>,
 }
 
 impl Goal {
-    /// A new Goal is NotStarted and has no Topics and no Tracker.
+    /// A new Goal is NotStarted and has no start, no Topics, and no Tracker.
     pub fn create(
         id: GoalId,
         aspiration: LifeAspirationId,
@@ -120,6 +127,7 @@ impl Goal {
             TopicSet::empty(),
             created_on,
             None,
+            None,
         )
     }
 
@@ -133,6 +141,7 @@ impl Goal {
         topics: TopicSet,
         created_on: NaiveDate,
         measure: Option<GoalMeasure>,
+        starts_on: Option<NaiveDate>,
     ) -> Self {
         Self {
             id,
@@ -143,6 +152,7 @@ impl Goal {
             topics,
             created_on,
             measure,
+            starts_on,
         }
     }
 
@@ -179,10 +189,14 @@ impl Goal {
         self.measure
     }
 
+    pub fn starts_on(&self) -> Option<NaiveDate> {
+        self.starts_on
+    }
+
     /// True when `other` carries the id, aspiration, title and target that
     /// created `self`, so a create of `other` is a retry of that create. The
-    /// status, the Topics, and the Tracker are not compared: a retry after one
-    /// of them changed still matches. Neither is the day, so a retry after midnight does too.
+    /// status, the start, the Topics, and the Tracker are not compared: a retry
+    /// after one of them changed still matches. Neither is the day, so a retry after midnight does too.
     pub fn matches_creation(&self, other: &Goal) -> bool {
         self.id == other.id
             && self.aspiration == other.aspiration
@@ -191,6 +205,7 @@ impl Goal {
     }
 
     /// Moving to the current status succeeds and changes nothing, so a retry lands once.
+    /// A Goal that you activate begins now, whatever start it had.
     pub fn change_status(&mut self, to: GoalStatus) -> Result<(), GoalError> {
         if self.status != to && !self.status.can_become(to) {
             return Err(GoalError::InvalidTransition {
@@ -198,7 +213,37 @@ impl Goal {
                 to,
             });
         }
+        if self.status != to && to == GoalStatus::Active {
+            self.starts_on = None;
+        }
         self.status = to;
+        Ok(())
+    }
+
+    /// Becomes Active when it is NotStarted and its start has come by `today`.
+    /// Returns whether it did.
+    pub fn begin(&mut self, today: NaiveDate) -> bool {
+        let is_due = self.status == GoalStatus::NotStarted
+            && self.starts_on.is_some_and(|start| start <= today);
+        if is_due {
+            self.status = GoalStatus::Active;
+        }
+        is_due
+    }
+
+    /// Sets the day it becomes Active by itself, or none. That day may have
+    /// come already. Only a NotStarted Goal can get another one.
+    pub fn start_on(&mut self, start: Option<NaiveDate>) -> Result<(), GoalError> {
+        if start == self.starts_on {
+            return Ok(());
+        }
+        if self.status != GoalStatus::NotStarted {
+            return Err(GoalError::AlreadyStarted(self.status));
+        }
+        if start.is_some_and(|start| start > self.target) {
+            return Err(GoalError::StartsAfterTarget);
+        }
+        self.starts_on = start;
         Ok(())
     }
 
@@ -214,12 +259,23 @@ impl Goal {
         Ok(())
     }
 
-    /// Corrects what the Goal says and which Life Aspiration it serves,
-    /// whatever the status.
-    pub fn edit(&mut self, aspiration: LifeAspirationId, title: Title, target: NaiveDate) {
-        self.aspiration = aspiration;
-        self.title = title;
-        self.target = target;
+    /// Corrects what the Goal says, which Life Aspiration it serves, and when
+    /// it starts, as `start_on` does. An edit that is refused changes nothing.
+    pub fn edit(
+        &mut self,
+        aspiration: LifeAspirationId,
+        title: Title,
+        target: NaiveDate,
+        starts_on: Option<NaiveDate>,
+    ) -> Result<(), GoalError> {
+        let mut edited = self.clone();
+        (edited.aspiration, edited.title, edited.target) = (aspiration, title, target);
+        edited.start_on(starts_on)?;
+        if edited.starts_on.is_some_and(|start| start > target) {
+            return Err(GoalError::StartsAfterTarget);
+        }
+        *self = edited;
+        Ok(())
     }
 
     /// Replaces the Topics, whatever the status.

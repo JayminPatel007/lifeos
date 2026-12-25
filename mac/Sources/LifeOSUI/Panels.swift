@@ -4,6 +4,8 @@ import SwiftUI
 struct Choice: Identifiable {
     let id = UUID()
     let title: String
+    /// At the right, and always whole.
+    var note = ""
     var isOn = false
     /// The Goal that a Project serves. The list names it once, over its first choice.
     var goal: Goal?
@@ -31,6 +33,8 @@ struct Panel: Identifiable {
     enum Content {
         case choices([Choice]), action(RecordID<Action>), move([RecordID<Action>]), goalTopics(RecordID<Goal>), gaps(Gap.Scope), goTo
         case actions(RecordID<Project>)
+        /// One that is over, with the way to the others.
+        case pastDuoCycle(RecordID<DuoCycle>)
     }
     let id = UUID()
     let content: Content
@@ -107,6 +111,7 @@ private struct PanelContent: View {
             }
         case .goTo: GoTo(store: store)
         case .actions(let project): if let life = store.life { ProjectActions(store: store, life: life, project: project) }
+        case .pastDuoCycle(let id): if let life = store.life { PastDuoCycle(store: store, life: life, id: id) }
         case .goalTopics(let id):
             if let life = store.life, let goal = life.alignment.goal(id) {
                 VStack(alignment: .leading, spacing: 9) {
@@ -125,15 +130,59 @@ private struct PanelContent: View {
                 .padding(14).frame(width: 300, alignment: .leading)
             }
         case .gaps(let scope):
-            if let life = store.life {
-                let gaps = life.gaps(scope)
-                VStack(spacing: 0) {
-                    ForEach(gaps) { GapRow(store: store, life: life, gap: $0) }
-                    // The last one can be fixed from here.
-                    if gaps.isEmpty { Text("Nothing left to fix.").frame(maxWidth: .infinity, minHeight: 32, alignment: .leading) }
+            if let life = store.life { GapList(store: store, life: life, scope: scope) }
+        }
+    }
+}
+
+/// What a DuoCycle that is over was for, and what came of it.
+private struct PastDuoCycle: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let id: RecordID<DuoCycle>
+    var body: some View {
+        Local(id) { $id in
+            let past = life.pastDuoCycles
+            if let index = past.firstIndex(where: { $0.id == id }) {
+                let cycle = past[index]
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(cycle.range(today: life.today)).type(15, 650)
+                            Text(cycle.score).foregroundStyle(theme.text2)
+                        }
+                        Spacer(minLength: 0)
+                        IconButton(name: "Earlier DuoCycle", glyph: .left, size: 26) { id = past[index - 1].id }.disabled(index == 0)
+                        IconButton(name: "Later DuoCycle", glyph: .right, size: 26) { id = past[index + 1].id }
+                            .disabled(index == past.count - 1)
+                    }
+                    ForEach(Array(cycle.priorities.enumerated()), id: \.offset) { index, priority in row(index, priority, of: cycle) }
+                    if let failure = store.failure { ErrorLine(failure.message) }
                 }
-                .padding(14).frame(width: 640)
+                .padding(14).frame(width: 400, alignment: .leading)
             }
+        }
+    }
+    private func row(_ index: Int, _ priority: DuoCycle.Priority, of cycle: DuoCycle) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Checkbox(name: "Mark \(priority.title) achieved", isOn: priority.isAchieved) {
+                Task { await store.toggleAchieved(index, in: cycle.id) }
+            }.disabled(store.isUnreachable).padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(priority.title).type(13.5, 650).fixedSize(horizontal: false, vertical: true)
+                if let goal = life.alignment.goal(priority.goal) {
+                    PlainButton("Open \(goal.title)") { store.open(goal) } label: {
+                        HStack(spacing: 8) {
+                            Circle().fill(theme.hue(life.alignment.hue(of: goal))).frame(width: 8, height: 8)
+                            Text(goal.title).type(12.5).foregroundStyle(theme.text2).lineLimit(1).truncationMode(.tail)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Text(priority.isAchieved ? "Achieved" : "Not achieved").type(12.5)
+                .foregroundStyle(priority.isAchieved ? theme.done : theme.text3).fixedSize()
         }
     }
 }
@@ -218,13 +267,14 @@ private struct ChoiceList: View {
                     .frame(maxWidth: .infinity, alignment: .leading).frame(height: Self.heading).help(goal.title)
                 }
                 Hovering { hovering in
-                    PlainButton(choice.title) {
+                    PlainButton([choice.title, choice.note].filter { !$0.isEmpty }.joined(separator: ", ")) {
                         store.closePanel()
                         choice.run()
                     } label: {
                         HStack(spacing: 8) {
                             Text(choice.title).type(13.5, choice.isOn ? 600 : 400).lineLimit(1).truncationMode(.tail)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                            if !choice.note.isEmpty { Text(choice.note).foregroundStyle(theme.text3).fixedSize() }
                             if choice.isOn { Icon(glyph: .check) }
                         }
                         .padding(.leading, choice.goal == nil ? 10 : 26).padding(.trailing, 10).frame(height: Self.row)
@@ -236,7 +286,7 @@ private struct ChoiceList: View {
         }
         .padding(6)
         Group { if height > Self.mostHeight { ScrollView { rows }.frame(height: Self.mostHeight) } else { rows } }
-            .frame(width: choices.contains { $0.goal != nil } ? 280 : 236)
+            .frame(width: choices.contains { $0.goal != nil || !$0.note.isEmpty } ? 280 : 236)
     }
 }
 
@@ -661,12 +711,104 @@ struct GoalStarter: View {
     }
 }
 
+private struct GapList: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let life: LifeData
+    let scope: Gap.Scope
+    private struct Adding { var to: RecordID<Project>?, added = "" }
+    var body: some View {
+        let gaps = life.gaps(scope)
+        Local(Adding()) { $adding in
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(gaps) { gap in
+                    if case .stalledProject(let project) = gap, project.id == adding.to {
+                        NextAction(store: store, project: project, close: { adding.to = nil }) { adding = Adding(added: $0) }
+                    } else if case .stalledProject(let project) = gap, scope == .standingStill {
+                        // Only the weekly review counts these alone, and it goes on after this.
+                        GapRow(store: store, life: life, gap: gap) { adding = Adding(to: project.id) }
+                    } else {
+                        GapRow(store: store, life: life, gap: gap)
+                    }
+                }
+                // The last one can be fixed from here.
+                if gaps.isEmpty { Text("Nothing left to fix.").frame(minHeight: 32) }
+                if !adding.added.isEmpty { Text(adding.added).foregroundStyle(theme.text2).frame(minHeight: 32) }
+            }
+            .padding(14).frame(width: 640, alignment: .leading)
+        }
+    }
+}
+
+/// Takes the next Action of a Project, with its day, where the Project is listed.
+private struct NextAction: View {
+    @Environment(\.theme) private var theme
+    let store: AppStore
+    let project: Project
+    let close: () -> Void
+    /// Gets "“Compare three races” is added to Mon 1 Feb".
+    let added: (String) -> Void
+    private struct Draft: Equatable { var title = "", day: String }
+
+    var body: some View {
+        let start = Draft(day: store.dayToPlan.iso)
+        Kept(store: store, name: "Next Action", id: project.id.text, initial: start, isTyped: { !$0.title.allSatisfy(\.isWhitespace) }) { $draft, finish in
+            let written = WrittenAction(draft.title, today: store.today)
+            let reading: Result<Day, Day.Unreadable> =
+                written.day.map { .success($0) } ?? Result { () throws(Day.Unreadable) in try Day(written: draft.day, today: store.today) }
+            let day = try? reading.get(), title = try? Title(written.title)
+            let add = {
+                guard let day, let title, !store.isUnreachable else { return }
+                Task {
+                    let refusal = await store.addAction(title, on: day, at: written.time, to: project)
+                    finish(refusal)
+                    if refusal == nil { added("“\(title.text)” is added to \(day.long(today: store.today)).") }
+                }
+            }
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 10) {
+                    Text(project.title).type(13.5, 600).lineLimit(1).help(project.title)
+                    Spacer(minLength: 0)
+                    TextButton(title: "Cancel", name: "Cancel the Action") {
+                        finish(nil)
+                        close()
+                    }
+                }
+                HStack(spacing: 8) {
+                    Field(
+                        name: "Next Action", text: $draft.title, prompt: "The next thing to do",
+                        isInvalid: Title.problem(with: written.title) != nil, height: 32, startsFocused: true, submit: add)
+                    Field(name: "Do Date", text: $draft.day, prompt: "Monday or 1 May", isInvalid: day == nil, height: 32, submit: add)
+                        .frame(width: 140).disabled(written.day != nil)
+                    TextButton(title: "Add", isPrimary: true, name: "Add the Action", action: add)
+                        .disabled(day == nil || title == nil || store.isUnreachable)
+                }
+                Group {
+                    if let problem = Title.problem(with: written.title) { ErrorLine(problem) } else if let failure = store.failure {
+                        ErrorLine(failure.message)
+                    } else {
+                        switch reading {
+                        case .success(let day):
+                            Text([day.long(today: store.today), written.time?.text].compactMap { $0 }.joined(separator: ", "))
+                                .foregroundStyle(day < store.today ? theme.attention : theme.text2)
+                        case .failure(let why): ErrorLine(why.reason)
+                        }
+                    }
+                }.type(12.5)
+            }
+            .padding(.vertical, 8)
+        }
+    }
+}
+
 /// One thing to fix, and the button that fixes it.
 struct GapRow: View {
     @Environment(\.theme) private var theme
     let store: AppStore
     let life: LifeData
     let gap: Gap
+    /// Adds the next Action of a Project here. Without it, Day opens for that.
+    var addHere: (() -> Void)?
     var body: some View {
         HStack(spacing: 10) {
             Circle().fill(theme.hue(life.aspiration(of: gap).flatMap(life.alignment.hue(of:)))).frame(width: 10, height: 10)
@@ -677,9 +819,14 @@ struct GapRow: View {
             switch gap {
             case .stalledProject(let project):
                 TextButton(title: "Add an Action", name: "Add an Action to \(project.title)") {
-                    store.planAction(for: project)
+                    if let addHere { addHere() } else { store.planAction(for: project) }
                 }
             case .unplannedGoal(let goal): GoalPlanner(store: store, life: life, goal: goal)
+            case .idleRoutine(let routine, _):
+                TextButton(title: "Set days", name: "Set days for \(routine.title)") {
+                    if let goal = life.alignment.goal(routine.goal) { store.plan(goal, by: .setDays(routine)) }
+                }
+                .disabled(store.isUnreachable)
             case .aspirationWithoutGoal(let aspiration, _):
                 GoalStarter(store: store, alignment: life.alignment, aspiration: aspiration)
             }

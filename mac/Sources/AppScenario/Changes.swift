@@ -165,6 +165,8 @@ extension Scenario {
         try app.press("Plan the next DuoCycle")
         try app.type("Finish a 10K without stopping", into: "Priority 1")
         try app.press("Goal of priority 1")
+        try app.see("Swim 1 km without stopping, Not started")
+        try shoot(app, "duocycle-goals")
         try app.press("Run a 10K under 60 minutes")
         try app.press("Create")
         try app.see("The next DuoCycle starts on Monday, 1 March.")
@@ -294,6 +296,46 @@ extension Scenario {
             try await life().nextDuoCycle?.priorities.last?.title == "Host Mum in May"
         }
         try app.gone("Edit DuoCycle")
+
+        print("the DuoCycles after the next one")
+        func planned() async throws -> [String] { try await life().plannedDuoCycles.map(\.start.iso) }
+        try app.press("Plan a DuoCycle from 21 Jun")
+        try app.see("Monday, 21 June")
+        try shoot(app, "year-plan-cycle")
+        try app.enter("Swim before breakfast", into: "Priority 1")
+        try await stored("the one planned from Year") { try await planned() == ["2027-03-01", "2027-06-21"] }
+        try app.see("DuoCycles, 3 more fit this year")
+        try app.see("Edit the DuoCycle from 21 Jun")
+        try app.see("Plan a DuoCycle from 26 Apr")
+        try shoot(app, "year-planned-cycles")
+        try app.press("DuoCycle")
+        try app.press("Plan another DuoCycle")
+        try app.see("Monday, 16 August")
+        try app.enter("2027-04-19", into: "Starts")
+        try app.see("This overlaps the DuoCycle of 1 Mar – 25 Apr.")
+        try app.press("Cancel")
+        try shoot(app, "duocycle-plan-another")
+
+        print("a planned DuoCycle moves and goes")
+        try app.press("Edit the next DuoCycle")
+        try app.enter("8 March", into: "Starts")
+        try app.gone("Edit DuoCycle")
+        try app.see("The next DuoCycle starts on Monday, 8 March.")
+        try await stored("the later start") { try await planned() == ["2027-03-08", "2027-06-21"] }
+        try app.press("Year")
+        try app.press("Edit the DuoCycle from 21 Jun")
+        try app.see("Remove")
+        try shoot(app, "duocycle-edit")
+        try app.press("Remove")
+        try app.see("Removed the DuoCycle from 21 Jun")
+        try await stored("one DuoCycle less") { try await planned() == ["2027-03-08"] }
+        try shoot(app, "year-removed-cycle")
+        try app.press("Undo")
+        try app.see("Edit the DuoCycle from 21 Jun")
+        try await stored("the DuoCycle again") {
+            try await life().plannedDuoCycles.last?.priorities.map(\.title) == ["Swim before breakfast"]
+        }
+        try app.press("Year")
         try app.press("Open annual review")
         try app.type("Rest is work too.", into: "Lessons", role: "AXTextArea")
         try app.press("Back to Year")

@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use domain::{AnnualReflection, AnnualReview, AnnualReviewRepository, ReflectionText, Year};
 use sqlx::PgPool;
 
@@ -75,5 +76,21 @@ impl AnnualReviewRepository for PgAnnualReviews {
         }
         let written = query.execute(&self.pool).await?;
         Ok(written.rows_affected() == 1)
+    }
+
+    /// Each part reads one end of an index. `least` leaves out what is NULL.
+    async fn first_day(&self) -> Result<Option<NaiveDate>, DbError> {
+        let day = sqlx::query_scalar(
+            "SELECT least( \
+                 (SELECT min(do_date) FROM actions WHERE dropped_on IS NULL), \
+                 (SELECT min(completed_on) FROM actions), \
+                 (SELECT min(day) FROM action_passed_days), \
+                 (SELECT min(date) FROM daily_entries), \
+                 (SELECT min(on_date) FROM tracker_entries), \
+                 (SELECT min(week) FROM weekly_reviews))",
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(day)
     }
 }

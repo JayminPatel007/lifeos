@@ -1,5 +1,6 @@
+use chrono::NaiveDate;
 use domain::{
-    Activity, AspirationDashboard, Decimal, Dropped, DroppedAction, GoalId, GoalStatus,
+    Activity, AspirationDashboard, Decimal, Dropped, DroppedAction, GoalError, GoalId, GoalStatus,
     LifeAspirationId, MonthDay, PillarText, PillarsAndPurpose, ProjectHealth, ProjectId,
     ProjectStatus, RoutineDays, RoutineDaysError, RoutineId, RoutineStatus, Title, TrackerId,
 };
@@ -63,6 +64,7 @@ impl AlignmentService for Alignment {
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let target = parse_date("target", &req.target)?;
         let created_on = parse_date("created_on", &req.created_on)?;
+        let starts_on = start(req.starts_on.as_deref())?;
         let goal = self
             .zone
             .create_goal(
@@ -70,6 +72,7 @@ impl AlignmentService for Alignment {
                 aspiration.into(),
                 title,
                 target,
+                starts_on,
                 created_on,
             )
             .await
@@ -88,9 +91,10 @@ impl AlignmentService for Alignment {
         let aspiration = parse_uuid("aspiration_id", &req.aspiration_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let target = parse_date("target", &req.target)?;
+        let starts_on = start(req.starts_on.as_deref())?;
         let goal = self
             .zone
-            .edit_goal(id.into(), aspiration.into(), title, target)
+            .edit_goal(id.into(), aspiration.into(), title, target, starts_on)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::EditGoalResponse {
@@ -297,9 +301,18 @@ impl AlignmentService for Alignment {
         let goal = parse_uuid("goal_id", &req.goal_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let days = routine_days(req.weekdays, req.month_day)?;
+        let starts_on = start(req.starts_on.as_deref())?;
+        let created_on = parse_date("created_on", &req.created_on)?;
         let routine = self
             .zone
-            .create_routine(RoutineId::from(id), goal.into(), title, days)
+            .create_routine(
+                RoutineId::from(id),
+                goal.into(),
+                title,
+                days,
+                starts_on,
+                created_on,
+            )
             .await
             .map_err(status)?;
         Ok(Response::new(pb::CreateRoutineResponse {
@@ -315,9 +328,10 @@ impl AlignmentService for Alignment {
         let id = parse_uuid("routine_id", &req.routine_id)?;
         let title = Title::parse(&req.title).map_err(|e| invalid("title", e))?;
         let days = routine_days(req.weekdays, req.month_day)?;
+        let starts_on = start(req.starts_on.as_deref())?;
         let routine = self
             .zone
-            .edit_routine(id.into(), title, days)
+            .edit_routine(id.into(), title, days, starts_on)
             .await
             .map_err(status)?;
         Ok(Response::new(pb::EditRoutineResponse {
@@ -381,6 +395,7 @@ fn status(e: AlignmentError) -> Status {
         AlignmentError::ProjectNotFound(_) => Status::not_found(format!("project_id: {e}")),
         AlignmentError::RoutineNotFound(_) => Status::not_found(format!("routine_id: {e}")),
         AlignmentError::TrackerNotFound(_) => Status::not_found(format!("tracker_id: {e}")),
+        AlignmentError::Goal(GoalError::StartsAfterTarget) => invalid("starts_on", e),
         AlignmentError::Goal(_) | AlignmentError::Project(_) | AlignmentError::Drop(_) => {
             Status::failed_precondition(e.to_string())
         }
@@ -392,6 +407,10 @@ fn status(e: AlignmentError) -> Status {
             Status::internal("internal error")
         }
     }
+}
+
+fn start(raw: Option<&str>) -> Result<Option<NaiveDate>, Status> {
+    raw.map(|raw| parse_date("starts_on", raw)).transpose()
 }
 
 fn parse_goal_status(raw: i32) -> Result<GoalStatus, Status> {
@@ -513,6 +532,7 @@ pub(super) fn goal_to_proto(goal: &domain::Goal) -> pb::Goal {
         created_on: format_date(goal.created_on()),
         tracker_id: measure.map(|measure| Uuid::from(measure.tracker()).to_string()),
         number_to_reach: measure.and_then(|measure| Some(measure.reach()?.to_string())),
+        starts_on: goal.starts_on().map(format_date),
     }
 }
 
@@ -611,5 +631,7 @@ fn routine_to_proto(routine: &domain::Routine) -> pb::Routine {
         .into(),
         weekdays: routine.days().weekdays().iso_numbers().collect(),
         month_day: routine.days().month_day().map(MonthDay::number),
+        created_on: format_date(routine.created_on()),
+        starts_on: routine.starts_on().map(format_date),
     }
 }

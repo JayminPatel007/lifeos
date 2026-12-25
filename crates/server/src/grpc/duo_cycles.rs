@@ -10,7 +10,7 @@ use crate::db::duo_cycles::PgDuoCycles;
 type Zone = DuoCycles<PgDuoCycles>;
 
 /// The DuoCycle RPCs of `CycleService`. Each takes the request message and
-/// returns the response message, and `Cycles` hands these three RPCs to it.
+/// returns the response message, and `Cycles` hands these RPCs to it.
 pub struct DuoCycleRpcs {
     zone: Zone,
 }
@@ -25,8 +25,7 @@ impl DuoCycleRpcs {
         req: pb::CreateDuoCycleRequest,
     ) -> Result<pb::CreateDuoCycleResponse, Status> {
         let id = parse_uuid("id", &req.id)?;
-        let start =
-            WeekStart::parse(parse_date("start", &req.start)?).map_err(|e| invalid("start", e))?;
+        let start = parse_start(&req.start)?;
         let priorities = parse_priorities(req.priorities)?;
         let cycle = self
             .zone
@@ -43,15 +42,39 @@ impl DuoCycleRpcs {
         req: pb::SaveDuoCycleRequest,
     ) -> Result<pb::SaveDuoCycleResponse, Status> {
         let id = parse_uuid("id", &req.id)?;
+        let start = req.start.as_deref().map(parse_start).transpose()?;
         let priorities = parse_priorities(req.priorities)?;
         let today = parse_date("today", &req.today)?;
         let cycle = self
             .zone
-            .save(id.into(), priorities, today, req.expected_version)
+            .save(id.into(), start, priorities, today, req.expected_version)
             .await
             .map_err(status)?;
         Ok(pb::SaveDuoCycleResponse {
             duo_cycle: Some(cycle_to_proto(&cycle)),
+        })
+    }
+
+    pub async fn remove(
+        &self,
+        req: pb::RemoveDuoCycleRequest,
+    ) -> Result<pb::RemoveDuoCycleResponse, Status> {
+        let id = parse_uuid("id", &req.id)?;
+        let today = parse_date("today", &req.today)?;
+        self.zone
+            .remove(id.into(), today, req.expected_version)
+            .await
+            .map_err(status)?;
+        Ok(pb::RemoveDuoCycleResponse {})
+    }
+
+    pub async fn list(
+        &self,
+        _: pb::ListDuoCyclesRequest,
+    ) -> Result<pb::ListDuoCyclesResponse, Status> {
+        let cycles = self.zone.list().await.map_err(status)?;
+        Ok(pb::ListDuoCyclesResponse {
+            duo_cycles: cycles.iter().map(cycle_to_proto).collect(),
         })
     }
 
@@ -69,6 +92,10 @@ impl DuoCycleRpcs {
             None => pb::CurrentDuoCycleResponse::default(),
         })
     }
+}
+
+fn parse_start(raw: &str) -> Result<WeekStart, Status> {
+    WeekStart::parse(parse_date("start", raw)?).map_err(|e| invalid("start", e))
 }
 
 fn parse_priorities(raw: Vec<pb::DuoPriority>) -> Result<Vec<DuoPriority>, Status> {
@@ -97,6 +124,9 @@ fn status(e: DuoCyclesError) -> Status {
         }
         DuoCyclesError::DuoCycle(DuoCycleError::Locked | DuoCycleError::IndexOutOfRange { .. }) => {
             Status::failed_precondition(format!("priorities: {e}"))
+        }
+        DuoCyclesError::DuoCycle(DuoCycleError::Begun) => {
+            Status::failed_precondition(format!("start: {e}"))
         }
         DuoCyclesError::Stale(_) => Status::aborted(format!("expected_version: {e}")),
         DuoCyclesError::Storage(_) => {

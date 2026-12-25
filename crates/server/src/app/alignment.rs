@@ -113,9 +113,11 @@ where
         aspiration: LifeAspirationId,
         title: Title,
         target: NaiveDate,
+        starts_on: Option<NaiveDate>,
         created_on: NaiveDate,
     ) -> Result<Goal, AlignmentError> {
-        let goal = Goal::create(id, aspiration, title, target, created_on);
+        let mut goal = Goal::create(id, aspiration, title, target, created_on);
+        goal.start_on(starts_on)?;
         match self.goals.insert(&goal).await.map_err(storage)? {
             ChildInsert::Stored => Ok(goal),
             ChildInsert::ParentMissing => Err(AlignmentError::AspirationNotFound(aspiration)),
@@ -159,14 +161,15 @@ where
         ))
     }
 
-    /// Changes the title, the target, and the Life Aspiration it serves. The
-    /// last write wins.
+    /// Changes the title, the target, the start, and the Life Aspiration it
+    /// serves. The last write wins.
     pub async fn edit_goal(
         &self,
         id: GoalId,
         aspiration: LifeAspirationId,
         title: Title,
         target: NaiveDate,
+        starts_on: Option<NaiveDate>,
     ) -> Result<Goal, AlignmentError> {
         let mut goal = self
             .goals
@@ -174,7 +177,7 @@ where
             .await
             .map_err(storage)?
             .ok_or(AlignmentError::GoalNotFound(id))?;
-        goal.edit(aspiration, title, target);
+        goal.edit(aspiration, title, target, starts_on)?;
         if self.goals.save_details(&goal).await.map_err(storage)? {
             Ok(goal)
         } else {
@@ -409,8 +412,10 @@ where
         goal: GoalId,
         title: Title,
         days: RoutineDays,
+        starts_on: Option<NaiveDate>,
+        created_on: NaiveDate,
     ) -> Result<Routine, AlignmentError> {
-        let routine = Routine::create(id, goal, title, days);
+        let routine = Routine::create(id, goal, title, days, starts_on, created_on);
         match self.routines.insert(&routine).await.map_err(storage)? {
             ChildInsert::Stored => Ok(routine),
             ChildInsert::ParentMissing => Err(AlignmentError::GoalNotFound(goal)),
@@ -423,12 +428,13 @@ where
         }
     }
 
-    /// Changes the title and the days. The last write wins.
+    /// Changes the title, the days, and the start. The last write wins.
     pub async fn edit_routine(
         &self,
         id: RoutineId,
         title: Title,
         days: RoutineDays,
+        starts_on: Option<NaiveDate>,
     ) -> Result<Routine, AlignmentError> {
         let mut routine = self
             .routines
@@ -436,7 +442,7 @@ where
             .await
             .map_err(storage)?
             .ok_or(AlignmentError::RoutineNotFound(id))?;
-        routine.edit(title, days);
+        routine.edit(title, days, starts_on);
         self.routines
             .save_details(&routine)
             .await

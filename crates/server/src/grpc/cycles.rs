@@ -92,6 +92,23 @@ impl CycleService for Cycles {
         self.duo.save(request.into_inner()).await.map(Response::new)
     }
 
+    async fn remove_duo_cycle(
+        &self,
+        request: Request<pb::RemoveDuoCycleRequest>,
+    ) -> Result<Response<pb::RemoveDuoCycleResponse>, Status> {
+        self.duo
+            .remove(request.into_inner())
+            .await
+            .map(Response::new)
+    }
+
+    async fn list_duo_cycles(
+        &self,
+        request: Request<pb::ListDuoCyclesRequest>,
+    ) -> Result<Response<pb::ListDuoCyclesResponse>, Status> {
+        self.duo.list(request.into_inner()).await.map(Response::new)
+    }
+
     async fn current_duo_cycle(
         &self,
         request: Request<pb::CurrentDuoCycleRequest>,

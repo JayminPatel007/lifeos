@@ -43,6 +43,29 @@ extension Scenario {
         try app.see("No active Goals yet")
         try shoot(app, "week-upkeep")
 
+        print("the weekly reviews of the first year")
+        try app.press("Year")
+        try app.see("0 of 49, weekly reviews, since 25 Jan")
+        try shoot(app, "year-first")
+        try app.press("Open annual review")
+        try app.see("0 of 49, weekly reviews, since 25 Jan")
+        try app.press("Back to Year")
+        try app.press("Show 2026")
+        try app.see("2026, is over")
+        try check(!app.names().contains { $0.contains("weekly reviews") }, "no weekly reviews to count before the first use")
+
+        print("a first focus")
+        try app.press("Show 2027")
+        try app.press("Set a focus for 2027")
+        try app.wait("the cursor in the focus") { try app.isFocused("Next year’s focus", role: "AXTextArea") }
+        try app.type("Sleep before work.", into: "Next year’s focus", role: "AXTextArea")
+        try shoot(app, "annual-set-focus")
+        try app.press("Year")
+        try app.see("Focus for 2027: Sleep before work.")
+        try await stored("the focus with the review of 2026") {
+            try await repository.year(2026, in: life()).review.nextFocus == "Sleep before work."
+        }
+
         print("a first life")
         try app.press("Alignment Zone")
         try app.see("What is your life for?")
@@ -54,7 +77,9 @@ extension Scenario {
         try app.gone("Write your Purpose")
         try app.type("Health", into: "New Life Aspiration")
         try app.enter("To be there for a long time", into: "Why it matters")
-        try app.press("Health, No active Goal, Inactive")
+        try app.see("What to fix in Health")
+        try shoot(app, "overview-to-fix")
+        try app.press("Health, No active Goal, 1 to fix")
         try app.press("Add a Goal")
         try app.see("Still needs a title and a target date.")
         try app.type("Walk every day", into: "Title")

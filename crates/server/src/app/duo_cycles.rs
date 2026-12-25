@@ -54,13 +54,14 @@ impl<R: DuoCycleRepository> DuoCycles<R> {
         }
     }
 
-    /// Replaces the priorities of the cycle read at `expected`. The new
-    /// priorities are checked before the version, so a bad or locked change
+    /// Replaces the priorities of the cycle read at `expected`, and moves it
+    /// to `start` if one is given. The new values are checked before the version, so a bad or locked change
     /// is refused as such even when it is also stale. A save equal to the
     /// stored cycle returns it without a write.
     pub async fn save(
         &self,
         id: DuoCycleId,
+        start: Option<WeekStart>,
         priorities: Vec<DuoPriority>,
         today: NaiveDate,
         expected: i64,
@@ -72,7 +73,7 @@ impl<R: DuoCycleRepository> DuoCycles<R> {
             .map_err(storage)?
             .ok_or(DuoCyclesError::NotFound(id))?;
         let loaded = cycle.version();
-        cycle.set_priorities(priorities, today)?;
+        cycle.replan(start.unwrap_or(cycle.start()), priorities, today)?;
         if loaded != expected {
             return Err(DuoCyclesError::Stale(expected));
         }
@@ -82,8 +83,34 @@ impl<R: DuoCycleRepository> DuoCycles<R> {
         match self.cycles.save(&cycle, loaded).await.map_err(storage)? {
             DuoCycleSave::Stored => Ok(cycle),
             DuoCycleSave::Stale => Err(DuoCyclesError::Stale(expected)),
+            DuoCycleSave::Overlaps => Err(DuoCyclesError::Overlaps(cycle.start().monday())),
             DuoCycleSave::GoalMissing => Err(DuoCyclesError::GoalNotFound),
         }
+    }
+
+    /// Removes a cycle that has not begun, as it was read at `expected`. One
+    /// that is not stored is removed already, so a retry succeeds.
+    pub async fn remove(
+        &self,
+        id: DuoCycleId,
+        today: NaiveDate,
+        expected: i64,
+    ) -> Result<(), DuoCyclesError> {
+        let Some(cycle) = self.cycles.get(id).await.map_err(storage)? else {
+            return Ok(());
+        };
+        cycle.check_ahead(today)?;
+        if cycle.version() != expected
+            || !self.cycles.remove(id, expected).await.map_err(storage)?
+        {
+            return Err(DuoCyclesError::Stale(expected));
+        }
+        Ok(())
+    }
+
+    /// The past cycles, the current one, and every planned one, by start.
+    pub async fn list(&self) -> Result<Vec<DuoCycle>, DuoCyclesError> {
+        self.cycles.list().await.map_err(storage)
     }
 
     /// The cycle that holds `today`, and its week number from 1 to 8.

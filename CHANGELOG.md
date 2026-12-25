@@ -6,6 +6,15 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Added
 
+- **Year** has a line of **Fixed dates**: Actions with the priority Scheduled, and deadlines. ([#207])
+- A Goal and a Routine can start on a later day. The Goal becomes active by itself on it, also when LifeOS was closed that day, and nothing comes before it. `lifeos goal` and `lifeos routine` have `--starts` too. ([#204])
+- **Needs attention** and the weekly review name an active Routine that comes on no day by itself and was not done for four weeks, with **Set days**. `lifeos routine` shows the day a Routine was created. ([#197])
+- **Plan next week** in the weekly review leads there, and says how many Goals have nothing planned in it. ([#198])
+- The weekly review has **What you did**, the Actions you finished in the week, by Goal and with their days. ([#201])
+- A DuoCycle that is over opens from **Year**, the annual review, and **Last DuoCycle**, with its priorities and which of them you achieved. ([#233])
+- A DuoCycle that has not begun can move to another Monday or be removed, in its form, or with `lifeos duo-cycle move` and `remove`. ⌘Z brings a removed one back with its priorities. ([#209])
+- You can plan any number of DuoCycles ahead. **Year** opens a new one from each dashed place and edits every planned one, and the DuoCycle has **Plan another**. `lifeos duo-cycle list` lists them all. ([#205])
+- In **Year** and in the annual review, **Set a focus for 2027** opens the place where the focus of that year is written, with the cursor in it. ([#208])
 - A Routine can come every month, such as on day 1. In a month without that day it comes on the last one. If you did not open LifeOS on that day, it is in the Backlog when you next do. `lifeos routine create` and `edit` take `--month-day`, and Raycast has it too. ([#236])
 - A Routine says how often it was done, such as “Done 9 times in the last 4 weeks”, beside the day it was last done. ([#234])
 - A Goal’s card in **Day** names its Project that is due within a week, such as “File the tax return, 2 days left”, also when the Goal itself has months to go. ([#227])
@@ -34,6 +43,9 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- **Add an Action** in the weekly review takes the Action and its day right there, so the review stays open. ([#199])
+- A priority of a DuoCycle can name a Goal that is not started. The list marks it, and the DuoCycle says “Not started” for it. ([#203])
+- The weekly reviews of the year you began to use LifeOS count from the first week with anything in it: “28 of 40 weekly reviews, since 30 Mar”. Before, the weeks before that looked missed. This is so in **Year**, in the annual review, and in `lifeos annual-review show`. ([#225])
 - The button for the next step of a Goal names the Project or the Routine that it starts, such as **Activate Darken the bedroom**. On a Goal’s card, where that does not fit, a message says it. ([#200])
 - A Goal’s measure says how many days it is from, such as “Sleep 7.0 h, average of 4 days in the last 4 weeks”. ([#195])
 - **Week** comes back to the week that you left, until the next day. **Back to this week** is under the title, and a week of another year says the year. ([#232])
@@ -44,6 +56,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- In **Overview**, a Life Aspiration with no active Goal says “1 to fix”, as its tab does, and the count opens what to fix. Before, the row said “Inactive”. ([#193])
 - A Life Aspiration’s screen and **DuoCycle** count what is left to do in the same way, and name what is overdue: “and 2 more, 1 overdue”. Before, **DuoCycle** left out the overdue one, and what is planned after its eight weeks. ([#192])
 - **Week** keeps the Actions of a Goal that you completed or dropped, in a row that says “Completed, 7 done”. Before, the row went, and took what you did that week with it. A Goal that is not started has a row too in a week with Actions for it. ([#228])
 - When you complete an Action of a coming day, the app says “Done today. It is in today’s list.” Before, it said “Done on today” and did not say where the Action went. ([#180])
@@ -321,23 +334,36 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#190]: https://github.com/JayminPatel007/lifeos/issues/190
 [#191]: https://github.com/JayminPatel007/lifeos/issues/191
 [#192]: https://github.com/JayminPatel007/lifeos/issues/192
+[#193]: https://github.com/JayminPatel007/lifeos/issues/193
 [#194]: https://github.com/JayminPatel007/lifeos/issues/194
 [#195]: https://github.com/JayminPatel007/lifeos/issues/195
 [#196]: https://github.com/JayminPatel007/lifeos/issues/196
+[#197]: https://github.com/JayminPatel007/lifeos/issues/197
+[#198]: https://github.com/JayminPatel007/lifeos/issues/198
+[#199]: https://github.com/JayminPatel007/lifeos/issues/199
 [#200]: https://github.com/JayminPatel007/lifeos/issues/200
+[#201]: https://github.com/JayminPatel007/lifeos/issues/201
 [#202]: https://github.com/JayminPatel007/lifeos/issues/202
+[#203]: https://github.com/JayminPatel007/lifeos/issues/203
+[#204]: https://github.com/JayminPatel007/lifeos/issues/204
+[#205]: https://github.com/JayminPatel007/lifeos/issues/205
 [#206]: https://github.com/JayminPatel007/lifeos/issues/206
+[#207]: https://github.com/JayminPatel007/lifeos/issues/207
+[#208]: https://github.com/JayminPatel007/lifeos/issues/208
+[#209]: https://github.com/JayminPatel007/lifeos/issues/209
 [#210]: https://github.com/JayminPatel007/lifeos/issues/210
 [#217]: https://github.com/JayminPatel007/lifeos/issues/217
 [#218]: https://github.com/JayminPatel007/lifeos/issues/218
 [#223]: https://github.com/JayminPatel007/lifeos/issues/223
 [#224]: https://github.com/JayminPatel007/lifeos/issues/224
+[#225]: https://github.com/JayminPatel007/lifeos/issues/225
 [#227]: https://github.com/JayminPatel007/lifeos/issues/227
 [#228]: https://github.com/JayminPatel007/lifeos/issues/228
 [#229]: https://github.com/JayminPatel007/lifeos/issues/229
 [#230]: https://github.com/JayminPatel007/lifeos/issues/230
 [#231]: https://github.com/JayminPatel007/lifeos/issues/231
 [#232]: https://github.com/JayminPatel007/lifeos/issues/232
+[#233]: https://github.com/JayminPatel007/lifeos/issues/233
 [#234]: https://github.com/JayminPatel007/lifeos/issues/234
 [#235]: https://github.com/JayminPatel007/lifeos/issues/235
 [#236]: https://github.com/JayminPatel007/lifeos/issues/236

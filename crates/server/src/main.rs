@@ -8,6 +8,7 @@ mod app {
     pub mod neurobits;
     pub mod notables;
     pub mod people;
+    pub mod planning;
     pub mod search;
     pub mod trackers;
     pub mod weekly_reviews;

@@ -214,6 +214,25 @@ async fn a_weekly_review_shows_what_happened_in_the_week() {
 #[tokio::test]
 async fn an_annual_review_shows_what_happened_in_the_year() {
     let life = LifeOs::start().await;
+    // The first thing there is. What comes next is from before it.
+    life.json(&["action", "add", "Call the plumber", "--do", "2027-04-01"]);
+    let first = life.json(&[ANNUAL, "show"])["rollup"].take();
+    assert_eq!(
+        (&first["weeks"], &first["weeks_since"]),
+        (&json!(40), &json!("2027-03-29"))
+    );
+    for (year, shown) in [
+        (
+            "2027",
+            "Weekly reviews completed: 0 of 40, since 2027-03-29",
+        ),
+        ("2028", "Weekly reviews completed: 0 of 52"),
+        ("2026", "Weekly reviews completed: 0"),
+    ] {
+        let text = life.run(&[ANNUAL, "show", year]).stdout;
+        assert!(text.lines().any(|line| line == shown), "{shown:?}\n{text}");
+    }
+
     let [sleep, _, read] = track(&life).await;
     let goal = life.create_goal().await;
     life.json(&["action", "add", "Run"]);
@@ -265,6 +284,7 @@ async fn an_annual_review_shows_what_happened_in_the_year() {
             }],
             "weekly_reviews_completed": 1,
             "weeks": 52,
+            "weeks_since": null,
             "notables": [
                 { "kind": "action", "count": 0 },
                 { "kind": "goal", "count": 0 },

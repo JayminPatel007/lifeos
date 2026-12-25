@@ -80,12 +80,14 @@ async fn the_title_of_a_routine_finds_one_of_its_actions() {
         title: "Half marathon".into(),
         target: "2027-06-30".into(),
         created_on: "2027-01-04".into(),
+        starts_on: None,
     };
     alignment.create_goal(goal).await.unwrap();
     let routine = CreateRoutineRequest {
         id: routine_id.clone(),
         goal_id,
         title: "Morning run".into(),
+        created_on: "2027-01-04".into(),
         ..CreateRoutineRequest::default()
     };
     alignment.create_routine(routine).await.unwrap();

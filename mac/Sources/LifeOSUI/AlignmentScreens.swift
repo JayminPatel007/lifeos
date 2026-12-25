@@ -150,7 +150,7 @@ struct OverviewScreen: View {
         let active = life.alignment.goals.count { $0.aspiration == aspiration.id && $0.isActive }
         let scope = Gap.Scope.aspiration(aspiration.id), found = life.gaps(scope), gaps = found.count
         let goals = active == 0 ? "No active Goal" : "\(active) active Goal\(active == 1 ? "" : "s")"
-        let state = active == 0 ? "Inactive" : gaps == 0 ? "Nothing left out" : "\(gaps) to fix"
+        let state = gaps > 0 ? "\(gaps) to fix" : aspiration.isActive ? "Nothing left out" : "Inactive"
         return Hovering { hovering in
             PlainButton("\(aspiration.title), \(goals), \(state)") { store.go(.aspiration(aspiration.id)) } label: {
                 HStack(spacing: 16) {
@@ -162,7 +162,7 @@ struct OverviewScreen: View {
                     }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     Text(goals).foregroundStyle(active == 0 ? theme.attention : theme.text2)
                         .frame(width: 130, alignment: .leading)
-                    Text(gaps > 0 && active > 0 ? "" : state).foregroundStyle(theme.text3).frame(width: 130, alignment: .leading)
+                    Text(gaps > 0 ? "" : state).foregroundStyle(theme.text3).frame(width: 130, alignment: .leading)
                     Icon(glyph: .right).frame(width: 16)
                 }
                 .frame(height: 57).background(hovering ? theme.panel : .clear)
@@ -170,7 +170,7 @@ struct OverviewScreen: View {
             }
             // Beside the row's own button, because a button inside another cannot be pressed.
             .overlay(alignment: .trailing) {
-                if gaps > 0, active > 0 {
+                if gaps > 0 {
                     GapCount(
                         store: store, gaps: found, scope: scope, text: state, name: "What to fix in \(aspiration.title)"
                     )
@@ -285,9 +285,7 @@ struct AspirationScreen: View {
                             ScrollingContent { _ in tree(life, plan, hue, calendar) }
                         }
                     }
-                    .overlay(alignment: .bottomTrailing) {
-                        if let notice = store.notice { NoticeBar(store: store, notice: notice) }
-                    }
+                    .showsNotice(of: store)
                     footer(life, aspiration, plan)
                 }
             }
@@ -410,7 +408,7 @@ struct AspirationScreen: View {
                     context.tick(end, y - 8, y + 8, isLate ? theme.attention : color)
                 }
             case .routine(let routine):
-                guard isActive else {
+                guard isActive || !dots(of: routine, life, calendar).isEmpty else {
                     if isLive { context.line(438, target, y: y, color, dotted: true) }
                     continue
                 }
@@ -451,6 +449,8 @@ struct AspirationScreen: View {
             ? "Nothing planned"
             : goal.status == .completed || goal.status == .dropped
             ? goal.status.name
+            : height > 40 && goal.status == .notStarted && goal.startsOn != nil
+            ? goal.state(today: life.today)
             : height > 40
                 ? goal.target < life.today
                     ? late(goal.target, life.today)
@@ -656,7 +656,7 @@ struct AspirationScreen: View {
                         Verb(title: "Add routine") { store.dialog = .routine(goal, editing: nil) },
                     ]
                     details(
-                        goal.title, "Goal, \(goal.status.name), target \(goal.target.short(today: life.today))",
+                        goal.title, "Goal, \(goal.state(today: life.today)), target \(goal.target.short(today: life.today))",
                         [life.measure(of: goal, in: life.recentTrackers), lastDone(life.lastDone(for: goal), life)],
                         plan + [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
                     ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
@@ -725,8 +725,10 @@ struct AspirationScreen: View {
     private func save(_ id: UUID, _ work: @escaping AppStore.Work) { Task { await store.change(id, work) } }
 
     private func routineState(_ state: LifeData.RoutineState) -> String {
-        if case .waiting = state, let text = state.text { text.prefix(1).lowercased() + text.dropFirst() } else {
-            state == .paused ? "Paused" : "Active"
+        switch state {
+        case .waiting, .starts: state.text.map { $0.prefix(1).lowercased() + $0.dropFirst() } ?? ""
+        case .paused: "Paused"
+        case .notAdded, .added, .done: "Active"
         }
     }
 

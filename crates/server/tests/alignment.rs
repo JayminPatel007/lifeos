@@ -650,6 +650,7 @@ fn goal(of: &LifeAspiration, title: &str, target: &str) -> CreateGoalRequest {
         title: title.into(),
         target: target.into(),
         created_on: "2027-01-04".into(),
+        starts_on: None,
     }
 }
 
@@ -827,6 +828,7 @@ async fn an_edited_goal_moves_with_its_projects() {
         aspiration_id: work.id.clone(),
         title: " Run a half ".into(),
         target: "2027-09-30".into(),
+        starts_on: None,
     };
 
     let edited = alignment

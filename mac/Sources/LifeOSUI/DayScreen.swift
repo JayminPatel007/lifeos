@@ -175,7 +175,7 @@ struct DayScreen: View {
             }
             ForEach(plan.withoutGoal) { aspiration in
                 GoalCardBox(
-                    small: aspiration.title, title: "", status: alignment.missingGoal(of: aspiration.id), hue: nil, isDry: true
+                    small: aspiration.title, title: "", status: alignment.missingGoal(of: aspiration.id, today: store.today), hue: nil, isDry: true
                 ) { GoalStarter(store: store, alignment: alignment, aspiration: aspiration) }
                 .frame(height: DayLayout.shortCardHeight)
             }
@@ -223,6 +223,13 @@ struct NoticeBar: View {
     let store: AppStore
     let notice: AppStore.Notice
     var body: some View { NoticeLine(store: store, notice: notice).modifier(FloatingBar(endsInButton: notice.canUndo)) }
+}
+
+extension View {
+    /// Has the notice at its bottom right, while there is one.
+    func showsNotice(of store: AppStore) -> some View {
+        overlay(alignment: .bottomTrailing) { if let notice = store.notice { NoticeBar(store: store, notice: notice) } }
+    }
 }
 
 private struct NoticeLine: View {

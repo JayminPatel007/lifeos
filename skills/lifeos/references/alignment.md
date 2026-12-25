@@ -11,8 +11,8 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | `lifeos aspiration create '<title>'` | Adds one. `--why '<text>'` says why it matters |
 | `lifeos goal list` | Lists the Goals. `--aspiration <id>` and `--status <status>` choose some |
 | `lifeos goal show <id>` | Shows a Goal with its Topics, Tracker, Projects, and Routines |
-| `lifeos goal create '<title>' --aspiration <id> --target <date>` | Adds a Goal, which is not started yet |
-| `lifeos goal edit <id>` | Changes only what you give of `--title`, `--target`, and `--aspiration` |
+| `lifeos goal create '<title>' --aspiration <id> --target <date>` | Adds a Goal, which is not started yet. `--starts <date>` makes it active by itself on that day |
+| `lifeos goal edit <id>` | Changes only what you give of `--title`, `--target`, `--starts`, and `--aspiration`. `--no-start` clears the start. Only a Goal that is not started can get another start |
 | `lifeos goal status <id> <status>` | Sets `active`, `completed`, or `dropped`. `dropped` also drops its Projects that are not completed, and the open Actions of its Projects and Routines |
 | `lifeos goal tracker <id> <tracker-id>` | Names the Tracker that measures it. `--no-tracker` in place of the id clears it. `--reach <number>` sets the number to reach, and without it the Goal has none |
 | `lifeos project list` | Lists the Projects, also those that are not active. `--goal <id>` and `--status <status>` choose some |
@@ -22,8 +22,8 @@ A Life Aspiration has Goals. A Goal has Projects and Routines. A Project has Act
 | `lifeos project status <id> <status>` | Sets `active`, `on-hold`, `completed`, or `dropped`. `dropped` also drops its open Actions |
 | `lifeos routine list` | Lists every Routine |
 | `lifeos routine show <id>` | Shows a Routine and its Goal |
-| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. `--month-day 1` in its place brings it every month on that day. Without either, it comes on none by itself |
-| `lifeos routine edit <id>` | Changes only what you give of `--title` and `--days` or `--month-day`. Each of the two replaces the other. `--no-days` clears both |
+| `lifeos routine create '<title>' --goal <id> --days mon,wed,fri` | Adds a Routine that comes on those days. `--month-day 1` in its place brings it every month on that day. Without either, it comes on none by itself. `--starts <date>` brings nothing before that day |
+| `lifeos routine edit <id>` | Changes only what you give of `--title`, `--starts`, and `--days` or `--month-day`. Each of the two replaces the other. `--no-days` clears both, and `--no-start` clears the start |
 | `lifeos routine pause <id>` | Stops it for now. `lifeos routine resume <id>` makes it active again |
 | `lifeos pillars show` | Shows the user's Purpose and Pillars |
 | `lifeos pillars edit --if-version <n>` | Changes only what you give of `--purpose '<text>'` and `--pillar '<text>'` |
@@ -45,7 +45,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
 2. `lifeos goal create 'Run a 10K' --aspiration <id> --target 2027-06-30`
 3. `lifeos project create 'Build a base' --goal <goal-id> --target 2027-03-31`
 4. `lifeos action add 'Buy running shoes' --project <project-id>` adds the first Action.
-5. When the user starts now, run `lifeos goal status <goal-id> active` and `lifeos project status <project-id> active`. If they did not say when they start, ask. `lifeos projects` lists only Active Projects.
+5. When the user starts now, run `lifeos goal status <goal-id> active` and `lifeos project status <project-id> active`. If they start on a later day, give the Goal `--starts <date>`, and it becomes active then. If they did not say when they start, ask. `lifeos projects` lists only Active Projects.
 
 ## Answers
 
@@ -59,6 +59,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
     "title": "Run a 10K",
     "status": "active",
     "target": "2027-06-30",
+    "starts_on": null,
     "created_on": "2027-01-04",
     "aspiration": { "id": "0198b1c2-3333-7a10-9c44-5a1f0e6b2d71", "title": "Health that lasts" },
     "topics": [],
@@ -69,7 +70,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
       { "id": "0198b1c2-1111-7a10-9c44-5a1f0e6b2d71", "title": "Build a base", "status": "active", "target": "2027-03-31" }
     ],
     "routines": [
-      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"], "month_day": null }
+      { "id": "0198b1c2-4444-7a10-9c44-5a1f0e6b2d71", "title": "Morning run", "status": "active", "days": ["mon", "fri"], "month_day": null, "starts_on": null, "created_on": "2027-01-04" }
     ]
   }
 }
@@ -88,7 +89,8 @@ Take each id from the answer before. Ask for a target if the user gave none.
 - LifeOS cannot delete a Goal, and nothing else on this page either. Say so. For a Goal, offer to drop it, which deletes nothing. For a Project, offer to drop it, or to put it on hold if the user may come back to it. For a Routine, offer to pause it.
 - `lifeos` cannot change a Life Aspiration or make it inactive. Say so.
 - To rewrite the Purpose or the Pillars, read them with `pillars show`, show the user the new text, and save it with `--if-version` and that `version`.
-- A Routine brings Actions only while it and its Goal are both active.
+- A Routine brings Actions only while it and its Goal are both active, and none before the `starts_on` of either.
+- A Goal with a `starts_on` becomes active the first time the app is opened, or `lifeos today` runs, on that day or later. Until then `goal list` says `not-started`. Setting `active` by hand starts it now and clears the day.
 - A Routine comes on days of the week or on one day of the month, not both. A month without that day has it on its last day, so `--month-day 31` is the last day of every month. For "every 1st and 15th", make two Routines. It cannot come every two weeks or once a year. Say so.
 - A Routine with days of the week comes only on a day when the app is opened or `lifeos today` runs. One with a day of the month that was missed comes the next time, in the Backlog with its own date. A new Routine does not bring a day that has passed already, so offer to add this month's Action.
 - To find the Actions of a Project, use `lifeos action list` and keep those with its `project`.

@@ -262,6 +262,7 @@ extension GRPCRepository {
                 .with {
                     ($0.id, $0.aspirationID) = (goal.id.text, goal.aspiration.text)
                     ($0.title, $0.target, $0.createdOn) = (goal.title, goal.target.iso, goal.createdOn.iso)
+                    if let start = goal.startsOn { $0.startsOn = start.iso }
                 }, options: Self.options)
         }
         if !goal.topics.isEmpty { try await setTopics(goal.topics, of: goal.id) }
@@ -274,6 +275,7 @@ extension GRPCRepository {
                 .with {
                     ($0.goalID, $0.aspirationID) = (goal.id.text, goal.aspiration.text)
                     ($0.title, $0.target) = (goal.title, goal.target.iso)
+                    if let start = goal.startsOn { $0.startsOn = start.iso }
                 }, options: Self.options)
         }
         try await setTopics(goal.topics, of: goal.id)
@@ -314,6 +316,8 @@ extension GRPCRepository {
             _ = try await alignment.createRoutine(
                 .with {
                     ($0.id, $0.goalID, $0.title) = (routine.id.text, routine.goal.text, routine.title)
+                    $0.createdOn = routine.createdOn.iso
+                    if let start = routine.startsOn { $0.startsOn = start.iso }
                     let days = routine.days.fields
                     $0.weekdays = days.weekdays
                     if let day = days.monthDay { $0.monthDay = day }
@@ -326,6 +330,7 @@ extension GRPCRepository {
             _ = try await alignment.editRoutine(
                 .with {
                     ($0.routineID, $0.title) = (routine.id.text, routine.title)
+                    if let start = routine.startsOn { $0.startsOn = start.iso }
                     let days = routine.days.fields
                     $0.weekdays = days.weekdays
                     if let day = days.monthDay { $0.monthDay = day }
@@ -456,8 +461,16 @@ extension GRPCRepository {
             _ = try await cycles.saveDuoCycle(
                 .with {
                     ($0.id, $0.today, $0.expectedVersion) = (cycle.id.text, today.iso, cycle.version)
-                    $0.priorities = cycle.priorities.map(Lifeos_V1_DuoPriority.init)
+                    ($0.start, $0.priorities) = (cycle.start.iso, cycle.priorities.map(Lifeos_V1_DuoPriority.init))
                 }, options: Self.options)
+        }
+    }
+
+    public func remove(_ cycle: DuoCycle, today: Day) async throws(ServerRefusal) {
+        try await ask(about: "DuoCycle") {
+            _ = try await cycles.removeDuoCycle(
+                .with { ($0.id, $0.today, $0.expectedVersion) = (cycle.id.text, today.iso, cycle.version) },
+                options: Self.options)
         }
     }
 }

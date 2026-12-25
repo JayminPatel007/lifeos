@@ -86,6 +86,83 @@ async fn a_create_run_twice_leaves_one_duo_cycle() {
 }
 
 #[tokio::test]
+async fn a_list_has_every_duo_cycle_by_start() {
+    let life = LifeOs::start().await;
+    let list = || life.json(&["duo-cycle", "list"])["duo_cycles"].take();
+    assert_eq!(list(), json!([]));
+    assert_eq!(life.run(&["duo-cycle", "list"]).stdout, "No DuoCycles.\n");
+
+    let (later, first) = (start(&life, "2027-05-03"), start(&life, TODAY));
+
+    assert_eq!(list(), json!([first, later]));
+    priority(&life, &["achieve", "1"]);
+    assert_eq!(
+        life.run(&["duo-cycle", "list"]).stdout,
+        format!(
+            "{TODAY} to 2027-03-07\n  1  Run  [achieved]\n  2  Write\n\
+             2027-05-03 to 2027-06-27\n  1  Run\n  2  Write\n"
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_planned_duo_cycle_moves_and_is_removed() {
+    const MARCH: &str = "2027-03-08";
+    const NEXT_WEEK: &str = "2027-01-18";
+    let life = LifeOs::start().await;
+    let mut planned = start(&life, NEXT_WEEK);
+
+    let go = ["duo-cycle", "move", "--on", "2027-02-01", "--to", MARCH];
+    let moved = life.json(&[&go as &[&str], &["--if-version", "1"]].concat());
+    planned["start"] = json!(MARCH);
+    planned["end"] = json!("2027-05-02");
+    planned["version"] = json!(2);
+    assert_eq!(moved["duo_cycle"], planned);
+
+    let current = start(&life, TODAY);
+    for (args, code, says) in [
+        (
+            &["move", "--on", "today", "--to", "2027-05-03"] as &[&str],
+            "refused",
+            "has begun",
+        ),
+        (&["remove", "--on", "today"], "refused", "has begun"),
+        (
+            &["move", "--on", MARCH, "--to", "2027-03-01"],
+            "refused",
+            "shares days with another",
+        ),
+        (
+            &["move", "--on", MARCH, "--to", "2027-03-16"],
+            "invalid",
+            "starts on a Monday",
+        ),
+        (
+            &["remove", "--on", MARCH, "--if-version", "1"],
+            "stale",
+            "changed",
+        ),
+        (
+            &["remove", "--on", "2027-06-01"],
+            "not_found",
+            "no DuoCycle holds",
+        ),
+    ] {
+        let (got, message) = refused(&life, args);
+        assert_eq!(got, code, "{args:?}");
+        assert!(message.contains(says), "{message}");
+    }
+
+    let removed = life.run(&["duo-cycle", "remove", "--on", MARCH]).stdout;
+    assert_eq!(
+        removed,
+        "Removed the DuoCycle\n2027-03-08 to 2027-05-02\n  1  Run\n  2  Write\n"
+    );
+    let left = life.json(&["duo-cycle", "list"])["duo_cycles"].take();
+    assert_eq!(left, json!([current]));
+}
+
+#[tokio::test]
 async fn each_field_of_a_priority_changes_alone() {
     let life = LifeOs::start().await;
     let goal = life.create_goal().await;

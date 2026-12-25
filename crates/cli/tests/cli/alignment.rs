@@ -89,6 +89,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                 "title": "Run a 10K",
                 "status": "active",
                 "target": "2027-06-30",
+                "starts_on": null,
                 "created_on": TODAY,
                 "aspiration_id": health_id,
                 "topic_ids": [],
@@ -127,6 +128,8 @@ async fn a_goal_is_planned_down_to_its_first_action() {
             "status": "active",
             "days": ["mon", "fri"],
             "month_day": null,
+        "starts_on": null,
+        "created_on": TODAY,
             "goal_id": goal_id,
         })
     );
@@ -148,6 +151,7 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                 "title": "Run a 10K",
                 "status": "active",
                 "target": "2027-06-30",
+                "starts_on": null,
                 "created_on": TODAY,
                 "projects": [{
                     "id": project_id,
@@ -162,6 +166,8 @@ async fn a_goal_is_planned_down_to_its_first_action() {
                     "status": "active",
                     "days": ["mon", "fri"],
                     "month_day": null,
+        "starts_on": null,
+        "created_on": TODAY,
                 }],
             }],
         })
@@ -231,6 +237,7 @@ async fn a_list_leaves_out_long_texts_and_names_each_parent() {
             "title": "Race",
             "status": "not-started",
             "target": "2027-09-01",
+            "starts_on": null,
             "created_on": TODAY,
             "aspiration": { "id": health, "title": "Health" },
             "topic_ids": [],
@@ -348,6 +355,7 @@ async fn show_names_what_a_goal_links_to() {
             "title": "Run a 10K",
             "status": "not-started",
             "target": "2027-06-30",
+            "starts_on": null,
             "created_on": TODAY,
             "aspiration": { "id": health, "title": "Health" },
             "topics": [{ "id": topic, "title": "Running" }],
@@ -402,6 +410,61 @@ async fn show_says_how_close_a_goal_is_to_its_number() {
 
 /// A command without its thing and id, the field it changes, and the value after.
 type FieldChange<'a> = (&'a [&'a str], &'a str, Value);
+
+#[tokio::test]
+async fn a_goal_and_a_routine_start_on_a_later_day() {
+    let life = LifeOs::start().await;
+    let aspiration = create_aspiration(&life, "Home");
+    let create = ["goal", "create", "Spanish", "--aspiration", &aspiration];
+    let dates = ["--target", "2027-06-30", "--starts", "2027-03-01"];
+
+    let run = life.run(&[&create[..], &dates].concat());
+
+    let says = "Added the Goal \"Spanish\", to reach by 2027-06-30, starting on 2027-03-01.";
+    assert!(run.stdout.starts_with(says), "{}", run.stdout);
+    let goals = life.run(&["goal", "list"]).stdout;
+    assert!(
+        goals.contains("not-started  Spanish, starting on 2027-03-01"),
+        "{goals}"
+    );
+    let goal = id_of(
+        &json!({ "goal": life.json(&["goal", "list"])["goals"][0] }),
+        "goal",
+    );
+    let create = ["routine", "create", "Lesson", "--goal", &goal];
+    let days = ["--days", "mon,wed", "--starts", "2027-03-03"];
+    let run = life.run(&[&create[..], &days].concat());
+    let says = "Added the Routine \"Lesson\", on mon,wed, from 2027-03-03.";
+    assert!(run.stdout.starts_with(says), "{}", run.stdout);
+
+    let late = ["--target", "2027-02-01", "--starts", "2027-02-02"];
+    let create = ["goal", "create", "Late", "--aspiration", &aspiration];
+    let run = life.run(&[&create[..], &late].concat());
+    assert!(
+        run.stderr.contains("cannot start after its target"),
+        "{}",
+        run.stderr
+    );
+
+    for (today, status, open) in [
+        ("2027-02-28", "not-started", 0),
+        ("2027-03-01", "active", 0),
+        ("2027-03-03", "active", 1),
+    ] {
+        let addr = life.addr().to_string();
+        let run = lifeos(&["today", "--json", "--server", &addr, "--today", today]);
+        let on_the_day: Value = serde_json::from_str(&run.stdout).unwrap();
+        assert_eq!(
+            on_the_day["open"].as_array().unwrap().len(),
+            open,
+            "{today}"
+        );
+        assert_eq!(
+            life.json(&["goal", "show", &goal])["goal"]["status"],
+            status
+        );
+    }
+}
 
 /// 11 January 2027 is a Monday and day 11.
 #[tokio::test]
@@ -481,6 +544,12 @@ async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
             "goal",
             &goal,
             &[
+                (
+                    &["edit", "--starts", "2027-03-01"],
+                    "starts_on",
+                    json!("2027-03-01"),
+                ),
+                (&["edit", "--no-start"], "starts_on", Value::Null),
                 (&["status", "active"], "status", json!("active")),
                 (&["edit", "--title", "Run"], "title", json!("Run")),
                 (
@@ -530,7 +599,13 @@ async fn each_field_of_a_goal_a_project_and_a_routine_changes_alone() {
                 (&["edit", "--no-days"], "days", json!([])),
                 (&["edit", "--month-day", "31"], "month_day", json!(31)),
                 (&["edit", "--title", "Pay rent"], "title", json!("Pay rent")),
+                (
+                    &["edit", "--starts", "2027-03-01"],
+                    "starts_on",
+                    json!("2027-03-01"),
+                ),
                 (&["edit", "--no-days"], "month_day", Value::Null),
+                (&["edit", "--no-start"], "starts_on", Value::Null),
                 (&["resume"], "status", json!("active")),
             ],
         ),

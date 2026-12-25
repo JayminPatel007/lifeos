@@ -368,6 +368,8 @@ async fn a_routine_can_be_added_again_on_the_day_its_action_was_dropped() {
             title: "Morning run".into(),
             weekdays: vec![],
             month_day: None,
+            created_on: "2027-01-04".into(),
+            starts_on: None,
         })
         .await
         .unwrap();

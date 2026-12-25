@@ -478,6 +478,7 @@ impl AlignmentApi {
             title: title.to_owned(),
             target: target.to_owned(),
             created_on: "2027-01-04".into(),
+            starts_on: None,
         };
         self.runtime
             .block_on(self.client.create_goal(request))
@@ -523,6 +524,8 @@ impl AlignmentApi {
             title: title.to_owned(),
             weekdays: vec![],
             month_day: None,
+            created_on: "2027-01-04".into(),
+            starts_on: None,
         };
         self.runtime
             .block_on(self.client.create_routine(request))
