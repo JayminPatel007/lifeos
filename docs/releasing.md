@@ -27,9 +27,19 @@ macOS keeps the reminders and shows them while the app is closed. The app brings
 | --- | --- |
 | Filled mountains | The server and its database answer. The menu shows the version |
 | Outlined mountains | Starting |
-| Warning triangle | Something is down. The menu says what, and it keeps trying |
+| Warning triangle | Something is down, or backups fail and the newest is more than 3 days old. The menu says what, and it keeps trying |
 
 Docker is opened once per login. If you quit Docker later, the icon says so and leaves it off until you choose **Restart Server**. **Stop Server and Quit** lasts until the next login. The log is `~/Library/Logs/LifeOS/server.log`.
+
+## Backups
+
+The menu bar program backs up the database the first time each day that the server is healthy. If the Mac was off for a week, it makes one backup, not seven. **Back Up Now** in the menu makes one at any time. You can keep working while it runs.
+
+The menu says when the last one was made, such as “Last backup: today, 09:12”, or why it failed. After a failure, the next daily try is an hour later. **Back Up Now** tries at once.
+
+**Show Backups** opens the folder, `~/Library/Application Support/LifeOS/backups`. The name of each file says when and why it was made, such as `20261226-091200-daily.dump`. LifeOS never deletes one. [`scripts/backup.sh`](../scripts/backup.sh) reads each new backup in full before it keeps it, and only your user account can open the file.
+
+**Restart Server** does not stop a backup that is running. **Stop Server and Quit** waits up to 3 seconds for it, and then ends it without leaving half a file.
 
 ## The command line and the skill
 
@@ -77,7 +87,7 @@ A rehearsal makes no links and removes none. [`scripts/links.sh`](../scripts/lin
 
 `release.sh` takes GitHub's `main` into a checkout of its own in `~/Library/Caches/LifeOS`, so uncommitted work is neither released nor touched. It runs the tests, builds the app, pushes the tag `v1.2.0`, and installs it. If a test fails, nothing is tagged or installed. If LifeOS is open, it waits for you to quit it.
 
-Before it installs, it backs up the prod database to `~/Library/Application Support/LifeOS/backups`, with [`scripts/backup.sh`](../scripts/backup.sh). It reads each new backup in full before it keeps it, and only your user account can open the file. If the new server is not healthy within a minute, the old app and the backup come back.
+Before it installs, it makes a [backup](#backups) of the prod database. If the new server is not healthy within a minute, the old app and the backup come back.
 
 ## Go back
 
@@ -111,5 +121,5 @@ This removes the app, its login item, and the links that lead into it. The datab
 
 ## Limits
 
-- Backups are made only when you deploy, and they stay on this Mac.
+- Backups stay on this Mac. If its disk fails, they are lost with the data.
 - The app is signed for this Mac only. Another Mac needs a Developer ID.

@@ -8,11 +8,11 @@ The LifeOS app. It has every screen of [`docs/design.md`](../docs/design.md).
 | `LifeOSServer` | The gRPC client. `lifeos` links to `proto/lifeos`, and the build generates the messages from it |
 | `LifeOSUI` | The screens, colors and fonts |
 | `LifeOS` | The app |
-| `ServerSupervision` | The rules that keep an installed server running |
-| `ServerMenu` | The menu bar icon that runs the server of an installed app. See [`docs/releasing.md`](../docs/releasing.md) |
+| `ServerSupervision` | The rules that keep an installed server running, and that say when a backup is due |
+| `ServerMenu` | The menu bar icon that runs the server of an installed app, and backs up its data. See [`docs/releasing.md`](../docs/releasing.md) |
 | `AppDriving` | Drives the app through macOS Accessibility, and fills a server with the sample life |
 | `AppScenario` | The end-to-end scenarios |
-| `AppSession` | Uses a running app one step at a time, for `scripts/user-test.sh` |
+| `AppSession` | Uses a running app one step at a time, for `scripts/user-test.sh`. `AppSession menu <pid> [item]` reads the menu of a menu bar icon, or presses an item in it |
 
 It needs macOS 15 and the Command Line Tools. Xcode is optional: `@State` ships only with Xcode, so the views do without it. With the server running, from the repository root:
 
