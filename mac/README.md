@@ -20,7 +20,7 @@ It needs macOS 15 and the Command Line Tools. Xcode is optional: `@State` ships 
 swift run --package-path mac LifeOS
 ```
 
-The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last. `--zoom 150` opens it at 150%, from 100 to 200, and leaves the size you chose yourself as it is. `--extensions none` turns every extension off, and with a file in place of `none`, that file keeps which ones are on. Your own choice stays as it is. This build gives no reminders. `--reminders file.txt` offers them and writes them to that file.
+The first build takes a few minutes, because it compiles gRPC and `protoc`. Add `--server ip:port` for a server on another address, and `--theme light` for the light theme. Without it, the app opens in the theme you used last. `--zoom 150` opens it at 150%, from 100 to 200, and leaves the size you chose yourself as it is. `--extensions none` turns every extension off, and with a file in place of `none`, that file keeps which ones are on. Your own choice stays as it is. This build gives no reminders. `--reminders file.txt` offers them and writes them to that file. It has no backups either, because it has no menu bar program. `--backups file.sock` names the socket of a program that answers for one. That program is the one to ask before a restore, and the app never does.
 
 ```sh
 swift test --package-path mac    # the rules, and the contrast of the colors
@@ -43,9 +43,10 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `knowledge` | Interactions, NeuroBits and the Actions they are for, and finding what is half remembered |
 | `crowded` | More of everything than the design draws, and that all of it can still be reached |
 | `zoom` | The keys that change the size, and that nothing is cut off at the largest size in the smallest window, on every screen and in its menus and forms |
-| `palette` | The command palette: it opens from every zone and over **End of day**, runs commands, asks before it leaves a form, and gives the keyboard back with its cursor |
+| `palette` | The command palette: it opens from every zone and over **End of day**, runs commands, asks before it leaves a form, and gives the keyboard back with its cursor. It also says how fast the palette opens |
 | `palette-actions` | The commands of the palette for one selected Action and for several, and taking back each with ⌘Z |
 | `palette-questions` | The commands of the palette that ask for a date, a Goal, a Person, or a priority, all from the keyboard |
+| `backups` | The two commands of the palette for backups, against a made-up service: making one, also without the server, a failure, choosing one of 366, and a service that hangs. Also that the app saves what is typed and quits when the menu bar program tells it to |
 | `zen` | Zen mode: what it hides, that the reflection is saved when its field goes, a day lived in it, and the way out |
 | `extensions` | Shortcut hints: after a click of the mouse, and not after a key or a press by VoiceOver. Also switching them off, and that they stay off after a restart |
 | `first-use` | Empty screens, and building a life from nothing |
