@@ -51,6 +51,24 @@ extension Scenario {
         }
 
         app.key(53)
+        print("two hundred Actions in a week")
+        try app.press("Week")
+        func chip(_ number: Int) -> String { "Answer tester \(number), planned for Thursday, 28 January" }
+        try app.see(chip(101))
+        try check(!app.isShowing(chip(300)), "a chip far out of sight not to be drawn")
+        try shoot(app, "crowded-week")
+        for _ in 0..<20 {
+            if try app.isInSight(chip(300)) { break }
+            try app.scroll(.down, area: nil)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        try check(try app.isInSight(chip(300)), "the last chip to come into sight")
+        try app.gone(chip(101))
+        try shoot(app, "crowded-week-end")
+        try app.press(chip(300))
+        try app.see(row(101))
+
+        app.key(53)
         app.key(3, .maskCommand)
         try app.type("e", into: "Search")
         try app.see("Found, 299")

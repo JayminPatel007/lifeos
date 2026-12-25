@@ -237,10 +237,12 @@ struct WeekScreen: View {
             overdue(cell.overdue.count == 1 ? action.title.text : "\(cell.overdue.count) overdue", cell.overdue)
                 .at(layout.starts[day] + 4, top, layout.widths[day] - 8, 22)
         }
-        ForEach(Array(shown.enumerated()), id: \.element.id) { index, action in
-            chip(action, date, hue, isStarred: starred.contains(action.id))
-                .at(layout.starts[day] + 4, top + CGFloat(first + index) * WeekLayout.chip, layout.widths[day] - 8, 22)
+        // Draws only the chips in sight. An offset would hide from the stack where it is, so padding puts it there.
+        LazyVStack(spacing: WeekLayout.chip - 22) {
+            ForEach(shown) { chip($0, date, hue, isStarred: starred.contains($0.id)).frame(height: 22) }
         }
+        .frame(width: layout.widths[day] - 8)
+        .padding(.leading, layout.starts[day] + 4).padding(.top, top + CGFloat(first) * WeekLayout.chip)
         HStack(spacing: 4) {
             if rest > 0 {
                 PlainButton { store.open(date) } label: {
