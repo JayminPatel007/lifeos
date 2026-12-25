@@ -47,7 +47,7 @@ actor Host {
         let deadline = Date().addingTimeInterval(5)
         while process.isRunning, Date() < deadline { usleep(50_000) }
         if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-        process.waitUntilExit()
+        while process.isRunning { usleep(10_000) }
         self.process = nil
         hasStarted = false
     }
@@ -96,10 +96,13 @@ actor Host {
         process.arguments = command
         process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
         (process.standardInput, process.standardOutput, process.standardError) = (FileHandle.nullDevice, output, output)
+        // Process.waitUntilExit() can wait forever when two commands run at once.
+        let (ended, end) = AsyncStream.makeStream(of: Never.self)
+        process.terminationHandler = { _ in end.finish() }
         do { try process.run() } catch { throw Failure(reason: error.localizedDescription) }
         let text = await Task.detached {
             let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
+            for await _ in ended {}
             return String(decoding: data, as: UTF8.self)
         }.value
         guard process.terminationStatus == 0 else {
