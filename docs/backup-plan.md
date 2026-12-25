@@ -2,7 +2,7 @@
 
 LifeOS backs itself up once a day, and whenever you choose **Back Up Now** in its menu bar icon. **Restore** in the same menu brings a backup back. Before it does, it backs up what you have now, so you can always change your mind. The `lifeos` command, Raycast, and the command palette can do both too.
 
-PR 1 to PR 4 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
+PR 1 to PR 5 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
 
 ## What you have today
 
@@ -107,7 +107,7 @@ message RestoreBackupResponse {
 }
 ```
 
-**It listens on a socket file, not on a port.** The file is `~/Library/Application Support/LifeOS/backups/127.0.0.1-50151.sock`, named after the server it belongs to, as the undo files are. Only your user account can open it. So `--prod` never reaches the Rehearsal, and development has no such file. There, `lifeos backup` says that only an installed LifeOS has backups. Both gRPC libraries that LifeOS uses have code for such sockets. That was read in their source, not run.
+**It listens on a socket file, not on a port.** The file is `~/Library/Application Support/LifeOS/sockets/127.0.0.1-50151.sock`, named after the server it belongs to, as the undo files are. Every installation has its file in this one folder, so it is not the one with the backups of prod. Only your user account can open it. So `--prod` never reaches the Rehearsal, and development has no such file. There, `lifeos backup` says that only an installed LifeOS has backups. [ADR 3](adr/0003-the-menu-bar-program-answers-backup-calls.md) has the reasons.
 
 **Only you can say yes to a restore.** AI agents use `lifeos` too, and one of them should not replace your data by mistake. So no flag skips the question, and the callers do not ask a second one. An agent that can control your screen could still click it. Without a screen, such as over SSH, use `scripts/deploy.sh <version> <backup>`.
 
@@ -455,38 +455,67 @@ The missing copies were made after the disk answered again, with the same checks
 
 **Files**
 
-- New: `proto/lifeos/v1/backup.proto`, `crates/cli/src/backup.rs`, `crates/cli/tests/cli/backups.rs`, `mac/Sources/ServerMenu/BackupCalls.swift`, `skills/lifeos/references/backups.md`, `docs/adr/0003-the-menu-bar-program-answers-backup-calls.md`
-- Changed in `crates/cli`: `src/{main,args,server,target,undo}.rs`, `tests/cli/{main,coverage,failures}.rs`
-- Changed in `mac/Sources`: `ServerMenu/{main,Restore}.swift`
-- `mac/Sources/LifeOSServer/grpc-swift-proto-generator-config.json`, which makes only clients now, `skills/lifeos/SKILL.md`, `docs/releasing.md`, `README.md`, `CHANGELOG.md`
+- New: `proto/lifeos/v1/backup.proto`, `crates/cli/src/backup.rs`, `crates/cli/tests/cli/backups.rs`, `mac/Sources/ServerMenu/BackupCalls.swift`, `mac/Sources/LifeOSServer/BackupSocket.swift`, `skills/lifeos/references/backups.md`, `docs/adr/0003-the-menu-bar-program-answers-backup-calls.md`
+- Changed in `crates/cli`: `src/{main,args,error,target,undo}.rs`, `tests/cli/{main,coverage,failures,rig}.rs`
+- Changed in `mac`: `Package.swift`, `Sources/ServerMenu/{main,Host}.swift`, `Sources/ServerSupervision/Backups.swift`
+- `mac/Sources/LifeOSServer/grpc-swift-proto-generator-config.json`, which made only clients, `scripts/uninstall.sh`, `skills/lifeos/SKILL.md`, `docs/releasing.md`, `README.md`, `CHANGELOG.md`
 
 **Build**
 
-- [ ] First, in a throwaway: a Swift server on a socket file and a Rust client that calls it, with "Application Support" in the path. If it fails, use a port on `127.0.0.1` with a secret in a file that only you can read.
-- [ ] Add the service to the menu bar program, with the same functions that the menu uses. Remove a socket file that a crash left before listening.
-- [ ] Refuse a second backup or restore while one runs, with "LifeOS is restoring a backup".
-- [ ] Finish a restore that was confirmed, also when the caller goes away.
+- [x] First, in a throwaway: a Swift server on a socket file and a Rust client that calls it, with "Application Support" in the path. If it fails, use a port on `127.0.0.1` with a secret in a file that only you can read.
+- [x] Add the service to the menu bar program, with the same functions that the menu uses. Remove a socket file that a crash left before listening.
+- [x] Refuse a second backup or restore while one runs, with "LifeOS is restoring a backup".
+- [x] Finish a restore that was confirmed, also when the caller goes away.
 - [x] Take **Cancel** for the answer after 5 minutes without one. PR 3 did it.
-- [ ] Add `create`, `list`, and `restore`, with `--json`. `restore` takes the start of an id, as other commands do, and `--file`.
-- [ ] `create` waits up to 1 minute and `restore` up to 10, because every other call stops after 2 seconds. Before it waits, `restore` says on stderr "Answer the question on your screen", but not with `--json`.
-- [ ] Exit with 4 and the code `cancelled` after **Cancel**, and with 3 when the menu bar program is not running.
-- [ ] After a restore, `lifeos undo` says that there is nothing it can take back. PR 3 deletes its file, so `restore` must not write a new one. A `create` leaves the last change as it was.
-- [ ] Tell agents in the skill to restore only when the user asks for it, and that the user has to answer on screen.
-- [ ] Write the ADR.
+- [x] Add `create`, `list`, and `restore`, with `--json`. `restore` takes the start of an id, as other commands do, and `--file`.
+- [x] `create` waits up to 1 minute and `restore` up to 10, because every other call stops after 2 seconds. Before it waits, `restore` says on stderr "Answer the question on your screen", but not with `--json`.
+- [x] Exit with 4 and the code `cancelled` after **Cancel**, and with 3 when the menu bar program is not running.
+- [x] After a restore, `lifeos undo` says that there is nothing it can take back. PR 3 deletes its file, so `restore` must not write a new one. A `create` leaves the last change as it was.
+- [x] Tell agents in the skill to restore only when the user asks for it, and that the user has to answer on screen.
+- [x] Write the ADR.
 
 **You see:** `lifeos backup restore 20261226-0912 --prod` puts the question on your screen. After **Restore**, the terminal says "LifeOS is back to 2026-12-26 09:12. How it was before is 20261226-154500-before-restore."
 
 **Verify**
 
-- [ ] Unit: the CLI against a fake service on a socket. The text and the JSON of each command, **Cancel**, a wrong and an ambiguous id, no socket file, a socket file that nobody listens on, and each target finding its own file.
-- [ ] Live, in LifeOS Rehearsal, with `--server 127.0.0.1:50152`:
-  - [ ] Create, list, change something, and restore. The data is as it was. `lifeos undo` then refuses.
-  - [ ] Click **Cancel**. The exit code is 4, and nothing changes.
-  - [ ] Press Control-C in the terminal after **Restore**. The restore still ends well.
-  - [ ] Run two `create` at once. One is made, and the other is refused.
-  - [ ] `lifeos backup list --dev` says that development has no backups.
-  - [ ] The socket file has mode 0600.
-- [ ] Perf: `lifeos backup list` with 365 backups, 50 runs. `lifeos status` on `main` is the baseline. It fails if the median is more than 50 ms above it.
+- [x] Unit: the CLI against a fake service on a socket. The text and the JSON of each command, **Cancel**, a wrong and an ambiguous id, no socket file, a socket file that nobody listens on, and each target finding its own file.
+- [x] Live, in LifeOS Rehearsal, with `--server 127.0.0.1:50152`:
+  - [x] Create, list, change something, and restore. The data is as it was. `lifeos undo` then refuses.
+  - [x] Click **Cancel**. The exit code is 4, and nothing changes.
+  - [x] Press Control-C in the terminal after **Restore**. The restore still ends well.
+  - [x] Run two `create` at once. One is made, and the other is refused.
+  - [x] `lifeos backup list --dev` says that development has no backups.
+  - [x] The socket file has mode 0600.
+- [x] Perf: `lifeos backup list` with 365 backups, 50 runs. `lifeos status` on `main` is the baseline. It fails if the median is more than 50 ms above it.
+
+**What turned out differently**
+
+- The socket files have a folder of their own, `~/Library/Application Support/LifeOS/sockets`. The first plan had them beside the backups of prod, also the one of a rehearsal. `BackupSocket.file(host:port:)` in `LifeOSServer` gives the path in Swift.
+- The two gRPC libraries talk over a socket file in a path with spaces, from Rust to Swift, and from Swift to Swift, which PR 6 needs. So the fallback was not needed.
+- The menu bar program makes the socket itself and hands it to the gRPC library. It binds it as `<name>.new`, sets the mode 0600, listens, and then renames it. The folder has mode 0700. So there is no moment in which another user could open it, and a file that a crash left is replaced in one step. When a program answers there already, it keeps its file. This needs version 2.6 of `grpc-swift-nio-transport`, and LifeOS had a later one.
+- The file stays when the program stops. `lifeos` then says that the icon has to be there, with exit code 3, as when there is no file. `scripts/uninstall.sh` removes it.
+- `lifeos backup list --dev` exits with 4 and `refused`, because trying again never helps.
+- When the caller goes away, the question stays on the screen, also when nobody has answered it yet. Raycast may stop `lifeos` when its window closes, and the restore should still be possible. The menu bar program then says on the screen how the restore ended, because nobody else does.
+- For a file that is not in the folder of the backups, the question also has its path. Otherwise an agent could name a file of its own as if it were yesterday's backup.
+- `lifeos` says "Answer the question on your screen" after 0.3 s and not at once, because a refusal comes sooner and has no question.
+- `lifeos` looks at the list before it makes or restores a backup. So when no answer comes after that, it knows that something may have happened, and says so.
+- A `create` that is refused, and a restore that failed, exit with 4 and `refused`. The data is as it was after both.
+- macOS may ask whether the menu bar program may read a file in Desktop, Documents, or Downloads, when `--file` names one there. That is inferred, and was not tried.
+
+**For PR 6 and PR 7**
+
+- A Swift client connects with `.http2NIOPosix(target: .unixDomainSocket(path: BackupSocket.file(host:port:).path, authority: "localhost"), transportSecurity: .plaintext)`.
+- The slowest calls are those that wait: `create` for up to 1 minute, and `restore` for up to 10.
+
+**Measured** on 2026-12-26, in turns, against LifeOS Rehearsal with 365 backups, and all of it twice:
+
+| | Runs | Median | Slowest run |
+| --- | ---: | ---: | ---: |
+| `lifeos status` on `main`, before the change | 50 and 50 | 6.5 and 6.4 ms | 8.6 ms |
+| `lifeos status` on `main`, in turns with the next one | 50 and 50 | 7.8 and 8.1 ms | 13.9 ms |
+| `lifeos backup list` | 50 and 50 | 15.2 and 16.2 ms | 19.3 ms |
+
+It is at most 10 ms above the baseline, and the limit is 50 ms. About 5 ms of each is the start of the process. When no menu bar program is there, as with LifeOS 1.6.0, it says so after 10 ms.
 
 ## PR 6. Backups in the command palette
 
@@ -542,8 +571,7 @@ The missing copies were made after the disk answered again, with the same checks
 
 ## Not proven yet
 
-- Whether macOS asks again for access to the second folder after each release. PR 4 finds out first.
-- That the Swift and the Rust gRPC libraries talk over a socket file in a path with a space. PR 5 finds out first.
+- Whether macOS asks before the menu bar program reads a file in Desktop, Documents, or Downloads that `lifeos backup restore --file` names.
 - Whether Raycast lets `lifeos` wait for minutes. PR 7 checks it.
 - That `lifeos undo` is harmless after a restore with `scripts/deploy.sh`, which leaves the undo file. Only `action complete`, a dropped Goal, and a removed DuoCycle were tried.
 

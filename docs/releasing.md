@@ -64,6 +64,22 @@ Then it closes the app, which saves what you typed, and stops the server. It bac
 - **Stop Server and Quit** ends a restore, and so does shutting down the Mac. Your data is then as it was. If the old and the new data are changing places at that moment, LifeOS finishes that step first, and you have the backup.
 - After a restore, `lifeos undo` has nothing to take back.
 
+### From the command line
+
+```sh
+lifeos backup create --prod
+lifeos backup list --prod
+lifeos backup restore 20261226-0912 --prod
+```
+
+`restore` takes the id of a backup, or the start of one, and `--file <path>` takes a file from another place. It puts the same question on your screen as the menu does, waits for your answer and for the restore, and then says how to come back. **Only you can answer it.** No flag skips the question, so an AI agent cannot replace your data by mistake. If you stop the command with Control-C, the question stays. Once you choose **Restore** there, the restore goes on to its end, and a message on the screen says how it went.
+
+The menu bar program answers these commands, so its icon has to be there. The server does not have to run. `lifeos` finds it by a socket file in `~/Library/Application Support/LifeOS/sockets`, which only your user account can open. Each installation has its own there, named after the address of its server, so `--prod` never reaches a rehearsal. Development has no backups.
+
+If the file is in your Desktop, Documents, or Downloads folder, macOS may ask whether LifeOS may read it. **Choose a File…** in the menu does not need that.
+
+Without a screen, such as over SSH, nobody can answer. [Go back](#go-back) says how to install a version with a backup instead.
+
 ### Move to another Mac
 
 1. On the old Mac, choose **Back Up Now**, and then **Show Backups**. Copy the newest file to the new Mac. If the old Mac is gone, take the newest file from your [second copy](#a-second-copy).
