@@ -153,7 +153,7 @@ export function knowledgeCalls(run: Run) {
           ...topicFlags(sent.topicIds),
           ...["--", sent.title],
         ],
-        stdin,
+        { stdin },
       );
       if (!added.ok || isAsSent(added.value, sent)) return added;
       const message = `An earlier try added “${added.value.title}”.`;
@@ -169,7 +169,7 @@ export function knowledgeCalls(run: Run) {
       return run(
         only("interaction", interaction),
         ["interaction", "add", personId, "--id", id, "--on", on, ...args, ...topicFlags(topicIds)],
-        stdin,
+        { stdin },
       );
     },
 
