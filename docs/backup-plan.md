@@ -381,7 +381,7 @@ These runs had a step slowed down to 1.5 or 3 s, so that the stop came in the mi
 
 **Build**
 
-- [ ] First, with a throwaway app: choose a folder in iCloud Drive, write to it, sign the app again as a new release would, and write again. macOS may ask for permission after every release, because the app is signed for this Mac only. If it does, try an external disk and a folder in your home folder, and bring the result to the owner before building the rest.
+- [x] First, with a throwaway app: choose a folder in iCloud Drive, write to it, sign the app again as a new release would, and write again. macOS may ask for permission after every release, because the app is signed for this Mac only. If it does, try an external disk and a folder in your home folder, and bring the result to the owner before building the rest.
 - [ ] **Also Copy Backups To…** asks for a folder, and says that the files are not encrypted by LifeOS. Choosing it again shows the folder, with **Change** and **Stop Copying**.
 - [ ] After each backup, and once an hour, copy each backup that the folder lacks. Write to a temporary name first, and then rename.
 - [ ] If the folder is away, such as a disk that is not connected, the menu says "Not copied since Mon 21 Dec". The backup on this Mac still counts as made.
@@ -398,6 +398,22 @@ These runs had a step slowed down to 1.5 or 3 s, so that the stop came in the mi
   - [ ] Restore from the copy with **Choose a File…**.
   - [ ] Install another Rehearsal release. The copies go on without a question from macOS.
 - [ ] Perf: copying 365 backups of 60 KB to an empty folder. `cp` of the same files is the baseline. It fails if the server is not healthy at any look meanwhile.
+
+**What macOS asks**
+
+Found on 2026-12-26 with macOS 27.0.1. A throwaway app, built and signed like LifeOS and started by launchd, wrote small text files. "New release" is the same app with another version, built and signed again, which macOS sees as other code.
+
+| Folder | Chosen in the panel | Started again | New release, three times | An app that never chose it |
+| --- | --- | --- | --- | --- |
+| In iCloud Drive | No question | No question | No question | **macOS asks**, and the write waits for the answer |
+| On a disk image, APFS | No question | No question | No question, also after it was ejected and attached again | No question |
+| In the home folder | No question | No question | No question | No question |
+
+- Choosing the folder in the panel is the permission. macOS keeps it with the folder, for the id of the app and not for its signature. So the panel is the only way to set the folder.
+- The path is enough to remember. A bookmark worked as well, and gave nothing more.
+- A child process of the app has the same permission.
+- exFAT, which many external disks use, cannot rename a file only if the new name is free. `renamex_np` with `RENAME_EXCL` fails there with "Operation not supported".
+- Not tried: a real external disk, a network disk, and a restart of the Mac.
 
 ## PR 5. `lifeos backup`
 
