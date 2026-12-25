@@ -2,11 +2,11 @@
 
 LifeOS backs itself up once a day, and whenever you choose **Back Up Now** in its menu bar icon. **Restore** in the same menu brings a backup back. Before it does, it backs up what you have now, so you can always change your mind. The `lifeos` command, Raycast, and the command palette can do both too.
 
-PR 1 is built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
+PR 1 and PR 2 are built. The rest is not. The server and the database schema do not change. The gRPC contract gets one new service, which the menu bar program answers.
 
 ## What you have today
 
-- `scripts/deploy.sh` backs up the prod database before each install, and at no other time. What you enter between two releases has no backup.
+- Before PR 2, only `scripts/deploy.sh` backed up the prod database, before each install. What you entered between two releases had no backup.
 - Restoring works only as part of an install, from a terminal in this repository: `scripts/deploy.sh 1.6.0 <backup>`.
 - The backups are on the same disk as the database. On 2026-12-26 this Mac had no Time Machine disk set up (`tmutil destinationinfo`). If the disk fails, the data and every backup go together. PR 4 is for that.
 
@@ -155,9 +155,14 @@ public struct Backup: Equatable, Sendable {
 }
 
 public struct BackupSchedule: Sendable {
-	/// True when today has no daily backup, and none failed in the last hour.
+	/// Why the last try failed. nil when it did not.
+	public private(set) var problem: String?
+	/// True when today has no daily backup, and nothing was tried in the last hour.
 	public func isDue(now: Date, backups: [Backup], calendar: Calendar) -> Bool
-	public mutating func failed(at: Date)
+	public mutating func made(at: Date)
+	public mutating func failed(_ reason: String, at: Date)
+	/// True when backups fail, and the newest one is more than 3 days old.
+	public func needsAttention(now: Date, backups: [Backup]) -> Bool
 }
 ```
 
@@ -251,32 +256,54 @@ No test touches prod. They use a compose project of their own, or LifeOS Rehears
 
 **Files**
 
-- New in `mac`: `Sources/ServerSupervision/Backups.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
-- Changed in `mac/Sources/ServerMenu`: `main.swift`, `Host.swift`, `Installation.swift`
-- `scripts/bundle.sh`, `docs/releasing.md`, `README.md`, `CHANGELOG.md`
+- New in `mac`: `Sources/ServerSupervision/Backups.swift`, `Sources/AppDriving/MenuBarIcon.swift`, `Tests/ServerSupervisionTests/BackupTests.swift`
+- Changed in `mac/Sources`: `ServerMenu/{main,Host,Installation}.swift`, `ServerSupervision/Supervision.swift`, `AppSession/main.swift`
+- `scripts/bundle.sh`, `docs/releasing.md`, `README.md`, `mac/README.md`, `CHANGELOG.md`
 
 **Build**
 
-- [ ] First: find out whether `AppDriving` can press an item in the menu of a menu bar icon, through `AXExtrasMenuBar`. If it cannot, a person does the steps marked with "click" below, and the PR says so.
-- [ ] `bundle.sh` copies `backup.sh` into the menu bar app, before it is signed.
-- [ ] Add `Backup` and `BackupSchedule`.
-- [ ] After a healthy look, make the daily backup if it is due.
-- [ ] Make one backup at a time. While one runs, the item says "Backing up…" and is off.
-- [ ] Add the line for the last backup, **Back Up Now**, and **Show Backups**.
-- [ ] Show the warning triangle when a backup fails and the newest one is more than 3 days old.
-- [ ] Take "Backups are made only when you deploy" out of the limits in `releasing.md`.
+- [x] First: find out whether `AppDriving` can press an item in the menu of a menu bar icon, through `AXExtrasMenuBar`. If it cannot, a person does the steps marked with "click" below, and the PR says so.
+- [x] `bundle.sh` copies `backup.sh` into the menu bar app, before it is signed.
+- [x] Add `Backup` and `BackupSchedule`.
+- [x] After a healthy look, make the daily backup if it is due.
+- [x] Make one backup at a time. While one runs, the item says "Backing up…" and is off.
+- [x] Add the line for the last backup, **Back Up Now**, and **Show Backups**.
+- [x] Show the warning triangle when a backup fails and the newest one is more than 3 days old.
+- [x] Take "Backups are made only when you deploy" out of the limits in `releasing.md`.
 
 **You see:** "Last backup: today, 09:12" in the menu, and a file each day in the folder.
 
 **Verify**
 
-- [ ] Unit: the names, both ways, and names LifeOS did not write. Due with no backups, with one from yesterday, with one from today, with only a manual one from today, after a week off, across midnight, on the day the clocks change, and within an hour of a failure.
-- [ ] Live, in LifeOS Rehearsal:
-  - [ ] Start it with no daily backup. One appears within 10 seconds of the filled icon. Restart the server, and there is still one.
-  - [ ] Click **Back Up Now** while the app is open. A `-manual` file appears, and the app shows no "Server unreachable".
-  - [ ] Make the backups folder read-only, and click **Back Up Now**. The menu says why it failed. Make it writable, click again, and the line shows the new backup.
-  - [ ] Run `scripts/backup-test.sh` against the copy of `backup.sh` inside the built app.
-- [ ] Perf: `lifeos today` with 100,000 Actions, 50 runs without a backup and 50 while backups run one after another. The run without a backup on `main` is the baseline. It fails if the median grows by more than 50 ms.
+- [x] Unit: the names, both ways, and names LifeOS did not write. Due with no backups, with one from yesterday, with one from today, with only a manual one from today, after a week off, across midnight, on the day the clocks change, and within an hour of a failure.
+- [x] Live, in LifeOS Rehearsal:
+  - [x] Start it with no daily backup. One appears within 10 seconds of the filled icon. Restart the server, and there is still one.
+  - [x] Click **Back Up Now** while the app is open. A `-manual` file appears, and the app shows no "Server unreachable".
+  - [x] Make the backups folder read-only, and click **Back Up Now**. The menu says why it failed. Make it writable, click again, and the line shows the new backup.
+  - [x] Run `scripts/backup-test.sh` against the copy of `backup.sh` inside the built app.
+- [x] Perf: `lifeos today` with 100,000 Actions, 50 runs without a backup and 50 while backups run one after another. The run without a backup on `main` is the baseline. It fails if the median grows by more than 50 ms.
+
+**What turned out differently**
+
+- `AppDriving` can press the items, so no step needs a person. `AXExtrasMenuBar` gives the whole menu, with the menus inside it, and the menu does not open on screen. macOS reports success for an item that is off and does nothing, so the new `MenuBarIcon` checks that first. `AppSession menu <pid> [item]` prints the menu, or presses an item.
+- `Host` waited for commands with `Process.waitUntilExit()`, which can wait forever when two run at once. No two did until now. **Restart Server** during a backup then never started the server again. `Host` now waits for the signal that a command ended.
+- The pause of an hour holds after a success too. So a folder that cannot be read, or a clock that jumps, does not lead to a backup every two seconds. It also holds after **Back Up Now**.
+- `BackupSchedule` keeps the reason of a failure. A failure without any backup shows the triangle at once.
+- A save that takes more than 10 minutes is ended and counts as failed. Without that, a Docker that does not answer would stop the backups, and the menu would say "Backing up…" for good.
+- **Restart Server** does not stop a save. **Stop Server and Quit** waits up to 3 seconds for it, because launchd ends the program after 5, and then ends the script, which removes its `.part` file.
+- `ServerMenu.Work` says what the program does with the data: `none` or `saving`. PR 3 adds `restoring` there.
+
+**Measured** on 2026-12-26. `lifeos today` with 100,000 Actions and a backup of 5.4 MB, in turns of ten runs, and all of it twice:
+
+| | Runs | Median | Slowest run |
+| --- | ---: | ---: | ---: |
+| `main`, without a backup, before the change and after it | 50 and 50 | 17.1 and 16.8 ms | 19.5 ms |
+| Without a backup | 50 and 50 | 18.7 and 18.7 ms | 44.7 ms |
+| While backups follow each other, 0.68 s each | 50 and 50 | 19.0 and 19.1 ms | 31.6 ms |
+
+The median grows by 0.4 ms at most between turns, and by 2.3 ms against `main`. The limit is 50 ms. Each of the 100 runs overlapped a backup. The server program is the same on both sides, so the difference to `main` is the pause between the turns, which is inferred.
+
+In LifeOS Rehearsal, the daily backup was there 1 second after the install said that the server ran. With a save slowed down to 6 s, a server that was killed was started again 2.7 s later, and **Restart Server** had it healthy after 3.0 s.
 
 ## PR 3. Restore from the menu
 

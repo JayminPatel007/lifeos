@@ -19,7 +19,7 @@ public struct Supervision: Sendable {
     private enum Docker { case notOpened, opening(looks: Int), opened }
 
     static let dockerPatience = 90, silencePatience = 10
-    static let dockerIsOff = "Docker is not running"
+    public static let dockerIsOff = "Docker is not running"
 
     public private(set) var status = Status.starting("Starting")
     private var docker = Docker.notOpened

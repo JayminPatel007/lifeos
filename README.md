@@ -23,7 +23,7 @@ The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in
 
 ## Use it every day
 
-`scripts/release.sh 1.0.0` builds `LifeOS.app` from GitHub's `main`, installs it in `~/Applications`, and starts its server at every login, with an icon in the menu bar. It has its own database, apart from development. [docs/releasing.md](docs/releasing.md) covers releases, backups, and going back.
+`scripts/release.sh 1.0.0` builds `LifeOS.app` from GitHub's `main`, installs it in `~/Applications`, and starts its server at every login, with an icon in the menu bar. It has its own database, apart from development. [docs/releasing.md](docs/releasing.md) covers the daily backups, releases, and going back.
 
 ## Develop
 
@@ -318,7 +318,7 @@ raycast/            the Raycast extension, which runs lifeos
 skills/lifeos/      the skill that tells AI agents how to use lifeos
 scripts/dev.sh      runs the development app
 scripts/release.sh  releases main as the installed app
-scripts/backup.sh   saves the database to a file, and restores one. deploy.sh runs it
+scripts/backup.sh   saves the database to a file, and restores one. deploy.sh and the menu bar program run it
 scripts/backup-test.sh  tests backup.sh
 scripts/perf.sh     measures two builds in turns, before and after a release
 scripts/mac-e2e.sh  runs the Mac scenarios
