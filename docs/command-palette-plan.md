@@ -305,7 +305,7 @@ PR 1, PR 2, PR 3, PR 4, PR 5. Zen mode and the extensions need only the palette,
 - [x] Live: in a scenario of its own, `palette-actions`, complete, move, star, and drop an Action. The server stores each one, and ⌘Z brings each one back.
 - [x] Live: move three selected Actions at once, and take it back with one ⌘Z.
 - [x] Live: the `editing` and `past-days` scenarios still pass.
-- [ ] Perf: the same figure and the same 50 ms limit, on the day with 200 more Actions.
+- [x] Perf: the same figure and the same 50 ms limit, on the day with 200 more Actions. 29 and 31 ms on 2026-12-25, with an Action selected.
 
 ## PR 5. Commands that ask for one more thing
 
