@@ -4,6 +4,10 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+### Added
+
+- A **command palette** opens with ⇧⌘P, or with **Command Palette…** in the View menu. Type a few letters, such as “week” or “new r”, and press Return. It goes to every screen, opens **End of day** and the reviews, starts a new record, searches, and changes the theme and the size. Each command shows its shortcut. Escape closes it, and the cursor is back where it was.
+
 ## [1.6.0] - 2026-12-25
 
 ### Added
