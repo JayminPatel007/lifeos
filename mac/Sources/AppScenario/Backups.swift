@@ -106,13 +106,16 @@ extension Scenario {
         try closed()
 
         print("a backup that fails")
-        await keeper.fail("Docker is not running. Start Docker Desktop, then try again")
+        try app.resize(to: CGSize(width: 100, height: 100))
+        await keeper.fail("Docker is not running. Start Docker Desktop, wait until its whale in the menu bar stands still, and then try again")
         try openPalette()
         try type("back up")
         app.key(enter)
         try closed()
-        try app.see("Not backed up. Docker is not running. Start Docker Desktop, then try again.")
+        let failed = "Not backed up. Docker is not running. Start Docker Desktop, wait until its whale in the menu bar stands still, and then try again."
+        try app.see(failed)
         try shoot(app, "backup-failed")
+        try check(try app.cutOff().isEmpty, "the whole reason to be there in the smallest window")
         await keeper.fail(nil)
 
         print("without the server")
@@ -147,7 +150,7 @@ extension Scenario {
 
         print("a menu bar program that hangs")
         let silent = try SilentSocket()
-        app = try open("light", backups: silent.file)
+        app = try open("light", zoom: 200, backups: silent.file)
         try app.see(first)
         try ask()
         try app.see("LifeOS cannot reach its backups. Its icon has to be in the menu bar.")

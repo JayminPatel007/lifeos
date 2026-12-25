@@ -9,7 +9,6 @@ import LifeOSServer
 final class FakeKeeper: Lifeos_V1_BackupService.SimpleServiceProtocol {
     let socket = FileManager.default.temporaryDirectory.appending(path: "lifeos-\(UUID().uuidString.prefix(8)).sock")
     private let state: State
-    private let serving = Serving()
 
     private actor State {
         var kept: [Lifeos_V1_Backup]
@@ -29,11 +28,10 @@ final class FakeKeeper: Lifeos_V1_BackupService.SimpleServiceProtocol {
             return kept[0]
         }
         func ask(_ id: String) { asked.append(id) }
-    }
-    private actor Serving {
-        var task: Task<Void, any Error>?
-        func set(_ task: Task<Void, any Error>) { self.task = task }
-        func stop() { task?.cancel() }
+
+        private var serving: Task<Void, any Error>?
+        func serve(_ server: GRPCServer<HTTP2ServerTransport.Posix>) { serving = Task { try await server.serve() } }
+        func stop() { serving?.cancel() }
     }
 
     /// `kept` is the newest first.
@@ -49,11 +47,11 @@ final class FakeKeeper: Lifeos_V1_BackupService.SimpleServiceProtocol {
     func start() async throws {
         let transport = HTTP2ServerTransport.Posix(address: .unixDomainSocket(path: socket.path), transportSecurity: .plaintext)
         let server = GRPCServer(transport: transport, services: [self])
-        await serving.set(Task { try await server.serve() })
+        await state.serve(server)
         _ = try await transport.listeningAddress
     }
     func stop() async {
-        await serving.stop()
+        await state.stop()
         try? FileManager.default.removeItem(at: socket)
     }
 
