@@ -8,7 +8,7 @@ extension Scenario {
         try await seed(repository, today: today)
         try await repository.create(Action(title: try Title("Call the dentist"), doDate: today.adding(5), priority: .p2))
         var app = try open()
-        let enter: CGKeyCode = 36, escape: CGKeyCode = 53, down: CGKeyCode = 125, left: CGKeyCode = 123
+        let enter: CGKeyCode = 36, escape: CGKeyCode = 53, down: CGKeyCode = 125, up: CGKeyCode = 126, left: CGKeyCode = 123
         let field = "Command Palette", area = "AXTextArea"
         let first = "Finish the pricing page draft, P1, serves Open Fieldnote to customers"
 
@@ -118,10 +118,18 @@ extension Scenario {
         try app.see("Call the dentist, Action, 2 Feb")
         try holds("dentist", "Search")
 
-        print("how it looks")
+        print("how fast it opens")
         try app.press("Focus Zone")
+        try app.see(first)
+        print("  \(try openingTime(of: app))")
+
+        print("how it looks")
         try openPalette()
         let whole = try app.area(of: "Go to today")
+        app.key(up)
+        try app.wait("the last command to be highlighted, and in sight") {
+            try app.isSelected("Extensions…") && app.area(of: "Extensions…").maxY < whole.minY + 400
+        }
         try type("new")
         try check(try app.area(of: "New Action").minY < whole.minY, "the best match to be at the top")
         try shoot(app, "palette-typed")
@@ -141,5 +149,24 @@ extension Scenario {
         try type("ne")
         try shoot(app, "palette-zoom-typed")
         try check(try app.cutOff().isEmpty, "nothing to be cut off with a few")
+    }
+
+    /// From ⇧⌘P until the first command is there, 20 times. To compare two builds, run both on the same Mac.
+    func openingTime(of app: AppDriver) throws -> String {
+        let first = "Open End of day", field = "Command Palette"
+        func close() throws {
+            app.key(53)
+            try app.wait("the palette to close") { !app.isShowing(field) }
+        }
+        app.key(35, [.maskCommand, .maskShift])
+        let row = try app.area(of: first)
+        try close()
+        let times = try (0..<20).map { _ in
+            let time = try app.time(until: first, isAt: CGPoint(x: row.midX, y: row.midY)) { app.key(35, [.maskCommand, .maskShift]) }
+            try close()
+            return time / .milliseconds(1)
+        }.sorted()
+        func ms(_ time: Double) -> String { "\(Int(time.rounded())) ms" }
+        return "the palette opened in \(ms((times[9] + times[10]) / 2)), the median of 20. The slowest took \(ms(times[19]))"
     }
 }

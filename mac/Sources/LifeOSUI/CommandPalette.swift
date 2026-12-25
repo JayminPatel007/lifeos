@@ -58,9 +58,9 @@ struct CommandPalette: View {
         return min(CGFloat(commands.count) * Self.row + CGFloat(headings) * Self.heading, Self.mostRows * Self.row) + 12
     }
 
-    /// Under headings before anything is typed.
+    /// Under headings before anything is typed. Only the rows in sight are drawn, because there can be hundreds of backups.
     private func list(_ commands: [PaletteCommand], _ highlighted: PaletteCommand?) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        LazyVStack(alignment: .leading, spacing: 0) {
             if isPlain {
                 ForEach(commands) { row($0, isOn: $0.id == highlighted?.id) }
             } else {

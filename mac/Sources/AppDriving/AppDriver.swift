@@ -128,6 +128,19 @@ package final class AppDriver {
         }
     }
 
+    /// How long it takes after `act` until the button `name` is at `point` on the display. It looks only there, which
+    /// is much faster than looking for the name.
+    package func time(until name: String, isAt point: CGPoint, after act: () -> Void) throws -> Duration {
+        let start = ContinuousClock.now
+        act()
+        while true {
+            var found: AXUIElement?
+            AXUIElementCopyElementAtPosition(element, Float(point.x), Float(point.y), &found)
+            if let found, texts(found).contains(name) { return ContinuousClock.now - start }
+            guard ContinuousClock.now - start < .seconds(5) else { throw Failure("“\(name)” did not come to \(point)") }
+        }
+    }
+
     package func see(_ text: String) throws { _ = try find(text) }
     package func isShowing(_ text: String) -> Bool { search { texts($0).contains(text) } != nil }
     package func value(of name: String) throws -> String? {
