@@ -7,6 +7,7 @@ struct YearScreen: View {
     let store: AppStore
     let year: Int
     private static let goalRow: CGFloat = 44
+    private static let check: CGFloat = 18
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,17 +100,27 @@ struct YearScreen: View {
     }
 
     private func draw(_ mark: YearPlan.Mark, _ hue: Hue, _ y: CGFloat, _ x: (Day) -> CGFloat, in context: GraphicsContext) {
-        func ribbon(_ from: Day, _ to: Day) -> Path {
+        let span = Self.span(of: mark.shape, x)
+        var ribbon: Path {
             let corners = RectangleCornerRadii(bottomTrailing: 7, topTrailing: 7)
-            let rect = CGRect(x: x(from), y: y + 5, width: max(4, x(to) - x(from)), height: 34)
+            let rect = CGRect(x: span.lowerBound, y: y + 5, width: span.upperBound - span.lowerBound, height: 34)
             return UnevenRoundedRectangle(cornerRadii: corners).path(in: rect)
         }
         switch mark.shape {
-        case .ribbon(let from, let to): context.fill(ribbon(from, to), with: .color(theme.hue(hue)))
-        case .outline(let from, let to):
-            context.stroke(ribbon(from, to), with: .color(theme.hue(hue)), style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
+        case .ribbon: context.fill(ribbon, with: .color(theme.hue(hue)))
+        case .outline:
+            context.stroke(ribbon, with: .color(theme.hue(hue)), style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3]))
         case .late(let day): context.tick(x(day), y + 8, y + 36, theme.attention, width: 3)
         case .check: break
+        }
+    }
+
+    /// From the left edge of a mark to its right edge.
+    private static func span(of shape: YearPlan.Mark.Shape, _ x: (Day) -> CGFloat) -> ClosedRange<CGFloat> {
+        switch shape {
+        case .ribbon(let from, let to), .outline(let from, let to): x(from)...max(x(from) + 4, x(to))
+        case .check(let day): x(day) - check / 2...x(day) + check / 2
+        case .late(let day): x(day)...x(day)
         }
     }
 
@@ -117,37 +128,31 @@ struct YearScreen: View {
         _ mark: YearPlan.Mark, _ row: YearPlan.Row, _ life: LifeData, _ x: (Day) -> CGFloat, _ width: CGFloat
     ) -> some View {
         let isNotable = life.notable(.goal(mark.goal.id)) != nil
-        let length = Fonts.width(mark.goal.title, 13.5, 650) + 10 + Fonts.width(mark.label, 12.5) + (isNotable ? 24 : 0)
-        let place: (x: CGFloat, isInside: Bool) =
+        let status = Fonts.width(mark.label, 12.5)
+        let length = Fonts.width(mark.goal.title, 13.5, 650) + 10 + status + (isNotable ? 24 : 0)
+        let isRibbon =
             switch mark.shape {
-            case .ribbon(let from, let to), .outline(let from, let to):
-                // Beside a short ribbon, and before it near the end of the year. In it when there is no room beside it.
-                x(to) - x(from) > max(400, length + 24)
-                    ? (x(from) + 12, true)
-                    : x(to) + 10 + length <= width
-                        ? (x(to) + 10, false)
-                        : x(from) - 10 - length >= Chart.gutter
-                            ? (x(from) - 10 - length, false)
-                            : x(to) - x(from) > length + 24
-                                ? (x(from) + 12, true) : (x(to) + 10, false)
-            case .check(let day): (min(max(x(day) + 16, x(store.today) + 12), width - length), false)
-            case .late(let day): (min(x(day) + 10, width - length), false)
+            case .ribbon, .outline: true
+            case .check, .late: false
             }
+        let place = YearLabelPlace(
+            length: length, mark: Self.span(of: mark.shape, x), isRibbon: isRibbon,
+            today: store.today.year == year ? x(store.today) : nil, calendar: Chart.gutter...width)
         let isOnHue = if case .ribbon = mark.shape { place.isInside } else { false }
         let isLate = if case .late = mark.shape { true } else { false }
         if case .check(let day) = mark.shape {
-            Icon(glyph: .check, size: 11).foregroundStyle(theme.onHue).frame(width: 18, height: 18)
-                .background(theme.hue(row.hue), in: .circle).offset(x: x(day) - 9, y: 13)
+            Icon(glyph: .check, size: 11).foregroundStyle(theme.onHue).frame(width: Self.check, height: Self.check)
+                .background(theme.hue(row.hue), in: .circle).offset(x: x(day) - Self.check / 2, y: 13)
         }
         PlainButton("\(mark.goal.title), \(mark.label)") { store.open(mark.goal) } label: {
             HStack(spacing: 10) {
                 Text(mark.goal.title).type(13.5, 650).layoutPriority(1)
                 if isNotable { Icon(glyph: .spark, size: 14, filled: true).foregroundStyle(theme.notable) }
-                Text(mark.label).type(12.5)
+                Text(mark.label).type(12.5).frame(minWidth: min(status, 80), alignment: .leading)
                     .foregroundStyle(isOnHue ? theme.onHue : isLate ? theme.attention : theme.text2)
             }
             .foregroundStyle(isOnHue ? theme.onHue : theme.text).lineLimit(1).truncationMode(.tail)
-            .frame(maxWidth: width - place.x, alignment: .leading).fixedSize(horizontal: length <= width - place.x, vertical: false)
+            .frame(maxWidth: place.room, alignment: .leading).fixedSize(horizontal: true, vertical: false)
             .frame(height: Self.goalRow)
         }
         .help("\(mark.goal.title), \(mark.label)")

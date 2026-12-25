@@ -93,11 +93,11 @@ extension EnvironmentValues {
         }
     }
 
-    /// How wide `text` is on one line.
+    /// How wide `text` is on one line, in whole points, as SwiftUI lays it out. In less, it is cut.
     static func width(_ text: String, _ size: CGFloat, _ weight: CGFloat = 400) -> CGFloat {
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(string: text, attributes: [.init(kCTFontAttributeName as String): font(size, weight)]))
-        return CTLineGetTypographicBounds(line, nil, nil, nil)
+        return CTLineGetTypographicBounds(line, nil, nil, nil).rounded(.up)
     }
 
     static func archivo(_ size: CGFloat, _ weight: CGFloat) -> Font { Font(font(size, weight)) }
