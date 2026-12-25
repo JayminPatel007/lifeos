@@ -37,6 +37,15 @@ extension AppStore {
             took("Search", start.duration(to: clock.now))
             if let searchFailure { throw NotLoaded(description: "could not search: \(searchFailure)") }
             search = ""
+            go(.day(today))
+            await opening?.value
+            draw()
+            await rest()
+            let asked = clock.now
+            togglePalette(in: nil)
+            draw()
+            took("Command palette", asked.duration(to: clock.now))
+            closePalette()
         }
     }
 

@@ -43,6 +43,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `knowledge` | Interactions, NeuroBits and the Actions they are for, and finding what is half remembered |
 | `crowded` | More of everything than the design draws, and that all of it can still be reached |
 | `zoom` | The keys that change the size, and that nothing is cut off at the largest size in the smallest window, on every screen and in its menus and forms |
+| `palette` | The command palette: it opens from every zone and over **End of day**, runs commands, asks before it leaves a form, and gives the keyboard back with its cursor |
 | `first-use` | Empty screens, and building a life from nothing |
 
 `speed` is not among them: [`scripts/perf.sh`](../docs/performance/README.md) runs it to time the app.
