@@ -88,6 +88,20 @@ private struct World {
     #expect(plan.sections[1].actions.map(\.title.text) == ["urgent", "quick"])
 }
 
+@Test func aSuccessActionWithATimeComesFirst() {
+    let w = World(), insurance = action("insurance", .urgent), other = action("other", .p1)
+    func at(_ time: String, _ title: String) -> Action {
+        Action(title: try! Title(title), doDate: thursday, priority: .p4, time: TimeOfDay(written: time))
+    }
+    let email = at("09:00", "email"), call = at("08:30", "call"), early = at("07:00", "early")
+    let actions = [insurance, email, call, other, early]
+    let plan = w.plan(actions, starred: [insurance, email, call])
+    #expect(plan.sections[0].actions.map(\.title.text) == ["call", "email", "insurance"])
+    #expect(plan.sections[1].actions.map(\.title.text) == ["other", "early"], "only success Actions go by time first")
+    let chips = week(w.life(actions), starred: [3: [insurance, email, call]]).rows.last!.cells[3].chips
+    #expect(chips.map(\.title.text) == ["call", "email", "insurance", "other", "early"])
+}
+
 @Test func theBacklogStartsWithWhatMatteredMost() {
     let w = World(), wednesday = thursday.adding(-1)
     let urgent = action("urgent", .urgent, on: wednesday), star = action("star", .p3, on: wednesday)

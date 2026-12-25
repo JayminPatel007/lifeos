@@ -190,7 +190,7 @@ public struct DayPlan: Equatable, Sendable {
     }
 
     private static func sections(_ s: DaySnapshot) -> [Section] {
-        let ordered = LifeData.inOrder
+        let ordered = LifeData.inOrder, successOrdered = LifeData.inSuccessOrder
         let open = s.life.open(on: s.day), done = s.life.done(on: s.day)
         let isDone = { (a: Action) in a.isDone(by: s.day) }
         func section(_ kind: Section.Kind, _ actions: [Action]) -> Section {
@@ -200,7 +200,7 @@ public struct DayPlan: Equatable, Sendable {
         // What is left to do comes before what is done.
         let success = section(
             .success(s.day == s.today ? .today : s.day < s.today ? .past : .coming),
-            ordered(starred.filter { !isDone($0) }) + ordered(starred.filter(isDone)))
+            successOrdered(starred.filter { !isDone($0) }) + successOrdered(starred.filter(isDone)))
         let others = open.filter { !s.entry.isStarred($0.id) }
         // Today has every one, whatever its Do Date. Another day has its own, and a past one those that waited by then.
         let waits = { (a: Action) in s.day < s.today ? a.isWaiting(on: s.day) : a.isWaiting }

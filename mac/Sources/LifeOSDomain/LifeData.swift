@@ -366,6 +366,11 @@ public struct LifeData: Equatable, Sendable {
         }
         return actions.sorted { key($0) < key($1) }
     }
+    /// The success Actions of one day: those with a time first, by time, and then as `inOrder`.
+    public static func inSuccessOrder(_ actions: [Action]) -> [Action] {
+        let ordered = inOrder(actions)
+        return ordered.filter { $0.time != nil }.sorted { $0.time! < $1.time! } + ordered.filter { $0.time == nil }
+    }
 
     /// The open ones that match, in order, and the ones done in the 30 days that end today, latest first.
     /// A dropped one is in neither.

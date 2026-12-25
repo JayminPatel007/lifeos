@@ -54,6 +54,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- Under **Today a success if**, Actions with a time come first, by time, so that 09:00 moves an Action up. The success Actions of a day in **Week** and in the **Today** widget of Raycast have the same order. Everything else keeps its order by priority. ([#255])
 - The Tracker bars of the annual review say what they stand for when you point at one, such as “March, 1 of 2 days”, and VoiceOver reads them. A month with a value on fewer than 7 days has a paler bar. `lifeos annual-review show --json` has the days as `month_days`. ([#252])
 - **Week** says under **Open review** that a weekly review has notes, such as “Notes” or “Notes, 1 reflection”. Before, it counted only the reflections, so a review with notes looked empty. ([#250])
 - A week that is over no longer says “1 to fix” in **Week** and in its review, because that count is of today. When you complete the review it goes with the end of the week, and otherwise one week later, so that you can still do the review on a Monday. `lifeos weekly-review show` leaves the counts out too, and with `--json` it has `asks_for_fixes`. ([#251])
@@ -409,6 +410,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#252]: https://github.com/JayminPatel007/lifeos/issues/252
 [#253]: https://github.com/JayminPatel007/lifeos/issues/253
 [#254]: https://github.com/JayminPatel007/lifeos/issues/254
+[#255]: https://github.com/JayminPatel007/lifeos/issues/255
 [#256]: https://github.com/JayminPatel007/lifeos/issues/256
 [#257]: https://github.com/JayminPatel007/lifeos/issues/257
 [#258]: https://github.com/JayminPatel007/lifeos/issues/258

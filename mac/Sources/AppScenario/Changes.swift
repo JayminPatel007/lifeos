@@ -83,6 +83,27 @@ extension Scenario {
         try app.enter("", into: "Time of Renew car insurance")
         try await stored("no time") { try await action("Renew car insurance").map { $0.time == nil } == true }
 
+        print("a time moves a success Action up")
+        app.key(53)
+        try app.gone("Move to")
+        let draft = "Finish the pricing page draft, P1, serves Open Fieldnote to customers", mum = "Call Mum about the March visit"
+        func comesFirst(_ title: String, _ other: String) -> Bool {
+            let names = app.names()
+            return names.firstIndex(of: title)! < names.firstIndex(of: other)!
+        }
+        try check(comesFirst(draft, "\(mum), P2"), "P1 above P2 while neither has a time")
+        try app.press("\(mum), P2")
+        try app.press("More for \(mum)")
+        try app.enter("9:00", into: "Time of \(mum)")
+        try app.see("\(mum), at 09:00, P2")
+        try check(comesFirst("\(mum), at 09:00, P2", draft), "the one with a time on top")
+        app.key(53)
+        try app.gone("Move to")
+        try shoot(app, "success-by-time")
+        try app.press("More for \(mum)")
+        try app.enter("", into: "Time of \(mum)")
+        try await stored("no time") { try await action(mum).map { $0.time == nil } == true }
+
         print("the keyboard")
         app.key(53)
         try app.gone("Move to")

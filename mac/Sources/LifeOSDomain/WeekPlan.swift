@@ -219,7 +219,7 @@ public struct WeekPlan: Equatable, Sendable {
                 return Cell(
                     done: done, missed: [],
                     overdue: day == today ? LifeData.inOrder(life.overdue.filter(includes)) : [],
-                    chips: ordered.filter { starred.contains($0.id) }
+                    chips: LifeData.inSuccessOrder(open.filter { starred.contains($0.id) })
                         + ordered.filter { !starred.contains($0.id) })
             }
             let done = cells.reduce(0) { $0 + $1.done.count }

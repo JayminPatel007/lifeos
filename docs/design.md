@@ -507,7 +507,7 @@ The picture is from before **Today** came above **Backlog**.
 5. **Completed**. Done today without a star.
 6. **Dropped**. Dropped today. Neither what waits nor what was dropped has a curve, and "6 of 13 serve a Goal" and the Goal cards leave them out. A Goal card only says how many wait.
 
-Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. A section with nothing in it is not shown.
+Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. Under **Today a success if**, those with a time come first, by time, and the others follow in this order. It has three rows at most, so they read as the plan of the day, and a time moves an Action up. The success Actions at the top of a day in Week and in the **Today** widget of Raycast have the same order. A section with nothing in it is not shown.
 
 **Goal cards, x 790 to 1152.** One per active Goal. Goals with Actions on this day come first, most open Actions first. The others follow, by target, dry or not. Then one short card per Life Aspiration with no active Goal. The list and the cards scroll together.
 

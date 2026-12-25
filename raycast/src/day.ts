@@ -4,9 +4,17 @@ import type { Answer, OpenAction } from "./lifeos.ts";
 /** Raycast shows no more than these. */
 const CARD_ITEMS = 12;
 
-/** What the widget lists: starred Actions first, and otherwise the server's order. */
+/**
+ * What the widget lists: starred Actions first, and otherwise the server's order.
+ * Of those that are starred for today, the ones with a time come first, by time.
+ */
 export function cardItems(open: OpenAction[]): OpenAction[] {
-  return [...open.filter((a) => a.starred), ...open.filter((a) => !a.starred)].slice(0, CARD_ITEMS);
+  const isTimed = (a: OpenAction) => a.starred && a.timing === "today" && a.time !== null;
+  return [
+    ...open.filter(isTimed).sort((a, b) => a.time!.localeCompare(b.time!)),
+    ...open.filter((a) => a.starred && !isTimed(a)),
+    ...open.filter((a) => !a.starred),
+  ].slice(0, CARD_ITEMS);
 }
 
 /** What a screen says when it has nothing to show, and `cannot` when it does not know. */
