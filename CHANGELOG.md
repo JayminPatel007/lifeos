@@ -67,6 +67,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Fixed
 
+- In the **Alignment Zone**, the tabs scroll along when the name or the count of the current one gets longer. Before, the “1 to fix” that appeared beside the last Life Aspiration was cut in half. ([#248])
 - `lifeos today` and `lifeos action list` show the ★ of a success Action that is done, and `--json` has `starred` for it. Before, only `lifeos day show` did. ([#211])
 - In **Overview**, a Life Aspiration with no active Goal says “1 to fix”, as its tab does, and the count opens what to fix. Before, the row said “Inactive”. ([#193])
 - A Life Aspiration’s screen and **DuoCycle** count what is left to do in the same way, and name what is overdue: “and 2 more, 1 overdue”. Before, **DuoCycle** left out the overdue one, and what is planned after its eight weeks. ([#192])
@@ -390,4 +391,5 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#235]: https://github.com/JayminPatel007/lifeos/issues/235
 [#236]: https://github.com/JayminPatel007/lifeos/issues/236
 [#237]: https://github.com/JayminPatel007/lifeos/issues/237
+[#248]: https://github.com/JayminPatel007/lifeos/issues/248
 [#249]: https://github.com/JayminPatel007/lifeos/issues/249

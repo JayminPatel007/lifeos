@@ -88,6 +88,7 @@ extension Scenario {
         try app.see("What would make “\(last)” truer by the end of the year?")
         try app.wait("its tab to be in sight") { try app.isInSight("\(last), 1 to fix") }
         try shoot(app, "crowded-tabs-last")
+        try await growingTab(app, last)
 
         print("a late Project, and which Action is next")
         try app.press("Work I would show my kids, 1 to fix")
@@ -101,6 +102,46 @@ extension Scenario {
         try shoot(app, "crowded-late")
 
         try await yearLabels(app)
+    }
+
+    private func growingTab(_ app: AppDriver, _ last: String) async throws {
+        print("the current tab grows")
+        let aspiration = try await life().alignment.aspirations.first { $0.title == last }!
+        let title = "See Tom before the summer"
+        let goal = Goal(
+            id: RecordID(), aspiration: aspiration.id, title: title, target: Day(iso: "2027-06-30")!, status: .notStarted,
+            createdOn: today)
+        try await repository.create(goal)
+        try await repository.set(Goal.Status.active, of: goal.id)
+        let visit = Project(id: RecordID(), goal: goal.id, title: "A weekend in Leeds", target: today.adding(30), status: .planned)
+        try await repository.create(visit)
+        try await repository.set(Project.Status.active, of: visit.id)
+        try await repository.create(
+            Action(title: try Title("Ask Tom for a date"), doDate: today, priority: .p2, link: .project(visit.id)))
+        try app.press("Day")
+        try app.press("Alignment Zone")
+        try app.press("All 9 Life Aspirations")
+        try app.press(last)
+        try app.see("Goal \(title), Active")
+        try app.wait("all of its tab to be in sight") { try app.isWhollyInSight(last) }
+        try shoot(app, "crowded-tabs-before")
+
+        let count = "What to fix in \(last)"
+        try app.press("Goal \(title), Active")
+        try app.press("Drop, \(title)")
+        try app.see(count)
+        try app.wait("all of its count to be in sight") { try app.isWhollyInSight(count) }
+        try shoot(app, "crowded-tabs-grown")
+
+        try app.scroll(.left, area: nil)
+        try app.wait("the tabs to scroll away from it") { try !app.isInSight(count) }
+        try app.press("Add a Goal")
+        try app.type("Write to Ines", into: "Title")
+        try app.type("2027-08-31", into: "Target")
+        try app.press("Create")
+        try app.see("Goal, Not started, target 31 Aug")
+        try shoot(app, "crowded-tabs-by-hand")
+        try check(try !app.isInSight(count), "the tabs to stay where they were scrolled to by hand")
     }
 
     private func yearLabels(_ app: AppDriver) async throws {

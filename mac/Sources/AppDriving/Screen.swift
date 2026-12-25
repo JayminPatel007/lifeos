@@ -11,6 +11,8 @@ extension AppDriver {
         let isEnabled: Bool, isSelected: Bool, isFocused: Bool
         /// False for what is scrolled out of sight.
         package let isVisible: Bool
+        /// False also for what is partly scrolled out of sight.
+        let isWhole: Bool
 
         package var isControl: Bool { role != "text" }
         var isPressable: Bool { ["button", "link", "checkbox", "menu button", "pop up button"].contains(role) }
@@ -80,7 +82,8 @@ extension AppDriver {
                         isEnabled: attribute(next, kAXEnabledAttribute) as? Bool ?? true,
                         isSelected: attribute(next, kAXSelectedAttribute) as? Bool ?? false,
                         isFocused: focused.map { CFEqual($0, next) } ?? false,
-                        isVisible: clip.contains(CGPoint(x: area.midX, y: area.midY))))
+                        isVisible: clip.contains(CGPoint(x: area.midX, y: area.midY)),
+                        isWhole: clip.insetBy(dx: -1, dy: -1).contains(area)))
             }
             // A field's text is its value already.
             guard role != "field", role != "text area" else { return }
@@ -93,6 +96,9 @@ extension AppDriver {
 
     /// Whether something named `name` is there and not scrolled away.
     package func isInSight(_ name: String) throws -> Bool { try items().contains { $0.name == name && $0.isVisible } }
+
+    /// Whether something named `name` is there with no part of it scrolled away.
+    package func isWhollyInSight(_ name: String) throws -> Bool { try items().contains { $0.name == name && $0.isWhole } }
 
     private func pick(_ name: String, _ number: Int?, from all: [Item], _ kind: String) throws -> Item {
         let named = all.filter { $0.name == name }

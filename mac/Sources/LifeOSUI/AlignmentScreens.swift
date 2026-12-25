@@ -13,15 +13,14 @@ private struct AlignmentTabs: View {
             // The sentence at the right goes first when the tabs need its room.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
-                    tabs
+                    tabs()
                     Spacer(minLength: 18)
                     if let why = current?.why { Text(why).foregroundStyle(theme.text2).fixedSize() }
                 }
-                HStack(spacing: 6) { tabs }.frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 6) { tabs() }.frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 12) {
                     ScrollViewReader { reader in
-                        ScrollView(.horizontal) { HStack(spacing: 6) { tabs } }.scrollIndicators(.never)
-                            .task(id: current?.id) { if let current { reader.scrollTo(current.id) } }
+                        ScrollView(.horizontal) { HStack(spacing: 6) { tabs(in: reader) } }.scrollIndicators(.never)
                     }
                     all
                 }
@@ -50,12 +49,17 @@ private struct AlignmentTabs: View {
         }
     }
 
-    @ViewBuilder private var tabs: some View {
+    /// Where they scroll, the current one comes into sight when it becomes current and when its width changes.
+    @ViewBuilder private func tabs(in reader: ScrollViewProxy? = nil) -> some View {
         tab("Overview", hue: nil, isOn: current == nil) { store.go(.overview) }
         ForEach(life.alignment.aspirations) { aspiration in
-            tab(
-                aspiration.title, hue: life.alignment.hue(of: aspiration.id), of: aspiration, isOn: aspiration.id == current?.id
-            ) { store.go(.aspiration(aspiration.id)) }
+            let isOn = aspiration.id == current?.id
+            tab(aspiration.title, hue: life.alignment.hue(of: aspiration.id), of: aspiration, isOn: isOn) {
+                store.go(.aspiration(aspiration.id))
+            }
+            .onGeometryChange(for: CGFloat?.self) { isOn ? $0.size.width : nil } action: {
+                if $0 != nil { reader?.scrollTo(aspiration.id) }
+            }
         }
     }
 
