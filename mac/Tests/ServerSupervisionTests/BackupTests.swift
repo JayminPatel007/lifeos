@@ -150,3 +150,61 @@ private func backups(_ names: String...) -> [Backup] { names.map { backup($0)! }
         #expect(!schedule.needsAttention(now: morning, backups: recent))
     }
 }
+
+@Suite struct SecondCopyTests {
+    private let morning = time("2026-12-26T09:12:00+01:00")
+    private let three = backups("20261226-091200-daily.dump", "20261225-091200-daily.dump", "20261221-091200-manual.dump")
+    private func title(_ copy: SecondCopy) -> String { copy.title(now: morning, backups: three, calendar: berlin) }
+
+    @Test func theFolderLacksWhatHasNoFileOfThatNameThere() {
+        func missing(_ names: String...) -> [Backup] { SecondCopy.missing(from: names, of: three) }
+        #expect(missing() == three)
+        #expect(missing("20261225-091200-daily.dump", "holiday.jpg") == [three[0], three[2]])
+        #expect(missing("20261221-091200-manual.dump", "20261225-091200-daily.dump", "20261226-091200-daily.dump") == [])
+    }
+
+    @Test func aHalfWrittenCopyIsMissing() {
+        let names = ["20261226-091200-daily.dump.part", "20261225-091200-daily.dump", "20261221-091200-manual.dump"]
+        #expect(SecondCopy.missing(from: names, of: three) == [three[0]])
+    }
+
+    @Test func itCopiesAtOnceAndThenEveryHour() {
+        var copy = SecondCopy(folder: URL(fileURLWithPath: "/disk"))
+        #expect(copy.isDue(now: morning, backups: three))
+        copy.copied(newest: three[0], at: morning, of: three)
+        #expect(!copy.isDue(now: morning.addingTimeInterval(3599), backups: three))
+        #expect(copy.isDue(now: morning.addingTimeInterval(3600), backups: three))
+        #expect(copy.isDue(now: morning.addingTimeInterval(-60), backups: three))
+    }
+
+    @Test func aNewBackupIsCopiedAtOnceAndTriedOnlyOnce() {
+        var copy = SecondCopy(folder: URL(fileURLWithPath: "/disk"))
+        copy.failed("away", newest: nil, at: morning, of: Array(three.dropFirst()))
+        #expect(copy.isDue(now: morning.addingTimeInterval(2), backups: three))
+        copy.failed("away", newest: nil, at: morning.addingTimeInterval(2), of: three)
+        #expect(!copy.isDue(now: morning.addingTimeInterval(4), backups: three))
+    }
+
+    @Test func theMenuSaysHowNewTheCopiesAre() {
+        var copy = SecondCopy(folder: URL(fileURLWithPath: "/disk"))
+        #expect(title(copy) == "Second copy: none yet")
+        copy.failed("away", newest: nil, at: morning, of: three)
+        #expect(title(copy) == "Not copied yet")
+        copy.copied(newest: three[2], at: morning, of: [three[2]])
+        #expect(title(copy) == "Second copy: Mon 21 Dec, 09:12")
+        copy.failed("away", newest: nil, at: morning, of: three)
+        #expect(title(copy) == "Not copied since Mon 21 Dec, 09:12")
+        copy.failed("full", newest: three[1], at: morning, of: three)
+        #expect(title(copy) == "Not copied since yesterday, 09:12")
+        copy.copied(newest: three[0], at: morning, of: three)
+        #expect(title(copy) == "Second copy: today, 09:12")
+        #expect(copy.problem == nil)
+    }
+
+    @Test func aFolderThatIsAwayButLacksNothingIsNotBehind() {
+        var copy = SecondCopy(folder: URL(fileURLWithPath: "/disk"), newest: three[0])
+        copy.failed("away", newest: nil, at: morning, of: three)
+        #expect(title(copy) == "Second copy: today, 09:12")
+        #expect(copy.problem == "away")
+    }
+}

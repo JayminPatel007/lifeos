@@ -41,6 +41,18 @@ The menu says when the last one was made, such as “Last backup: today, 09:12�
 
 **Restart Server** does not stop a backup that is running. **Stop Server and Quit** waits up to 3 seconds for it, and then ends it without leaving half a file.
 
+### A second copy
+
+The backups are on the same disk as the data, so a failed disk takes both. **Also Copy Backups To…** in the menu keeps a copy of every backup in a folder that you choose, such as one in iCloud Drive or on another disk. It copies those you have already, then each new one a few seconds after it is made. **LifeOS does not encrypt the files**, and they hold everything you enter, private texts included. Whoever can open the folder can read them.
+
+The menu says how new the copies are, such as “Second copy: today, 09:12”. When the folder is away, such as on a disk that is not connected, it says “Not copied since Mon 21 Dec, 09:12” and why. The backup on this Mac is made all the same. LifeOS tries again with each new backup, and once an hour. The warning triangle does not show for this.
+
+LifeOS remembers the folder in every later release. Choose **Also Copy Backups To…** again to see it, to change it, or to stop copying. LifeOS never deletes or replaces a backup there, also not when you stop. A file that ends in `.part` is a copy that was not finished, and the next try finishes it.
+
+If macOS asks whether LifeOS may use the folder, allow it, or choose the folder again. That can happen when you delete the folder in iCloud Drive and make a new one with the same name.
+
+To restore one of these copies, choose **Restore**, then **Choose a File…**.
+
 ### Restore a backup
 
 **Restore** in the menu lists the ten newest backups. **Choose a File…** takes any other, such as one from another Mac. LifeOS asks before it changes anything, and an answer that does not come within 5 minutes counts as **Cancel**.
@@ -54,7 +66,7 @@ Then it closes the app, which saves what you typed, and stops the server. It bac
 
 ### Move to another Mac
 
-1. On the old Mac, choose **Back Up Now**, and then **Show Backups**. Copy the newest file to the new Mac.
+1. On the old Mac, choose **Back Up Now**, and then **Show Backups**. Copy the newest file to the new Mac. If the old Mac is gone, take the newest file from your [second copy](#a-second-copy).
 2. On the new Mac, install Docker Desktop and the other [prerequisites](../README.md#prerequisites), and clone this repository.
 3. On the new Mac, [release LifeOS](#release), which builds the app there. Use the version that the old Mac has. If `main` has changed since that release, the script tells you to pick the next one.
 
@@ -142,5 +154,5 @@ This removes the app, its login item, and the links that lead into it. The datab
 
 ## Limits
 
-- Backups stay on this Mac. If its disk fails, they are lost with the data.
+- Backups stay on this Mac until you choose a folder for a [second copy](#a-second-copy). Until then, if its disk fails, they are lost with the data.
 - The app is signed for this Mac only. A copy of it on another Mac would need a Developer ID, so [build it there](#move-to-another-mac).

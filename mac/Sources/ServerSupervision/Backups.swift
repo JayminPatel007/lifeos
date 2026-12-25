@@ -127,3 +127,49 @@ public struct BackupSchedule: Sendable {
         problem != nil && !backups.contains { now.timeIntervalSince($0.madeAt) <= Self.patience }
     }
 }
+
+/// A second copy of every backup, in a folder that the user chose, such as on another disk.
+/// The folder can be away, so this remembers what was there at the last look.
+public struct SecondCopy: Equatable, Sendable {
+    static let pause: TimeInterval = 60 * 60
+
+    public let folder: URL
+    /// The newest backup that has a copy. nil when none has.
+    public private(set) var newest: Backup?
+    /// Why the last try did not copy everything. nil when it did.
+    public private(set) var problem: String?
+    private var lastTry: Date?
+    private var newestAtLastTry: Backup?
+
+    public init(folder: URL, newest: Backup? = nil) { (self.folder, self.newest) = (folder, newest) }
+
+    /// The backups without a file of the same name in the folder. The newest is first, because it is worth the most.
+    public static func missing(from names: [String], of newestFirst: [Backup]) -> [Backup] {
+        let names = Set(names)
+        return newestFirst.filter { !names.contains($0.file.lastPathComponent) }
+    }
+
+    /// True once for each new backup, and an hour after the last try.
+    public func isDue(now: Date, backups newestFirst: [Backup]) -> Bool {
+        guard let lastTry, (0..<Self.pause).contains(now.timeIntervalSince(lastTry)) else { return true }
+        return newestFirst.first != newestAtLastTry
+    }
+
+    public mutating func copied(newest: Backup?, at now: Date, of newestFirst: [Backup]) {
+        (self.newest, problem, lastTry, newestAtLastTry) = (newest, nil, now, newestFirst.first)
+    }
+
+    /// `newest` is nil when the try could not see what is in the folder.
+    public mutating func failed(_ reason: String, newest: Backup?, at now: Date, of newestFirst: [Backup]) {
+        copied(newest: newest ?? self.newest, at: now, of: newestFirst)
+        problem = reason
+    }
+
+    /// "Second copy: today, 09:12", or "Not copied since Mon 21 Dec, 09:12" when newer backups have no copy
+    public func title(now: Date, backups newestFirst: [Backup], calendar: Calendar) -> String {
+        guard let newest else { return problem == nil ? "Second copy: none yet" : "Not copied yet" }
+        let age = newest.age(now: now, calendar: calendar)
+        let isBehind = newestFirst.first.map { $0.madeAt > newest.madeAt } ?? false
+        return problem != nil && isBehind ? "Not copied since \(age)" : "Second copy: \(age)"
+    }
+}

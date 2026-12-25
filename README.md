@@ -23,7 +23,7 @@ The terms the app uses, such as Action, Focus Zone, and DuoCycle, are defined in
 
 ## Use it every day
 
-`scripts/release.sh 1.0.0` builds `LifeOS.app` from GitHub's `main`, installs it in `~/Applications`, and starts its server at every login, with an icon in the menu bar. It has its own database, apart from development. [docs/releasing.md](docs/releasing.md) covers the daily backups, restoring one, releases, and moving to another Mac.
+`scripts/release.sh 1.0.0` builds `LifeOS.app` from GitHub's `main`, installs it in `~/Applications`, and starts its server at every login, with an icon in the menu bar. It has its own database, apart from development. [docs/releasing.md](docs/releasing.md) covers the daily backups, a second copy of them on another disk or in iCloud Drive, restoring one, releases, and moving to another Mac.
 
 ## Develop
 
