@@ -617,6 +617,34 @@ private struct World {
     #expect(gaps(isPlanned: false).isEmpty, "the row of its Goal has a button already")
 }
 
+@Test func aGoalWithSomethingPlannedLaterInTheWeekIsNotDry() {
+    let w = World(), saturday = thursday.adding(2), sunday = thursday.adding(3)
+    func card(_ planned: Day?, on day: Day = thursday, _ more: [Action] = [], routines: [Routine] = []) -> DayPlan.GoalCard {
+        let next = planned.map { action("Long run", on: $0, .project(w.project.id)) }
+        let life = w.life(more + [next].compactMap { $0 }, routines: routines)
+        return DayPlan(DaySnapshot(life: life, day: day, entry: DailyEntry(date: day))).cards.first { $0.goal == w.run }!
+    }
+    func isCalm(_ card: DayPlan.GoalCard, _ status: String) -> Bool { !card.isDry && card.status == status }
+    func isDry(_ card: DayPlan.GoalCard, _ status: String) -> Bool { card.isDry && card.status == status }
+    #expect(isCalm(card(saturday), "Nothing today, next on Sat"))
+    #expect(isCalm(card(sunday, [action("Warm up", on: saturday, .project(w.project.id))]), "Nothing today, next on Sat"))
+    #expect(isCalm(card(thursday), "1 today"))
+    let weekly = Routine(
+        id: RecordID(), goal: w.run.id, title: "Easy run", status: .active, days: .weekly(Weekdays(iso: [6])), createdOn: thursday)
+    #expect(isCalm(card(nil, routines: [weekly]), "Nothing today, next on Sat"), "what a Routine will bring is planned")
+    var details = Action.Details()
+    details.waitingSince = thursday
+    let waits = Action(
+        title: try! Title("Ask the coach"), doDate: saturday, priority: .p2, link: .project(w.project.id), details: details)
+    #expect(isCalm(card(nil, [waits]), "Nothing today, next on Sat"))
+
+    #expect(isDry(card(sunday.adding(1)), "Nothing today"), "Monday is another week")
+    #expect(isCalm(card(sunday, on: saturday), "Nothing this day, next on Sun"))
+    #expect(isDry(card(saturday, on: sunday), "Nothing this day"), "a day before the open one is not to come")
+    #expect(isDry(card(sunday.adding(1), on: sunday), "Nothing this day"), "nothing of a week is after its Sunday")
+    #expect(isDry(card(saturday, on: thursday.adding(-1)), "Nothing this day"), "a past day is a record")
+}
+
 @Test func theFirstProjectOfAnActionIsUnderAGoalThatIsNotOver() {
     let health = LifeAspiration(id: RecordID(), title: "Health", isActive: true)
     let old = LifeAspiration(id: RecordID(), title: "Old", isActive: false)

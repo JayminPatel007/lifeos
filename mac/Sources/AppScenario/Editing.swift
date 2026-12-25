@@ -59,6 +59,19 @@ extension Scenario {
         undo()
         try await stored("no time") { try await action("Dentist at 16:30").map { $0.time == nil } == true }
 
+        print("a Goal that is planned for later in the week")
+        let funds = "Compare two index funds", savings = "Six months of savings, Money without worry"
+        try app.see("\(savings), 1 today, 306 days to target")
+        try app.press("\(funds), P3, serves Six months of savings")
+        try app.press("More for \(funds)")
+        try app.enter("Saturday", into: "Move to date")
+        try app.see("\(savings), Nothing today, next on Sat, 306 days to target")
+        try check(try app.value(of: "\(savings), Nothing today, next on Sat, 306 days to target") == "Tue 1 done, Sat planned", "its week to say the same")
+        try check(!app.isShowing("Add an Action for Six months of savings"), "nothing to ask for")
+        try shoot(app, "editing-next-on-saturday")
+        try app.press("Undo")
+        try app.see("\(savings), 1 today, 306 days to target")
+
         print("a starred Action moves and comes back with its star")
         let draft = "Finish the pricing page draft"
         let before = try await stars(today)

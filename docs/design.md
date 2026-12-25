@@ -399,7 +399,9 @@ Priority is `text_2` at weight 600. Urgent is `error` and Scheduled is `attentio
 
 ### Goal card
 
-362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and the seven days of the week. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done, 1 waiting". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned". With nothing today, it says what waits, as "Nothing today, 1 waiting", or when something was last done: "Nothing today, last done Wed" in this week, and "Nothing done since 12 Sep" before it.
+362 × 78, radius 10, 14 of side padding, 10 apart. Filled `card` with a 1.5 point `edge` outline. At the left are the aspiration (`small`), the title, and a status line. At the right are the days to target (`figure_3`) and the seven days of the week. Today the status counts apart what is for today, overdue, and done, and leaves out a count of nothing: "1 today, 3 overdue, 2 done, 1 waiting". On a past day it reads "2 done" or "Nothing done", and on a coming day "2 planned". With nothing today and something planned later this week, it says when: "Nothing today, next on Sat". Otherwise it says what waits, as "Nothing today, 1 waiting", or when something was last done: "Nothing today, last done Wed" in this week, and "Nothing done since 12 Sep" before it.
+
+This week is Monday to Sunday of the open day, the seven days at the right of the card. So a Sunday has nothing later, and what is planned for Monday does not count, as in Week. A coming day looks at the rest of its own week in the same way, "Nothing this day, next on Sat". A past day is a record, and does not look ahead. What a Routine will bring counts as planned, and so does an Action that waits for someone else and has a Do Date then.
 
 The days to target count from the open day, not from today. Once the target has passed they read "3 days late", in `attention`.
 
@@ -411,7 +413,7 @@ An Active Project of the Goal that is due within a week, or was due, has a line 
 |---|---|
 | Rest | As above |
 | Hot | An Action of this Goal is selected. The outline is the full hue |
-| Dry | No Action serves it on this day. No fill, dashed `attention` outline, status in `attention`. On today and a coming day, the button of its next step is at the end of the first line, 20 high, in short words such as **Add** |
+| Dry | No Action serves it on this day, and none is planned later in its week. No fill, dashed `attention` outline, status in `attention`. On today and a coming day, the button of its next step is at the end of the first line, 20 high, in short words such as **Add** |
 | No active Goal | 52 high, dry style, with the aspiration's name and **Add a Goal**. When it has a Goal that is not started, the status is "Not started: Host twelve dinners" and the button is **Activate**. With a start, it is "Starts 1 Mar: Host twelve dinners", and that Goal comes before one without. Week, Year, and the lists of gaps do the same |
 
 The seven days are Monday to Sunday, each a square of 14 with a radius of 3, 3 apart, under the first letter of its name. The open day has a 1.5 point `text` ring, and its letter is `text` at weight 700. Each kind of day has its own shape, so that none is told by its color alone. On hover, and for a screen reader, the days are in words: "Mon 2 done, Thu planned".
@@ -507,7 +509,7 @@ The picture is from before **Today** came above **Backlog**.
 
 Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminder), then Do Date, then time, with untimed Actions last. A section with nothing in it is not shown.
 
-**Goal cards, x 790 to 1152.** One per active Goal. Goals with Actions on this day come first, most open Actions first. Dry Goals follow. Then one short card per Life Aspiration with no active Goal. The list and the cards scroll together.
+**Goal cards, x 790 to 1152.** One per active Goal. Goals with Actions on this day come first, most open Actions first. The others follow, by target, dry or not. Then one short card per Life Aspiration with no active Goal. The list and the cards scroll together.
 
 **Curves, x 650 to 790.** From each linked Action's dot to its Goal card. Unlinked Actions have a `none` dot and no curve.
 
