@@ -4,6 +4,66 @@ import LifeOSDomain
 
 /// Uses every control that saves, and checks what the server stored.
 extension Scenario {
+    /// Each part of https://www.markdownguide.org/extended-syntax/ on the page of Guiding Principles.
+    private func markdown(_ app: AppDriver) async throws {
+        print("Markdown")
+        let text = """
+            # What I live by
+
+            [Go to how I decide](#decide)
+
+            *Early* and **kindly**, ~~not later~~, with ==full attention==.[^why]
+            H~2~O before coffee, the 2^nd^ cup at ten :coffee:, and `no phone`. More at https://example.com/~me.
+
+            | When | What | Hours |
+            | :--- | :---: | ---: |
+            | Morning | Deep **work** | 3 |
+            | Evening | Family, and a longer line of text that has to go on in a second one | 2.5 |
+
+            - [x] Sleep before work
+            - [ ] Move every day
+              1. Walk
+              2. Run
+
+            Honesty
+            : Say it early.
+            : Say it kindly.
+
+            > Two things fill the mind.
+            > - The starry sky
+
+            ```
+            if tired { rest() }
+            ```
+
+            ---
+
+            \(Array(repeating: "A paragraph to scroll past, so that the links have somewhere to go.", count: 12).joined(separator: "\n\n"))
+
+            ## How I decide {#decide}
+
+            Sleep on it.
+
+            [^why]: Attention is the rarest gift.
+            """
+        try app.press("Edit Guiding Principles")
+        try app.type(text, into: "Guiding Principles", role: "AXTextArea")
+        try app.press("Save")
+        for shown in ["What I live by", "Morning", "Done", "Open", "Say it early.", "The starry sky", "if tired { rest() }", "How I decide"] {
+            try app.see(shown)
+        }
+        try await stored("the Markdown as it was typed") { try await repository.guidingPrinciples().text == text }
+        try shoot(app, "principles-markdown")
+        let link = "Go to how I decide", role = "AXStaticText"
+        let top = try app.area(of: link, role: role).minY
+        try app.click(link, role: role)
+        try app.wait("the page to scroll to the heading") { try app.area(of: link, role: role).minY < top - 200 }
+        try shoot(app, "principles-markdown-end")
+        let end = try app.area(of: link, role: role).minY
+        try app.press("Back to the text of footnote 1")
+        try app.wait("the page to scroll back") { try app.area(of: link, role: role).minY > end + 200 }
+    }
+
     func changes() async throws {
         try await seed(repository, today: today)
         let app = try open()
@@ -417,15 +477,21 @@ extension Scenario {
         app.key(53)
         try app.press("Keep editing")
         try app.press("Save")
-        try app.see(page)
+        try app.see("Tell the truth, early and kindly.")
+        try app.see("Sleep before work.")
         try await stored("the page with its paragraphs") { try await repository.guidingPrinciples().text == page }
         try shoot(app, "principles")
         try app.press("Back to Overview")
         try app.press("Focus Zone")
         try app.press(principles)
-        try app.see(page)
+        try app.see("Move every day.")
         try app.press("Edit Guiding Principles")
         try shoot(app, "principles-edit")
+        try app.type("", into: principles, role: area)
+        for key: CGKeyCode in [27, 27, 27, 49, 27, 27, 49] { app.key(key) }
+        try app.wait("the hyphens") { try app.text(in: principles, role: area).count >= 5 }
+        try await Task.sleep(for: .milliseconds(500))
+        try check(try app.text(in: principles, role: area) == "--- -- ", "hyphens to stay hyphens, as a table needs them")
         let written = try await repository.guidingPrinciples()
         try await repository.save(GuidingPrinciples(text: "From elsewhere.", version: written.version))
         try app.type(page + "\n\nMine.", into: principles, role: area)
@@ -435,6 +501,7 @@ extension Scenario {
         try app.press("Cancel")
         try app.press("Reload")
         try app.see("From elsewhere.")
+        try await markdown(app)
         try app.press("Back to Day")
         try app.press("Alignment Zone")
         try app.see("Life Aspirations, 4")

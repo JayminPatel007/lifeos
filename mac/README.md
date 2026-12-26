@@ -63,4 +63,4 @@ The skill is in [`.claude/skills/user-test`](../.claude/skills/user-test/SKILL.m
 
 If Xcode is installed but its license is not accepted, `swift` and `git` refuse to run. Accept it with `sudo xcodebuild -license`, or use the Command Line Tools with `export DEVELOPER_DIR=/Library/Developer/CommandLineTools`.
 
-Archivo is under the SIL Open Font License and Phosphor under the MIT license.
+Archivo is under the SIL Open Font License and Phosphor under the MIT license. The names of the emoji in `emoji.txt` come from [gemoji](https://github.com/github/gemoji) 4.1.0, under the MIT license.

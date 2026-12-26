@@ -28,7 +28,7 @@ impl GuidingPrinciples {
         })
     }
 
-    /// Plain text with its line breaks. It may be empty.
+    /// Markdown, as it was typed. It may be empty.
     pub fn text(&self) -> &str {
         &self.text
     }

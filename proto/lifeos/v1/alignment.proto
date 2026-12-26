@@ -418,7 +418,7 @@ message SetPillarsResponse {
 }
 
 message GuidingPrinciples {
-  // Plain text, with its line breaks.
+  // Markdown, as it was typed.
   string text = 1;
   // The version to send as expected_version on the next save.
   int64 version = 2;

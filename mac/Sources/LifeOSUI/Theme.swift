@@ -46,6 +46,8 @@ public struct Theme: Equatable, Sendable {
     var scrim: Color { isDark ? RGB(0x07080b).color.opacity(0.72) : RGB(0x15172a).color.opacity(0.45) }
     /// Text on a full hue.
     var onHue: Color { pick(0x15161b, 0xffffff) }
+    /// Behind highlighted text.
+    var highlight: Color { RGB(isDark ? 0xf5c451 : 0xffd84d).mixed(isDark ? 0.34 : 0.55, into: panelRGB).color }
     var offline: Color { pick(0x41292b, 0xecd0d0) }
 
     private var panelRGB: RGB { RGB(isDark ? 0x1b1d23 : 0xffffff) }
@@ -100,17 +102,21 @@ extension EnvironmentValues {
         return CTLineGetTypographicBounds(line, nil, nil, nil).rounded(.up)
     }
 
-    static func archivo(_ size: CGFloat, _ weight: CGFloat) -> Font { Font(font(size, weight)) }
+    static func archivo(_ size: CGFloat, _ weight: CGFloat, isSlanted: Bool = false) -> Font {
+        Font(font(size, weight, isSlanted: isSlanted))
+    }
 
     /// Archivo at any weight on its variable axis.
-    private static func font(_ size: CGFloat, _ weight: CGFloat) -> CTFont {
-        let key = "\(size)/\(weight)"
+    private static func font(_ size: CGFloat, _ weight: CGFloat, isSlanted: Bool = false) -> CTFont {
+        let key = "\(size)/\(weight)/\(isSlanted)"
         if let font = cache[key] { return font }
         let weightAxis = 0x7767_6874  // "wght"
         let descriptor = CTFontDescriptorCreateWithAttributes(
             [kCTFontFamilyNameAttribute: "Archivo", kCTFontVariationAttribute: [weightAxis: weight]]
                 as CFDictionary)
-        let font = CTFontCreateWithFontDescriptor(descriptor, size, nil)
+        // Archivo is bundled without its italics.
+        var slant = CGAffineTransform(a: 1, b: 0, c: 0.2, d: 1, tx: 0, ty: 0)
+        let font = isSlanted ? CTFontCreateWithFontDescriptor(descriptor, size, &slant) : CTFontCreateWithFontDescriptor(descriptor, size, nil)
         cache[key] = font
         return font
     }

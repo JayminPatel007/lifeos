@@ -8,6 +8,7 @@ let package = Package(
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.4.0"),
         .package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.6.0"),
         .package(url: "https://github.com/grpc/grpc-swift-protobuf.git", from: "2.0.0"),
+        .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.3"),
     ],
     targets: [
         // Pure rules. No UI, no network.
@@ -23,7 +24,11 @@ let package = Package(
             ],
             plugins: [.plugin(name: "GRPCProtobufGenerator", package: "grpc-swift-protobuf")]
         ),
-        .target(name: "LifeOSUI", dependencies: ["LifeOSDomain"], resources: [.copy("Resources")]),
+        .target(
+            name: "LifeOSUI",
+            dependencies: ["LifeOSDomain", .product(name: "Markdown", package: "swift-markdown")],
+            resources: [.copy("Resources")]
+        ),
         .executableTarget(name: "LifeOS", dependencies: ["LifeOSUI", "LifeOSServer"]),
         // What keeps an installed server running. No processes, no network.
         .target(name: "ServerSupervision"),

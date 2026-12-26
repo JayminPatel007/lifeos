@@ -15,7 +15,7 @@ pub enum PrinciplesCommand {
     Show,
     /// Write your Guiding Principles, over what is there or after it
     Edit {
-        /// The text, in quotes. '' clears the page
+        /// The text in Markdown, in quotes. '' clears the page
         #[arg(long, value_name = "TEXT", value_parser = LongText::typed)]
         #[arg(allow_hyphen_values = true, required_unless_present = "text_file")]
         text: Option<LongText>,
