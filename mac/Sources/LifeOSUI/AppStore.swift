@@ -1398,17 +1398,27 @@ public final class AppStore {
         }
     }
 
-    /// Whether the open screen's reflection, notes, or review is saved. `nil` once that is old news.
+    /// What to say about the open screen's reflection, notes, or review.
     var textStatus: String? { openText.flatMap(status) }
+    /// `nil` while there is nothing to worry about: every way out of a text saves it.
     func status(of text: Writing) -> String? {
-        let isUnsaved =
+        let (isUnsaved, isHeldUp) =
             switch text {
-            case .day(let day): reflections.unsaved(day) != nil
-            case .week(let monday): weeklyNotes.unsaved(monday) != nil
-            case .duoCycle(let cycle): cycleNotes.unsaved(cycle) != nil
-            case .annualReview(let year): annualTexts.unsaved(year) != nil
+            case .day(let day): (reflections.unsaved(day) != nil, reflections.isHeldUp(day))
+            case .week(let monday): (weeklyNotes.unsaved(monday) != nil, weeklyNotes.isHeldUp(monday))
+            case .duoCycle(let cycle): (cycleNotes.unsaved(cycle) != nil, cycleNotes.isHeldUp(cycle))
+            case .annualReview(let year): (annualTexts.unsaved(year) != nil, annualTexts.isHeldUp(year))
             }
-        return isUnsaved ? "Not saved yet" : savedText == text ? "Saved" : nil
+        if isUnsaved { return isHeldUp || isUnreachable ? "Not saved yet" : nil }
+        return savedText == text ? "Saved" : nil
+    }
+    private func couldNotSave(_ text: Writing) {
+        switch text {
+        case .day(let day): reflections.couldNotSave(day)
+        case .week(let monday): weeklyNotes.couldNotSave(monday)
+        case .duoCycle(let cycle): cycleNotes.couldNotSave(cycle)
+        case .annualReview(let year): annualTexts.couldNotSave(year)
+        }
     }
 
     private var unsavedTexts: [Writing] {
@@ -1423,6 +1433,14 @@ public final class AppStore {
         inTurn { [self] in for text in texts { await saveTextNow(on: text) } }
     }
     func saveOpenText() { if let openText { saveText(on: [openText]) } }
+    /// ⌘S, for someone who wants to be sure. It saves only what saves by itself too, and closes nothing.
+    /// `false` when there is no such text here.
+    func saveTyped() -> Bool {
+        guard openText != nil || !unsavedTexts.isEmpty || !actionDrafts.isEmpty else { return false }
+        saveText(on: unsavedTexts)
+        Task { await saveActionDrafts() }
+        return true
+    }
 
     private func saveTextNow(on text: Writing) async {
         switch text {
@@ -1462,6 +1480,7 @@ public final class AppStore {
         let refusal = await save(nil, work)
         if refusal?.reason == .unreachable { textWaitsForServer = true }
         guard refusal == nil else {
+            couldNotSave(text)
             failure?.text = .record(text)
             return
         }
@@ -1582,7 +1601,8 @@ public final class AppStore {
             var review = weeklyNotes.unsaved(stored.week) ?? stored
             edit(&review)
             isCompleting = review.isComplete
-            await change { [review] (repository, _) async throws(ServerRefusal) in try await store(review, with: repository) }
+            let refusal = await change { [review] (repository, _) async throws(ServerRefusal) in try await store(review, with: repository) }
+            if refusal != nil { couldNotSave(.week(stored.week)) }
             isCompleting = false
         }.value
     }
@@ -1599,9 +1619,10 @@ public final class AppStore {
             var review = cycleNotes.unsaved(cycle) ?? stored
             edit(&review)
             isCompleting = review.isComplete
-            await change { [review] (repository, today) async throws(ServerRefusal) in
+            let refusal = await change { [review] (repository, today) async throws(ServerRefusal) in
                 try await store(review, with: repository, today)
             }
+            if refusal != nil { couldNotSave(.duoCycle(cycle)) }
             isCompleting = false
         }.value
     }
@@ -1618,7 +1639,8 @@ public final class AppStore {
             var review = annualTexts.unsaved(stored.year) ?? stored
             edit(&review)
             isCompleting = review.isComplete
-            await change { [review] (repository, _) async throws(ServerRefusal) in try await store(review, with: repository) }
+            let refusal = await change { [review] (repository, _) async throws(ServerRefusal) in try await store(review, with: repository) }
+            if refusal != nil { couldNotSave(.annualReview(stored.year)) }
             isCompleting = false
         }.value
     }

@@ -867,10 +867,7 @@ struct EndOfDayPanel: View {
                 }
                 Spacer()
                 Text("Values save as you go").foregroundStyle(theme.text3).padding(.trailing, 8)
-                TextButton(title: "Close", size: .page) { store.isEndOfDayOpen = false }
-                TextButton(title: "Save reflection", size: .page, isPrimary: true) {
-                    store.isEndOfDayOpen = false
-                }.disabled(store.isUnreachable || store.reflection == snapshot.entry.reflection)
+                TextButton(title: "Done ⌘↩", size: .page, isPrimary: true, name: "Done") { store.isEndOfDayOpen = false }
             }
             .padding(.top, 6)
         }

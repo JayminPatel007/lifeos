@@ -44,6 +44,8 @@ public struct Drafts<Record: Written>: Equatable, Sendable {
         var record: Record
         /// The stored text that this one replaces.
         var began: [String]
+        /// A save was refused or did not arrive, and none has worked since.
+        var isHeldUp = false
     }
     private var drafts: [Record.Key: Draft] = [:]
 
@@ -53,8 +55,10 @@ public struct Drafts<Record: Written>: Equatable, Sendable {
     public func current(_ stored: Record) -> Record { drafts[stored.key]?.record ?? stored }
 
     public mutating func type(_ typed: Record, over stored: Record) {
-        let began = drafts[stored.key]?.began ?? stored.texts
-        drafts[stored.key] = typed.texts == stored.texts ? nil : Draft(record: typed, began: began)
+        let before = drafts[stored.key]
+        drafts[stored.key] =
+            typed.texts == stored.texts
+            ? nil : Draft(record: typed, began: before?.began ?? stored.texts, isHeldUp: before?.isHeldUp ?? false)
     }
 
     /// The record to save, or `nil` when nothing in it waits. The server trims text too.
@@ -64,6 +68,9 @@ public struct Drafts<Record: Written>: Equatable, Sendable {
         record.write(trimmed(record.texts))
         return record
     }
+    public mutating func couldNotSave(_ key: Record.Key) { drafts[key]?.isHeldUp = true }
+    /// Whether something in it waits although a person did what saves it. Other text saves by itself in time.
+    public func isHeldUp(_ key: Record.Key) -> Bool { unsaved(key) != nil && drafts[key]?.isHeldUp == true }
     public var unsavedKeys: [Record.Key] { drafts.keys.filter { unsaved($0) != nil } }
 
     /// Forgets what was saved, and moves what was typed since onto what the server `stored`.
@@ -74,6 +81,7 @@ public struct Drafts<Record: Written>: Equatable, Sendable {
             drafts[saved.key] = nil
         } else {
             drafts[saved.key]?.began = stored.texts
+            drafts[saved.key]?.isHeldUp = false
             refresh(stored)
         }
     }

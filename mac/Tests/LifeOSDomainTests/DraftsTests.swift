@@ -116,3 +116,26 @@ private func typing(_ notes: String, over stored: WeeklyReview) -> Drafts<Weekly
     drafts.type(typed, over: stored)
     #expect(drafts.unsaved(2027) == AnnualReview(year: 2027, highlights: "Kitchen", lessons: "Rest is work.", nextFocus: "Swim", version: 3))
 }
+
+@Test func textIsHeldUpFromAFailedSaveUntilOneWorks() {
+    var drafts = typing("Mornings", over: review())
+    #expect(!drafts.isHeldUp(monday), "typing alone holds nothing up")
+    drafts.couldNotSave(monday)
+    drafts.type(review("Mornings work."), over: review())
+    drafts.refresh(review(version: 2, done: [.priorities]))
+    #expect(drafts.isHeldUp(monday))
+    let saved = drafts.unsaved(monday)!
+    drafts.type(review("Mornings work well.", version: 2), over: review(version: 2))
+    drafts.didSave(saved, as: review("Mornings work.", version: 3))
+    #expect(drafts.unsaved(monday) != nil && !drafts.isHeldUp(monday))
+}
+
+@Test func onlyTextThatIsThereIsHeldUp() {
+    var drafts = typing("Mornings", over: review())
+    drafts.couldNotSave(monday)
+    drafts.type(review(), over: review())
+    #expect(!drafts.isHeldUp(monday))
+    drafts.couldNotSave(monday)
+    drafts.type(review("Mornings"), over: review())
+    #expect(!drafts.isHeldUp(monday), "nothing was typed when that save failed")
+}

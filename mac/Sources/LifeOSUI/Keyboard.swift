@@ -18,6 +18,14 @@ extension AppStore {
             dialog = nil
             return true
         }
+        let isCommand = event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command
+        if isCommand, dialog == nil, palette == nil {
+            if event.charactersIgnoringModifiers == "s" { return saveTyped() }
+            if [36, 76].contains(event.keyCode), isEndOfDayOpen, panels.isEmpty {
+                isEndOfDayOpen = false
+                return true
+            }
+        }
         guard isPlain else { return false }
         if palette != nil { return handleInPalette(event.keyCode, isComposing: (responder as? NSTextView)?.hasMarkedText() == true) }
         switch event.keyCode {
