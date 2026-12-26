@@ -157,6 +157,9 @@ private struct SearchResults: View {
             case .neuroBit(let id):
                 life.neuroBits.first { $0.id == id }.map { ($0.kind.glyph, hit.title, $0.kind.name) } ?? (.books, hit.title, "NeuroBit")
             case .person: (.person, hit.title, "Person")
+            case .lifeAspiration(_, let isActive): (.compass, hit.title, isActive ? "Life Aspiration" : "Life Aspiration, inactive")
+            case .goal(_, _, let status): (.goal, hit.title, "Goal, \(status.name.lowercased())")
+            case .project(_, _, let status): (.project, hit.title, "Project, \(status.name.lowercased())")
             case .action(let action): (action.glyph, hit.title, action.name(today: store.today))
             case .interaction(_, _, let day): (.interaction, hit.title, "Interaction, \(day.short(today: store.today))")
             case .reflection(let day): (.text, "Reflection", day.short(today: store.today))
@@ -1307,8 +1310,7 @@ private struct RemembranceScreen: View {
             case .project(let id):
                 let alignment = store.life?.alignment
                 if let project = alignment?.projects.first(where: { $0.id == id }), let goal = alignment?.goal(project.goal) {
-                    store.open(goal)
-                    store.node = .project(id)
+                    store.open(.project(id), of: goal.aspiration)
                 }
             case .action(let id):
                 let action = store.life?.actions.first { $0.id == id }

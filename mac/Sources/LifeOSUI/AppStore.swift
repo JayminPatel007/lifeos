@@ -30,7 +30,7 @@ public final class AppStore {
         }
     }
     /// A Goal, Project, or Routine, most often in the tree of a Life Aspiration.
-    enum Node: Equatable {
+    enum Node: Hashable {
         case goal(RecordID<Goal>), project(RecordID<Project>), routine(RecordID<Routine>)
         var uuid: UUID {
             switch self {
@@ -319,9 +319,11 @@ public final class AppStore {
     }
     /// Shows `day` in Day, or its week in Week.
     func goTo(_ day: Day) { if case .week = place { go(.week(day.monday)) } else { go(.day(day)) } }
-    func open(_ goal: Goal) {
-        go(.aspiration(goal.aspiration))
-        node = .goal(goal.id)
+    func open(_ goal: Goal) { open(.goal(goal.id), of: goal.aspiration) }
+    /// Opens the page of a Life Aspiration, with something of its tree selected.
+    func open(_ node: Node, of aspiration: RecordID<LifeAspiration>) {
+        go(.aspiration(aspiration))
+        self.node = node
     }
     func open(_ bit: RecordID<NeuroBit>) {
         go(.neuroBits)
@@ -481,6 +483,9 @@ public final class AppStore {
         case .topic(let topic): go(.topic(topic))
         case .neuroBit(let bit): open(bit)
         case .person(let person), .interaction(_, let person, _): open(person)
+        case .lifeAspiration(let aspiration, _): go(.aspiration(aspiration))
+        case .goal(let goal, let aspiration, _): open(.goal(goal), of: aspiration)
+        case .project(let project, let aspiration, _): open(.project(project), of: aspiration)
         case .action(let action):
             open(action)
         case .reflection(let day):

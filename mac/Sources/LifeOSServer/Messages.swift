@@ -431,6 +431,12 @@ extension SearchResult.Hit {
             case .topicID(let id): .topic(try RecordID(wire: id))
             case .neurobitID(let id): .neuroBit(try RecordID(wire: id))
             case .personID(let id): .person(try RecordID(wire: id))
+            case .lifeAspiration(let found):
+                .lifeAspiration(try RecordID(wire: found.id), isActive: found.activity == .active)
+            case .goal(let found):
+                .goal(try RecordID(wire: found.id), of: try RecordID(wire: found.aspirationID), try .init(found.status))
+            case .project(let found):
+                .project(try RecordID(wire: found.id), of: try RecordID(wire: found.aspirationID), try .init(found.status))
             case .action(let found): .action(try .init(found))
             case .interaction(let found):
                 .interaction(
