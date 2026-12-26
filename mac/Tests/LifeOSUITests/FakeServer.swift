@@ -17,6 +17,9 @@ actor FakeServer {
     private(set) var topics: [Topic]
     private(set) var entries: [Day: DailyEntry]
     private(set) var values: [Day: [RecordID<Tracker>: TrackedValue]] = [:]
+    private(set) var weeks: [Day: WeeklyReview] = [:]
+    private(set) var years: [Int: AnnualReview] = [:]
+    private(set) var cycleReviews: [RecordID<DuoCycle>: DuoCycleReview] = [:]
 
     private var toHold: Set<Request> = []
     private var held: [Request: [CheckedContinuation<Void, Never>]] = [:]
@@ -35,7 +38,7 @@ actor FakeServer {
     private var doneLongAgo: [Action] = []
     func set(doneLongAgo: [Action]) { self.doneLongAgo = doneLongAgo }
 
-    /// While it is away, it answers no ping, and renames and records nothing.
+    /// While it is away, it answers no ping, and renames, records, and writes nothing.
     var isAway = false
     func set(isAway: Bool) { self.isAway = isAway }
 
@@ -66,6 +69,13 @@ actor FakeServer {
         success.insert(id, at: place)
         entries[day] = DailyEntry(date: day, success: success, reflection: entry.reflection, version: entry.version + 1)
     }
+    /// Why it stores no reflection, notes, or review.
+    private var textProblem: String?
+    func refuseText(_ why: String?) { textProblem = why }
+    private func mayWrite() throws(ServerRefusal) {
+        if let textProblem { throw ServerRefusal(.refused, textProblem) }
+        if isAway { throw ServerRefusal(.unreachable, "The fake server is away") }
+    }
     private var refusal: ServerRefusal { ServerRefusal(.refused, "The fake server cannot do this") }
 }
 
@@ -74,13 +84,22 @@ extension FakeServer: ScreenReader {
     func life(today: Day, week: Day) async throws(ServerRefusal) -> LifeData {
         await arrive(.life)
         return LifeData(
-            today: today, alignment: alignment, actions: actions, duoCycles: cycle.map { [$0] } ?? [], trackers: trackers, topics: topics, people: people)
+            today: today, alignment: alignment, actions: actions, duoCycles: cycle.map { [$0] } ?? [],
+            duoCycleReviews: Array(cycleReviews.values), trackers: trackers, topics: topics, people: people)
     }
     func day(_ day: Day, in life: LifeData) async throws(ServerRefusal) -> DaySnapshot {
         DaySnapshot(life: life, day: day, entry: entries[day] ?? DailyEntry(date: day), values: values[day] ?? [:])
     }
-    func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot { throw refusal }
-    func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot { throw refusal }
+    func week(_ monday: Day, in life: LifeData) async throws(ServerRefusal) -> WeekSnapshot {
+        WeekSnapshot(
+            life: life, monday: monday, review: weeks[monday] ?? WeeklyReview(week: monday), days: Array(repeating: .init(), count: 7),
+            trackers: [])
+    }
+    func year(_ year: Int, in life: LifeData) async throws(ServerRefusal) -> YearSnapshot {
+        YearSnapshot(
+            life: life, review: years[year] ?? AnnualReview(year: year), actionsCompleted: 0, goalsCompleted: [], reviewsCompleted: 0,
+            weeks: 0, trackers: [])
+    }
     func trackerWeeks(of cycle: DuoCycle?, today: Day) async throws(ServerRefusal) -> TrackerWeeks { TrackerWeeks(of: cycle, [:]) }
     func knowledge() async throws(ServerRefusal) -> KnowledgeData {
         KnowledgeData(neuroBits: bits, people: people, interactions: [])
@@ -104,6 +123,7 @@ extension FakeServer: ScreenReader {
 extension FakeServer: CycleRepository {
     func save(_ entry: DailyEntry) async throws(ServerRefusal) -> DailyEntry {
         await arrive(.saveEntry)
+        try mayWrite()
         try check(entry.version, entries[entry.date]?.version ?? 0)
         let stored = DailyEntry(
             date: entry.date, success: entry.success, reflection: entry.reflection, version: entry.version + 1)
@@ -115,9 +135,30 @@ extension FakeServer: CycleRepository {
         try check(cycle.version, self.cycle?.version ?? 0)
         self.cycle = DuoCycle(id: cycle.id, start: cycle.start, priorities: cycle.priorities, version: cycle.version + 1)
     }
-    func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview { throw refusal }
-    func save(_ review: DuoCycleReview, today: Day) async throws(ServerRefusal) -> DuoCycleReview { throw refusal }
-    func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview { throw refusal }
+    func save(_ review: WeeklyReview) async throws(ServerRefusal) -> WeeklyReview {
+        try mayWrite()
+        try check(review.version, weeks[review.week]?.version ?? 0)
+        let stored = WeeklyReview(
+            week: review.week, done: review.done, notes: review.notes, isComplete: review.isComplete, version: review.version + 1)
+        weeks[review.week] = stored
+        return stored
+    }
+    func save(_ review: DuoCycleReview, today: Day) async throws(ServerRefusal) -> DuoCycleReview {
+        try mayWrite()
+        try check(review.version, cycleReviews[review.cycle]?.version ?? 0)
+        let stored = DuoCycleReview(cycle: review.cycle, notes: review.notes, isComplete: review.isComplete, version: review.version + 1)
+        cycleReviews[review.cycle] = stored
+        return stored
+    }
+    func save(_ review: AnnualReview) async throws(ServerRefusal) -> AnnualReview {
+        try mayWrite()
+        try check(review.version, years[review.year]?.version ?? 0)
+        let stored = AnnualReview(
+            year: review.year, highlights: review.highlights, lessons: review.lessons, nextFocus: review.nextFocus,
+            isComplete: review.isComplete, version: review.version + 1)
+        years[review.year] = stored
+        return stored
+    }
     func create(_ cycle: DuoCycle) async throws(ServerRefusal) {
         guard self.cycle == nil else { throw refusal }
         self.cycle = DuoCycle(id: cycle.id, start: cycle.start, priorities: cycle.priorities, version: 1)
