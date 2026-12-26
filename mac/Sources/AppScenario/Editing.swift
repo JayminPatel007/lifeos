@@ -177,7 +177,7 @@ extension Scenario {
         undo()
         try await Task.sleep(for: .milliseconds(500))
         try check(try await stars(today) == before, "no Action behind the panel to change")
-        try app.press("Close")
+        try app.press("Done")
 
         print("⌘Z has an end")
         try app.press("Week")

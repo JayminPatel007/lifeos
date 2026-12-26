@@ -241,7 +241,8 @@ package final class AppDriver {
             guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
                 throw Failure("the Finder is not running")
             }
-            Self.bringToFront(AXUIElementCreateApplication(finder.processIdentifier))
+            // Through Accessibility, as below, macOS at times says yes and leaves the app in front.
+            finder.activate()
             try wait("the app to be in the background") { !isInFront }
         }
         let previous = NSWorkspace.shared.frontmostApplication

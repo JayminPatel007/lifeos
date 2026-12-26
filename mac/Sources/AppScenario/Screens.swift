@@ -22,7 +22,7 @@ extension Scenario {
         try app.press("End of day")
         try app.see("Values save as you go")
         try shoot("eod")
-        try app.press("Close")
+        try app.press("Done")
 
         try app.press("Week")
         try app.see("25–31 January")

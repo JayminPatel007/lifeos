@@ -144,7 +144,7 @@ extension Scenario {
         try app.enter("2.5", into: "Deep work")
         try app.gone("At most 1 decimal place")
         try app.type("Slow start,\ngood finish.", into: "Long reflection", role: "AXTextArea")
-        try app.press("Save reflection")
+        try app.press("Done")
         try await stored("the values and the reflection") {
             let day = try await day()
             let values = Dictionary(uniqueKeysWithValues: day.life.trackers.map { ($0.name, day.values[$0.id]) })

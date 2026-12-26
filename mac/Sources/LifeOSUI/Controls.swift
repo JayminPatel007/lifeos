@@ -356,7 +356,7 @@ struct Field: View {
     var startsFocused = false
     /// Shows all of a long text, on as many lines as it takes. Return is still for `submit`.
     var grows = false
-    /// Whether the text is saved, at the right in the field.
+    /// What `SaveStatus` says, at the right in the field.
     var status: String?
     /// Before `leave`, so that a closure after the parentheses is for Return.
     var submit: () -> Void = {}
@@ -381,7 +381,7 @@ struct Field: View {
     }
 }
 
-/// "Not saved yet", then "Saved" for a moment.
+/// "Saved" for a moment, or "Not saved yet" when a save failed or has to wait.
 struct SaveStatus: View {
     @Environment(\.theme) private var theme
     let text: String?
