@@ -483,7 +483,7 @@ A menu opens under its button, and above it when it would leave the window. With
 |---|---|
 | Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. With an Action selected, its title is the first heading, or "3 selected". Only while nothing is typed |
 | Row | The title at 13.5, and its shortcut at the right at 12.5 in `text_2` |
-| Row that changes the selection | The title of the Action, or "3 selected", before the shortcut, at 12.5 in `text_2`. Only while something is typed, because the heading says it before |
+| Row that changes the selection | The title of the Action, or "3 selected", before the shortcut, at 12.5 in `text_2`. Only while something is typed, because the heading says it before. **Move to today**, **Move to tomorrow**, and the next Monday have no shortcut, and say how much is planned on that day in its place, such as "13 planned" |
 | Under the pointer | `raised` fill |
 | Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
 | Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |

@@ -554,6 +554,8 @@ public final class AppStore {
         selectedPerson = person
         keyRequest = .newInteraction(person)
     }
+    /// How full a day is that is still to be planned, such as "3 planned".
+    func planned(on day: Day) -> String? { day < today ? nil : life.map { "\($0.plannedCount(on: day)) planned" } }
     func askToMoveSelected() { keyRequest = .moveSelected }
     func completeSelected() async { await changeTogether(severalSelected.map(\.id), .complete(on: min(day, today))) }
     func dropSelected() async { await changeTogether(severalSelected.map(\.id), .drop(on: today)) }

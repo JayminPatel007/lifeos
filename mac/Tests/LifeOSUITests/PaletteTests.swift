@@ -322,6 +322,25 @@ func aNewRecordOpensItsFormOnTheScreenThatHasIt(_ typed: String, _ place: AppSto
     #expect(await server.actions.map(\.doDate) == [thursday.adding(1), thursday.adding(1)])
 }
 
+@MainActor @Test func movingSaysHowFullTheDayIs() async throws {
+    func due(_ days: Int) throws -> Action { Action(title: try Title("Due"), doDate: thursday.adding(days), priority: .p2) }
+    let late = try due(-1)
+    let (store, _) = await openPalette(actions: [late] + (try [0, 0, 1, 1, 1].map(due)))
+    store.closePalette()
+    func notes() -> [String: String] {
+        store.perform(.palette, in: nil)
+        defer { store.closePalette() }
+        store.palette?.text = "move to"
+        return Dictionary(uniqueKeysWithValues: store.paletteCommands.filter { $0.group == .selection }.map { ($0.title, $0.note) })
+    }
+    store.select(late.id)
+    let planned = ["Move to today": "2 planned", "Move to tomorrow": "3 planned", "Move to Monday, 1 February": "0 planned", "Move to a date…": ""]
+    #expect(notes() == planned)
+    store.extendSelection(to: try #require(store.plan?.actions.first).id)
+    #expect(store.severalSelected.count == 3)
+    #expect(notes() == planned)
+}
+
 @MainActor @Test(arguments: [
     ("today", "Go to today"), ("tom", "Move to tomorrow"), ("star", "Star"), ("done", "Complete"), ("delete", "Drop"),
     ("next week", "Move to Monday, 1 February"), ("rename", "Open the menu"), ("blocked", "Mark waiting"), ("note", "Open the weekly review"),

@@ -297,18 +297,18 @@ extension AppStore {
         func canChange(_ change: SharedChange) -> Bool { life?.split(several.map(\.id), by: change).go.isEmpty == false }
         func command(
             _ id: PaletteCommand.ID, _ title: String, _ alsoFoundBy: [String], _ key: (name: String, does: String)? = nil,
-            applies: Bool, isListed: Bool = true, run: @escaping @MainActor () async -> Void
+            applies: Bool, isListed: Bool = true, note: String = "", run: @escaping @MainActor () async -> Void
         ) -> PaletteCommand {
             PaletteCommand(
                 id: id, group: .selection, title: title, alsoFoundBy: alsoFoundBy,
                 shortcut: key.map { Shortcut(key: $0.name, does: $0.does, hasCommand: false) }, applies: applies, isListed: isListed,
-                saves: true, subject: subject
+                saves: true, subject: subject, note: note
             ) { Task { await run() } }
         }
         func move(to day: Day, _ name: String, _ alsoFoundBy: [String] = []) -> PaletteCommand {
             command(
                 .moveTo(day), "Move to \(name)", ["reschedule", "postpone"] + alsoFoundBy,
-                applies: isOpen && action?.doDate != day || canPlanSelected && canChange(.move(to: day))
+                applies: isOpen && action?.doDate != day || canPlanSelected && canChange(.move(to: day)), note: planned(on: day) ?? ""
             ) {
                 if let action { await self.move(action, to: day) } else { await self.changeTogether(several.map(\.id), .move(to: day)) }
             }
@@ -376,9 +376,8 @@ extension AppStore {
     private func dateToMove(_ actions: [Action], _ subject: String) -> Question {
         Question(prompt: "Which date? Such as Friday or 1 May", answers: .date { text throws(Day.Unreadable) in
             let day = try Day(written: text, today: self.today)
-            let planned = day < self.today ? "" : self.life.map { "\($0.plannedCount(on: day)) planned" } ?? ""
             return [
-                self.answer(day.iso, day.long(today: self.today), subject: subject, note: planned, saves: true) {
+                self.answer(day.iso, day.long(today: self.today), subject: subject, note: self.planned(on: day) ?? "", saves: true) {
                     Task {
                         if actions.count == 1 { await self.move(actions[0], to: day) } else { await self.changeTogether(actions.map(\.id), .move(to: day)) }
                     }

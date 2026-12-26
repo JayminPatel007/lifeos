@@ -41,7 +41,9 @@ extension Scenario {
         try shoot(app, "palette-action")
         app.key(53)
         try app.gone("Mark waiting")
+        let planned = "\(try await life().plannedCount(on: tomorrow)) planned"
         try openPalette(typing: "tom")
+        try app.wait("how full tomorrow is") { try app.value(of: "Move to tomorrow") == "Order running socks, \(planned)" }
         try shoot(app, "palette-action-typed")
         app.key(53)
         try app.wait("the palette to close") { !app.isShowing(field) }
@@ -79,6 +81,7 @@ extension Scenario {
         let before = try await life().actions.filter { $0.doDate == tomorrow && !$0.isExpected }.count
         func moved() async throws -> Int { try await life().actions.filter { $0.doDate == tomorrow && !$0.isExpected }.count - before }
         try openPalette(typing: "tom")
+        try app.wait("how full tomorrow is") { try app.value(of: "Move to tomorrow") == "3 selected, \(planned)" }
         try shoot(app, "palette-several")
         app.key(36)
         try app.see("Moved 3 to tomorrow")
