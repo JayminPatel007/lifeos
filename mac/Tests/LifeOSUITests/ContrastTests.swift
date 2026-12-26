@@ -33,6 +33,7 @@ extension Theme {
     }
     for surface in theme.chips { #expect(contrast(theme.text, surface) >= textMinimum) }
     #expect(contrast(theme.text, theme.offline) >= textMinimum)
+    #expect(contrast(theme.text, theme.highlight) >= textMinimum)
     #expect(contrast(theme.onAccent, theme.accent) >= textMinimum)
     #expect(contrast(theme.onAccent, theme.accentHover) >= textMinimum)
 }

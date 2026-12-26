@@ -563,6 +563,7 @@ private struct PurposeForm: View {
 }
 
 private struct PrinciplesForm: View {
+    @Environment(\.theme) private var theme
     let store: AppStore
     let stored: GuidingPrinciples
     var body: some View {
@@ -575,7 +576,9 @@ private struct PrinciplesForm: View {
             } content: { _ in
                 TextArea(
                     name: "Guiding Principles", text: $text, prompt: "What do you live by?", lines: 16, mostLines: 22,
-                    startsFocused: true)
+                    startsFocused: true, isMarkdown: true)
+                Text(verbatim: "Markdown works here: # heading, **bold**, ==highlight==, - [ ] task, > quote, and tables.")
+                    .type(12.5).foregroundStyle(theme.text2).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

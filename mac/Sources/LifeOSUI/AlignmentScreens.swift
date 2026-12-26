@@ -311,12 +311,7 @@ struct PrinciplesScreen: View {
                         .disabled(store.isUnreachable)
                     }
                 } else {
-                    ScrollingContent { _ in
-                        Text(page.text).type(16).lineSpacing(7).textSelection(.enabled)
-                            .frame(maxWidth: 660, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity).padding(.vertical, 32)
-                    }
-                    .overlay(alignment: .top) { theme.line.frame(height: 1) }
+                    MarkdownReader(text: page.text).overlay(alignment: .top) { theme.line.frame(height: 1) }
                 }
             } else {
                 Unloaded(store: store, what: "your Guiding Principles") { BlockSkeleton() }

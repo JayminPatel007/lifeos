@@ -405,6 +405,8 @@ struct TextArea: View {
     var isReadOnly = false
     /// Takes the keyboard when it appears.
     var startsFocused = false
+    /// macOS would turn `---` into a dash, and a table in Markdown needs the hyphens.
+    var isMarkdown = false
     var leave: () -> Void = {}
 
     var body: some View {
@@ -440,7 +442,19 @@ struct TextArea: View {
         .type(13.5).foregroundStyle(theme.text)
         .modifier(FieldBox(isFocused: isFocused, isInvalid: false))
         .startsFocused(startsFocused, $isFocused)
-        .onChange(of: isFocused) { if !isFocused { leave() } }
+        .onChange(of: isFocused) {
+            if !isFocused {
+                leave()
+            } else if isMarkdown {
+                // The text view has the keyboard only after this update.
+                DispatchQueue.main.async {
+                    for window in NSApp.windows {
+                        guard let editor = window.firstResponder as? NSTextView, !editor.isFieldEditor else { continue }
+                        editor.isAutomaticDashSubstitutionEnabled = false
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -88,7 +88,7 @@ Take each id from the answer before. Ask for a target if the user gave none.
 - `aspiration show` has `needs_active_goal`, which is true when an active Life Aspiration has no active Goal. Each active Project in it has `open_actions`. With 0, the Project has no next Action.
 - A `create` or a change prints the `aspiration`, `goal`, `project`, or `routine`, with the ids of what it links to and no titles.
 - `pillars show` and `pillars edit` print `pillars_and_purpose`, with `purpose`, `pillars`, and `version`.
-- `principles show` and `principles edit` print `guiding_principles`, with `text` and `version`. The page has a version of its own.
+- `principles show` and `principles edit` print `guiding_principles`, with `text` and `version`. The page has a version of its own. The text is Markdown, with tables, task lists, footnotes, and the rest of the extended syntax, and the app shows it formatted.
 
 ## Rules
 

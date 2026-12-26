@@ -65,6 +65,7 @@ The app opens in the dark theme. Both themes use the same token names, so no scr
 | `star` | `#f5c451` | `#8f6300` | Success stars and ratings |
 | `notable` | `#ee86ac` | `#b83a6c` | The Notable mark |
 | `scrim` | `#07080b` at 72% | `#15172a` at 45% | Behind dialogs |
+| `highlight` | `#655633` | `#ffea9d` | Behind highlighted text in the Guiding Principles |
 | `offline` | `#41292b` | `#ecd0d0` | The "Server unreachable" bar |
 
 Contrast against `bg`, `panel`, and `raised`, worst case of the three:
@@ -143,7 +144,7 @@ One family, **Archivo**, as a variable font ([Google Fonts](https://github.com/g
 | `small` | 12 / 16 | 400 | 0 | Axis labels, the aspiration name on a card |
 
 - The smallest text is 12, except the month initials under the Tracker bars, which are 10.
-- Use sentence case everywhere. No all caps, no italics.
+- Use sentence case everywhere. No all caps, and no italics except where the Markdown of the Guiding Principles asks for them.
 - A count follows its heading after an 8 point gap, in weight 400 and `text_3`: "Backlog 2".
 - Cut a long title with "…" and show the full title on hover. Never shrink text to fit.
 - Write dates as "28 Jan" in lists and "Thursday, 28 January" in titles. Add the year only when it is not the current one. Date fields take "1 May 2027", "May 1", "tomorrow", "next Thursday", "in 3 weeks", or `2027-05-01`, and show the date in words under the field as it is typed. [dates.md](dates.md) says how each is read. A day that its month does not have gets an error, "February has no 31st." The dates of interactions take `YYYY-MM-DD`.
@@ -754,7 +755,7 @@ The first tab. It has no time strip.
 
 **Editing Purpose and Pillars.** A 560 wide dialog titled "Purpose and Pillars". A three-line text area for the Purpose, then one field per Pillar with an × at its right, and **Add Pillar**, which is hidden at six. The hint is "Two to six work best." Buttons are **Cancel** and **Save**. Errors go under the Pillar: "A Pillar is required", "Already a Pillar", "Longer than 60 characters".
 
-**Guiding Principles.** A page of its own, with no time strip and no tabs. Its header is 54 high, with a back button, the title, and **Edit** at the right. The back button leads to Day when Day opened the page, and to Overview otherwise. A look from Day does not change where **Alignment Zone** leads next. The text is set for reading: 16, with 7 between the lines, at most 660 wide, in the middle. It is plain text that keeps its line breaks and paragraphs, and it can be selected. **Edit** opens a 720 wide dialog with one text area of 16 to 22 lines, which then scrolls. Nothing reminds you to read it. When someone else changed the page, **Save** says so and keeps what was typed. Empty, it asks "What do you live by?", with **Write your Guiding Principles**.
+**Guiding Principles.** A page of its own, with no time strip and no tabs. Its header is 54 high, with a back button, the title, and **Edit** at the right. The back button leads to Day when Day opened the page, and to Overview otherwise. A look from Day does not change where **Alignment Zone** leads next. The text is set for reading: 16, with 7 between the lines, at most 660 wide, in the middle. It is Markdown, with the [extended syntax](https://www.markdownguide.org/extended-syntax/): tables, code blocks, footnotes, links to headings, definition lists, strikethrough, task lists, emoji names, highlight, subscript, superscript, and web addresses as links. A single line break stays a line break. Headings are 26, 22, 18, 16, 14.5, and 14, at weight 650. Code is in the monospaced font of the system, on `raised`, without colors for its language. An image is a link to it, because the page loads nothing from the network. The boxes of a task list only show what the text says. Text can be selected within one paragraph, heading, or cell. **Edit** opens a 720 wide dialog with one text area of 16 to 22 lines, which then scrolls, and a line under it with examples of Markdown. Hyphens stay hyphens there, although macOS makes dashes of them elsewhere. Nothing reminds you to read it. When someone else changed the page, **Save** says so and keeps what was typed. Empty, it asks "What do you live by?", with **Write your Guiding Principles**.
 
 **Empty.** "What is your life for?" in place of the Purpose, with **Write your Purpose**. With no aspirations: "Your Goals go under Life Aspirations, so start with one.", and a sentence that says what each of the two is.
 
