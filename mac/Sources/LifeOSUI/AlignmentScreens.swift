@@ -782,20 +782,14 @@ struct AspirationScreen: View {
                     let verbs = goal.changes.map { change in
                         Verb(title: change.verb) { Task { await store.change(goal, by: change) } }
                     }
-                    // Without one to begin with, that is Add project.
                     let step = life.nextStep(for: goal)
-                    let plan = life.isUnplanned(goal) && step != .addProject
-                        ? [Verb(title: step.title) { store.plan(goal, by: step) }] : []
+                    let plan = life.isUnplanned(goal) ? [Verb(title: step.title) { store.plan(goal, by: step) }] : []
                     let edit = Verb(title: "Edit") { store.dialog = .goal(aspiration, editing: goal) }
-                    let adds = [
-                        Verb(title: "Add project") { store.dialog = .project(goal, editing: nil) },
-                        Verb(title: "Add routine") { store.dialog = .routine(goal, editing: nil) },
-                    ]
                     details(
                         goal.title, "Goal, \(goal.state(today: life.today)), target \(goal.target.short(today: life.today))",
                         [life.measure(of: goal, in: life.recentTrackers), lastDone(life.lastDone(for: goal), life)],
-                        plan + [edit] + verbs + (goal.isActive ? adds : []), id: goal.id.uuid
-                    ) { more(.goal(goal.id), goal.title, topicsOf: goal) }
+                        plan + [edit] + verbs, id: goal.id.uuid
+                    ) { more(.goal(goal.id), goal.title, goal: goal) }
                 }
             case .project(let id):
                 if let project = life.alignment.projects.first(where: { $0.id == id }) {
@@ -824,7 +818,7 @@ struct AspirationScreen: View {
                             Text("Actions").type(12.5, 600).padding(.horizontal, 10).frame(height: 28)
                                 .background(theme.raised, in: .rect(cornerRadius: 6))
                         }
-                        more(.project(project.id), project.title, topicsOf: nil)
+                        more(.project(project.id), project.title)
                     }
                 }
             case .routine(let id):
@@ -897,11 +891,17 @@ struct AspirationScreen: View {
         .fixedSize().disabled(store.isUnreachable)
     }
 
-    /// Topics and the Notable mark, behind one button.
-    private func more(_ item: Notable.Item, _ title: String, topicsOf goal: Goal?) -> some View {
+    /// What is used least, behind one button, so that there is room for how the Goal is going.
+    private func more(_ item: Notable.Item, _ title: String, goal: Goal? = nil) -> some View {
         MenuButton(name: "More for \(title)") { frame in
             var choices: [Choice] = []
-            if let goal { choices.append(Choice(title: "Topics…") { store.show(.goalTopics(goal.id), under: frame) }) }
+            if let goal {
+                if goal.isActive {
+                    choices.append(Choice(title: "Add a Project") { store.dialog = .project(goal, editing: nil) })
+                    choices.append(Choice(title: "Add a Routine") { store.dialog = .routine(goal, editing: nil) })
+                }
+                choices.append(Choice(title: "Topics…") { store.show(.goalTopics(goal.id), under: frame) })
+            }
             if let notable = store.life?.notable(item) {
                 choices.append(
                     Choice(title: "Edit note…") { store.dialog = .notable(item, title: title, existing: notable) })

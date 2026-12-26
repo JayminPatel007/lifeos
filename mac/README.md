@@ -36,7 +36,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | `editing` | Correcting and dropping an Action, changing a Tracker value, dropping a Project and a Goal, putting a Life Aspiration away from its page and from each list of what to fix, and taking back each change with ⌘Z |
 | `details` | What an Action holds beside its plan, such as its note, its Person, its deadline, its reminder, and that it waits: in its menu, on its row, and after a move and ⌘Z |
 | `past-days` | Coming back after a day and after three weeks: changing several Actions at once, moving the Backlog and what **End of day** says is still open, starring what was left open, correcting a past day, and going to one by its date |
-| `goals` | How a Goal is going: its Tracker, what was last done, its Routines’ days, and one order of Goals on every screen |
+| `goals` | How a Goal is going: its Tracker and what was last done, whole in a window of the size it opens at, its Routines’ days, and one order of Goals on every screen |
 | `planning` | Planning ahead and reviewing: from a Goal to its first Action, the stars of a coming day, the review beside next week, and from each count to what it counts |
 | `typing` | Leaving typed text in every way, from another screen to quitting, and that none is lost. Also what the app says about a wrong or unlikely value, and when it stops. When the app becomes active, it shows what another client added, and the text stays |
 | `keyboard` | The cursor in the field where typing is expected, Tab in reading order, and moving an Action without the mouse |

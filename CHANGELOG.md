@@ -23,6 +23,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 - The button on the page of a Life Aspiration says what it is about: **Make Life Aspiration inactive**, and later **Make Life Aspiration active**. Before, **Make inactive** looked as if it were about the selected Goal. The message names it too, such as “‘Health that lasts’ is inactive, and 2 Routines stop with it”. ([#285])
 - When a Life Aspiration has no Goal left, the list that “1 to fix” opens has **Make Life Aspiration inactive** beside **Add a Goal**. So do the lists of the weekly review and **Needs attention** in **DuoCycle**. ⌘Z takes it back there too. ([#284])
+- The footer of an active Goal has room for how the Goal is going, such as “Sleep 7.0 h, average of 19 days in the last 4 weeks”, which eight buttons cut off before. **Add a Project** and **Add a Routine** are in its **⋯** menu now. When a Goal has nothing under it yet, **Add a Project** stays in the footer as its next step. ([#288])
 - Search finds **Goals, Projects, and Life Aspirations** by name, and a Life Aspiration also by why it matters. Each says how it stands, such as “Goal, dropped”, and a click or Return opens it on the page of its Life Aspiration, scrolled into sight. This is so in the app, `lifeos search`, and **Search Knowledge** in Raycast. `lifeos search` has them as the kinds `aspiration`, `goal`, and `project`, with their `status`. Install the Raycast extension again to see them there. ([#283])
 - Going back to a backup with `scripts/deploy.sh <version> <backup>` refuses a file that is not a backup of LifeOS, and one from a newer LifeOS. Before, a dump of another database gave you an empty LifeOS. The old and the new data now change places in one step, so a restore that is stopped halfway leaves one of the two, complete.
 - Each new backup is read in full before it is kept, and only your user account can open the file.
@@ -470,6 +471,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#283]: https://github.com/JayminPatel007/lifeos/issues/283
 [#284]: https://github.com/JayminPatel007/lifeos/issues/284
 [#285]: https://github.com/JayminPatel007/lifeos/issues/285
+[#288]: https://github.com/JayminPatel007/lifeos/issues/288
 [#289]: https://github.com/JayminPatel007/lifeos/issues/289
 [#290]: https://github.com/JayminPatel007/lifeos/issues/290
 [#291]: https://github.com/JayminPatel007/lifeos/issues/291

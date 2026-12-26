@@ -262,6 +262,11 @@ package final class AppDriver {
         AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
     }
 
+    package func windowSize() throws -> CGSize {
+        guard let size = openWindows().first.flatMap(frame)?.size else { throw Failure("there is no window") }
+        return size
+    }
+
     /// Makes the window this large, or as near to it as it goes.
     package func resize(to size: CGSize) throws {
         guard let window = openWindows().first else { throw Failure("there is no window") }

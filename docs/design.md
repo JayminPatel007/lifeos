@@ -785,7 +785,7 @@ What is selected scrolls into sight, also when the arrow keys, a search, or anot
 | Item | Status | Buttons |
 |---|---|---|
 | Goal | Not started | Edit, Activate, Drop |
-| Goal | Active | Edit, Complete, Drop, Add project, Add routine. With nothing planned, its next step comes first (section 9.1) |
+| Goal | Active | Edit, Complete, Drop. With nothing planned, its next step comes first (section 9.1), which is **Add a Project** when it has nothing to begin with |
 | Goal | Completed or Dropped | Edit, Activate |
 | Project | Planned | Edit, Activate, Hold, Drop |
 | Project | Active | Edit, Hold, Complete, Drop |
@@ -795,7 +795,7 @@ What is selected scrolls into sight, also when the arrow keys, a search, or anot
 | Routine | Paused | Edit, Resume, Drop |
 | Routine | Dropped | Edit, Resume |
 
-**Add a Goal** is always last and primary. A Goal or Project also has **Mark notable…**, and a Project has **Actions**, and a Goal has **Topics…**, which opens the picker as a menu. When the buttons do not fit, put notable and Topics behind a ⋯ button.
+**Add a Goal** is always last and primary. A Project also has **Actions**. A Goal and a Project have a ⋯ button for what is used least: **Mark notable…**, and for a Goal **Topics…**, which opens the picker as a menu. An active Goal has **Add a Project** and **Add a Routine** first in it. That leaves room for both facts of a Goal in a window of the size it opens at, also beside a next step such as **Activate Darken the bedroom**.
 
 **The Actions of a Project.** The count in the calendar and **Actions** in the footer open a list, 400 wide and at most 460 high. **To do** has what is ahead by day, then what is overdue. **Done** has every one that is done, the latest first, however long ago. The checkboxes work, and a click on a title opens its day with the Action selected. Dropped ones are not in it. The server reads all the Actions of one Project for this, because the app holds only the done ones of the last weeks.
 
