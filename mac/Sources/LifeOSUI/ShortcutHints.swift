@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The keys for something that was just done with the mouse.
+/// The keys for something that was just done with the mouse or from the palette.
 struct ShortcutHint: Equatable {
     /// How long it shows, and how long the same one then stays away, in seconds.
     static let shows = 4.0, pause = 600.0

@@ -494,7 +494,7 @@ A menu opens under its button, and above it when it would leave the window. With
 
 A form, 520 wide, with a row for each extension: its name at weight 600, one sentence at 12.5 in `text_2`, and **On** and **Off** at the right. A switch works at once, and the choice is remembered. **Close** or Escape closes the form. An extension comes with LifeOS, adds to an app that is whole without it, and keeps no data of its own.
 
-**Shortcut hints**, on at first. After you do something with the mouse that has keys of its own, a line at the top center says so: "Next time: ⌘4 opens Knowledge". It is 34 high and 56 from the top: `panel`, 1 point `text_3`, radius 10. It stays for four seconds, takes no clicks and no keyboard, and is clear of **Undo**.
+**Shortcut hints**, on at first. After you do something with the mouse or the command palette that has keys of its own, a line at the top center says so: "Next time: ⌘4 opens Knowledge". It is 34 high and 56 from the top: `panel`, 1 point `text_3`, radius 10. It stays for four seconds, takes no clicks and no keyboard, and is clear of **Undo**.
 
 - It is for the four zones, New Action, the search field, the checkbox and ⋯ of an Action in Day, **Drop** in its menu, the three buttons for several Actions, and the items of the Go and View menus.
 - A command of the palette that has a shortcut shows it too, also after Enter.
