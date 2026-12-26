@@ -886,12 +886,28 @@ struct GapRow: View {
     let gap: Gap
     /// Adds the next Action of a Project here. Without it, Day opens for that.
     var addHere: (() -> Void)?
+    /// How much of a title has to show for the row to have two buttons.
+    private static let leastTitle: CGFloat = 120
+
     var body: some View {
+        // Without the room, the page of the Life Aspiration still has the other button.
+        ViewThatFits(in: .horizontal) {
+            if life.isSettledByResting(gap) { row(offersRest: true) }
+            row(offersRest: false)
+        }
+        .frame(height: 32)
+    }
+    private func row(offersRest: Bool) -> some View {
         HStack(spacing: 10) {
             Circle().fill(theme.hue(life.aspiration(of: gap).flatMap(life.alignment.hue(of:)))).frame(width: 10, height: 10)
             Text(gap.title).type(13.5, 600).lineLimit(1).help(gap.title)
-            Text([gap.reason, gap.target.map { "due \($0.short(today: life.today))" }].compactMap { $0 }.joined(separator: ", "))
-                .foregroundStyle(theme.attention).fixedSize()
+                .frame(idealWidth: offersRest ? min(Self.leastTitle, Fonts.width(gap.title, 13.5, 600)) : nil, alignment: .leading)
+            if case .aspirationWithoutGoal(let aspiration, _) = gap, let failure = store.failure, failure.subject == aspiration.id.uuid {
+                ErrorLine(failure.message).lineLimit(1).help(failure.message)
+            } else {
+                Text([gap.reason, gap.target.map { "due \($0.short(today: life.today))" }].compactMap { $0 }.joined(separator: ", "))
+                    .foregroundStyle(theme.attention).fixedSize()
+            }
             Spacer(minLength: 0)
             switch gap {
             case .stalledProject(let project):
@@ -905,9 +921,11 @@ struct GapRow: View {
                 }
                 .disabled(store.isUnreachable)
             case .aspirationWithoutGoal(let aspiration, _):
-                GoalStarter(store: store, alignment: life.alignment, aspiration: aspiration)
+                HStack(spacing: 6) {
+                    if offersRest { ActivityButton(store: store, aspiration: aspiration, size: .small) }
+                    GoalStarter(store: store, alignment: life.alignment, aspiration: aspiration)
+                }
             }
         }
-        .frame(height: 32)
     }
 }

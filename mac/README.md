@@ -33,7 +33,7 @@ The scenarios run eight at a time, each with its own database, server, and app. 
 | --- | --- |
 | `dark`, `light` | Every screen, with the sample life of the design |
 | `changes` | Saving on every screen, a change made in another window, and losing the server |
-| `editing` | Correcting and dropping an Action, changing a Tracker value, dropping a Project and a Goal, and taking back each change with ⌘Z |
+| `editing` | Correcting and dropping an Action, changing a Tracker value, dropping a Project and a Goal, putting a Life Aspiration away from its page and from each list of what to fix, and taking back each change with ⌘Z |
 | `details` | What an Action holds beside its plan, such as its note, its Person, its deadline, its reminder, and that it waits: in its menu, on its row, and after a move and ⌘Z |
 | `past-days` | Coming back after a day and after three weeks: changing several Actions at once, moving the Backlog and what **End of day** says is still open, starring what was left open, correcting a past day, and going to one by its date |
 | `goals` | How a Goal is going: its Tracker, what was last done, its Routines’ days, and one order of Goals on every screen |

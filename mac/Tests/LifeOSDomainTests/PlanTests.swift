@@ -1136,6 +1136,20 @@ private func week(_ life: LifeData, _ monday: Day = thursday.monday, starred: [I
     #expect(dropped.alignment.nextGoal(of: w.home.id) == nil && dropped.gaps.last?.reason == "No active Goal")
 }
 
+@Test func aLifeAspirationWithNoGoalAheadCanRestInstead() {
+    let w = World()
+    func settled(by status: Goal.Status) -> [String] {
+        let party = Goal(
+            id: RecordID(), aspiration: w.home.id, title: "Party", target: Day(iso: "2027-05-01")!, status: status,
+            createdOn: Day(iso: "2026-12-14")!)
+        let life = w.life(goals: [w.run, party])
+        return life.gaps.filter(life.isSettledByResting).map(\.title)
+    }
+    #expect(settled(by: .dropped) == ["Home"], "and not Run, which has nothing planned")
+    #expect(settled(by: .completed) == ["Home"])
+    #expect(settled(by: .notStarted).isEmpty, "that one is what comes next")
+}
+
 @Test(arguments: [
     ("2027-05-01", "2027-05-01"), (" 1 May 2027 ", "2027-05-01"), ("May 1, 2027", "2027-05-01"), ("1st may", "2027-05-01"),
     ("Sat, 1 May", "2027-05-01"), ("28 Jan", "2027-01-28"), ("27 jan", "2028-01-27"), ("29 Feb", "2028-02-29"),

@@ -1139,7 +1139,7 @@ public final class AppStore {
     /// Whether ⌘Z has something to take back, or will once it is saved.
     var canUndo: Bool {
         switch place {
-        case .day, .overview, .aspiration, .duoCycle, .year: break
+        case .day, .overview, .aspiration, .week, .duoCycle, .year: break
         default: return false
         }
         guard dialog == nil, palette == nil, !isUnreachable else { return false }
@@ -1160,7 +1160,8 @@ public final class AppStore {
         case (.duoCycle, .removal), (.year, .removal): true
         case (_, .removal): false
         // What was dropped has left Day too.
-        case (.day, _), (.aspiration, .drop), (.overview, .drop), (.aspiration, .activity): true
+        case (.day, _), (.aspiration, .drop), (.overview, .drop): true
+        case (.aspiration, .activity), (.overview, .activity), (.week, .activity), (.duoCycle, .activity): true
         default: false
         }
     }
@@ -1278,8 +1279,12 @@ public final class AppStore {
         }
         stepNumber += 1
         if let refusal {
-            // Day has no row that could say it.
-            if case .day = place { refuse(refusal.message) }
+            switch place {
+            case .aspiration, .overview: break
+            case .day: refuse(refusal.message)
+            // Neither Week nor DuoCycle has a row that could say it.
+            default: say(refusal.message, canUndo: false)
+            }
         } else {
             say("Undone", canUndo: false)
         }

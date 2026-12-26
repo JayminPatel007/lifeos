@@ -238,7 +238,7 @@ extension View {
     }
 }
 
-private struct NoticeLine: View {
+struct NoticeLine: View {
     let store: AppStore
     let notice: AppStore.Notice
     var body: some View {

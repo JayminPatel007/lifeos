@@ -162,6 +162,21 @@ private func alignment() -> Alignment {
     #expect(!store.canUndo)
 }
 
+/// Each has the list of what to fix, which can put one away.
+@MainActor @Test func aLifeAspirationComesBackWhereverItCanBePutAway() async throws {
+    for place in [AppStore.Place.overview, .aspiration(health.id), .duoCycle, .week(thursday.monday)] {
+        let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+        store.go(place)
+        await store.load()
+        await store.changeActivity(of: health)
+        #expect(await server.alignment.aspiration(health.id)?.isActive == false)
+        #expect(store.notice?.canUndo == true && store.canUndo, "in \(place)")
+        await store.undo()
+        #expect(await server.alignment.aspiration(health.id) == health, "in \(place)")
+        #expect(store.notice?.text == "Undone")
+    }
+}
+
 @MainActor @Test func aRemovedDuoCycleComesBackWithItsPriorities() async throws {
     let cycle = DuoCycle(
         start: Day(iso: "2027-03-01")!, priorities: [.init(title: "Swim", goal: swim.id), .init(title: "Host Mum")], version: 4)

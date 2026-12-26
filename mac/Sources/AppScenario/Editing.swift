@@ -337,5 +337,50 @@ extension Scenario {
         try await stored("it as active") { try await isActive(health) == true }
         try app.see("“\(health)” is active again")
         try app.see("\(health), 2 to fix")
+
+        print("letting the last Goal of a Life Aspiration go")
+        let money = "Money without worry", last = "Six months of savings", rest = "Make Life Aspiration inactive, \(money)"
+        func restsAndComesBack(_ place: String, shot: String) async throws {
+            try app.press(rest)
+            try await stored("it as inactive, from \(place)") { try await isActive(money) == false }
+            try app.see("“\(money)” is inactive")
+            try app.see("Undo")
+            try shoot(app, shot)
+            app.key(53)
+            undo()
+            try await stored("it as active, from \(place)") { try await isActive(money) == true }
+            try app.see("Undone")
+        }
+        try app.press(money)
+        try app.press("Goal \(last), Active")
+        try app.press("Drop, \(last)")
+        try app.press("What to fix in \(money)")
+        try app.see("No active Goal")
+        try app.see("Add a Goal to \(money)")
+        try check(app.names().count { $0 == rest } == 2, "the list to offer it too, beside the button of the page")
+        try shoot(app, "editing-last-goal-dropped")
+        app.key(53)
+        try app.press("Overview")
+        try app.press("What to fix in \(money)")
+        try await restsAndComesBack("Overview", shot: "editing-rest-overview")
+        try app.press("DuoCycle")
+        try app.see("Needs attention, 3")
+        try shoot(app, "editing-rest-duocycle-before")
+        try await restsAndComesBack("DuoCycle", shot: "editing-rest-duocycle")
+        try app.press("Week")
+        let unserved = "1 aspiration without an active Goal"
+        try app.press(unserved)
+        try await restsAndComesBack("Week", shot: "editing-rest-week")
+        try app.press("Open review")
+        try app.see("What you wrote")
+        try app.press(unserved)
+        try app.press(rest)
+        try await stored("it as inactive, from the weekly review") { try await isActive(money) == false }
+        app.key(53)
+        try app.gone("Nothing left to fix.")
+        try app.see("“\(money)” is inactive")
+        try shoot(app, "editing-rest-review")
+        try app.press("Undo")
+        try await stored("it as active, from the weekly review") { try await isActive(money) == true }
     }
 }

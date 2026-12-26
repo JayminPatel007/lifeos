@@ -471,6 +471,12 @@ public struct LifeData: Equatable, Sendable {
             }
         }
     }
+    /// Whether making its Life Aspiration inactive answers `gap` as well as a new Goal does. One Goal fewer can be
+    /// what was wanted. While another waits to begin, that is decided already.
+    public func isSettledByResting(_ gap: Gap) -> Bool {
+        guard case .aspirationWithoutGoal(let aspiration, _) = gap else { return false }
+        return alignment.nextGoal(of: aspiration.id) == nil
+    }
     /// Whether nothing is planned for `goal` although it is under way.
     public func isUnplanned(_ goal: Goal) -> Bool { gaps.contains(.unplannedGoal(goal)) }
 

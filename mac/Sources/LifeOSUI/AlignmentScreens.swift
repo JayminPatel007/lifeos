@@ -393,6 +393,7 @@ struct AspirationScreen: View {
                                 store.dialog = .goal(aspiration, editing: nil)
                             }
                             ActivityButton(store: store, aspiration: aspiration, size: .page)
+                            failure(of: aspiration)
                         }
                     }
                     .showsNotice(of: store)
@@ -416,6 +417,10 @@ struct AspirationScreen: View {
         } else {
             Unloaded(store: store, what: "this Life Aspiration") { BlockSkeleton() }
         }
+    }
+
+    @ViewBuilder private func failure(of aspiration: LifeAspiration) -> some View {
+        if let failure = store.failure, failure.subject == aspiration.id.uuid { ErrorLine(failure.message) }
     }
 
     private func axis(_ calendar: AspirationCalendar) -> some View {
@@ -489,6 +494,7 @@ struct AspirationScreen: View {
         .overlay(alignment: .topLeading) {
             HStack(spacing: 12) {
                 ActivityButton(store: store, aspiration: aspiration, size: .footer)
+                failure(of: aspiration)
                 if !aspiration.isActive { Text("It asks for nothing until then.").foregroundStyle(theme.text3).fixedSize() }
             }
             .at(0, under)
@@ -951,18 +957,15 @@ private struct RoutineToday: View {
 }
 
 /// Puts a Life Aspiration away, or takes it up again.
-private struct ActivityButton: View {
+struct ActivityButton: View {
     let store: AppStore
     let aspiration: LifeAspiration
     let size: TextButton.Size
     var body: some View {
-        HStack(spacing: 12) {
-            TextButton(
-                title: aspiration.change.verb, size: size, isPrimary: size == .page && !aspiration.isActive,
-                name: "\(aspiration.change.verb), \(aspiration.title)"
-            ) { Task { await store.changeActivity(of: aspiration) } }
-            .disabled(store.isUnreachable || store.saving.contains(aspiration.id.uuid))
-            if let failure = store.failure, failure.subject == aspiration.id.uuid { ErrorLine(failure.message) }
-        }
+        TextButton(
+            title: aspiration.change.verb, size: size, isPrimary: size == .page && !aspiration.isActive,
+            name: "\(aspiration.change.verb), \(aspiration.title)"
+        ) { Task { await store.changeActivity(of: aspiration) } }
+        .disabled(store.isUnreachable || store.saving.contains(aspiration.id.uuid))
     }
 }
