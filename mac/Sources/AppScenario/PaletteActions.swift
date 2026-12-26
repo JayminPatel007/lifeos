@@ -41,7 +41,9 @@ extension Scenario {
         try shoot(app, "palette-action")
         app.key(53)
         try app.gone("Mark waiting")
+        let planned = "\(try await life().plannedCount(on: tomorrow)) planned"
         try openPalette(typing: "tom")
+        try app.wait("how full tomorrow is") { try app.value(of: "Move to tomorrow") == "Order running socks, \(planned)" }
         try shoot(app, "palette-action-typed")
         app.key(53)
         try app.wait("the palette to close") { !app.isShowing(field) }
@@ -79,11 +81,35 @@ extension Scenario {
         let before = try await life().actions.filter { $0.doDate == tomorrow && !$0.isExpected }.count
         func moved() async throws -> Int { try await life().actions.filter { $0.doDate == tomorrow && !$0.isExpected }.count - before }
         try openPalette(typing: "tom")
+        try app.wait("how full tomorrow is") { try app.value(of: "Move to tomorrow") == "3 selected, \(planned)" }
         try shoot(app, "palette-several")
         app.key(36)
         try app.see("Moved 3 to tomorrow")
         try await stored("three as due tomorrow") { try await moved() == 3 }
         try await undo("all three as due today") { try await moved() == 0 }
         try app.see("3 selected")
+
+        print("a Goal and an Action by their names")
+        let savings = "Six months of savings"
+        func goalStatus() async throws -> Goal.Status? { try await life().alignment.goals.first { $0.title == savings }?.status }
+        try openPalette(typing: "savings")
+        try app.wait("the Goal to be highlighted") { try app.isSelected(savings) }
+        try check(try app.value(of: savings) == "Money without worry, Goal, active", "the row to say what it is")
+        try shoot(app, "palette-goal-found")
+        app.key(36)
+        try app.see("Goal \(savings), Active")
+        try check(try await goalStatus() == .active, "going there to change nothing")
+        app.key(35, [.maskCommand, .maskShift])
+        try app.wait("the palette to have the keyboard") { try app.isShowing(field) && app.isFocused(field) }
+        try shoot(app, "palette-goal")
+        app.typeKeys("drop")
+        try app.wait("the palette to hold “drop”") { try app.text(in: field) == "drop" }
+        app.key(36)
+        try await stored("the Goal as dropped") { try await goalStatus() == .dropped }
+        try await undo("the Goal as active") { try await goalStatus() == .active }
+        try run("passport", "Check passport expiry")
+        try app.wait("the Action to be selected in Day") { try app.isSelected("Check passport expiry, Reminder") }
+        try run("done", "Complete")
+        try await stored("it as done") { try await action("Check passport expiry")?.completedOn == today }
     }
 }

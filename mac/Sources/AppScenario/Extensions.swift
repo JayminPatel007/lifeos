@@ -74,6 +74,7 @@ extension Scenario {
         try app.wait("Extensions to be highlighted") { try app.isSelected("Extensions…") }
         app.key(36)
         try app.see("Extensions")
+        try app.see("Says which keys do the same, after you use the mouse or the command palette.")
         try check(try app.isSelected("Shortcut hints On"), "the hints to be on at first")
         try app.press("Shortcut hints Off")
         try app.wait("the switch to be off") { try app.isSelected("Shortcut hints Off") }

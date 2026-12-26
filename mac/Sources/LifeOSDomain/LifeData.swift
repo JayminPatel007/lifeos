@@ -225,6 +225,19 @@ public struct LifeData: Equatable, Sendable {
         return isReplaced ? found.doDate : found.waitingSince == nil ? max(found.doDate, today) : today
     }
 
+    /// The Goals and the open Actions whose title has every word of `typed`, or its start, best first. As equals, Goals to
+    /// work on come first, then Actions by Do Date, then Goals that are over. A missed Action that no list shows is left out.
+    public func goalsAndOpenActions(titled typed: String) -> [SearchResult.Hit] {
+        func hit(_ goal: Goal) -> SearchResult.Hit { .init(item: .goal(goal.id, of: goal.aspiration, goal.status), title: goal.title) }
+        let open = actions.filter { $0.isOpen && !$0.isExpected && !($0.isOverdue(on: today) && hasComeAgain($0, by: today)) }
+        let byDay = Self.inOrder(open).sorted { $0.doDate < $1.doDate }.map { action in
+            SearchResult.Hit(
+                item: .action(.init(id: action.id, doDate: action.doDate, waitingSince: action.waitingSince)), title: action.title.text)
+        }
+        let goals = alignment.goals
+        return CommandMatch.fitting(typed, in: goals.filter(\.isAhead).map(hit) + byDay + goals.filter { !$0.isAhead }.map(hit), title: \.title)
+    }
+
     /// What `dropped` took off the lists, such as "Dropped, with 1 Project and 3 Actions".
     public func summary(of dropped: Dropped) -> String {
         let unseen = Set(actions.filter { hasComeAgain($0, by: today) }.map(\.id))

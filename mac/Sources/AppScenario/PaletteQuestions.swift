@@ -63,11 +63,47 @@ extension Scenario {
         try ask("urgent", "Set priority…")
         try answer("p1", "P1")
         try await stored("it as P1") { try await action()?.priority == .p1 }
+        let project = try await life().alignment.projectGroups().last!
+        func isLinked() async throws -> Bool { try await action()?.link == .project(project.projects[0].id) }
+        try ask("set project", "Set project…")
+        try app.wait("the Goal beside its Project") { try app.value(of: project.projects[0].title) == project.goal.title }
+        try shoot(app, "palette-projects")
+        try answer(project.projects[0].title, project.projects[0].title)
+        try await stored("it in the Project") { try await isLinked() }
+        try ask("set project", "Set project…")
+        // New Action has a "No project" of its own, so the row cannot be looked up by its name.
+        try type("no pro")
+        app.key(enter)
+        try closed()
+        try await stored("it without a Project") { try await action()?.link == Action.Link.none }
+        app.key(6, .maskCommand)
+        try await stored("it in the Project again") { try await isLinked() }
         try ask("overdue", "Move all in the Backlog…")
         try answer("tomorrow", "Friday, 29 January")
         try app.see("Moved 2 to tomorrow")
         app.key(6, .maskCommand)
         try await stored("both as overdue again") { try await life().actions.filter { $0.isOpen && $0.doDate < today && !$0.isWaiting }.count == 2 }
+
+        print("what End of day says is still open")
+        let open = try await life().stillOpen(after: today).count, planned = try await life().plannedCount(on: today.adding(1))
+        try app.press("End of day")
+        try app.see("\(open) still open")
+        try ask("move all", "Move all still open…")
+        try type("tomorrow")
+        try app.wait("how full tomorrow is") {
+            try app.value(of: "Friday, 29 January") == "\(open) still open, \(planned) planned"
+        }
+        try shoot(app, "palette-still-open")
+        app.key(enter)
+        try closed()
+        try app.see("Moved \(open) to tomorrow")
+        try await stored("nothing as left open") { try await life().stillOpen(after: today).isEmpty }
+        try app.wait("the reflection to have the keyboard again") { try app.isFocused("Long reflection", role: "AXTextArea") }
+        app.key(6, .maskCommand)
+        try app.see("\(open) still open")
+        app.key(escape)
+        try app.gone("Long reflection")
+
         try ask("calendar", "Go to a date…")
         try answer("18 July", "Saturday, 18 July 2026")
         try app.see("Saturday, 18 July 2026")

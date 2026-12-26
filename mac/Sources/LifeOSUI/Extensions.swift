@@ -11,7 +11,7 @@ public enum Extension: String, CaseIterable, Sendable {
     }
     var sentence: String {
         switch self {
-        case .shortcutHints: "Says which keys do the same, after you do something with the mouse."
+        case .shortcutHints: "Says which keys do the same, after you use the mouse or the command palette."
         }
     }
     var isOnAtFirst: Bool {

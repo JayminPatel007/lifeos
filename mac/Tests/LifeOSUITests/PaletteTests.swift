@@ -46,7 +46,8 @@ private let enter: UInt16 = 36, escape: UInt16 = 53, down: UInt16 = 125, up: UIn
     ("focus", "Go to Focus Zone"), ("health", "Go to Health that lasts"), ("new", "New Action"), ("todo", "New Action"),
     ("na", "New Action"), ("habit", "Go to Trackers"), ("new r", "New Routine"), ("new duo", "New DuoCycle"), ("find", "Search"),
     ("light", "Switch to light"), ("dark", "Search for “dark”"), ("theme", "Switch to light"), ("notif", "Turn reminders on"),
-    ("dentist", "Search for “dentist”"),
+    ("dentist", "Search for “dentist”"), ("book", "New NeuroBit"), ("add a book", "New NeuroBit"), ("add an article", "New NeuroBit"),
+    ("podcast", "New NeuroBit"), ("course", "New NeuroBit"), ("video", "New NeuroBit"), ("hide", "Turn zen mode on"),
 ])
 func theBestMatchIsHighlighted(_ typed: String, _ title: String) async {
     let (store, _) = await openPalette(typing: typed, canRemind: true)
@@ -321,6 +322,25 @@ func aNewRecordOpensItsFormOnTheScreenThatHasIt(_ typed: String, _ place: AppSto
     #expect(await server.actions.map(\.doDate) == [thursday.adding(1), thursday.adding(1)])
 }
 
+@MainActor @Test func movingSaysHowFullTheDayIs() async throws {
+    func due(_ days: Int) throws -> Action { Action(title: try Title("Due"), doDate: thursday.adding(days), priority: .p2) }
+    let late = try due(-1)
+    let (store, _) = await openPalette(actions: [late] + (try [0, 0, 1, 1, 1].map(due)))
+    store.closePalette()
+    func notes() -> [String: String] {
+        store.perform(.palette, in: nil)
+        defer { store.closePalette() }
+        store.palette?.text = "move to"
+        return Dictionary(uniqueKeysWithValues: store.paletteCommands.filter { $0.group == .selection }.map { ($0.title, $0.note) })
+    }
+    store.select(late.id)
+    let planned = ["Move to today": "2 planned", "Move to tomorrow": "3 planned", "Move to Monday, 1 February": "0 planned", "Move to a date…": ""]
+    #expect(notes() == planned)
+    store.extendSelection(to: try #require(store.plan?.actions.first).id)
+    #expect(store.severalSelected.count == 3)
+    #expect(notes() == planned)
+}
+
 @MainActor @Test(arguments: [
     ("today", "Go to today"), ("tom", "Move to tomorrow"), ("star", "Star"), ("done", "Complete"), ("delete", "Drop"),
     ("next week", "Move to Monday, 1 February"), ("rename", "Open the menu"), ("blocked", "Mark waiting"), ("note", "Open the weekly review"),
@@ -357,9 +377,9 @@ func aChangeToAnActionComesAfterEveryOtherMatch(_ typed: String, _ title: String
     press(enter, in: store)
 }
 @MainActor private func openLife(
-    _ actions: [Action] = [], goals: [Goal] = [], people: [Person] = []
+    _ actions: [Action] = [], goals: [Goal] = [], projects: [Project] = [], routines: [Routine] = [], people: [Person] = []
 ) async -> (store: AppStore, server: FakeServer) {
-    let alignment = Alignment(aspirations: [health, money, sailing], goals: goals, projects: [], routines: [])
+    let alignment = Alignment(aspirations: [health, money, sailing], goals: goals, projects: projects, routines: routines)
     let server = FakeServer(today: thursday, alignment: alignment, actions: actions, people: people)
     let store = AppStore(repository: server) { thursday }
     await store.load()
@@ -407,6 +427,14 @@ private func goal(_ title: String, _ aspiration: LifeAspiration, _ status: Goal.
     store.palette?.text = "mum"
     press(enter, in: store)
     #expect(store.place == .people && store.selectedPerson == mum.id && store.keyRequest == .newInteraction(mum.id))
+}
+
+@MainActor @Test(arguments: ["talk", "call", "met", "log a talk"])
+func anInteractionIsFoundByEverydayWords(_ typed: String) async {
+    let (store, _) = await openLife(people: [Person(id: RecordID(), name: "Anika")])
+    store.perform(.palette, in: nil)
+    store.palette?.text = typed
+    #expect(store.highlighted?.title == "Log an interaction…")
 }
 
 @MainActor @Test func whatHasNothingToChooseFromIsNotThere() async {
@@ -468,6 +496,97 @@ private func goal(_ title: String, _ aspiration: LifeAspiration, _ status: Goal.
     #expect(await server.actions.map(\.doDate) == [thursday.adding(1), thursday.adding(1)])
 }
 
+@MainActor @Test func anActionGetsAProjectAndLosesItAgain() async throws {
+    let run = goal("Run a 10K", health), save = goal("Six months of savings", money)
+    func project(_ title: String, _ goal: Goal, _ status: Project.Status = .active) -> Project {
+        Project(id: RecordID(), goal: goal.id, title: title, target: thursday.adding(60), status: status)
+    }
+    let base = project("Build a base", run), funds = project("Pick two funds", save)
+    let shoes = Action(title: try Title("Buy shoes"), doDate: thursday, priority: .p2)
+    let (store, server) = await openLife([shoes], goals: [save, run], projects: [funds, base, project("Race day", run, .planned)])
+    func isLinked(to link: Action.Link) async -> Bool { await server.actions.first?.link == link }
+    store.selection = shoes.id
+    store.perform(.palette, in: nil)
+    store.palette?.text = "project"
+    #expect(store.paletteCommands.map(\.title) == ["New Project…", "Set project…", "Search for “project”"])
+    ask("set project", in: store)
+    #expect(store.palette?.question?.prompt == "Which Project?" && store.highlighted == nil)
+    #expect(store.paletteCommands.map(\.title) == ["Build a base", "Pick two funds"], "it has none to take away")
+    #expect(store.paletteCommands.map(\.subject) == ["Run a 10K", "Six months of savings"])
+    store.palette?.text = "savings"
+    press(enter, in: store)
+    try await wait { await isLinked(to: .project(funds.id)) && store.canUndo }
+    ask("set project", in: store)
+    #expect(store.paletteCommands.map(\.title) == ["No project", "Build a base"])
+    store.palette?.text = "no pro"
+    press(enter, in: store)
+    try await wait { await isLinked(to: .none) && store.canUndo }
+    await store.undo()
+    #expect(await isLinked(to: .project(funds.id)))
+}
+
+@MainActor @Test func theProjectOfWhatARoutineBroughtCannotBeSet() async throws {
+    let run = goal("Run a 10K", health)
+    let base = Project(id: RecordID(), goal: run.id, title: "Build a base", target: thursday.adding(60), status: .active)
+    let morning = Routine(id: RecordID(), goal: run.id, title: "Morning run", status: .active, createdOn: thursday.adding(-30))
+    let brought = Action(title: try Title("Morning run"), doDate: thursday, priority: .p2, link: .routine(morning.id))
+    let shoes = Action(title: try Title("Buy shoes"), doDate: thursday, priority: .p2)
+    let (store, _) = await openLife([brought, shoes], goals: [run], projects: [base], routines: [morning])
+    func isOffered(for action: Action) -> Bool {
+        store.selection = action.id
+        store.perform(.palette, in: nil)
+        defer { store.closePalette() }
+        return store.paletteCommands.map(\.title).contains("Set project…")
+    }
+    #expect(isOffered(for: shoes) && !isOffered(for: brought))
+}
+
+@MainActor @Test func whatTheEndOfTheDayLeavesOpenMovesAtOnce() async throws {
+    func due(_ days: Int) throws -> Action { Action(title: try Title("Due"), doDate: thursday.adding(days), priority: .p2) }
+    let (store, server) = await openLife([try due(-1), try due(0), try due(0), try due(1)])
+    let title = "Move all still open…"
+    store.perform(.palette, in: nil)
+    #expect(!store.paletteCommands.map(\.title).contains(title), "End of day is closed")
+    store.closePalette()
+    store.isEndOfDayOpen = true
+    ask("move all", in: store)
+    #expect(store.palette?.question?.prompt == "Which date? Such as Friday or 1 May")
+    store.palette?.text = "tomorrow"
+    #expect(store.highlighted?.subject == "3 still open" && store.highlighted?.note == "1 planned")
+    press(enter, in: store)
+    try await wait { await server.actions.allSatisfy { $0.doDate == thursday.adding(1) } }
+    #expect(store.isEndOfDayOpen)
+    store.perform(.palette, in: nil)
+    #expect(!store.paletteCommands.map(\.title).contains(title), "nothing is left open")
+}
+
+/// The panel is over the list, so only what moved all of them can be taken back there.
+@MainActor @Test(arguments: [("still open", 0), ("backlog", -1)])
+func oneThatMovesFromEndOfDayCanBeTakenBackThere(_ command: String, _ days: Int) async throws {
+    let day = thursday.adding(days)
+    let (store, server) = await openLife([Action(title: try Title("Dentist"), doDate: day, priority: .p2)])
+    store.isEndOfDayOpen = true
+    ask(command, in: store)
+    store.palette?.text = "tomorrow"
+    press(enter, in: store)
+    try await wait { store.canUndo && store.notice?.text == "Moved 1 to tomorrow" }
+    await store.undo()
+    #expect(await server.actions.map(\.doDate) == [day])
+}
+
+@MainActor @Test func aPastDayMovesOnlyWhatItLeftOpen() async throws {
+    let yesterday = thursday.adding(-1)
+    let (store, server) = await openLife(try [-2, -1, 0].map { Action(title: try Title("Due"), doDate: thursday.adding($0), priority: .p2) })
+    store.go(.day(yesterday))
+    await store.opening?.value
+    store.isEndOfDayOpen = true
+    ask("still open", in: store)
+    store.palette?.text = "tomorrow"
+    #expect(store.highlighted?.subject == "1 still open")
+    press(enter, in: store)
+    try await wait { await server.actions.map(\.doDate) == [thursday.adding(-2), thursday.adding(1), thursday] }
+}
+
 @MainActor @Test func escapeGoesBackToTheCommandsAndThenOut() async throws {
     let dentist = Action(title: try Title("Dentist"), doDate: thursday, priority: .p2)
     let (store, server) = await openLife([dentist])
@@ -501,6 +620,65 @@ private func goal(_ title: String, _ aspiration: LifeAspiration, _ status: Goal.
     press(down, in: store)
     press(up, in: store)
     #expect(store.palette?.question != nil && store.highlighted == nil)
+}
+
+// MARK: Going to a record by its name
+
+@MainActor @Test func goalsAndOpenActionsComeAfterEveryCommand() async throws {
+    let party = goal("Plan a street party", health)
+    let call = Action(title: try Title("Plan the call with Priya"), doDate: thursday.adding(2), priority: .p2)
+    let done = Action(title: try Title("Plan the week"), doDate: thursday, priority: .p2, completedOn: thursday)
+    let (store, _) = await openLife([call, done], goals: [party])
+    func rows(_ typed: String) -> [String] {
+        store.perform(.palette, in: nil)
+        defer { store.closePalette() }
+        store.palette?.text = typed
+        return store.paletteCommands.map(\.title)
+    }
+    #expect(rows("plan") == ["New DuoCycle", "Plan a street party", "Plan the call with Priya", "Search for “plan”"])
+    #expect(rows("street party") == ["Plan a street party", "Search for “street party”"])
+    #expect(rows("priya") == ["Plan the call with Priya", "Search for “priya”"])
+    #expect(!rows("").contains("Plan a street party"), "only once something is typed")
+    store.perform(.palette, in: nil)
+    store.palette?.text = "plan"
+    #expect(store.highlighted?.title == "New DuoCycle")
+    #expect(store.paletteCommands.map(\.subject) == ["", "Health that lasts", "", ""])
+    #expect(store.paletteCommands.map(\.note) == ["", "Goal, active", "Action, 30 Jan", ""])
+}
+
+@MainActor @Test func aChosenActionIsSelectedOnItsDayAndHasItsCommandsNext() async throws {
+    let call = Action(title: try Title("Call Priya"), doDate: thursday.adding(2), priority: .p2)
+    let (store, server) = await openLife([call])
+    store.go(.topics)
+    ask("priya", in: store)
+    #expect(store.palette == nil && store.place == .day(thursday.adding(2)) && store.selection == call.id)
+    await store.opening?.value
+    #expect(await server.actions == [call], "going there changes nothing")
+    ask("done", in: store)
+    try await wait { await server.actions.first?.isDone == true }
+}
+
+@MainActor @Test func aChosenGoalIsSelectedAndHasItsCommandsNext() async throws {
+    let party = goal("Plan a street party", health), run = goal("Run a 10K", health)
+    let (store, server) = await openLife(goals: [run, party])
+    func status(of goal: Goal) async -> Goal.Status? { await server.alignment.goal(goal.id)?.status }
+    ask("street party", in: store)
+    #expect(store.place == .aspiration(health.id) && store.node == .goal(party.id))
+    await store.opening?.value
+    #expect(await status(of: party) == .active, "going there changes nothing")
+    store.perform(.palette, in: nil)
+    let commands = store.paletteCommands.filter { $0.group == .selection }
+    #expect(commands.map(\.title) == ["Complete", "Drop"] && Set(commands.map(\.subject)) == ["Plan a street party"])
+    ask("drop", in: store)
+    try await wait { await status(of: party) == .dropped && store.canUndo }
+    #expect(await status(of: run) == .active)
+    await store.undo()
+    #expect(await status(of: party) == .active)
+    ask("done", in: store)
+    try await wait { await status(of: party) == .completed }
+    store.go(.aspiration(money.id))
+    store.perform(.palette, in: nil)
+    #expect(!store.paletteCommands.contains { $0.group == .selection }, "no Goal was chosen there")
 }
 
 // MARK: Backups

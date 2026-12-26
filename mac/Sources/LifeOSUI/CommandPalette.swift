@@ -86,8 +86,8 @@ struct CommandPalette: View {
                         title.truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
                     } else {
                         title.truncationMode(.tail).layoutPriority(1)
-                        // Before anything is typed, the heading says it.
-                        Text(isPlain || command.group == .backlog ? command.subject : "").type(12.5).foregroundStyle(theme.text2)
+                        // Before anything is typed, the heading says it for the selection.
+                        Text(isPlain || command.group != .selection ? command.subject : "").type(12.5).foregroundStyle(theme.text2)
                             .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .trailing)
                     }
                     Text(note(command)).type(12.5).foregroundStyle(theme.text2).fixedSize()

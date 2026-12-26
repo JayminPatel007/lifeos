@@ -554,6 +554,8 @@ public final class AppStore {
         selectedPerson = person
         keyRequest = .newInteraction(person)
     }
+    /// How full a day is that is still to be planned, such as "3 planned".
+    func planned(on day: Day) -> String? { day < today ? nil : life.map { "\($0.plannedCount(on: day)) planned" } }
     func askToMoveSelected() { keyRequest = .moveSelected }
     func completeSelected() async { await changeTogether(severalSelected.map(\.id), .complete(on: min(day, today))) }
     func dropSelected() async { await changeTogether(severalSelected.map(\.id), .drop(on: today)) }
@@ -1627,6 +1629,13 @@ public final class AppStore {
     func drop(_ goal: Goal) async {
         await drop(.goal(goal.id)) { (repository, today) async throws(ServerRefusal) in
             try await repository.drop(goal.id, on: today)
+        }
+    }
+    /// Does what a button of `goal` says.
+    func change(_ goal: Goal, by change: LifeOSDomain.Change<Goal.Status>) async {
+        if change.status == .dropped { return await drop(goal) }
+        await self.change(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(change.status, of: goal.id)
         }
     }
     /// Drops a Project with its open Actions, so that ⌘Z can bring all of them back.

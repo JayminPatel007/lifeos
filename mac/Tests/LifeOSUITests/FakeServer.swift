@@ -253,7 +253,13 @@ extension FakeServer: ActionRepository {
         guard let index = actions.firstIndex(where: { $0.id == id }) else { throw refusal }
         actions[index] = edit(actions[index])
     }
-    func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) { throw refusal }
+    func link(_ id: RecordID<Action>, to project: RecordID<Project>?) async throws(ServerRefusal) {
+        try change(id) {
+            Action(
+                id: $0.id, title: $0.title, doDate: $0.doDate, priority: $0.priority, link: project.map(Action.Link.project) ?? .none,
+                time: $0.time, details: $0.details)
+        }
+    }
     func use(_ bit: RecordID<NeuroBit>?, for action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
     func setTopics(_ topics: [RecordID<Topic>], of action: RecordID<Action>) async throws(ServerRefusal) { throw refusal }
     func addToday(_ routine: RecordID<Routine>, today: Day) async throws(ServerRefusal) { throw refusal }
