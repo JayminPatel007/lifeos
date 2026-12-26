@@ -8,6 +8,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 - A **command palette** opens with ⇧⌘P, or with **Command Palette…** in the View menu. Type a few letters, such as “week” or “new r”, and press Return. It goes to every screen, opens **End of day** and the reviews, starts a new record, searches, and changes the theme and the size. Each command shows its shortcut. Escape closes it, and the cursor is back where it was. Everyday words work too: “add a book” finds **New NeuroBit**, “talk” **Log an interaction…**, and “hide” zen mode. ([#281])
 - The command palette also changes the selected Actions in **Day**: complete, star, move to today, tomorrow, or next Monday, mark as waiting, and drop. Select one, press ⇧⌘P, type “tom”, and press Return to move it to tomorrow. The row says how much is planned on that day, such as “13 planned”. With several selected, it changes all of them. ⌘Z takes it back. ([#282])
+- The command palette finds **Goals and open Actions** by their titles too, under the commands. Type “street party” and press Return to go to that Goal, which is then selected. The next ⇧⌘P starts with what you can do to it, such as **Complete** and **Drop**. ([#290])
 - Some commands of the palette ask for one more thing, and you type the answer in the same field. **New Project…** asks which Goal, **New Goal…** which Life Aspiration, and **Log an interaction…** with whom. **Move to a date…**, **Move all in the Backlog…**, **Move all still open…** while **End of day** is open, and **Go to a date…** take a date such as “friday” or “18 July”, and show how it was read before you press Return. **Set priority…** lists the priorities, and **Set project…** the Projects with their Goals. ([#291], [#292])
 - **Zen mode** hides the navigation bar and the time strip, and in **Day** also the Goal cards, the curves, and the footer, so that only the list of the day is left. Turn it on with “zen” in the command palette, or with **Zen Mode** in the View menu. Escape leaves it. What you typed in the footer is saved first, and the app always starts without it.
 - **Shortcut hints**: after you do something with the mouse or the command palette that has a shortcut, a line at the top says so, such as “Next time: ⌘4 opens Knowledge”. The same one shows at most once in ten minutes. It is the first **extension**, a part of the app that you can switch off, with **Extensions…** in the app menu or the command palette. ([#289])
@@ -466,5 +467,6 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#282]: https://github.com/JayminPatel007/lifeos/issues/282
 [#283]: https://github.com/JayminPatel007/lifeos/issues/283
 [#289]: https://github.com/JayminPatel007/lifeos/issues/289
+[#290]: https://github.com/JayminPatel007/lifeos/issues/290
 [#291]: https://github.com/JayminPatel007/lifeos/issues/291
 [#292]: https://github.com/JayminPatel007/lifeos/issues/292

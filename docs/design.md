@@ -481,10 +481,11 @@ A menu opens under its button, and above it when it would leave the window. With
 
 | Part | Look |
 |---|---|
-| Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. With an Action selected, its title is the first heading, or "3 selected". **End of day** and **Backlog** come next, each while it has something to move. Only while nothing is typed |
+| Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. With an Action or a Goal selected, its title is the first heading, or "3 selected". **End of day** and **Backlog** come next, each while it has something to move. Only while nothing is typed |
 | Row | The title at 13.5, and its shortcut at the right at 12.5 in `text_2` |
-| Row that changes the selection | The title of the Action, or "3 selected", before the shortcut, at 12.5 in `text_2`. Only while something is typed, because the heading says it before. **Move to today**, **Move to tomorrow**, and the next Monday have no shortcut, and say how much is planned on that day in its place, such as "13 planned" |
+| Row that changes the selection | The title of the Action or the Goal, or "3 selected", before the shortcut, at 12.5 in `text_2`. Only while something is typed, because the heading says it before. **Move to today**, **Move to tomorrow**, and the next Monday have no shortcut, and say how much is planned on that day in its place, such as "13 planned" |
 | Row that moves all of a list | How many it moves, such as "6 still open" or "1 overdue", at 12.5 in `text_2`. Always |
+| Row that goes to a Goal or an Action | Its title, and at the right "Goal, active" after the Life Aspiration, or "Action, 29 Jan", at 12.5 in `text_2`. Only while something is typed, and under every command |
 | Under the pointer | `raised` fill |
 | Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
 | Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |
@@ -991,13 +992,16 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 
 - Before anything is typed, no row is highlighted, so Enter does nothing. Down goes to the first.
 - Every typed word has to start a word of the title, or one of the other words that the command is found by, such as "book" for **New NeuroBit**. Case and accents do not matter, and "a", "an", and "the" before another word are skipped. Whole words of the title come first, then the start of its words, then the other words. When nothing matches, first letters do, so "na" finds New Action.
+- Goals and open Actions whose title fits what is typed come after every command, so none of them takes the place of a command. Here every typed word has to start a word of the title, and first letters alone find nothing. The better fits come first, then Goals to work on, Actions by Do Date, and Goals that are over. A missed Action that no list shows is left out, and so is what a Routine will bring.
+- Enter on one of them changes nothing. It goes to the page of the Goal's Life Aspiration, or to the day that lists the Action, and selects it there. The next ⇧⌘P then starts with its commands. So completing or dropping it takes a second palette, which names it first.
 - The last row searches for what is typed.
 - With Actions selected in Day, their commands come first before anything is typed, and after every other match once something is. So Enter on "today" opens today, and moves nothing.
+- A Goal that you went to or chose on the page of its Life Aspiration has **Activate**, **Complete**, and **Drop**, as its buttons there, in the same place as the commands for Actions. The Goal that the page shows before you choose one has none.
 - A command that ends in "…" asks for one more thing: a Goal, a Life Aspiration, a Person, a priority, a Project, a date, or a backup. **Extensions…** opens a form instead. Escape goes back to the commands, and out the second time. A question with nothing to choose from has no command.
 - A date shows as it was read before Enter. **Go to a date…** reads it as **Go to** does, with the last such day first and the next one after it. Moving takes the coming one.
 - **Set project…** is for one Action that no Routine brought. It lists the active Projects, each with its Goal at the right, so the name of the Goal finds them too. **No project** comes first. The Project that the Action has now is left out, as **Set priority…** leaves out its priority.
 - **Move all still open…** is there while **End of day** is open, for what the panel says is still open. As the button of the panel does, it also works on a past day. It asks for a date, and shows how much is planned on that day before Enter, so that nobody fills tomorrow without seeing it. The panel stays open, and ⌘Z takes the move back there.
-- **Back up now** and **Restore a backup…** show only in an installed LifeOS. The menu bar program does both, so they work while the server is away. **Restore a backup…** comes after every other match. It lists the backups as "Fri 26 Dec, 09:12", the newest first, and "yesterday" and "december" find them too. The app looks them up only then, so opening the palette never waits for them.
+- **Back up now** and **Restore a backup…** show only in an installed LifeOS. The menu bar program does both, so they work while the server is away. **Restore a backup…** comes after every other command. It lists the backups as "Fri 26 Dec, 09:12", the newest first, and "yesterday" and "december" find them too. The app looks them up only then, so opening the palette never waits for them.
 - The menu bar program asks before a restore, on top of the app and with the keyboard. The app has no question of its own, and says nothing after **Cancel**. For the restore it quits as with ⌘Q, which saves what is typed, and opens again after it.
 - What applies to an Action is as in its menu (section 9.1). On a past day, it can only be completed, reopened, or restored. Several can be completed, moved, and dropped.
 - It closes an open menu, which saves its text, and a form with nothing typed. A form with something typed asks first. **End of day** and the weekly review stay open under it.
@@ -1075,7 +1079,7 @@ The owner chose Signal.
 | A completion date on completed Goals | The app does not store one |
 | "Overdue" warnings for People | People have no contact schedule, so the chart shows the gap and does not judge it |
 | Reflections on the Week grid | They pushed the Goals off the screen. They are in the review drawer |
-| ⌘P to open a record by its name | ⌘F finds nearly every record from any screen, and Enter opens the first. Section 9.13 has what it looks in |
+| ⌘P to open any record by its name | ⌘F finds nearly every record from any screen, and Enter opens the first. Section 9.13 has what it looks in. At first the command palette had no records either, for the same reason. Three simulated users typed the name of a Goal or an Action there all the same, so since 2026-12-26 it has those two, under every command. The others stay with ⌘F, because more rows make the wrong one easier to run |
 | **Undo** in the command palette | ⌘Z is shorter. It would be unclear whether it takes back typing or a change |
 | Matching loose letters in order, as other palettes do | In a try of 41 queries it put the wanted command first in 28, and whole words did in 41 |
 | Recently used commands first in the palette | Two or three letters may be enough. Use it for some weeks first |

@@ -34,13 +34,20 @@ public enum CommandMatch: Int, Comparable, Sendable {
     /// The items that `typed` finds, best first, and as equals in the order they came in.
     /// Only when no words match, it is taken for the first letters of a title, so that "na" finds New Action.
     public static func find<Item>(_ typed: String, in items: [Item], title: (Item) -> String, alsoFoundBy: (Item) -> [String]) -> [Item] {
-        let matches = items.enumerated().compactMap { index, item in
-            CommandMatch(typed, title: title(item), alsoFoundBy: alsoFoundBy(item)).map { (match: $0, index: index, item: item) }
-        }
-        if !matches.isEmpty { return matches.sorted { ($0.match, $0.index) < ($1.match, $1.index) }.map(\.item) }
+        let fitting = fitting(typed, in: items, title: title, alsoFoundBy: alsoFoundBy)
+        if !fitting.isEmpty { return fitting }
         let letters = words(of: typed).joined()
         guard !letters.isEmpty else { return [] }
         return items.filter { String(words(of: title($0)).compactMap(\.first)).contains(letters) }
+    }
+
+    /// As `find`, but by words alone.
+    public static func fitting<Item>(
+        _ typed: String, in items: [Item], title: (Item) -> String, alsoFoundBy: (Item) -> [String] = { _ in [] }
+    ) -> [Item] {
+        items.enumerated().compactMap { index, item in
+            CommandMatch(typed, title: title(item), alsoFoundBy: alsoFoundBy(item)).map { (match: $0, index: index, item: item) }
+        }.sorted { ($0.match, $0.index) < ($1.match, $1.index) }.map(\.item)
     }
 
     private static func words(of text: String) -> [String] {

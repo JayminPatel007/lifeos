@@ -77,6 +77,18 @@ extension Scenario {
         try app.press("Answer tester 290, Action, today")
         try app.wait("the row that was found to come into sight") { try app.isInSight(row(290)) && app.isSelected(row(290)) }
 
+        print("two hundred Actions in the palette")
+        app.key(35, [.maskCommand, .maskShift])
+        try app.wait("the palette to have the keyboard") { try app.isFocused("Command Palette") }
+        app.typeKeys("tester")
+        try app.see("Answer tester 101")
+        try check(!app.isShowing("Answer tester 300"), "a row far out of sight not to be drawn")
+        try shoot(app, "crowded-palette")
+        app.typeKeys(" 280")
+        try app.wait("one Action to be left") { try app.isSelected("Answer tester 280") }
+        app.key(36)
+        try app.wait("the row to come into sight") { try app.isInSight(row(280)) && app.isSelected(row(280)) }
+
         print("nine Life Aspirations")
         try app.press("Alignment Zone")
         try app.see("Pillars")

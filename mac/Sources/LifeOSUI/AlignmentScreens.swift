@@ -774,15 +774,7 @@ struct AspirationScreen: View {
             case .goal(let id):
                 if let goal = life.alignment.goal(id) {
                     let verbs = goal.changes.map { change in
-                        Verb(title: change.verb) {
-                            if change.status == .dropped {
-                                Task { await store.drop(goal) }
-                            } else {
-                                save(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                                    try await repository.set(change.status, of: goal.id)
-                                }
-                            }
-                        }
+                        Verb(title: change.verb) { Task { await store.change(goal, by: change) } }
                     }
                     // Without one to begin with, that is Add project.
                     let step = life.nextStep(for: goal)

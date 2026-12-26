@@ -1631,6 +1631,13 @@ public final class AppStore {
             try await repository.drop(goal.id, on: today)
         }
     }
+    /// Does what a button of `goal` says.
+    func change(_ goal: Goal, by change: LifeOSDomain.Change<Goal.Status>) async {
+        if change.status == .dropped { return await drop(goal) }
+        await self.change(goal.id.uuid) { (repository, _) async throws(ServerRefusal) in
+            try await repository.set(change.status, of: goal.id)
+        }
+    }
     /// Drops a Project with its open Actions, so that ⌘Z can bring all of them back.
     func drop(_ project: Project) async {
         await drop(.project(project.id)) { (repository, today) async throws(ServerRefusal) in

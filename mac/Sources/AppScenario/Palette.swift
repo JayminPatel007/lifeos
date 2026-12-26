@@ -112,6 +112,8 @@ extension Scenario {
         print("search")
         try openPalette()
         try type("dentist")
+        try app.wait("the Action of today to be highlighted") { try app.isSelected("Dentist at 16:30") }
+        for _ in 1...2 { app.key(down) }
         try app.wait("the search to be highlighted") { try app.isSelected("Search for “dentist”") }
         app.key(enter)
         try closed()

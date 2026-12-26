@@ -29,6 +29,10 @@ public struct PaletteCommand: Identifiable {
         /// For the selected Actions.
         case complete, star, openMenu, moveTo(Day), moveToDate, move, prioritize, setProject, wait, drop
         case moveStillOpen, moveBacklog
+        /// For the selected Goal.
+        case changeGoal(Goal.Status)
+        /// Goes to a Goal or an Action.
+        case open(SearchResult.Hit.Item)
         /// Looks for what is typed in the palette.
         case searchFor
         /// Answers the question that the palette asks, such as with the day or the ID of a Goal.
@@ -112,7 +116,7 @@ extension AppStore.Zone {
 extension AppStore {
     /// Every command there is now, in the order of the palette. `window` is the one that zooms.
     private func commands(in window: ZoomWindow?) -> [PaletteCommand] {
-        forTheSelection + [forTheEndOfDay, forTheBacklog] + reviews + places + makers + forTheApp(in: window) + [
+        forTheSelection + forTheGoal + [forTheEndOfDay, forTheBacklog] + reviews + places + makers + forTheApp(in: window) + [
             PaletteCommand(
                 id: .palette, group: .app, title: "Command Palette…",
                 shortcut: .init(key: "P", does: "opens the command palette"), isListed: false
@@ -381,6 +385,35 @@ extension AppStore {
         ]
     }
 
+    /// What its buttons say on the page of its Life Aspiration. A Goal that nobody chose there has none.
+    private var forTheGoal: [PaletteCommand] {
+        guard case .aspiration = place, case .goal(let id) = node, let goal = life?.alignment.goal(id) else { return [] }
+        return goal.changes.map { change in
+            let alsoFoundBy =
+                switch change.status {
+                case .completed: ["done", "finish"]
+                case .dropped: ["delete", "remove", "cancel"]
+                case .active, .notStarted: ["start", "reopen"]
+                }
+            return PaletteCommand(
+                id: .changeGoal(change.status), group: .selection, title: change.verb, alsoFoundBy: alsoFoundBy, saves: true, subject: goal.title
+            ) { Task { await self.change(goal, by: change) } }
+        }
+    }
+    /// The Goals and the open Actions with this title. Each row only goes there.
+    private func records(titled typed: String) -> [PaletteCommand] {
+        guard let life else { return [] }
+        return life.goalsAndOpenActions(titled: typed).map { hit in
+            let (subject, note) =
+                switch hit.item {
+                case .goal(_, let aspiration, let status): (life.alignment.aspiration(aspiration)?.title ?? "", "Goal, \(status.name.lowercased())")
+                case .action(let action): ("", action.name(today: today))
+                default: ("", "")
+                }
+            return PaletteCommand(id: .open(hit.item), group: .goTo, title: hit.title, subject: subject, note: note) { self.open(hit) }
+        }
+    }
+
     /// What the open End of day panel says is still open.
     private var forTheEndOfDay: PaletteCommand {
         let open = isEndOfDayOpen ? snapshot.map { $0.life.stillOpen(after: $0.day) } ?? [] : []
@@ -434,7 +467,8 @@ extension AppStore {
 
     // MARK: The palette
 
-    /// What the open palette lists: every command, or the ones that fit what is typed, best first. After a question, its answers.
+    /// What the open palette lists: every command, or the ones that fit what is typed, best first, and then the records that do.
+    /// After a question, its answers.
     var paletteCommands: [PaletteCommand] {
         guard let palette else { return [] }
         if let question = palette.question {
@@ -451,7 +485,7 @@ extension AppStore {
         guard palette.isTyped else { return all }
         let found = CommandMatch.find(palette.text, in: all, title: \.title, alsoFoundBy: \.alsoFoundBy)
         // So that Return on "today" opens it, and moves nothing.
-        return (0...2).flatMap { caution in found.filter { $0.caution == caution } } + [
+        return (0...2).flatMap { caution in found.filter { $0.caution == caution } } + records(titled: palette.text) + [
             PaletteCommand(id: .searchFor, group: .app, title: "Search for “\(palette.text)”") {
                 self.startSearch()
                 self.search = palette.text

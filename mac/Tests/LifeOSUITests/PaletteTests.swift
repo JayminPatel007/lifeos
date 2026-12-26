@@ -622,6 +622,65 @@ func oneThatMovesFromEndOfDayCanBeTakenBackThere(_ command: String, _ days: Int)
     #expect(store.palette?.question != nil && store.highlighted == nil)
 }
 
+// MARK: Going to a record by its name
+
+@MainActor @Test func goalsAndOpenActionsComeAfterEveryCommand() async throws {
+    let party = goal("Plan a street party", health)
+    let call = Action(title: try Title("Plan the call with Priya"), doDate: thursday.adding(2), priority: .p2)
+    let done = Action(title: try Title("Plan the week"), doDate: thursday, priority: .p2, completedOn: thursday)
+    let (store, _) = await openLife([call, done], goals: [party])
+    func rows(_ typed: String) -> [String] {
+        store.perform(.palette, in: nil)
+        defer { store.closePalette() }
+        store.palette?.text = typed
+        return store.paletteCommands.map(\.title)
+    }
+    #expect(rows("plan") == ["New DuoCycle", "Plan a street party", "Plan the call with Priya", "Search for “plan”"])
+    #expect(rows("street party") == ["Plan a street party", "Search for “street party”"])
+    #expect(rows("priya") == ["Plan the call with Priya", "Search for “priya”"])
+    #expect(!rows("").contains("Plan a street party"), "only once something is typed")
+    store.perform(.palette, in: nil)
+    store.palette?.text = "plan"
+    #expect(store.highlighted?.title == "New DuoCycle")
+    #expect(store.paletteCommands.map(\.subject) == ["", "Health that lasts", "", ""])
+    #expect(store.paletteCommands.map(\.note) == ["", "Goal, active", "Action, 30 Jan", ""])
+}
+
+@MainActor @Test func aChosenActionIsSelectedOnItsDayAndHasItsCommandsNext() async throws {
+    let call = Action(title: try Title("Call Priya"), doDate: thursday.adding(2), priority: .p2)
+    let (store, server) = await openLife([call])
+    store.go(.topics)
+    ask("priya", in: store)
+    #expect(store.palette == nil && store.place == .day(thursday.adding(2)) && store.selection == call.id)
+    await store.opening?.value
+    #expect(await server.actions == [call], "going there changes nothing")
+    ask("done", in: store)
+    try await wait { await server.actions.first?.isDone == true }
+}
+
+@MainActor @Test func aChosenGoalIsSelectedAndHasItsCommandsNext() async throws {
+    let party = goal("Plan a street party", health), run = goal("Run a 10K", health)
+    let (store, server) = await openLife(goals: [run, party])
+    func status(of goal: Goal) async -> Goal.Status? { await server.alignment.goal(goal.id)?.status }
+    ask("street party", in: store)
+    #expect(store.place == .aspiration(health.id) && store.node == .goal(party.id))
+    await store.opening?.value
+    #expect(await status(of: party) == .active, "going there changes nothing")
+    store.perform(.palette, in: nil)
+    let commands = store.paletteCommands.filter { $0.group == .selection }
+    #expect(commands.map(\.title) == ["Complete", "Drop"] && Set(commands.map(\.subject)) == ["Plan a street party"])
+    ask("drop", in: store)
+    try await wait { await status(of: party) == .dropped && store.canUndo }
+    #expect(await status(of: run) == .active)
+    await store.undo()
+    #expect(await status(of: party) == .active)
+    ask("done", in: store)
+    try await wait { await status(of: party) == .completed }
+    store.go(.aspiration(money.id))
+    store.perform(.palette, in: nil)
+    #expect(!store.paletteCommands.contains { $0.group == .selection }, "no Goal was chosen there")
+}
+
 // MARK: Backups
 
 private func backup(_ day: String, _ time: String, _ reason: String) -> Backup {
