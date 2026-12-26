@@ -20,6 +20,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - Raycast has **Back Up Now**, and **Restore Backup** with a list of the backups. LifeOS asks on the screen before it restores one, as always. Install the Raycast extension again to get them.
 
 - Your **Guiding Principles** are shown as **Markdown**: headings, lists, quotes, and the [extended syntax](https://www.markdownguide.org/extended-syntax/), such as tables, task lists, footnotes, ==highlight==, and `:tent:` for ⛺. Write it with **Edit**, or with `lifeos principles edit`. A line break stays a line break. Text can now be selected one paragraph at a time, and an image shows as a link.
+- Raycast has **Guiding Principles**, which shows your page with its Markdown. Install the Raycast extension again to get it.
 
 ### Changed
 

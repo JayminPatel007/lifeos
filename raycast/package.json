@@ -73,6 +73,13 @@
       "mode": "view"
     },
     {
+      "name": "guiding-principles",
+      "title": "Guiding Principles",
+      "subtitle": "LifeOS",
+      "description": "Read the page of what you live by",
+      "mode": "view"
+    },
+    {
       "name": "knowledge",
       "title": "Search Knowledge",
       "subtitle": "LifeOS",
@@ -160,7 +167,7 @@
     "dev": "ray develop",
     "build": "ray build -e dist -o dist",
     "lint": "eslint . && prettier --check .",
-    "test": "node --test tests/lifeos.test.ts tests/day.test.ts tests/words.test.ts tests/draft.test.ts tests/reviews.test.ts tests/knowledge.test.ts tests/backups.test.ts",
+    "test": "node --test tests/lifeos.test.ts tests/day.test.ts tests/words.test.ts tests/raycast-markdown.test.ts tests/draft.test.ts tests/reviews.test.ts tests/knowledge.test.ts tests/backups.test.ts",
     "test:real": "node --test tests/real.test.ts tests/goals.real.test.ts tests/reviews.real.test.ts tests/backups.real.test.ts"
   },
   "dependencies": {
