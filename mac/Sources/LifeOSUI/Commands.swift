@@ -27,7 +27,7 @@ public struct PaletteCommand: Identifiable {
         case newAction, newRoutine, newDuoCycle, newTopic, newNeuroBit, newPerson
         case search, theme, zen, zoomIn, zoomOut, actualSize, reminders, extensions, backUp, restoreBackup
         /// For the selected Actions.
-        case complete, star, openMenu, moveTo(Day), moveToDate, move, prioritize, wait, drop
+        case complete, star, openMenu, moveTo(Day), moveToDate, move, prioritize, setProject, wait, drop
         case moveStillOpen, moveBacklog
         /// Looks for what is typed in the palette.
         case searchFor
@@ -313,6 +313,23 @@ extension AppStore {
                 if let action { await self.move(action, to: day) } else { await self.changeTogether(several.map(\.id), .move(to: day)) }
             }
         }
+        /// As in the Action menu, but for the one that it has.
+        func projects() -> [PaletteCommand] {
+            guard let action, let life else { return [] }
+            let current: RecordID<Project>?
+            switch action.link {
+            case .routine: return []
+            case .project(let id): current = id
+            case .none: current = nil
+            }
+            func link(to project: RecordID<Project>?, _ title: String, of goal: String = "") -> PaletteCommand {
+                answer(project?.text ?? "none", title, subject: goal, saves: true) { Task { await self.apply(.link(project), to: action.id) } }
+            }
+            return (current == nil ? [] : [link(to: nil, "No project")])
+                + life.alignment.projectGroups().flatMap { group in
+                    group.projects.filter { $0.id != current }.map { link(to: $0.id, $0.title, of: group.goal.title) }
+                }
+        }
         let star = action.flatMap { snapshot?.star(of: $0) }, isStarred = star == .free(isOn: true)
         let canStar = if case .comesToday = star { true } else { isStarred || star == .free(isOn: false) }
         let isWaiting = action?.isWaiting == true, monday = today.monday.adding(7), tomorrow = today.adding(1)
@@ -350,6 +367,10 @@ extension AppStore {
                         }
                     }
                 }))),
+            PaletteCommand(
+                id: .setProject, group: .selection, title: "Set project…", alsoFoundBy: ["goal", "link"],
+                applies: isOpen && !projects().isEmpty, saves: true, subject: subject,
+                effect: .ask(Question(prompt: "Which Project?", answers: .choose(projects)))),
             command(.wait, isWaiting ? "Stop waiting" : "Mark waiting", ["blocked"], applies: isOpen) {
                 if let action { await self.apply(.wait(since: isWaiting ? nil : self.today), to: action.id) }
             },

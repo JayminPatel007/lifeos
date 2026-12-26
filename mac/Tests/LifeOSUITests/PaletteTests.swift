@@ -377,9 +377,9 @@ func aChangeToAnActionComesAfterEveryOtherMatch(_ typed: String, _ title: String
     press(enter, in: store)
 }
 @MainActor private func openLife(
-    _ actions: [Action] = [], goals: [Goal] = [], people: [Person] = []
+    _ actions: [Action] = [], goals: [Goal] = [], projects: [Project] = [], routines: [Routine] = [], people: [Person] = []
 ) async -> (store: AppStore, server: FakeServer) {
-    let alignment = Alignment(aspirations: [health, money, sailing], goals: goals, projects: [], routines: [])
+    let alignment = Alignment(aspirations: [health, money, sailing], goals: goals, projects: projects, routines: routines)
     let server = FakeServer(today: thursday, alignment: alignment, actions: actions, people: people)
     let store = AppStore(repository: server) { thursday }
     await store.load()
@@ -494,6 +494,51 @@ func anInteractionIsFoundByEverydayWords(_ typed: String) async {
     press(enter, in: store)
     for _ in 0..<2_000 where await server.actions.contains(where: { $0.doDate < thursday }) { try await Task.sleep(for: .milliseconds(1)) }
     #expect(await server.actions.map(\.doDate) == [thursday.adding(1), thursday.adding(1)])
+}
+
+@MainActor @Test func anActionGetsAProjectAndLosesItAgain() async throws {
+    let run = goal("Run a 10K", health), save = goal("Six months of savings", money)
+    func project(_ title: String, _ goal: Goal, _ status: Project.Status = .active) -> Project {
+        Project(id: RecordID(), goal: goal.id, title: title, target: thursday.adding(60), status: status)
+    }
+    let base = project("Build a base", run), funds = project("Pick two funds", save)
+    let shoes = Action(title: try Title("Buy shoes"), doDate: thursday, priority: .p2)
+    let (store, server) = await openLife([shoes], goals: [save, run], projects: [funds, base, project("Race day", run, .planned)])
+    func isLinked(to link: Action.Link) async -> Bool { await server.actions.first?.link == link }
+    store.selection = shoes.id
+    store.perform(.palette, in: nil)
+    store.palette?.text = "project"
+    #expect(store.paletteCommands.map(\.title) == ["New Project…", "Set project…", "Search for “project”"])
+    ask("set project", in: store)
+    #expect(store.palette?.question?.prompt == "Which Project?" && store.highlighted == nil)
+    #expect(store.paletteCommands.map(\.title) == ["Build a base", "Pick two funds"], "it has none to take away")
+    #expect(store.paletteCommands.map(\.subject) == ["Run a 10K", "Six months of savings"])
+    store.palette?.text = "savings"
+    press(enter, in: store)
+    try await wait { await isLinked(to: .project(funds.id)) && store.canUndo }
+    ask("set project", in: store)
+    #expect(store.paletteCommands.map(\.title) == ["No project", "Build a base"])
+    store.palette?.text = "no pro"
+    press(enter, in: store)
+    try await wait { await isLinked(to: .none) && store.canUndo }
+    await store.undo()
+    #expect(await isLinked(to: .project(funds.id)))
+}
+
+@MainActor @Test func theProjectOfWhatARoutineBroughtCannotBeSet() async throws {
+    let run = goal("Run a 10K", health)
+    let base = Project(id: RecordID(), goal: run.id, title: "Build a base", target: thursday.adding(60), status: .active)
+    let morning = Routine(id: RecordID(), goal: run.id, title: "Morning run", status: .active, createdOn: thursday.adding(-30))
+    let brought = Action(title: try Title("Morning run"), doDate: thursday, priority: .p2, link: .routine(morning.id))
+    let shoes = Action(title: try Title("Buy shoes"), doDate: thursday, priority: .p2)
+    let (store, _) = await openLife([brought, shoes], goals: [run], projects: [base], routines: [morning])
+    func isOffered(for action: Action) -> Bool {
+        store.selection = action.id
+        store.perform(.palette, in: nil)
+        defer { store.closePalette() }
+        return store.paletteCommands.map(\.title).contains("Set project…")
+    }
+    #expect(isOffered(for: shoes) && !isOffered(for: brought))
 }
 
 @MainActor @Test func whatTheEndOfTheDayLeavesOpenMovesAtOnce() async throws {

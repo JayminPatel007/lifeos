@@ -63,6 +63,21 @@ extension Scenario {
         try ask("urgent", "Set priority…")
         try answer("p1", "P1")
         try await stored("it as P1") { try await action()?.priority == .p1 }
+        let project = try await life().alignment.projectGroups().last!
+        func isLinked() async throws -> Bool { try await action()?.link == .project(project.projects[0].id) }
+        try ask("set project", "Set project…")
+        try app.wait("the Goal beside its Project") { try app.value(of: project.projects[0].title) == project.goal.title }
+        try shoot(app, "palette-projects")
+        try answer(project.projects[0].title, project.projects[0].title)
+        try await stored("it in the Project") { try await isLinked() }
+        try ask("set project", "Set project…")
+        // New Action has a "No project" of its own, so the row cannot be looked up by its name.
+        try type("no pro")
+        app.key(enter)
+        try closed()
+        try await stored("it without a Project") { try await action()?.link == Action.Link.none }
+        app.key(6, .maskCommand)
+        try await stored("it in the Project again") { try await isLinked() }
         try ask("overdue", "Move all in the Backlog…")
         try answer("tomorrow", "Friday, 29 January")
         try app.see("Moved 2 to tomorrow")
