@@ -559,6 +559,8 @@ Within a section, order by priority (Urgent, Scheduled, P1 to P4, Quick, Reminde
 
 **Footer, 58 high.** **End of day** opens the panel below. Then up to four Trackers and a one-line reflection. With more than four active Trackers, show the first three and "5 more", which opens the panel. Enter leaves the field, and leaving it saves the reflection. At the right in the field is "Saved" for three seconds after a save, or "Not saved yet" when one failed or has to wait (section 10).
 
+While the panel is open, only **End of day** is left in the footer, in the same place, so that each control is there once. Its caret points down, and it closes the panel. What was typed in the footer is saved as its fields go. It goes on in the panel, also a number that cannot be saved, with its error.
+
 | Click | Result |
 |---|---|
 | A row | Selects it, and lights its Goal card |
@@ -634,6 +636,8 @@ Under the reflection, "7 still open" says what the day leaves, with **Move all‚Ä
 
 ![End of day](design/eod.png)
 
+The picture is from before the footer kept only its title.
+
 ### 9.2 Week
 
 ![Week](design/week.png)
@@ -657,9 +661,11 @@ Under the reflection, "7 still open" says what the day leaves, with **Move all‚Ä
 
 **The next Action of a Project, in the review.** In the list of step 3, **Add an Action** opens a line for it in place of the row, with a title and a Do Date, so that the review goes on. The day starts as the first of the open week, or today, and reads as in every form. A day, a time, or a deadline in the title counts, as in New Action. Return or **Add** adds it, and "‚ÄúCompare three races‚Äù is added to Monday, 1 February." stays under the list. What is typed is kept when the list closes. Everywhere else that button opens Day.
 
-**Weekly review drawer.** Opens from **Open review**. It has the steps, with "1 Project with no next Action" in full, and beside it "1 Routine that is not done" when there is one, what was done, the week's reflections, and the notes, which take the height left over. "What you did, 19" lists the Actions of the week under their Goals, and Upkeep last. What was done on several days, such as what a Routine brings, is one line with "Mon, Wed" at the right, or "5 days" for more than three. The notes save on leaving the field, the drawer, or the week. "Saved" and "Not saved yet" (section 10) are at the right of their heading.
+**Weekly review drawer.** Opens from **Open review**, and closes with its √ó or Escape. While it is open, only "Weekly review" is left in the footer, in the same place, so that nobody takes the steps for two lists. The drawer has the steps, with "1 Project with no next Action" in full, and beside it "1 Routine that is not done" when there is one, what was done, the week's reflections, and the notes, which take the height left over. "What you did, 19" lists the Actions of the week under their Goals, and Upkeep last. What was done on several days, such as what a Routine brings, is one line with "Mon, Wed" at the right, or "5 days" for more than three. The notes save on leaving the field, the drawer, or the week. "Saved" and "Not saved yet" (section 10) are at the right of their heading.
 
 ![Weekly review](design/review.png)
+
+The picture is from before the footer kept only its title.
 
 When the review is complete, the steps and notes are read-only. "Complete" in `done` and **Reopen** replace the button. Completing does not need all five steps.
 

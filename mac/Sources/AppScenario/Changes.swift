@@ -135,8 +135,19 @@ extension Scenario {
         app.key(48)
         try await stored("the corrected number") { try await number("Sleep") == .number("7.2") }
 
+        /// The time strip and the head of Week both open a day, so some are there twice before.
+        func addsNoControlTwice(_ button: String, _ shown: String) throws {
+            let before = Set(try app.controlsThereTwice())
+            try app.press(button)
+            try app.see(shown)
+            let twice = Set(try app.controlsThereTwice()).subtracting(before)
+            try check(twice.isEmpty, "“\(button)” to show no control a second time: \(twice.sorted())")
+        }
         print("End of day")
-        try app.press("End of day")
+        let title = try app.area(of: "End of day")
+        try addsNoControlTwice("End of day", "Values save as you go")
+        try check(!app.isShowing("Reflection"), "no second field for the reflection")
+        try check(try app.area(of: "End of day") == title, "the title to stay where it was")
         try app.press("Clear Energy")
         try app.press("Ran No")
         try app.enter("2.55", into: "Deep work")
@@ -152,6 +163,12 @@ extension Scenario {
                 && day.entry.reflection == "Slow start,\ngood finish."
         }
         try app.gone("Long reflection")
+        try app.see("Reflection")
+        try app.press("End of day")
+        try app.see("Long reflection")
+        try app.press("End of day")
+        try app.gone("Long reflection")
+        try app.see("Reflection")
 
         print("other days")
         try app.press("Day before")
@@ -167,9 +184,12 @@ extension Scenario {
         try app.press("Week")
         try app.press("Plan next week")
         try await stored("the step") { try await review().done.contains(.planNextWeek) }
-        try app.press("Open review")
+        try addsNoControlTwice("Open review", "What you wrote")
+        try check(!app.isShowing("Open review"), "nothing to open what is open")
         try app.type("Mornings work.", into: "Weekly notes", role: "AXTextArea")
         try app.press("Close weekly review")
+        try app.gone("What you wrote")
+        for name in ["Open review", "Complete weekly review", "Plan next week"] { try check(app.isShowing(name), "“\(name)” in the footer again") }
         try await stored("the notes when the drawer closed") { try await review().notes == "Mornings work." }
         try app.press("Complete weekly review")
         try app.see("Reopen")

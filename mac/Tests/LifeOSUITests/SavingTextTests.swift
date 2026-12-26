@@ -56,8 +56,11 @@ enum Page: CaseIterable {
     }
 }
 
-@MainActor private func open(_ page: Page = .reflection, actions: [Action] = []) async -> (store: AppStore, server: FakeServer) {
-    let server = FakeServer(today: thursday, actions: actions, cycle: autumn), store = AppStore(repository: server) { thursday }
+@MainActor private func open(
+    _ page: Page = .reflection, actions: [Action] = [], trackers: [Tracker] = []
+) async -> (store: AppStore, server: FakeServer) {
+    let server = FakeServer(today: thursday, actions: actions, cycle: autumn, trackers: trackers)
+    let store = AppStore(repository: server) { thursday }
     await store.load()
     store.go(page.place)
     await store.load()
@@ -149,6 +152,43 @@ func textThatWasRefusedWithItsReviewIsTold(on page: Page) async {
     #expect(store.textStatus == nil && store.reflection == "Theirs.")
     store.reflection = "Theirs, and mine."
     #expect(store.textStatus == nil, "the failure is of the text that is gone")
+}
+
+// MARK: From the footer of Day into End of day, and back
+
+private let sleep = Tracker(name: "Sleep", kind: .number(unit: "h", decimals: 1))
+
+@MainActor @Test func openingEndOfDaySavesWhatIsTypedInTheFooter() async {
+    let (store, server) = await open(trackers: [sleep])
+    store.reflection = "Slow start."
+    store.typeNumber("7.4", for: sleep)
+    store.isEndOfDayOpen = true
+    await saves(of: store)
+    #expect(await server.entries[thursday]?.reflection == "Slow start.")
+    #expect(await server.values[thursday]?[sleep.id] == .number("7.4"))
+    #expect(store.reflection == "Slow start." && store.numberText(for: sleep) == "7.4", "the panel goes on from there")
+}
+
+@MainActor @Test func aNumberThatCannotBeSavedGoesAlongWithItsError() async {
+    let (store, server) = await open(trackers: [sleep])
+    store.typeNumber("7:15", for: sleep)
+    #expect(store.numberError(for: sleep) == nil, "half a number is no error")
+    store.isEndOfDayOpen = true
+    await saves(of: store)
+    #expect(store.numberText(for: sleep) == "7:15" && store.numberError(for: sleep) == "Not a number")
+    store.isEndOfDayOpen = false
+    await saves(of: store)
+    #expect(store.numberText(for: sleep) == "7:15" && store.numberError(for: sleep) == "Not a number")
+    #expect(await server.values[thursday]?[sleep.id] == nil)
+}
+
+@MainActor @Test func aRefusedReflectionIsToldInThePanelToo() async {
+    let (store, server) = await open()
+    await server.refuseText("The disk is full")
+    store.reflection = "Slow start."
+    store.isEndOfDayOpen = true
+    await saves(of: store)
+    #expect(store.textStatus == "Not saved yet" && store.reflection == "Slow start.")
 }
 
 // MARK: Keys

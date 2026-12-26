@@ -203,7 +203,8 @@ public final class AppStore {
             Task { await saveTyped(in: closed) }
         }
     }
-    var isEndOfDayOpen = false { didSet { if oldValue, !isEndOfDayOpen { saveOpenText() } } }
+    /// The panel takes the place of the fields in the footer, so each time what is typed goes from one to the other.
+    var isEndOfDayOpen = false { didSet { if isEndOfDayOpen != oldValue { saveOpenText() } } }
     private(set) var isReviewOpen = false
     /// Only the work shows, without what is around it. It is not remembered, so the app never opens with its navigation missing.
     var isZen = false {
@@ -1432,7 +1433,8 @@ public final class AppStore {
     func saveText(on texts: [Writing]) -> Task<Void, Never> {
         inTurn { [self] in for text in texts { await saveTextNow(on: text) } }
     }
-    func saveOpenText() { if let openText { saveText(on: [openText]) } }
+    /// With nothing typed there is no save, because ⌘Z would wait for it.
+    func saveOpenText() { if let openText, unsavedTexts.contains(openText) { saveText(on: [openText]) } }
     /// ⌘S, for someone who wants to be sure. It saves only what saves by itself too, and closes nothing.
     /// `false` when there is no such text here.
     func saveTyped() -> Bool {
