@@ -592,8 +592,11 @@ private struct World {
     #expect(after.plannedCount(on: today) == 1, "what is on a day stays there")
     #expect(after.state(of: lesson).text == "Stopped with the Life Aspiration")
     #expect(!AspirationPlan(after, resting(w.health)).goals.contains { $0.isActive(.routine(lesson)) })
-    #expect(before.summary(ofResting: w.health) == "Inactive, and 2 Routines stop with it")
-    #expect(before.summary(ofResting: w.home) == "Inactive")
+    #expect(before.summary(ofChanging: w.health) == "“Health” is inactive, and 2 Routines stop with it")
+    #expect(before.summary(ofChanging: w.home) == "“Home” is inactive")
+    #expect(after.summary(ofChanging: resting(w.health)) == "“Health” is active again")
+    #expect(w.health.change.verb == "Make Life Aspiration inactive")
+    #expect(resting(w.health).change.verb == "Make Life Aspiration active")
 
     func warnings(_ life: LifeData) -> [String?] {
         let plan = CyclePlan(life, cycle)

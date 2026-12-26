@@ -248,12 +248,14 @@ public struct LifeData: Equatable, Sendable {
         return along.isEmpty ? "Dropped" : "Dropped, with \(along.joined(separator: " and "))"
     }
 
-    /// What making `aspiration` inactive does, such as "Inactive, and 2 Routines stop with it".
-    public func summary(ofResting aspiration: LifeAspiration) -> String {
+    /// What `aspiration.change` does, such as "“Health” is inactive, and 2 Routines stop with it".
+    public func summary(ofChanging aspiration: LifeAspiration) -> String {
+        guard aspiration.isActive else { return "“\(aspiration.title)” is active again" }
         let stopped = alignment.routines.count { routine in
             routine.isActive && alignment.goals.contains { $0.id == routine.goal && $0.aspiration == aspiration.id && $0.isActive }
         }
-        return stopped == 0 ? "Inactive" : "Inactive, and \(stopped == 1 ? "1 Routine stops" : "\(stopped) Routines stop") with it"
+        let along = stopped == 0 ? "" : ", and \(stopped == 1 ? "1 Routine stops" : "\(stopped) Routines stop") with it"
+        return "“\(aspiration.title)” is inactive\(along)"
     }
 
     private static func expected(after today: Day, _ alignment: Alignment, _ stored: [Action]) -> [Action] {

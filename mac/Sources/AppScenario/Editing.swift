@@ -301,8 +301,9 @@ extension Scenario {
         try app.see("Add a Goal to \(home)")
         try app.press("Alignment Zone")
         try app.press("\(home), 1 to fix")
-        try app.press("Make inactive, \(home)")
+        try app.press("Make Life Aspiration inactive, \(home)")
         try await stored("it as inactive") { try await isActive(home) == false }
+        try app.see("“\(home)” is inactive")
         try app.see("This Life Aspiration is inactive")
         try app.see("\(home), inactive")
         try app.see("Undo")
@@ -310,11 +311,11 @@ extension Scenario {
         undo()
         try await stored("it as active") { try await isActive(home) == true }
         try app.see("\(home), 1 to fix")
-        try app.press("Make inactive, \(home)")
+        try app.press("Make Life Aspiration inactive, \(home)")
         try app.see("\(home), inactive")
         try app.press("\(health), 2 to fix")
-        try app.press("Make inactive, \(health)")
-        try app.see("Inactive, and 1 Routine stops with it")
+        try app.press("Make Life Aspiration inactive, \(health)")
+        try app.see("“\(health)” is inactive, and 1 Routine stops with it")
         try app.see("Stopped with the Life Aspiration")
         try app.see("It asks for nothing until then.")
         try check(!app.isShowing("Nothing planned"), "no Goal in it to ask for a plan")
@@ -332,8 +333,9 @@ extension Scenario {
         try app.see("\(health), 2 active Goals, Inactive")
         try shoot(app, "editing-aspiration-inactive-overview")
         try app.press("\(health), inactive")
-        try app.press("Make active, \(health)")
+        try app.press("Make Life Aspiration active, \(health)")
         try await stored("it as active") { try await isActive(health) == true }
+        try app.see("“\(health)” is active again")
         try app.see("\(health), 2 to fix")
     }
 }

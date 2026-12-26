@@ -1674,13 +1674,12 @@ public final class AppStore {
     /// Makes an active Life Aspiration inactive, and an inactive one active.
     func changeActivity(of aspiration: LifeAspiration) async {
         await inTurn { [self] in
-            let change = aspiration.change
             let refusal = await save(aspiration.id.uuid) { (repository, _) async throws(ServerRefusal) in
-                try await repository.set(isActive: change.status, of: aspiration.id)
+                try await repository.set(isActive: aspiration.change.status, of: aspiration.id)
             }
-            guard refusal == nil else { return }
+            guard refusal == nil, let life else { return }
             remember(.activity(aspiration))
-            say(change.status ? "Active again" : life?.summary(ofResting: aspiration) ?? "Inactive", canUndo: true)
+            say(life.summary(ofChanging: aspiration), canUndo: true)
         }.value
     }
 
