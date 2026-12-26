@@ -114,6 +114,16 @@ export function alignmentCalls(run: Run) {
   const changedRoutine = only("routine", titled);
 
   return {
+    /** The page as Markdown, or empty. */
+    guidingPrinciples: () =>
+      run(
+        only(
+          "guiding_principles",
+          z.object({ text: z.string() }).transform(({ text }) => text),
+        ),
+        ["principles", "show"],
+      ),
+
     aspirations: () => run(only("aspirations", z.array(titled)), ["aspiration", "list"]),
     aspiration: (id: string) =>
       run(only("aspiration", shownAspiration), ["aspiration", "show", id]),

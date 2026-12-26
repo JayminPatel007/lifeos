@@ -361,6 +361,13 @@ test("a Person is marked Notable once, and unmarked", async () => {
   assert.deepEqual(valueOf(await lifeos.notables()), []);
 });
 
+test("the Guiding Principles come as they were written", async () => {
+  assert.equal(valueOf(await lifeos.guidingPrinciples()), "");
+  const page = "# Truth\n\n==Early==, and\nkindly 🏔️\n\n- [ ] Move";
+  elsewhere("principles", "edit", "--text", page);
+  assert.equal(valueOf(await lifeos.guidingPrinciples()), page);
+});
+
 test("a stopped server is unreachable", async () => {
   await stopServer();
 
