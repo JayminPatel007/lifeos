@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   actionPlace,
+  aspirationMarkdown,
   canRate,
   entryMarkdown,
   entryPlace,
@@ -57,6 +58,7 @@ test("a search shows the hits in their order, and then what links to a Topic wit
   });
   const hit = (kind: SearchHit["kind"], id: string): SearchHit => ({
     ...{ kind, id, title: id, excerpt: `line of ${id}`, person_id: null, on: null, action: null },
+    ...{ status: null, goal_id: null },
   });
   const sleep = [{ id: "t", title: "Sleep" }];
   const collections = {
@@ -77,6 +79,39 @@ test("a search shows the hits in their order, and then what links to a Topic wit
   assert.equal(shown.excerpts.get("c"), "line of c");
 });
 
+test("a search shows Life Aspirations apart from Goals and Projects, which keep their order", () => {
+  const hit = (kind: SearchHit["kind"], id: string, status: string): SearchHit => ({
+    ...{ kind, id, title: id, excerpt: "", person_id: null, on: null, action: null, status },
+    goal_id: kind === "project" ? "g" : null,
+  });
+  const goal = hit("goal", "g", "active");
+  const project = hit("project", "p", "on-hold");
+  const home = hit("aspiration", "a", "active");
+
+  const shown = found(
+    { neurobits: [], people: [], topics: [] },
+    [goal, project, home],
+    "street party",
+  );
+
+  assert.deepEqual([shown.aspirations, shown.goals], [[home], [goal, project]]);
+  assert.deepEqual([shown.actions, shown.entries], [[], []]);
+});
+
+test("a Life Aspiration's page has why it matters, and its Goals with their status", () => {
+  const goal = { id: "g", target: "2027-05-31", starts_on: null, status: "not-started" as const };
+  const home = { id: "a", title: "A home", why: "Our *table*", activity: "active" as const };
+
+  assert.equal(
+    aspirationMarkdown({ ...home, goals: [{ ...goal, title: "A street party" }] }),
+    "# A home\n\nOur \\*table\\*\n\n## Goals\n\n- A street party (Not Started)",
+  );
+  assert.equal(
+    aspirationMarkdown({ ...home, why: "", goals: [] }),
+    "# A home\n\n## Goals\n\nNone yet.",
+  );
+});
+
 test("a found Action says its day, and whether it is over or waits", () => {
   const open = {
     ...{ state: "open" as const, do_date: "2027-01-12" },
@@ -94,6 +129,7 @@ test("a found Action says its day, and whether it is over or waits", () => {
 test("a found reflection or review says its day, week, DuoCycle, or year, and shows its whole text", () => {
   const entry = (kind: SearchHit["kind"], id: string, title: string): SearchHit => ({
     ...{ kind, id, title, excerpt: "", person_id: null, on: null, action: null },
+    ...{ status: null, goal_id: null },
   });
   const day = entry("reflection", "2027-01-17", "Reflection");
   const week = entry("weekly-review", "2027-01-11", "Weekly review");

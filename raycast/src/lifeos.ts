@@ -29,6 +29,7 @@ export {
   type Project,
   type Routine,
   type RoutineDays,
+  type ShownAspiration,
   type ShownGoal,
 } from "./calls/alignment.ts";
 export type { Backup } from "./calls/backups.ts";

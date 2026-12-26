@@ -14,9 +14,11 @@ import type {
   NotableKind,
   PersonPage,
   SearchHit,
+  ShownAspiration,
   TopicPage,
 } from "./lifeos.ts";
 import { plain } from "./plain.ts";
+import { label } from "./words.ts";
 
 export const KIND_TITLES: Record<NeuroBitKind, string> = {
   media: "Media",
@@ -96,6 +98,9 @@ export function filtered(collections: Collections, filter: Filter): Collections 
 export type FoundAction = { id: string; title: string } & ActionPlace;
 
 export interface Found extends Collections {
+  aspirations: SearchHit[];
+  /** Goals and Projects. */
+  goals: SearchHit[];
   actions: (FoundAction & { excerpt: string })[];
   interactions: SearchHit[];
   /** Reflections and reviews. */
@@ -125,6 +130,8 @@ export function found(
     neurobits: withLinked(neurobits),
     people: withLinked(people),
     topics: ofHits(topics),
+    aspirations: hits.filter(({ kind }) => kind === "aspiration"),
+    goals: hits.filter(({ kind }) => kind === "goal" || kind === "project"),
     actions: hits.flatMap(({ id, title, excerpt, action }) =>
       action ? [{ id, title, excerpt, ...action }] : [],
     ),
@@ -193,6 +200,15 @@ export function personMarkdown({ person, interactions }: PersonPage): string {
     plain(person.note) || "No note.",
     "## Interactions",
     ...(entries.length ? entries : ["None yet."]),
+  ].join("\n\n");
+}
+
+export function aspirationMarkdown({ title, why, goals }: ShownAspiration): string {
+  return [
+    `# ${plain(title)}`,
+    ...(why ? [plain(why)] : []),
+    "## Goals",
+    goals.map((goal) => `- ${plain(goal.title)} (${label(goal.status)})`).join("\n") || "None yet.",
   ].join("\n\n");
 }
 

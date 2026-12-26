@@ -1,10 +1,12 @@
-/** The pages of a NeuroBit, a Person, a Topic, and a reflection or a review. Each reads itself, and opens what it links to. */
+/** The pages of a NeuroBit, a Person, a Topic, a Life Aspiration, and a reflection or a review. Each reads itself, and opens what it links to. */
 
 import { Action, ActionPanel, Detail, Icon } from "@raycast/api";
 import { usePromise } from "@raycast/utils";
 import { dateInWords } from "./dates.ts";
 import { NeuroBitActions, PersonActions } from "./knowledge-actions.tsx";
+import { GoalScreen } from "./goal.tsx";
 import {
+  aspirationMarkdown,
   entryMarkdown,
   KIND_TITLES,
   markOf,
@@ -15,6 +17,7 @@ import {
 } from "./knowledge-model.ts";
 import { all, type Notable, type SearchHit, type Titled } from "./lifeos.ts";
 import { FailedDetail, lifeos, Reload, screenTitle } from "./screen.tsx";
+import { label } from "./words.ts";
 
 async function readEntry({ kind, id }: SearchHit) {
   if (kind === "annual-review") return lifeos.annualReview(id);
@@ -186,6 +189,54 @@ export function TopicPage({ id }: { id: string }) {
                   title={name}
                   target={<PersonPage id={id} />}
                   onPop={revalidate}
+                />
+              ))}
+            </ActionPanel.Submenu>
+          )}
+          <Reload reload={revalidate} />
+        </ActionPanel>
+      }
+    />
+  );
+}
+
+/** To read, with a way to each of its Goals. */
+export function AspirationPage({ id }: { id: string }) {
+  const { data: page, isLoading, revalidate } = usePromise(lifeos.aspiration, [id]);
+
+  if (page?.ok === false) {
+    return (
+      <FailedDetail
+        screen="Life Aspiration"
+        error={page.error}
+        cannot="Cannot show the Life Aspiration"
+        reload={revalidate}
+      />
+    );
+  }
+  if (!page)
+    return <Detail isLoading={isLoading} navigationTitle={screenTitle("Life Aspiration")} />;
+
+  const { activity, goals } = page.value;
+  return (
+    <Detail
+      isLoading={isLoading}
+      navigationTitle={screenTitle("Life Aspiration")}
+      markdown={aspirationMarkdown(page.value)}
+      metadata={
+        <Detail.Metadata>
+          <Detail.Metadata.Label title="Status" text={label(activity)} />
+        </Detail.Metadata>
+      }
+      actions={
+        <ActionPanel>
+          {goals.length > 0 && (
+            <ActionPanel.Submenu title="Open Goal" icon={Icon.BullsEye}>
+              {goals.map(({ id, title }) => (
+                <Action.Push
+                  key={id}
+                  title={title}
+                  target={<GoalScreen id={id} title={title} reloadGoals={revalidate} />}
                 />
               ))}
             </ActionPanel.Submenu>

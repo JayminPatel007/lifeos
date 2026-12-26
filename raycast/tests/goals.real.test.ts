@@ -105,6 +105,31 @@ test("a Goal, its Project, and its Routine come back as they were sent", async (
   );
 });
 
+test("a search finds a Goal, its Project, and its Life Aspiration, and each opens", async () => {
+  const made = (...args: string[]) => JSON.parse(cli("--json", ...args));
+  const home = made("aspiration", "create", "A home", "--why", "For a party").aspiration.id;
+  const goal = made(
+    ...["goal", "create", "Street party", "--aspiration", home, "--target", "2027-05-31"],
+  ).goal.id;
+  const project = made(
+    ...["project", "create", "Party tent", "--goal", goal, "--target", "2027-04-30"],
+  ).project.id;
+
+  const hits = valueOf(await lifeos.search("party"));
+
+  assert.deepEqual(
+    hits.map(({ kind, id, status, goal_id }) => [kind, id, status, goal_id]),
+    [
+      ["goal", goal, "not-started", null],
+      ["project", project, "planned", goal],
+      ["aspiration", home, "active", null],
+    ],
+  );
+  assert.equal(valueOf(await lifeos.goal(goal)).projects[0]?.id, project);
+  const { why, goals } = valueOf(await lifeos.aspiration(home));
+  assert.deepEqual([why, goals.map(({ id }) => id)], ["For a party", [goal]]);
+});
+
 test("a Goal says how close it is to its number", async () => {
   cli("goal", "tracker", GOAL, SLEEP, "--reach", "8");
   const latest = async () => valueOf(await lifeos.goal(GOAL));
