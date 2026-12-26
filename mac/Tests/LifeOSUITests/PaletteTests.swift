@@ -496,6 +496,52 @@ func anInteractionIsFoundByEverydayWords(_ typed: String) async {
     #expect(await server.actions.map(\.doDate) == [thursday.adding(1), thursday.adding(1)])
 }
 
+@MainActor @Test func whatTheEndOfTheDayLeavesOpenMovesAtOnce() async throws {
+    func due(_ days: Int) throws -> Action { Action(title: try Title("Due"), doDate: thursday.adding(days), priority: .p2) }
+    let (store, server) = await openLife([try due(-1), try due(0), try due(0), try due(1)])
+    let title = "Move all still open…"
+    store.perform(.palette, in: nil)
+    #expect(!store.paletteCommands.map(\.title).contains(title), "End of day is closed")
+    store.closePalette()
+    store.isEndOfDayOpen = true
+    ask("move all", in: store)
+    #expect(store.palette?.question?.prompt == "Which date? Such as Friday or 1 May")
+    store.palette?.text = "tomorrow"
+    #expect(store.highlighted?.subject == "3 still open" && store.highlighted?.note == "1 planned")
+    press(enter, in: store)
+    try await wait { await server.actions.allSatisfy { $0.doDate == thursday.adding(1) } }
+    #expect(store.isEndOfDayOpen)
+    store.perform(.palette, in: nil)
+    #expect(!store.paletteCommands.map(\.title).contains(title), "nothing is left open")
+}
+
+/// The panel is over the list, so only what moved all of them can be taken back there.
+@MainActor @Test(arguments: [("still open", 0), ("backlog", -1)])
+func oneThatMovesFromEndOfDayCanBeTakenBackThere(_ command: String, _ days: Int) async throws {
+    let day = thursday.adding(days)
+    let (store, server) = await openLife([Action(title: try Title("Dentist"), doDate: day, priority: .p2)])
+    store.isEndOfDayOpen = true
+    ask(command, in: store)
+    store.palette?.text = "tomorrow"
+    press(enter, in: store)
+    try await wait { store.canUndo && store.notice?.text == "Moved 1 to tomorrow" }
+    await store.undo()
+    #expect(await server.actions.map(\.doDate) == [day])
+}
+
+@MainActor @Test func aPastDayMovesOnlyWhatItLeftOpen() async throws {
+    let yesterday = thursday.adding(-1)
+    let (store, server) = await openLife(try [-2, -1, 0].map { Action(title: try Title("Due"), doDate: thursday.adding($0), priority: .p2) })
+    store.go(.day(yesterday))
+    await store.opening?.value
+    store.isEndOfDayOpen = true
+    ask("still open", in: store)
+    store.palette?.text = "tomorrow"
+    #expect(store.highlighted?.subject == "1 still open")
+    press(enter, in: store)
+    try await wait { await server.actions.map(\.doDate) == [thursday.adding(-2), thursday.adding(1), thursday] }
+}
+
 @MainActor @Test func escapeGoesBackToTheCommandsAndThenOut() async throws {
     let dentist = Action(title: try Title("Dentist"), doDate: thursday, priority: .p2)
     let (store, server) = await openLife([dentist])

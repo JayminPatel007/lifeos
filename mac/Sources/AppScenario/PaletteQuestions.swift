@@ -68,6 +68,27 @@ extension Scenario {
         try app.see("Moved 2 to tomorrow")
         app.key(6, .maskCommand)
         try await stored("both as overdue again") { try await life().actions.filter { $0.isOpen && $0.doDate < today && !$0.isWaiting }.count == 2 }
+
+        print("what End of day says is still open")
+        let open = try await life().stillOpen(after: today).count, planned = try await life().plannedCount(on: today.adding(1))
+        try app.press("End of day")
+        try app.see("\(open) still open")
+        try ask("move all", "Move all still open…")
+        try type("tomorrow")
+        try app.wait("how full tomorrow is") {
+            try app.value(of: "Friday, 29 January") == "\(open) still open, \(planned) planned"
+        }
+        try shoot(app, "palette-still-open")
+        app.key(enter)
+        try closed()
+        try app.see("Moved \(open) to tomorrow")
+        try await stored("nothing as left open") { try await life().stillOpen(after: today).isEmpty }
+        try app.wait("the reflection to have the keyboard again") { try app.isFocused("Long reflection", role: "AXTextArea") }
+        app.key(6, .maskCommand)
+        try app.see("\(open) still open")
+        app.key(escape)
+        try app.gone("Long reflection")
+
         try ask("calendar", "Go to a date…")
         try answer("18 July", "Saturday, 18 July 2026")
         try app.see("Saturday, 18 July 2026")

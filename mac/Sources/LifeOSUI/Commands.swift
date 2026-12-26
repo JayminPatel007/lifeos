@@ -28,14 +28,14 @@ public struct PaletteCommand: Identifiable {
         case search, theme, zen, zoomIn, zoomOut, actualSize, reminders, extensions, backUp, restoreBackup
         /// For the selected Actions.
         case complete, star, openMenu, moveTo(Day), moveToDate, move, prioritize, wait, drop
-        case moveBacklog
+        case moveStillOpen, moveBacklog
         /// Looks for what is typed in the palette.
         case searchFor
         /// Answers the question that the palette asks, such as with the day or the ID of a Goal.
         case answer(String)
     }
     /// The headings of the palette.
-    enum Group: String, CaseIterable { case selection = "Selected", backlog = "Backlog", reflect = "Reflect and review", goTo = "Go to", new = "New", app = "App" }
+    enum Group: String, CaseIterable { case selection = "Selected", endOfDay = "End of day", backlog = "Backlog", reflect = "Reflect and review", goTo = "Go to", new = "New", app = "App" }
 
     public let id: ID
     let group: Group
@@ -68,7 +68,7 @@ public struct PaletteCommand: Identifiable {
     public var menuTitle: String { itemTitle ?? title }
     /// How far down it comes among what is typed, whatever fits best. What changes Actions at once, without a form, is below
     /// what only opens something. What replaces everything in LifeOS is at the end.
-    var caution: Int { id == .restoreBackup ? 2 : group == .selection || group == .backlog ? 1 : 0 }
+    var caution: Int { id == .restoreBackup ? 2 : [.selection, .endOfDay, .backlog].contains(group) ? 1 : 0 }
 }
 
 extension PaletteCommand {
@@ -112,7 +112,7 @@ extension AppStore.Zone {
 extension AppStore {
     /// Every command there is now, in the order of the palette. `window` is the one that zooms.
     private func commands(in window: ZoomWindow?) -> [PaletteCommand] {
-        forTheSelection + [forTheBacklog] + reviews + places + makers + forTheApp(in: window) + [
+        forTheSelection + [forTheEndOfDay, forTheBacklog] + reviews + places + makers + forTheApp(in: window) + [
             PaletteCommand(
                 id: .palette, group: .app, title: "Command Palette…",
                 shortcut: .init(key: "P", does: "opens the command palette"), isListed: false
@@ -334,7 +334,9 @@ extension AppStore {
             PaletteCommand(
                 id: .moveToDate, group: .selection, title: "Move to a date…", alsoFoundBy: ["reschedule", "postpone"],
                 applies: isOpen || canPlanSelected && canChange(.drop(on: today)), saves: true, subject: subject,
-                effect: .ask(dateToMove(action.map { [$0] } ?? several, subject))),
+                effect: .ask(dateToMove(subject) { day in
+                    if let action { await self.move(action, to: day) } else { await self.changeTogether(several.map(\.id), .move(to: day)) }
+                })),
             command(
                 .move, "Move to…", [], ("Return", "moves the selected Actions"), applies: !several.isEmpty && canPlanSelected, isListed: false
             ) { self.askToMoveSelected() },
@@ -358,12 +360,23 @@ extension AppStore {
         ]
     }
 
+    /// What the open End of day panel says is still open.
+    private var forTheEndOfDay: PaletteCommand {
+        let open = isEndOfDayOpen ? snapshot.map { $0.life.stillOpen(after: $0.day) } ?? [] : []
+        return moveAll(.moveStillOpen, .endOfDay, "Move all still open…", [], open, "still open")
+    }
     private var forTheBacklog: PaletteCommand {
         let overdue = if case .day = place { plan?.sections.first { $0.kind == .backlog }?.actions ?? [] } else { [Action]() }
-        let subject = "\(overdue.count) overdue"
+        return moveAll(.moveBacklog, .backlog, "Move all in the Backlog…", ["overdue"], overdue, "overdue")
+    }
+    /// One moves as several do, so that it can be taken back over the End of day panel too.
+    private func moveAll(
+        _ id: PaletteCommand.ID, _ group: PaletteCommand.Group, _ title: String, _ alsoFoundBy: [String], _ actions: [Action], _ state: String
+    ) -> PaletteCommand {
+        let subject = "\(actions.count) \(state)"
         return PaletteCommand(
-            id: .moveBacklog, group: .backlog, title: "Move all in the Backlog…", alsoFoundBy: ["overdue", "reschedule"],
-            applies: !overdue.isEmpty, saves: true, subject: subject, effect: .ask(dateToMove(overdue, subject)))
+            id: id, group: group, title: title, alsoFoundBy: ["reschedule"] + alsoFoundBy, applies: !actions.isEmpty, saves: true,
+            subject: subject, effect: .ask(dateToMove(subject) { await self.changeTogether(actions.map(\.id), .move(to: $0)) }))
     }
 
     private func answer(
@@ -372,15 +385,13 @@ extension AppStore {
     ) -> PaletteCommand {
         PaletteCommand(id: .answer(id), group: .app, title: title, alsoFoundBy: alsoFoundBy, saves: saves, subject: subject, note: note, run: run)
     }
-    /// Asks for the day to move `actions` to.
-    private func dateToMove(_ actions: [Action], _ subject: String) -> Question {
+    /// Asks for the day to move something to.
+    private func dateToMove(_ subject: String, move: @escaping @MainActor (Day) async -> Void) -> Question {
         Question(prompt: "Which date? Such as Friday or 1 May", answers: .date { text throws(Day.Unreadable) in
             let day = try Day(written: text, today: self.today)
             return [
                 self.answer(day.iso, day.long(today: self.today), subject: subject, note: self.planned(on: day) ?? "", saves: true) {
-                    Task {
-                        if actions.count == 1 { await self.move(actions[0], to: day) } else { await self.changeTogether(actions.map(\.id), .move(to: day)) }
-                    }
+                    Task { await move(day) }
                 }
             ]
         })

@@ -481,9 +481,10 @@ A menu opens under its button, and above it when it would leave the window. With
 
 | Part | Look |
 |---|---|
-| Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. With an Action selected, its title is the first heading, or "3 selected". Only while nothing is typed |
+| Heading | 30 high, at 12.5 and weight 600 in `text_2`: **Reflect and review**, **Go to**, **New**, and **App**. With an Action selected, its title is the first heading, or "3 selected". **End of day** and **Backlog** come next, each while it has something to move. Only while nothing is typed |
 | Row | The title at 13.5, and its shortcut at the right at 12.5 in `text_2` |
 | Row that changes the selection | The title of the Action, or "3 selected", before the shortcut, at 12.5 in `text_2`. Only while something is typed, because the heading says it before. **Move to today**, **Move to tomorrow**, and the next Monday have no shortcut, and say how much is planned on that day in its place, such as "13 planned" |
+| Row that moves all of a list | How many it moves, such as "6 still open" or "1 overdue", at 12.5 in `text_2`. Always |
 | Under the pointer | `raised` fill |
 | Highlighted | `raised_hover` fill, title at weight 600. This is the row that Enter runs |
 | Saves, while the server is away | The title in `text_2`, and "Server unreachable" in place of the shortcut. It does not run |
@@ -994,6 +995,7 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 - With Actions selected in Day, their commands come first before anything is typed, and after every other match once something is. So Enter on "today" opens today, and moves nothing.
 - A command that ends in "…" asks for one more thing: a Goal, a Life Aspiration, a Person, a priority, a date, or a backup. **Extensions…** opens a form instead. Escape goes back to the commands, and out the second time. A question with nothing to choose from has no command.
 - A date shows as it was read before Enter. **Go to a date…** reads it as **Go to** does, with the last such day first and the next one after it. Moving takes the coming one.
+- **Move all still open…** is there while **End of day** is open, for what the panel says is still open. As the button of the panel does, it also works on a past day. It asks for a date, and shows how much is planned on that day before Enter, so that nobody fills tomorrow without seeing it. The panel stays open, and ⌘Z takes the move back there.
 - **Back up now** and **Restore a backup…** show only in an installed LifeOS. The menu bar program does both, so they work while the server is away. **Restore a backup…** comes after every other match. It lists the backups as "Fri 26 Dec, 09:12", the newest first, and "yesterday" and "december" find them too. The app looks them up only then, so opening the palette never waits for them.
 - The menu bar program asks before a restore, on top of the app and with the keyboard. The app has no question of its own, and says nothing after **Cancel**. For the restore it quits as with ⌘Q, which saves what is typed, and opens again after it.
 - What applies to an Action is as in its menu (section 9.1). On a past day, it can only be completed, reopened, or restored. Several can be completed, moved, and dropped.
