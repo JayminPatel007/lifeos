@@ -21,6 +21,8 @@ private func find(_ typed: String) -> [String] {
     ("ÁCTION", ["New Action"]),
     ("ction", []),  // the middle of a word
     ("week dentist", []),  // every word has to match
+    ("go to the week", ["Go to Week"]), ("add an task", ["New Action"]), ("The topic", ["New Topic"]),  // an article asks for nothing
+    ("add an", []), ("the", ["Open the weekly review"]),  // the last word may be the start of another
     ("", []), ("  ", []), ("…", []),
 ])
 func whatIsTypedFindsCommandsByTheStartOfTheirWords(_ typed: String, _ found: [String]) {

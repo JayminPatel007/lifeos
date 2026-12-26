@@ -46,7 +46,8 @@ private let enter: UInt16 = 36, escape: UInt16 = 53, down: UInt16 = 125, up: UIn
     ("focus", "Go to Focus Zone"), ("health", "Go to Health that lasts"), ("new", "New Action"), ("todo", "New Action"),
     ("na", "New Action"), ("habit", "Go to Trackers"), ("new r", "New Routine"), ("new duo", "New DuoCycle"), ("find", "Search"),
     ("light", "Switch to light"), ("dark", "Search for “dark”"), ("theme", "Switch to light"), ("notif", "Turn reminders on"),
-    ("dentist", "Search for “dentist”"),
+    ("dentist", "Search for “dentist”"), ("book", "New NeuroBit"), ("add a book", "New NeuroBit"), ("add an article", "New NeuroBit"),
+    ("podcast", "New NeuroBit"), ("course", "New NeuroBit"), ("video", "New NeuroBit"), ("hide", "Turn zen mode on"),
 ])
 func theBestMatchIsHighlighted(_ typed: String, _ title: String) async {
     let (store, _) = await openPalette(typing: typed, canRemind: true)
@@ -407,6 +408,14 @@ private func goal(_ title: String, _ aspiration: LifeAspiration, _ status: Goal.
     store.palette?.text = "mum"
     press(enter, in: store)
     #expect(store.place == .people && store.selectedPerson == mum.id && store.keyRequest == .newInteraction(mum.id))
+}
+
+@MainActor @Test(arguments: ["talk", "call", "met", "log a talk"])
+func anInteractionIsFoundByEverydayWords(_ typed: String) async {
+    let (store, _) = await openLife(people: [Person(id: RecordID(), name: "Anika")])
+    store.perform(.palette, in: nil)
+    store.palette?.text = typed
+    #expect(store.highlighted?.title == "Log an interaction…")
 }
 
 @MainActor @Test func whatHasNothingToChooseFromIsNotThere() async {

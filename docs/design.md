@@ -989,7 +989,7 @@ One letter finds nearly everything, so only the first 200 show, and the count is
 **Command palette.** It lists what can be done now, and leaves out a command that has nothing to act on.
 
 - Before anything is typed, no row is highlighted, so Enter does nothing. Down goes to the first.
-- Every typed word has to start a word of the title, or one of the other words that the command is found by. Case and accents do not matter. Whole words of the title come first, then the start of its words, then the other words. When nothing matches, first letters do, so "na" finds New Action.
+- Every typed word has to start a word of the title, or one of the other words that the command is found by, such as "book" for **New NeuroBit**. Case and accents do not matter, and "a", "an", and "the" before another word are skipped. Whole words of the title come first, then the start of its words, then the other words. When nothing matches, first letters do, so "na" finds New Action.
 - The last row searches for what is typed.
 - With Actions selected in Day, their commands come first before anything is typed, and after every other match once something is. So Enter on "today" opens today, and moves nothing.
 - A command that ends in "…" asks for one more thing: a Goal, a Life Aspiration, a Person, a priority, a date, or a backup. **Extensions…** opens a form instead. Escape goes back to the commands, and out the second time. A question with nothing to choose from has no command.

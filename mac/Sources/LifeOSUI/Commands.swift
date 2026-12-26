@@ -223,9 +223,9 @@ extension AppStore {
             maker(.newRoutine, "Routine", ["habit"], on: .overview, .routine(nil, editing: nil)),
             maker(.newDuoCycle, "DuoCycle", ["plan"], on: .duoCycle, .duoCycle(editing: nil)),
             maker(.newTopic, "Topic", [], on: .topics, .topic(editing: nil, title: "")),
-            maker(.newNeuroBit, "NeuroBit", ["note", "media"], on: .neuroBits, .neuroBit(editing: nil, topics: [], title: "")),
+            maker(.newNeuroBit, "NeuroBit", ["note", "media", "book", "article", "podcast", "course", "video"], on: .neuroBits, .neuroBit(editing: nil, topics: [], title: "")),
             maker(.newPerson, "person", ["contact"], on: .people, .person(editing: nil, name: "")),
-            asker(.newInteraction, "Log an interaction…", ["person", "people"], "With whom?", (self.life?.people ?? []).map { person in
+            asker(.newInteraction, "Log an interaction…", ["person", "people", "talk", "call", "met"], "With whom?", (self.life?.people ?? []).map { person in
                 answer(person.id.text, person.name) { self.logInteraction(with: person.id) }
             }),
         ]
@@ -241,7 +241,7 @@ extension AppStore {
             ) { self.switchTheme() },
             PaletteCommand(
                 id: .zen, group: .app, title: "Turn zen mode \(isZen ? "off" : "on")", itemTitle: "Zen Mode",
-                alsoFoundBy: ["focus", "distraction", "quiet"], isOn: isZen, keepsScreen: true
+                alsoFoundBy: ["focus", "distraction", "quiet", "hide"], isOn: isZen, keepsScreen: true
             ) { self.isZen.toggle() },
             PaletteCommand(
                 id: .zoomIn, group: .app, title: "Zoom in", itemTitle: "Zoom In", alsoFoundBy: ["larger"], shortcut: .init(key: "+", does: "zooms in"),

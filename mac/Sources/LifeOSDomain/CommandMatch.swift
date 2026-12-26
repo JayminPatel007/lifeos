@@ -11,10 +11,14 @@ public enum CommandMatch: Int, Comparable, Sendable {
 
     public static func < (a: CommandMatch, b: CommandMatch) -> Bool { a.rawValue < b.rawValue }
 
-    /// `nil` when a typed word starts none of the words. Case and accents do not matter.
+    /// Asks for nothing in "add a book". As the last word, it may be the start of another one.
+    private static let articles: Set = ["a", "an", "the"]
+
+    /// `nil` when a typed word starts none of the words. Case, accents, and articles do not matter.
     public init?(_ typed: String, title: String, alsoFoundBy: [String]) {
-        let typed = Self.words(of: typed), title = Self.words(of: title), other = alsoFoundBy.flatMap(Self.words)
-        guard !typed.isEmpty else { return nil }
+        let written = Self.words(of: typed), title = Self.words(of: title), other = alsoFoundBy.flatMap(Self.words)
+        guard let last = written.last else { return nil }
+        let typed = written.dropLast().filter { !Self.articles.contains($0) } + [last]
         func each(_ isFound: (String) -> Bool) -> Bool { typed.allSatisfy(isFound) }
         if each(title.contains) {
             self = .wholeWords
