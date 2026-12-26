@@ -317,7 +317,7 @@ extension AppStore {
                 if let action { await self.move(action, to: day) } else { await self.changeTogether(several.map(\.id), .move(to: day)) }
             }
         }
-        /// As in the Action menu, but for the one that it has.
+        /// What the Action menu lists, without what it has now.
         func projects() -> [PaletteCommand] {
             guard let action, let life else { return [] }
             let current: RecordID<Project>?
