@@ -22,6 +22,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 ### Changed
 
 - **End of day** closes with one button, **Done**, or with ⌘Return while you are still in the text. Before, **Close** and **Save reflection** stood side by side, although both saved it. ([#286])
+- While **End of day** or the weekly review is open, the footer shows only its title. Before, the Trackers, the reflection, and the steps of the review were there twice, which looked like two lists. What you typed in the footer is saved and goes on in **End of day**, and a click on the title closes it. ([#287])
 - “Not saved yet” shows only when a text could not be saved, or waits for the server. Before, it also showed while you typed a reflection, weekly notes, or a review, which save by themselves when you leave them. ⌘S now saves them at once too, and says “Saved”. ([#286])
 - The button on the page of a Life Aspiration says what it is about: **Make Life Aspiration inactive**, and later **Make Life Aspiration active**. Before, **Make inactive** looked as if it were about the selected Goal. The message names it too, such as “‘Health that lasts’ is inactive, and 2 Routines stop with it”. ([#285])
 - When a Life Aspiration has no Goal left, the list that “1 to fix” opens has **Make Life Aspiration inactive** beside **Add a Goal**. So do the lists of the weekly review and **Needs attention** in **DuoCycle**. ⌘Z takes it back there too. ([#284])
@@ -474,6 +475,7 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#284]: https://github.com/JayminPatel007/lifeos/issues/284
 [#285]: https://github.com/JayminPatel007/lifeos/issues/285
 [#286]: https://github.com/JayminPatel007/lifeos/issues/286
+[#287]: https://github.com/JayminPatel007/lifeos/issues/287
 [#288]: https://github.com/JayminPatel007/lifeos/issues/288
 [#289]: https://github.com/JayminPatel007/lifeos/issues/289
 [#290]: https://github.com/JayminPatel007/lifeos/issues/290

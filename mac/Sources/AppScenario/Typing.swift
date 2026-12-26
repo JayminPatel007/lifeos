@@ -60,6 +60,25 @@ extension Scenario {
         try app.gone("Long reflection")
         try await reflection("Ran in the rain.", "on Escape")
 
+        print("from the footer into End of day, and back")
+        try app.type("Ran in the r", into: "Reflection")
+        try app.press("End of day")
+        try app.wait("the panel to have the reflection") { try app.text(in: "Long reflection", role: "AXTextArea") == "Ran in the r" }
+        try await reflection("Ran in the r", "on opening the panel")
+        try app.press("Done")
+        try app.wait("the footer to have it again") { try app.text(in: "Reflection") == "Ran in the r" }
+        try app.type("7:1", into: "Sleep")
+        try check(!app.isShowing("Not a number"), "nothing to be said about half a number")
+        try app.press("End of day")
+        try app.see("Edit Trackers")
+        try app.see("Not a number")
+        try check(try app.text(in: "Sleep") == "7:1", "half a number to go along")
+        try shoot(app, "end-of-day-half-a-number")
+        try app.press("Done")
+        try app.gone("Edit Trackers")
+        try app.see("Not a number")
+        try check(try app.text(in: "Sleep") == "7:1", "half a number to come back")
+
         print("a Tracker number")
         func sleep() async throws -> TrackedValue? {
             let day = try await day()
@@ -403,6 +422,8 @@ extension Scenario {
         try app.type("Closed offline.", into: "Long reflection", role: "AXTextArea")
         server.stop()
         try app.see(warning)
+        try app.see("Server unreachable.")
+        try check(try app.isEnabled("End of day"), "the title to close the panel without the server too")
         try shoot(app, "end-of-day-offline")
         app.key(36, .maskCommand)
         try app.gone("Long reflection")

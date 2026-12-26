@@ -471,14 +471,20 @@ private struct WeekFooter: View {
                 Group {
                     Text("\(week.monday.short) – \(week.monday.adding(6).short)")
                     if done > 0 { Text("\(done) of \(ReviewStep.allCases.count)") }
-                }.type(12.5).foregroundStyle(theme.text2)
+                }
+                .type(12.5).foregroundStyle(theme.text2)
+                // It keeps its room, so that the title stays where it is.
+                .opacity(store.isReviewOpen ? 0 : 1).accessibilityHidden(store.isReviewOpen)
             }.fixedSize()
-            ReviewSteps(store: store, week: week, isWide: false, isShort: isShort)
-            VStack(spacing: 3) {
-                TextButton(title: "Open review") { store.openReview() }
-                if !written.isEmpty { Text(written).type(12.5).foregroundStyle(theme.text2) }
-            }.fixedSize()
-            ReviewButton(store: store, review: week.review).disabled(store.isUnreachable)
+            // The drawer has all of it.
+            if !store.isReviewOpen {
+                ReviewSteps(store: store, week: week, isWide: false, isShort: isShort)
+                VStack(spacing: 3) {
+                    TextButton(title: "Open review") { store.openReview() }
+                    if !written.isEmpty { Text(written).type(12.5).foregroundStyle(theme.text2) }
+                }.fixedSize()
+                ReviewButton(store: store, review: week.review).disabled(store.isUnreachable)
+            }
         }
     }
 }

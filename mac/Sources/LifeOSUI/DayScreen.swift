@@ -709,26 +709,29 @@ private struct DayFooter: View {
                 PlainButton("End of day") { store.isEndOfDayOpen.toggle() } label: {
                     HStack(spacing: 4) {
                         Text("End of day").type(13.5, 650)
-                        Icon(glyph: .up)
+                        Icon(glyph: store.isEndOfDayOpen ? .down : .up)
                     }.foregroundStyle(theme.text).fixedSize().frame(height: 28)
                 }
-                ForEach(shown) { tracker in
-                    HStack(spacing: 8) {
-                        Text(tracker.name).fixedSize()
-                        TrackerInput(store: store, snapshot: snapshot, tracker: tracker)
+                if !store.isEndOfDayOpen {
+                    ForEach(shown) { tracker in
+                        HStack(spacing: 8) {
+                            Text(tracker.name).fixedSize()
+                            TrackerInput(store: store, snapshot: snapshot, tracker: tracker)
+                        }
                     }
+                    if trackers.count > shown.count {
+                        PlainButton { store.isEndOfDayOpen = true } label: { Text("\(trackers.count - shown.count) more").fixedSize() }
+                    }
+                    Field(
+                        name: "Reflection", text: $store.reflection, prompt: store.reflectionQuestion, height: 32,
+                        status: store.textStatus, leave: store.saveOpenText)
                 }
-                if trackers.count > shown.count {
-                    PlainButton { store.isEndOfDayOpen = true } label: { Text("\(trackers.count - shown.count) more").fixedSize() }
-                }
-                Field(
-                    name: "Reflection", text: $store.reflection, prompt: store.reflectionQuestion, height: 32,
-                    status: store.textStatus, leave: store.saveOpenText)
             }
         }
         .type(13.5).foregroundStyle(theme.text2)
         .modifier(FooterBar(height: 58))
-        .disabled(store.isUnreachable)
+        // Closing the panel needs no server.
+        .disabled(store.isUnreachable && !store.isEndOfDayOpen)
     }
 }
 

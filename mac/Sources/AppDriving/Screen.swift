@@ -180,6 +180,12 @@ extension AppDriver {
         return found
     }
 
+    /// The names of the controls that are there more than once.
+    package func controlsThereTwice() throws -> [String] {
+        let names = try items().filter { $0.isControl && !$0.name.isEmpty }.map(\.name)
+        return Dictionary(grouping: names) { $0 }.filter { $1.count > 1 }.keys.sorted()
+    }
+
     // MARK: Scrolling
 
     package enum Direction: String, CaseIterable {
