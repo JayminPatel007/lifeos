@@ -150,9 +150,9 @@ private func alignment() -> Alignment {
     await store.load()
     await store.changeActivity(of: health)
     #expect(await !stored().isActive)
-    #expect(store.notice?.text == "Inactive" && store.notice?.canUndo == true)
+    #expect(store.notice?.text == "“Health that lasts” is inactive" && store.notice?.canUndo == true)
     await store.changeActivity(of: stored())
-    #expect(await stored().isActive && store.notice?.text == "Active again")
+    #expect(await stored().isActive && store.notice?.text == "“Health that lasts” is active again")
     await store.undo()
     #expect(await !stored().isActive)
     store.go(.day(thursday))
@@ -160,6 +160,21 @@ private func alignment() -> Alignment {
     await store.undo()
     #expect(await stored() == health)
     #expect(!store.canUndo)
+}
+
+/// Each has the list of what to fix, which can put one away.
+@MainActor @Test func aLifeAspirationComesBackWhereverItCanBePutAway() async throws {
+    for place in [AppStore.Place.overview, .aspiration(health.id), .duoCycle, .week(thursday.monday)] {
+        let server = FakeServer(today: thursday, alignment: alignment()), store = await open(server)
+        store.go(place)
+        await store.load()
+        await store.changeActivity(of: health)
+        #expect(await server.alignment.aspiration(health.id)?.isActive == false)
+        #expect(store.notice?.canUndo == true && store.canUndo, "in \(place)")
+        await store.undo()
+        #expect(await server.alignment.aspiration(health.id) == health, "in \(place)")
+        #expect(store.notice?.text == "Undone")
+    }
 }
 
 @MainActor @Test func aRemovedDuoCycleComesBackWithItsPriorities() async throws {

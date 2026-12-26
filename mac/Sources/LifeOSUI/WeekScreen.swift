@@ -104,6 +104,10 @@ struct WeekScreen: View {
                         }
                     }
                 }
+                .overlay(alignment: .bottomTrailing) {
+                    // The review covers this corner, and has the notice in it.
+                    if let notice = store.notice, !store.isReviewOpen { NoticeBar(store: store, notice: notice) }
+                }
                 if let reviewed = store.reviewed { WeekFooter(store: store, week: reviewed) }
             } else {
                 Unloaded(store: store, what: "this week") { BlockSkeleton() }
@@ -521,6 +525,7 @@ struct ReviewDrawer: View {
                 isReadOnly: week.review.isComplete || store.isCompleting, startsFocused: true, leave: store.saveOpenText
             )
             .frame(minHeight: 70)
+            if let notice = store.notice { NoticeLine(store: store, notice: notice) }
             HStack(spacing: 8) {
                 if !week.review.done.isEmpty {
                     Text("\(week.review.done.count) of \(ReviewStep.allCases.count) steps checked").foregroundStyle(theme.text2)

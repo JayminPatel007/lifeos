@@ -224,7 +224,11 @@ private struct CurveLayer: View {
 struct NoticeBar: View {
     let store: AppStore
     let notice: AppStore.Notice
-    var body: some View { NoticeLine(store: store, notice: notice).modifier(FloatingBar(endsInButton: notice.canUndo)) }
+    var body: some View {
+        // A title in it can be long, and what was done comes after it.
+        NoticeLine(store: store, notice: notice).lineLimit(1).truncationMode(.middle)
+            .modifier(FloatingBar(endsInButton: notice.canUndo))
+    }
 }
 
 extension View {
@@ -234,12 +238,12 @@ extension View {
     }
 }
 
-private struct NoticeLine: View {
+struct NoticeLine: View {
     let store: AppStore
     let notice: AppStore.Notice
     var body: some View {
         HStack(spacing: 12) {
-            Text(notice.text)
+            Text(notice.text).help(notice.text)
             if let interaction = notice.toLog {
                 TextButton(title: "Log interaction") { store.log(interaction) }
             }

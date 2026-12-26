@@ -1,8 +1,22 @@
 import AppDriving
+import CoreGraphics
 import LifeOSDomain
 
 /// Asks how each Goal is going, and what its Projects and Routines are doing.
 extension Scenario {
+    /// In a wider window they have all the room they need, so a cut one gets wider there.
+    private func factsFit(_ app: AppDriver, _ facts: [String], beside button: String) throws {
+        func widths() throws -> [CGFloat] { try facts.map { try app.area(of: $0, role: "AXStaticText").width } }
+        let opened = try app.windowSize(), here = try widths()
+        try app.see(button)
+        try app.resize(to: CGSize(width: opened.width + 300, height: opened.height))
+        try app.wait("the window to be wider") { try app.windowSize().width > opened.width + 200 }
+        let whole = try widths()
+        try check(zip(here, whole).allSatisfy { abs($0 - $1) < 1 }, "all of what the footer says: \(here) of \(whole) points")
+        try app.resize(to: opened)
+        try app.wait("the window to be as it was") { try app.windowSize() == opened }
+    }
+
     func goals() async throws {
         try await seed(repository, today: today)
         // Longer ago than any other read goes back.
@@ -62,6 +76,12 @@ extension Scenario {
         try app.see(average)
         try app.see("Last done Wed 27 Jan, Move the phone charger")
         try shoot(app, "goals-page")
+        try factsFit(app, [average, "Last done Wed 27 Jan, Move the phone charger"], beside: "Activate Darken the bedroom, \(sleep)")
+        try app.press("More for \(sleep)")
+        for choice in ["Add a Project", "Add a Routine", "Topics…", "Mark notable…"] { try app.see(choice) }
+        try shoot(app, "goals-more")
+        app.key(53)
+        try app.gone("Add a Routine")
         try app.press("Routine Morning run")
         try app.see("Last done today")
         try app.see("Done once in the last 4 weeks")

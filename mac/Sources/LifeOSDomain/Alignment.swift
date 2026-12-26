@@ -54,7 +54,7 @@ public struct LifeAspiration: Identifiable, Equatable, Sendable {
     }
     /// An inactive one asks for nothing. Its Goals, Projects, and Routines keep their status.
     public var change: Change<Bool> {
-        isActive ? Change(verb: "Make inactive", status: false) : Change(verb: "Make active", status: true)
+        Change(verb: "Make Life Aspiration \(isActive ? "inactive" : "active")", status: !isActive)
     }
 }
 
