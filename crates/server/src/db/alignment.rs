@@ -630,7 +630,7 @@ fn parse_title(kind: &'static str, id: Uuid, title: &str) -> Result<Title, DbErr
     })
 }
 
-fn bad_word(kind: &'static str, id: Uuid, field: &'static str, word: &str) -> DbError {
+pub fn bad_word(kind: &'static str, id: Uuid, field: &'static str, word: &str) -> DbError {
     DbError::BadRow {
         kind,
         id,
@@ -754,7 +754,7 @@ fn activity_column(activity: Activity) -> &'static str {
     }
 }
 
-fn parse_activity(column: &str) -> Option<Activity> {
+pub fn parse_activity(column: &str) -> Option<Activity> {
     Some(match column {
         "active" => Activity::Active,
         "inactive" => Activity::Inactive,
@@ -772,7 +772,7 @@ fn goal_status_column(status: GoalStatus) -> &'static str {
     }
 }
 
-fn parse_goal_status(column: &str) -> Option<GoalStatus> {
+pub fn parse_goal_status(column: &str) -> Option<GoalStatus> {
     Some(match column {
         "not_started" => GoalStatus::NotStarted,
         "active" => GoalStatus::Active,
@@ -793,7 +793,7 @@ fn project_status_column(status: ProjectStatus) -> &'static str {
     }
 }
 
-fn parse_project_status(column: &str) -> Option<ProjectStatus> {
+pub fn parse_project_status(column: &str) -> Option<ProjectStatus> {
     Some(match column {
         "planned" => ProjectStatus::Planned,
         "active" => ProjectStatus::Active,

@@ -701,7 +701,7 @@ async fn a_search_finds_a_word_in_every_title_and_text() {
     let hit = |kind: &str, id: &str, title: &str, excerpt: &str| {
         json!({
             "kind": kind, "id": id, "title": title, "excerpt": excerpt,
-            "person_id": null, "on": null, "action": null,
+            "person_id": null, "on": null, "action": null, "status": null, "goal_id": null,
         })
     };
     let mut talked = hit("interaction", &talk, "Ana", "Lent me her HEART-RATE strap");
@@ -758,7 +758,7 @@ async fn a_search_finds_actions_and_says_what_became_of_each() {
         }
         json!({
             "kind": "action", "id": id, "title": title, "excerpt": excerpt,
-            "person_id": null, "on": null, "action": place,
+            "person_id": null, "on": null, "action": place, "status": null, "goal_id": null,
         })
     };
     let done = [
@@ -803,6 +803,101 @@ async fn a_search_finds_actions_and_says_what_became_of_each() {
 }
 
 #[tokio::test]
+async fn a_search_finds_life_aspirations_goals_and_projects_and_says_how_each_stands() {
+    let life = LifeOs::start().await;
+    let why = "Every party begins at our table";
+    let home = id_in(
+        &life.json(&["aspiration", "create", "A home people visit", "--why", why]),
+        "aspiration",
+    );
+    let goal = |title: &str| {
+        let target = ["--aspiration", &home, "--target", "2027-05-31"];
+        id_in(
+            &life.json(&[&["goal", "create", title], &target[..]].concat()),
+            "goal",
+        )
+    };
+    let given_up = goal("A dinner party every week");
+    let street = goal("A street party in May");
+    life.json(&["goal", "status", &given_up, "dropped"]);
+    life.json(&["goal", "status", &street, "active"]);
+    let target = ["--goal", &street, "--target", "2027-04-30"];
+    let plan = id_in(
+        &life.json(&[&["project", "create", "Plan the party"], &target[..]].concat()),
+        "project",
+    );
+    life.json(&["project", "status", &plan, "on-hold"]);
+
+    let found = life.json(&["search", "party"]);
+
+    let hit = |kind: &str, id: &str, title: &str, excerpt: &str, status: &str, goal: Value| {
+        json!({
+            "kind": kind, "id": id, "title": title, "excerpt": excerpt, "person_id": null,
+            "on": null, "action": null, "status": status, "goal_id": goal,
+        })
+    };
+    assert_eq!(
+        found["hits"],
+        json!([
+            hit(
+                "goal",
+                &street,
+                "A street party in May",
+                "",
+                "active",
+                Value::Null
+            ),
+            hit(
+                "goal",
+                &given_up,
+                "A dinner party every week",
+                "",
+                "dropped",
+                Value::Null
+            ),
+            hit(
+                "project",
+                &plan,
+                "Plan the party",
+                "",
+                "on-hold",
+                json!(street)
+            ),
+            hit(
+                "aspiration",
+                &home,
+                "A home people visit",
+                why,
+                "active",
+                Value::Null
+            ),
+        ])
+    );
+    let kinds = [
+        "--kind",
+        "aspiration",
+        "--kind",
+        "goal",
+        "--kind",
+        "project",
+    ];
+    assert_eq!(
+        life.run(&[&["search", "party"], &kinds[..]].concat())
+            .stdout,
+        format!(
+            "{street}  goal         A street party in May  [active]\n\
+             {given_up}  goal         A dinner party every week  [dropped]\n\
+             {plan}  project      Plan the party  [on-hold]\n\
+             {home}  aspiration   A home people visit  [active]\n    {why}\n"
+        )
+    );
+    assert_eq!(
+        life.json(&["search", "party", "--kind", "project"])["total"],
+        1
+    );
+}
+
+#[tokio::test]
 async fn a_search_finds_reflections_and_reviews_and_says_which_each_is() {
     let life = LifeOs::start().await;
     let lonely = "I have not had friends over once.";
@@ -831,7 +926,7 @@ async fn a_search_finds_reflections_and_reviews_and_says_which_each_is() {
     let hit = |kind: &str, id: &Value, title: &str, excerpt: &str, on: &Value| {
         json!({
             "kind": kind, "id": id, "title": title, "excerpt": excerpt,
-            "person_id": null, "on": on, "action": null,
+            "person_id": null, "on": on, "action": null, "status": null, "goal_id": null,
         })
     };
     let day = json!("1999-12-31");

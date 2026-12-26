@@ -6,10 +6,20 @@ use domain::{
 use sqlx::{AssertSqlSafe, PgPool};
 use uuid::Uuid;
 
+use crate::db::alignment::{
+    DbError, bad_word, parse_activity, parse_goal_status, parse_project_status,
+};
+
 pub struct PgSearch {
     pool: PgPool,
 }
 
+/// The id, the title, why it matters, and the activity.
+type AspirationRow = (Uuid, String, String, String);
+/// The id, the Life Aspiration, the title, and the status.
+type GoalRow = (Uuid, Uuid, String, String);
+/// The id, the Goal, its Life Aspiration, the title, and the status.
+type ProjectRow = (Uuid, Uuid, Uuid, String, String);
 type InteractionRow = (Uuid, Uuid, String, NaiveDate, String);
 
 #[derive(sqlx::FromRow)]
@@ -31,13 +41,13 @@ impl PgSearch {
 }
 
 impl SearchRepository for PgSearch {
-    type Error = sqlx::Error;
+    type Error = DbError;
 
     /// Reads every text, because Postgres does not know what the domain takes
     /// for the same letter. `search_perf` measures it. The reads share one
     /// connection, so that a search while someone types leaves the rest of
     /// the pool alone.
-    async fn entries(&self) -> Result<Vec<SearchEntry>, sqlx::Error> {
+    async fn entries(&self) -> Result<Vec<SearchEntry>, DbError> {
         let mut db = self.pool.acquire().await?;
         let topics: Vec<(Uuid, String, String)> =
             sqlx::query_as("SELECT id, title, description FROM topics")
@@ -51,6 +61,20 @@ impl SearchRepository for PgSearch {
             sqlx::query_as("SELECT id, name, note FROM people")
                 .fetch_all(&mut *db)
                 .await?;
+        let aspirations: Vec<AspirationRow> =
+            sqlx::query_as("SELECT id, title, why, activity FROM life_aspirations")
+                .fetch_all(&mut *db)
+                .await?;
+        let goals: Vec<GoalRow> =
+            sqlx::query_as("SELECT id, aspiration_id, title, status FROM goals")
+                .fetch_all(&mut *db)
+                .await?;
+        let projects: Vec<ProjectRow> = sqlx::query_as(
+            "SELECT p.id, p.goal_id, g.aspiration_id, p.title, p.status \
+             FROM projects p JOIN goals g ON g.id = p.goal_id",
+        )
+        .fetch_all(&mut *db)
+        .await?;
         let actions: Vec<ActionRow> = sqlx::query_as(
             "SELECT id, title, note, routine_id, do_date, completed_on, dropped_on, waiting_since \
              FROM actions",
@@ -99,6 +123,15 @@ impl SearchRepository for PgSearch {
             title,
             texts: vec![text],
         }));
+        for row in aspirations {
+            entries.push(aspiration_entry(row)?);
+        }
+        for row in goals {
+            entries.push(goal_entry(row)?);
+        }
+        for row in projects {
+            entries.push(project_entry(row)?);
+        }
         entries.extend(actions.into_iter().map(action_entry));
         entries.extend(
             interactions
@@ -146,7 +179,7 @@ impl SearchRepository for PgSearch {
         kind: IdKind,
         start: IdStart,
         limit: usize,
-    ) -> Result<Vec<IdMatch>, sqlx::Error> {
+    ) -> Result<Vec<IdMatch>, DbError> {
         // Each has the ids as `id` and what they are called as `title`.
         let things = match kind {
             IdKind::Action => "SELECT id, title FROM actions",
@@ -186,6 +219,50 @@ impl SearchRepository for PgSearch {
             .map(|(id, title)| IdMatch { id, title })
             .collect())
     }
+}
+
+fn aspiration_entry((id, title, why, activity): AspirationRow) -> Result<SearchEntry, DbError> {
+    let activity = parse_activity(&activity)
+        .ok_or_else(|| bad_word("Life Aspiration", id, "activity", &activity))?;
+    Ok(SearchEntry {
+        item: SearchItem::LifeAspiration {
+            id: id.into(),
+            activity,
+        },
+        title,
+        texts: vec![why],
+    })
+}
+
+fn goal_entry((id, aspiration, title, status): GoalRow) -> Result<SearchEntry, DbError> {
+    let status =
+        parse_goal_status(&status).ok_or_else(|| bad_word("Goal", id, "status", &status))?;
+    Ok(SearchEntry {
+        item: SearchItem::Goal {
+            id: id.into(),
+            aspiration: aspiration.into(),
+            status,
+        },
+        title,
+        texts: Vec::new(),
+    })
+}
+
+fn project_entry(
+    (id, goal, aspiration, title, status): ProjectRow,
+) -> Result<SearchEntry, DbError> {
+    let status =
+        parse_project_status(&status).ok_or_else(|| bad_word("Project", id, "status", &status))?;
+    Ok(SearchEntry {
+        item: SearchItem::Project {
+            id: id.into(),
+            goal: goal.into(),
+            aspiration: aspiration.into(),
+            status,
+        },
+        title,
+        texts: Vec::new(),
+    })
 }
 
 fn action_entry(row: ActionRow) -> SearchEntry {

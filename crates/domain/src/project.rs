@@ -28,6 +28,11 @@ impl ProjectStatus {
         Self::ALL.into_iter().filter(move |to| self.can_become(*to))
     }
 
+    /// Completed or Dropped, so there is nothing left to do for it.
+    pub fn is_over(self) -> bool {
+        matches!(self, ProjectStatus::Completed | ProjectStatus::Dropped)
+    }
+
     /// The one table of status changes. Only an Active Project completes, a
     /// Completed or Dropped one reopens as Active, and nothing returns to
     /// Planned, except by `Project::take_back_drop`.

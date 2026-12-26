@@ -529,7 +529,7 @@ fn parse_project_status(raw: i32) -> Result<ProjectStatus, Status> {
     })
 }
 
-fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {
+pub(super) fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {
     match status {
         GoalStatus::NotStarted => pb::GoalStatus::NotStarted,
         GoalStatus::Active => pb::GoalStatus::Active,
@@ -538,7 +538,7 @@ fn goal_status_to_proto(status: GoalStatus) -> pb::GoalStatus {
     }
 }
 
-fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
+pub(super) fn project_status_to_proto(status: ProjectStatus) -> pb::ProjectStatus {
     match status {
         ProjectStatus::Planned => pb::ProjectStatus::Planned,
         ProjectStatus::Active => pb::ProjectStatus::Active,
@@ -602,7 +602,7 @@ fn parse_dropped(dropped: pb::Dropped) -> Result<Dropped, Status> {
     })
 }
 
-fn activity_to_proto(activity: Activity) -> pb::Activity {
+pub(super) fn activity_to_proto(activity: Activity) -> pb::Activity {
     match activity {
         Activity::Active => pb::Activity::Active,
         Activity::Inactive => pb::Activity::Inactive,

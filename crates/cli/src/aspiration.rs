@@ -173,6 +173,18 @@ impl Activity {
         }
     }
 
+    pub fn from_proto(activity: pb::Activity) -> Result<Self, Error> {
+        Ok(match activity {
+            pb::Activity::Unspecified => {
+                return Err(Error::unreadable(
+                    "a Life Aspiration that is neither active nor inactive",
+                ));
+            }
+            pb::Activity::Active => Activity::Active,
+            pb::Activity::Inactive => Activity::Inactive,
+        })
+    }
+
     fn other(self) -> pb::Activity {
         match self {
             Activity::Active => pb::Activity::Inactive,
@@ -238,15 +250,7 @@ struct ProjectOfGoal {
 impl AspirationView {
     fn new(aspiration: &pb::LifeAspiration) -> Result<Self, Error> {
         Ok(AspirationView {
-            activity: match aspiration.activity() {
-                pb::Activity::Active => Activity::Active,
-                pb::Activity::Inactive => Activity::Inactive,
-                pb::Activity::Unspecified => {
-                    return Err(Error::unreadable(
-                        "a Life Aspiration that is neither active nor inactive",
-                    ));
-                }
-            },
+            activity: Activity::from_proto(aspiration.activity())?,
             id: aspiration.id.clone(),
             title: aspiration.title.clone(),
         })

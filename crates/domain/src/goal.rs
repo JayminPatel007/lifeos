@@ -23,6 +23,11 @@ impl GoalStatus {
         Self::ALL.into_iter().filter(move |to| self.can_become(*to))
     }
 
+    /// Completed or Dropped, so there is nothing left to do for it.
+    pub fn is_over(self) -> bool {
+        matches!(self, GoalStatus::Completed | GoalStatus::Dropped)
+    }
+
     /// The one table of status changes. Completed and Dropped Goals reopen
     /// as Active. Nothing returns to NotStarted, except by `Goal::take_back_drop`.
     fn can_become(self, to: GoalStatus) -> bool {
