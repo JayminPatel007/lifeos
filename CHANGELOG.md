@@ -4,6 +4,8 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-26
+
 ### Added
 
 - A **command palette** opens with ⇧⌘P, or with **Command Palette…** in the View menu. Type a few letters, such as “week” or “new r”, and press Return. It goes to every screen, opens **End of day** and the reviews, starts a new record, searches, and changes the theme and the size. Each command shows its shortcut. Escape closes it, and the cursor is back where it was. Everyday words work too: “add a book” finds **New NeuroBit**, “talk” **Log an interaction…**, and “hide” zen mode. ([#281])
@@ -18,7 +20,6 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 - **`lifeos backup`** does the same from the command line: `create` makes a backup, `list` lists them, and `restore <id>` goes back to one. A restore always asks you on the screen first, also when an AI agent runs it, and no flag skips that. [From the command line](docs/releasing.md#from-the-command-line) has the details.
 - The command palette has **Back up now** and **Restore a backup…**, which lists your backups. Type “yesterday” or “fri” to find one. LifeOS asks before it goes back, as from the menu bar icon.
 - Raycast has **Back Up Now**, and **Restore Backup** with a list of the backups. LifeOS asks on the screen before it restores one, as always. Install the Raycast extension again to get them.
-
 - Your **Guiding Principles** are shown as **Markdown**: headings, lists, quotes, and the [extended syntax](https://www.markdownguide.org/extended-syntax/), such as tables, task lists, footnotes, ==highlight==, and `:tent:` for ⛺. Write it with **Edit**, or with `lifeos principles edit`. A line break stays a line break. Text can now be selected one paragraph at a time, and an image shows as a link.
 - Raycast has **Guiding Principles**, which shows your page with its Markdown. Install the Raycast extension again to get it.
 
@@ -299,7 +300,8 @@ The first release: a native Mac app and its server, which starts at login and ha
 - **Cycles:** the Week, DuoCycle, and Year, with weekly and annual reviews.
 - **Knowledge:** Topics, NeuroBits, People, and Notables to remember.
 
-[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.6.0...main
+[Unreleased]: https://github.com/JayminPatel007/lifeos/compare/v1.7.0...main
+[1.7.0]: https://github.com/JayminPatel007/lifeos/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/JayminPatel007/lifeos/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/JayminPatel007/lifeos/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/JayminPatel007/lifeos/compare/v1.4.0...v1.4.1
