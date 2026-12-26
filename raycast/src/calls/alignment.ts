@@ -31,11 +31,20 @@ const shownGoal = goal.extend({
   routines: z.array(routine),
 });
 
+const shownAspiration = titled.extend({
+  /** Over any number of lines, or empty. */
+  why: z.string(),
+  activity: z.enum(["active", "inactive"]),
+  /** By target. */
+  goals: z.array(goal.omit({ aspiration: true })),
+});
+
 export type Goal = z.infer<typeof goal>;
 export type Project = z.infer<typeof project>;
 export type Routine = z.infer<typeof routine>;
 /** When a Routine comes by itself. One of the two at most is filled in. */
 export type RoutineDays = Pick<Routine, "days" | "month_day">;
+export type ShownAspiration = z.infer<typeof shownAspiration>;
 export type ShownGoal = z.infer<typeof shownGoal>;
 
 /** "Beta users, 8 of 20" with a number to reach, or the name of its Tracker. */
@@ -106,6 +115,8 @@ export function alignmentCalls(run: Run) {
 
   return {
     aspirations: () => run(only("aspirations", z.array(titled)), ["aspiration", "list"]),
+    aspiration: (id: string) =>
+      run(only("aspiration", shownAspiration), ["aspiration", "show", id]),
 
     /** By Life Aspiration, and then by target. */
     goals: () => run(only("goals", z.array(goal)), ["goal", "list"]),

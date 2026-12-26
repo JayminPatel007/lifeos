@@ -7,7 +7,8 @@ use unicode_normalization::char::{decompose_canonical, is_combining_mark};
 use uuid::Uuid;
 
 use crate::{
-    ActionId, ActionState, DuoCycleId, InteractionId, NeuroBitId, PersonId, RoutineId, TopicId,
+    ActionId, ActionState, Activity, DuoCycleId, GoalId, GoalStatus, InteractionId,
+    LifeAspirationId, NeuroBitId, PersonId, ProjectId, ProjectStatus, RoutineId, TopicId,
     WeekStart, Year,
 };
 
@@ -21,6 +22,9 @@ pub enum SearchKind {
     Topic,
     NeuroBit,
     Person,
+    LifeAspiration,
+    Goal,
+    Project,
     Action,
     Interaction,
     Reflection,
@@ -35,6 +39,22 @@ pub enum SearchItem {
     Topic(TopicId),
     NeuroBit(NeuroBitId),
     Person(PersonId),
+    LifeAspiration {
+        id: LifeAspirationId,
+        activity: Activity,
+    },
+    Goal {
+        id: GoalId,
+        aspiration: LifeAspirationId,
+        status: GoalStatus,
+    },
+    Project {
+        id: ProjectId,
+        goal: GoalId,
+        /// The one that its Goal serves, whose page shows the Project.
+        aspiration: LifeAspirationId,
+        status: ProjectStatus,
+    },
     Action {
         id: ActionId,
         routine: Option<RoutineId>,
@@ -63,6 +83,9 @@ impl SearchItem {
             Self::Topic(_) => SearchKind::Topic,
             Self::NeuroBit(_) => SearchKind::NeuroBit,
             Self::Person(_) => SearchKind::Person,
+            Self::LifeAspiration { .. } => SearchKind::LifeAspiration,
+            Self::Goal { .. } => SearchKind::Goal,
+            Self::Project { .. } => SearchKind::Project,
             Self::Action { .. } => SearchKind::Action,
             Self::Interaction { .. } => SearchKind::Interaction,
             Self::Reflection(_) => SearchKind::Reflection,
@@ -80,16 +103,20 @@ impl SearchItem {
             Self::Topic(_) => (0, 0),
             Self::NeuroBit(_) => (1, 0),
             Self::Person(_) => (2, 0),
+            // What still asks for something is before what is over.
+            Self::LifeAspiration { activity, .. } => (3, i32::from(*activity != Activity::Active)),
+            Self::Goal { status, .. } => (4, i32::from(status.is_over())),
+            Self::Project { status, .. } => (5, i32::from(status.is_over())),
             Self::Action { do_date, state, .. } => match state {
-                ActionState::Open => (3, do_date.num_days_from_ce()),
+                ActionState::Open => (6, do_date.num_days_from_ce()),
                 ActionState::Done { completed_on: day }
-                | ActionState::Dropped { dropped_on: day } => (4, latest_first(day)),
+                | ActionState::Dropped { dropped_on: day } => (7, latest_first(day)),
             },
-            Self::Interaction { on, .. } => (5, latest_first(on)),
-            Self::Reflection(day) => (6, latest_first(day)),
-            Self::WeeklyReview(week) => (7, latest_first(&week.monday())),
-            Self::DuoCycleReview { start, .. } => (8, latest_first(&start.monday())),
-            Self::AnnualReview(year) => (9, -year.get()),
+            Self::Interaction { on, .. } => (8, latest_first(on)),
+            Self::Reflection(day) => (9, latest_first(day)),
+            Self::WeeklyReview(week) => (10, latest_first(&week.monday())),
+            Self::DuoCycleReview { start, .. } => (11, latest_first(&start.monday())),
+            Self::AnnualReview(year) => (12, -year.get()),
         }
     }
 }

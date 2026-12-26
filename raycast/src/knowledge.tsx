@@ -3,6 +3,7 @@ import { usePromise } from "@raycast/utils";
 import { useState } from "react";
 import { ActionPage } from "./action-page.tsx";
 import { dateInWords } from "./dates.ts";
+import { GoalScreen, statusAccessory } from "./goal.tsx";
 import { NeuroBitActions, PersonActions } from "./knowledge-actions.tsx";
 import {
   actionPlace,
@@ -17,7 +18,13 @@ import {
   type Filter,
   type Found,
 } from "./knowledge-model.ts";
-import { EntryPage, NeuroBitPage, PersonPage, TopicPage } from "./knowledge-pages.tsx";
+import {
+  AspirationPage,
+  EntryPage,
+  NeuroBitPage,
+  PersonPage,
+  TopicPage,
+} from "./knowledge-pages.tsx";
 import {
   all,
   type ListedNeuroBit,
@@ -152,6 +159,57 @@ export default function SearchKnowledge() {
     />
   );
 
+  const aspirationItem = ({ id, title, excerpt, status }: SearchHit) => (
+    <List.Item
+      key={id}
+      icon={Icon.Compass}
+      title={title}
+      subtitle={excerpt}
+      accessories={status ? [statusAccessory(status)] : []}
+      actions={
+        <ActionPanel>
+          <Action.Push
+            title="Open Life Aspiration"
+            icon={Icon.Eye}
+            target={<AspirationPage id={id} />}
+            onPop={revalidate}
+          />
+          {reload}
+        </ActionPanel>
+      }
+    />
+  );
+
+  /** A Project is on the screen of its Goal. */
+  const goalItem = ({ kind, id, title, status, goal_id }: SearchHit) => (
+    <List.Item
+      key={id}
+      icon={
+        kind === "goal"
+          ? { value: Icon.BullsEye, tooltip: "Goal" }
+          : { value: Icon.Folder, tooltip: "Project" }
+      }
+      title={title}
+      accessories={status ? [statusAccessory(status)] : []}
+      actions={
+        <ActionPanel>
+          <Action.Push
+            title={kind === "goal" ? "Open Goal" : "Open Goal of Project"}
+            icon={Icon.ArrowRight}
+            target={
+              <GoalScreen
+                id={goal_id ?? id}
+                title={kind === "goal" ? title : "Goal"}
+                reloadGoals={revalidate}
+              />
+            }
+          />
+          {reload}
+        </ActionPanel>
+      }
+    />
+  );
+
   const actionItem = (found: Found["actions"][number]) => (
     <List.Item
       key={found.id}
@@ -244,6 +302,12 @@ export default function SearchKnowledge() {
         <List.Section title="People">
           {shown.people.map((person) => personItem(person, notables, excerptOf(person)))}
         </List.Section>
+        <List.Section title="Life Aspirations">
+          {filter === "all" && matches?.aspirations.map(aspirationItem)}
+        </List.Section>
+        <List.Section title="Goals and Projects">
+          {filter === "all" && matches?.goals.map(goalItem)}
+        </List.Section>
         <List.Section title="Actions">
           {filter === "all" && matches?.actions.map(actionItem)}
         </List.Section>
@@ -265,7 +329,7 @@ export default function SearchKnowledge() {
       throttle
       onSearchTextChange={setQuery}
       navigationTitle={screenTitle("Search Knowledge")}
-      searchBarPlaceholder="Search Knowledge, Actions, and what you wrote"
+      searchBarPlaceholder="Search Knowledge, Goals, Actions, and what you wrote"
       searchBarAccessory={
         <List.Dropdown
           tooltip="Kind"

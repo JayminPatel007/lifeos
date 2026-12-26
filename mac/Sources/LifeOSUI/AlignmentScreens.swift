@@ -402,7 +402,11 @@ struct AspirationScreen: View {
                             today: life.today, duoCycle: life.duoCycle, width: space.size.width - 48)
                         VStack(spacing: 0) {
                             axis(calendar)
-                            ScrollingContent { _ in tree(life, aspiration, plan, hue, calendar) }
+                            ScrollViewReader { reader in
+                                ScrollingContent { _ in tree(life, aspiration, plan, hue, calendar) }
+                                    // The arrow keys and a search can select a row that is out of sight.
+                                    .task(id: chosen(plan)) { if let node = chosen(plan) { reader.scrollTo(node) } }
+                            }
                         }
                     }
                     .showsNotice(of: store)
@@ -470,6 +474,7 @@ struct AspirationScreen: View {
                 for goal in goals { draw(goal, life, color, calendar, in: context) }
             }
             .accessibilityHidden(true)
+            places(of: plan)
             ForEach(goals, id: \.branch.goal.id) { goal in
                 goalNode(goal, hue, life, selected)
                 goalLabel(goal, calendar)
@@ -489,6 +494,22 @@ struct AspirationScreen: View {
             .at(0, under)
         }
         .frame(width: calendar.width, height: height, alignment: .topLeading)
+    }
+
+    /// Where each row is, for the scroll view. It does not see the offset that a row is drawn at.
+    private func places(of plan: AspirationPlan) -> some View {
+        VStack(spacing: 10) {
+            ForEach(plan.goals, id: \.goal.id) { branch in
+                VStack(spacing: 0) {
+                    ForEach(Array(branch.children.enumerated()), id: \.offset) { _, child in
+                        Color.clear.frame(height: Self.row).id(node(child))
+                    }
+                    if branch.children.isEmpty { Color.clear.frame(height: Self.row) }
+                }
+                .id(AppStore.Node.goal(branch.goal.id))
+            }
+        }
+        .frame(width: 1).padding(.top, 4).allowsHitTesting(false).accessibilityHidden(true)
     }
 
     private func draw(
@@ -611,6 +632,13 @@ struct AspirationScreen: View {
     /// The first Goal when nothing was chosen.
     private func selected(_ plan: AspirationPlan) -> AppStore.Node? {
         store.node ?? plan.goals.first.map { .goal($0.goal.id) }
+    }
+
+    /// What was chosen, once the tree has it. What another client added takes a moment.
+    private func chosen(_ plan: AspirationPlan) -> AppStore.Node? {
+        store.node.flatMap { chosen in
+            plan.goals.contains { .goal($0.goal.id) == chosen || $0.children.contains { node($0) == chosen } } ? chosen : nil
+        }
     }
 
     private func node(_ child: AspirationPlan.Child) -> AppStore.Node {

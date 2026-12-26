@@ -7,7 +7,10 @@ use proto::lifeos::v1::search_hit::Item;
 use serde::Serialize;
 
 use crate::args::word;
+use crate::aspiration::Activity;
 use crate::error::Error;
+use crate::goal::GoalStatus;
+use crate::project::ProjectStatus;
 use crate::server::Server;
 use crate::text::OneLine;
 use crate::view::{Answer, State, View};
@@ -43,6 +46,9 @@ pub enum Kind {
     Topic,
     Neurobit,
     Person,
+    Aspiration,
+    Goal,
+    Project,
     Action,
     Interaction,
     Reflection,
@@ -57,6 +63,9 @@ impl Kind {
             Kind::Topic => pb::SearchKind::Topic,
             Kind::Neurobit => pb::SearchKind::Neurobit,
             Kind::Person => pb::SearchKind::Person,
+            Kind::Aspiration => pb::SearchKind::LifeAspiration,
+            Kind::Goal => pb::SearchKind::Goal,
+            Kind::Project => pb::SearchKind::Project,
             Kind::Action => pb::SearchKind::Action,
             Kind::Interaction => pb::SearchKind::Interaction,
             Kind::Reflection => pb::SearchKind::Reflection,
@@ -96,6 +105,11 @@ struct Hit {
     on: Option<String>,
     /// `None` for all but an Action.
     action: Option<ActionPlace>,
+    /// That of a Life Aspiration, a Goal, or a Project, in the words of its own
+    /// commands. `None` for all others.
+    status: Option<String>,
+    /// `None` for all but a Project.
+    goal_id: Option<String>,
 }
 
 /// Where an Action is, with the names that `ActionView` has for it.
@@ -128,11 +142,26 @@ impl Hit {
             person_id: None,
             on: None,
             action: None,
+            status: None,
+            goal_id: None,
         };
         Ok(match item {
             Item::TopicId(id) => found(Kind::Topic, id),
             Item::NeurobitId(id) => found(Kind::Neurobit, id),
             Item::PersonId(id) => found(Kind::Person, id),
+            Item::LifeAspiration(aspiration) => Hit {
+                status: Some(word(Activity::from_proto(aspiration.activity())?)),
+                ..found(Kind::Aspiration, aspiration.id)
+            },
+            Item::Goal(goal) => Hit {
+                status: Some(word(GoalStatus::from_proto(goal.status())?)),
+                ..found(Kind::Goal, goal.id)
+            },
+            Item::Project(project) => Hit {
+                status: Some(word(ProjectStatus::from_proto(project.status())?)),
+                goal_id: Some(project.goal_id),
+                ..found(Kind::Project, project.id)
+            },
             Item::Action(action) => Hit {
                 action: Some(ActionPlace {
                     state: State::of(&action.completed_on, &action.dropped_on),
@@ -180,8 +209,11 @@ impl Hit {
         )
     }
 
-    /// Such as "done 2027-01-10".
+    /// Such as "done 2027-01-10", or "active" for a Goal.
     fn place(&self) -> Option<String> {
+        if self.status.is_some() {
+            return self.status.clone();
+        }
         let Some(action) = &self.action else {
             return self.on.as_ref().map(|on| format!("on {on}"));
         };

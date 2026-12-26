@@ -20,6 +20,7 @@ What changed for someone who uses LifeOS, newest first. Versions follow [Semanti
 
 ### Changed
 
+- Search finds **Goals, Projects, and Life Aspirations** by name, and a Life Aspiration also by why it matters. Each says how it stands, such as “Goal, dropped”, and a click or Return opens it on the page of its Life Aspiration, scrolled into sight. This is so in the app, `lifeos search`, and **Search Knowledge** in Raycast. `lifeos search` has them as the kinds `aspiration`, `goal`, and `project`, with their `status`. Install the Raycast extension again to see them there. ([#283])
 - Going back to a backup with `scripts/deploy.sh <version> <backup>` refuses a file that is not a backup of LifeOS, and one from a newer LifeOS. Before, a dump of another database gave you an empty LifeOS. The old and the new data now change places in one step, so a restore that is stopped halfway leaves one of the two, complete.
 - Each new backup is read in full before it is kept, and only your user account can open the file.
 
@@ -461,3 +462,4 @@ The first release: a native Mac app and its server, which starts at login and ha
 [#268]: https://github.com/JayminPatel007/lifeos/issues/268
 [#269]: https://github.com/JayminPatel007/lifeos/issues/269
 [#270]: https://github.com/JayminPatel007/lifeos/issues/270
+[#283]: https://github.com/JayminPatel007/lifeos/issues/283

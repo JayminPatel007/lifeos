@@ -8,8 +8,10 @@ use proto::lifeos::v1::focus_service_client::FocusServiceClient;
 use proto::lifeos::v1::search_hit::Item;
 use proto::lifeos::v1::search_service_client::SearchServiceClient;
 use proto::lifeos::v1::{
-    AddRoutineTodayRequest, CreateActionRequest, CreateAspirationRequest, CreateGoalRequest,
-    CreateRoutineRequest, FindByIdStartRequest, IdKind, Priority, SearchHit, SearchRequest,
+    Activity, AddRoutineTodayRequest, CreateActionRequest, CreateAspirationRequest,
+    CreateGoalRequest, CreateProjectRequest, CreateRoutineRequest, FindByIdStartRequest, FoundGoal,
+    FoundLifeAspiration, FoundProject, GoalStatus, IdKind, Priority, ProjectStatus, SearchHit,
+    SearchRequest,
 };
 use tonic::Code;
 use tonic::transport::Channel;
@@ -56,6 +58,63 @@ async fn a_kind_that_it_does_not_know_is_refused() {
         let refused = client.search(request).await.unwrap_err();
         assert_eq!(refused.code(), Code::InvalidArgument, "{kind}");
     }
+}
+
+#[tokio::test]
+async fn a_goal_and_a_project_say_which_page_shows_them() {
+    let db = TestDatabase::create().await;
+    let server = ServerProcess::start(&db.url());
+    let url = format!("http://{}", server.addr);
+    let mut alignment = AlignmentServiceClient::connect(url.clone()).await.unwrap();
+    let mut client = SearchServiceClient::connect(url).await.unwrap();
+    let id = || Uuid::now_v7().to_string();
+    let (aspiration_id, goal_id, project_id) = (id(), id(), id());
+    let aspiration = CreateAspirationRequest {
+        id: aspiration_id.clone(),
+        title: "A home people visit".into(),
+        why: "Every street needs a table".into(),
+    };
+    alignment.create_aspiration(aspiration).await.unwrap();
+    let goal = CreateGoalRequest {
+        id: goal_id.clone(),
+        aspiration_id: aspiration_id.clone(),
+        title: "A street party in May".into(),
+        target: "2027-05-31".into(),
+        created_on: "2027-01-04".into(),
+        starts_on: None,
+    };
+    alignment.create_goal(goal).await.unwrap();
+    let project = CreateProjectRequest {
+        id: project_id.clone(),
+        goal_id: goal_id.clone(),
+        title: "Close the street".into(),
+        target: "2027-04-30".into(),
+    };
+    alignment.create_project(project).await.unwrap();
+
+    let hits = search(&mut client, "street").await;
+
+    let found: Vec<_> = hits.into_iter().map(|hit| hit.item.unwrap()).collect();
+    assert_eq!(
+        found,
+        [
+            Item::Goal(FoundGoal {
+                id: goal_id.clone(),
+                aspiration_id: aspiration_id.clone(),
+                status: GoalStatus::NotStarted.into(),
+            }),
+            Item::Project(FoundProject {
+                id: project_id,
+                goal_id,
+                aspiration_id: aspiration_id.clone(),
+                status: ProjectStatus::Planned.into(),
+            }),
+            Item::LifeAspiration(FoundLifeAspiration {
+                id: aspiration_id,
+                activity: Activity::Active.into(),
+            }),
+        ]
+    );
 }
 
 #[tokio::test]

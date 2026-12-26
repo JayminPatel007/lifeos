@@ -35,6 +35,16 @@ async fn seed(db: &TestDatabase, days: usize) {
          INSERT INTO neurobits (id, title, kind, url, body, version)
              SELECT gen_random_uuid(), 'Note ' || n, 'note', '', repeat('{line}', 25), 1
              FROM generate_series(1, {bits}) n;
+         INSERT INTO life_aspirations (id, title, why, activity)
+             SELECT gen_random_uuid(), 'Life Aspiration ' || n, repeat('{line}', 2), 'active'
+             FROM generate_series(1, 8) n;
+         INSERT INTO goals (id, aspiration_id, title, target, status, created_on)
+             SELECT gen_random_uuid(), a.id, 'Goal ' || n, date '2027-06-30', 'completed',
+                    date '2027-01-01'
+             FROM life_aspirations a, generate_series(1, {goals}) n;
+         INSERT INTO projects (id, goal_id, title, target, status)
+             SELECT gen_random_uuid(), g.id, 'Project ' || n, date '2027-03-31', 'completed'
+             FROM goals g, generate_series(1, 4) n;
          INSERT INTO people (id, name, note, version)
              SELECT gen_random_uuid(), 'Person ' || n, repeat('{line}', 4), 1
              FROM generate_series(1, 200) n;
@@ -58,6 +68,7 @@ async fn seed(db: &TestDatabase, days: usize) {
              FROM generate_series(1, {years}) n;
          UPDATE topics SET description = 'Zürich' WHERE title = 'Topic 7';",
         bits = days / 4,
+        goals = 1 + days / 300,
         weeks = days / 7,
         years = days / 300,
     );

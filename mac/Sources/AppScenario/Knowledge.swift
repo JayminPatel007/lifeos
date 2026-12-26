@@ -171,7 +171,46 @@ extension Scenario {
         try app.type("lab leith", into: search)
         try app.press("Lena Fischer, Interaction, 28 Jan")
         try check(try app.isSelected(lena), "an interaction to open its Person")
+        try await alignment(app, search)
         try await actions(app, search)
+    }
+
+    /// Finds what is in the Alignment Zone by its name, whatever became of it, and goes to it.
+    private func alignment(_ app: AppDriver, _ search: String) async throws {
+        print("a Goal, a Project, and a Life Aspiration by name")
+        func look(for words: String) throws {
+            app.key(3, .maskCommand)
+            try app.wait("the cursor in the search field") { try app.isFocused(search) }
+            try app.type(words, into: search)
+        }
+        try look(for: "bedroom")
+        try app.press("Darken the bedroom, Project, on hold")
+        try app.see("Project, On hold, target 14 Feb")
+        try app.see("Goal Sleep 7.5 hours on average, Active")
+        try look(for: "home people")
+        try app.press("A home people visit, Life Aspiration")
+        try app.see("No Goal serves this yet")
+
+        let home = try await life().alignment.aspirations.first { $0.title == "A home people visit" }!
+        for number in 10...30 {
+            let goal = Goal(
+                id: RecordID(), aspiration: home.id, title: "A party \(number)", target: today.adding(number), status: .notStarted,
+                createdOn: today)
+            try await repository.create(goal)
+            if number == 30 { try await repository.set(Goal.Status.active, of: goal.id) }
+        }
+        try look(for: "party")
+        try app.see("A party 30, Goal, active")
+        try shoot(app, "knowledge-search-goal")
+        try look(for: "party 29")
+        try app.see("Found, 1")
+        app.key(36)
+        try app.see("Goal, Not started, target 26 Feb")
+        try app.wait("the Goal to scroll into sight") { try app.isInSight("Goal A party 29, Not started") }
+        try shoot(app, "knowledge-search-goal-open")
+        for _ in 0..<20 { app.key(126) }
+        try app.see("Goal, Active, target 27 Feb")
+        try app.wait("the arrow keys to scroll up to the first Goal") { try app.isInSight("Goal A party 30, Active") }
     }
 
     /// Finds Actions by a word, whatever became of them, and goes to the day of each.

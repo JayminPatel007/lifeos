@@ -1,7 +1,8 @@
 use chrono::NaiveDate;
 use domain::{
-    ActionId, ActionState, DuoCycleId, Found, InteractionId, NeuroBitId, PersonId, RoutineId,
-    SearchEntry, SearchItem, SearchKind, SearchQuery, TopicId, WeekStart, Year,
+    ActionId, ActionState, Activity, DuoCycleId, Found, GoalId, GoalStatus, InteractionId,
+    LifeAspirationId, NeuroBitId, PersonId, ProjectId, ProjectStatus, RoutineId, SearchEntry,
+    SearchItem, SearchKind, SearchQuery, TopicId, WeekStart, Year,
 };
 
 fn day(d: u32) -> NaiveDate {
@@ -36,6 +37,30 @@ fn talk(name: &str, on: NaiveDate, note: &str) -> SearchEntry {
         on,
     };
     entry(item, name, &[note])
+}
+
+fn aspiration(title: &str, activity: Activity, why: &str) -> SearchEntry {
+    let id = LifeAspirationId::new();
+    entry(SearchItem::LifeAspiration { id, activity }, title, &[why])
+}
+
+fn goal(title: &str, status: GoalStatus) -> SearchEntry {
+    let item = SearchItem::Goal {
+        id: GoalId::new(),
+        aspiration: LifeAspirationId::new(),
+        status,
+    };
+    entry(item, title, &[])
+}
+
+fn project(title: &str, status: ProjectStatus) -> SearchEntry {
+    let item = SearchItem::Project {
+        id: ProjectId::new(),
+        goal: GoalId::new(),
+        aspiration: LifeAspirationId::new(),
+        status,
+    };
+    entry(item, title, &[])
 }
 
 fn action(title: &str, do_date: NaiveDate, state: ActionState, note: &str) -> SearchEntry {
@@ -132,6 +157,51 @@ fn titles_come_before_texts_and_each_kind_in_its_order() {
     );
     let talks: Vec<_> = found.hits[8..].iter().map(|hit| &hit.excerpt).collect();
     assert_eq!(talks, ["Asked about the pricing", "Pricing first"]);
+}
+
+#[test]
+fn what_is_over_comes_after_the_others_of_its_kind() {
+    let found = find(
+        "party",
+        vec![
+            action("Party hats", day(12), ActionState::Open, ""),
+            project("A party that was dropped", ProjectStatus::Dropped),
+            project("A party that is done", ProjectStatus::Completed),
+            project("Plan the party", ProjectStatus::OnHold),
+            project("Party music", ProjectStatus::Active),
+            project("Party tent", ProjectStatus::Planned),
+            goal("A party every week", GoalStatus::Dropped),
+            goal("A party last May", GoalStatus::Completed),
+            goal("Street party", GoalStatus::Active),
+            goal("Party for Ana", GoalStatus::NotStarted),
+            aspiration("Life of the party", Activity::Inactive, ""),
+            aspiration("Party often", Activity::Active, ""),
+            aspiration("A home people visit", Activity::Active, "Room for a party"),
+            person("Party planner", ""),
+        ],
+    );
+
+    assert_eq!(
+        titles(&found),
+        [
+            "Party planner",
+            "Party often",
+            "Life of the party",
+            "Party for Ana",
+            "Street party",
+            "A party every week",
+            "A party last May",
+            "Party music",
+            "Party tent",
+            "Plan the party",
+            "A party that is done",
+            "A party that was dropped",
+            "Party hats",
+            // Only why it matters has the word.
+            "A home people visit",
+        ]
+    );
+    assert_eq!(found.hits[13].excerpt, "Room for a party");
 }
 
 #[test]

@@ -5,6 +5,7 @@ use proto::lifeos::v1::search_service_server::SearchService;
 use tonic::{Request, Response, Status};
 use uuid::Uuid;
 
+use super::alignment::{activity_to_proto, goal_status_to_proto, project_status_to_proto};
 use super::{format_date, invalid};
 use crate::app::search::Search;
 use crate::db::search::PgSearch;
@@ -91,6 +92,9 @@ fn parse_kind(raw: i32) -> Result<SearchKind, Status> {
             pb::SearchKind::Topic => SearchKind::Topic,
             pb::SearchKind::Neurobit => SearchKind::NeuroBit,
             pb::SearchKind::Person => SearchKind::Person,
+            pb::SearchKind::LifeAspiration => SearchKind::LifeAspiration,
+            pb::SearchKind::Goal => SearchKind::Goal,
+            pb::SearchKind::Project => SearchKind::Project,
             pb::SearchKind::Action => SearchKind::Action,
             pb::SearchKind::Interaction => SearchKind::Interaction,
             pb::SearchKind::Reflection => SearchKind::Reflection,
@@ -106,6 +110,32 @@ fn to_proto(hit: SearchHit) -> pb::SearchHit {
         SearchItem::Topic(id) => Item::TopicId(Uuid::from(id).to_string()),
         SearchItem::NeuroBit(id) => Item::NeurobitId(Uuid::from(id).to_string()),
         SearchItem::Person(id) => Item::PersonId(Uuid::from(id).to_string()),
+        SearchItem::LifeAspiration { id, activity } => {
+            Item::LifeAspiration(pb::FoundLifeAspiration {
+                id: Uuid::from(id).to_string(),
+                activity: activity_to_proto(activity).into(),
+            })
+        }
+        SearchItem::Goal {
+            id,
+            aspiration,
+            status,
+        } => Item::Goal(pb::FoundGoal {
+            id: Uuid::from(id).to_string(),
+            aspiration_id: Uuid::from(aspiration).to_string(),
+            status: goal_status_to_proto(status).into(),
+        }),
+        SearchItem::Project {
+            id,
+            goal,
+            aspiration,
+            status,
+        } => Item::Project(pb::FoundProject {
+            id: Uuid::from(id).to_string(),
+            goal_id: Uuid::from(goal).to_string(),
+            aspiration_id: Uuid::from(aspiration).to_string(),
+            status: project_status_to_proto(status).into(),
+        }),
         SearchItem::Action {
             id,
             routine: _,

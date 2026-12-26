@@ -758,6 +758,8 @@ The first tab. It has no time strip.
 
 **Tree.** Goals at x 0 to 196, and Projects then Routines at x 234 to 438. Rows are 38 high, with 10 between Goals. Order Goals as Active, Not started, Completed, Dropped, then by target. Not active, completed, and dropped ones are quiet. An active Goal with nothing planned has the dry look of its card, a dashed `attention` outline and no fill, and says "Nothing planned".
 
+What is selected scrolls into sight, also when the arrow keys, a search, or another screen chose it.
+
 **Calendar, x 452 to the edge.** Two scales side by side. "This DuoCycle" runs from this week's Monday to the end of the DuoCycle, on a `panel` band with 78 per week and never less than two weeks. The weeks get narrower where that would leave the months less than 120 together. "After it" gives the ten calendar months that follow an equal share of the rest. With no DuoCycle, the first part is the next four weeks and is titled "Next four weeks".
 
 | Row | Drawing |
@@ -933,14 +935,15 @@ For what you half remember. The build plan had left search out. There is no pict
 
 **One search.** The server searches, so the app, `lifeos search`, and Raycast find the same in the same order. It reads every text for each search. That takes about 8 ms over ten months of a crowded life and 50 ms over ten years, so there is no index to keep.
 
-**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles and notes of Actions of any day, interactions, reflections, the notes of weekly reviews and of DuoCycle reviews, and the highlights, lessons, and focus of annual reviews. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them. The words "reflection" and "review" find only texts that have them.
+**What it looks in.** The titles and texts of Topics and NeuroBits, the links of NeuroBits, the names and notes of People, the titles of Life Aspirations and why they matter, the titles of Goals and Projects, the titles and notes of Actions of any day, interactions, reflections, the notes of weekly reviews and of DuoCycle reviews, and the highlights, lessons, and focus of annual reviews. Every word has to be there, in any order, also inside a longer word. Case and accents do not matter. A name alone finds the Person, and not all of their interactions. In the same way, the title of a Routine finds only its latest Action, and not one for each day. A word of its own note finds any of them. A Routine that has brought no Action yet, a Tracker, a DuoCycle priority, the Pillars and Purpose, and the Guiding Principles are not found. The words "reflection" and "review" find only texts that have them.
 
 **What was found.** "Found 3", then rows with the icon, the title, what it is, and one line of its text from just before the first match. Those with every word in the title come first, then by kind:
 
 1. Topics, NeuroBits, and People, by title.
-2. Open Actions, the earliest Do Date first, then done and dropped ones, the latest first. The row says "Action, 29 Jan", "Action, waiting since 20 Jan", "Action, done 6 Jan", or "Action, dropped 6 Jan". It opens the day that lists the Action, with the Action selected. For one in the Backlog, or one that waits, that is today.
-3. Interactions, the latest first. The row has the Person's name and "Interaction, 28 Jan", and opens the Person.
-4. Reflections, weekly reviews, DuoCycle reviews, and annual reviews, the latest first. The row says "Reflection" and "17 Jan", "Weekly review" and "Week of 11 Jan", "DuoCycle review" and "From 7 Sep", or "Annual review" and "2026". It opens the day with End of day open, the week with its review open, DuoCycle with the menu of that one open, or the annual review.
+2. Life Aspirations, then Goals, then Projects, by title, each with the inactive, completed, and dropped ones last. The row says "Life Aspiration" or "Life Aspiration, inactive", "Goal, active", or "Project, on hold". It opens the page of the Life Aspiration, with the Goal or the Project selected and scrolled into sight. They come before Actions, because there are few of them and an Action often repeats a word of its Project.
+3. Open Actions, the earliest Do Date first, then done and dropped ones, the latest first. The row says "Action, 29 Jan", "Action, waiting since 20 Jan", "Action, done 6 Jan", or "Action, dropped 6 Jan". It opens the day that lists the Action, with the Action selected. For one in the Backlog, or one that waits, that is today.
+4. Interactions, the latest first. The row has the Person's name and "Interaction, 28 Jan", and opens the Person.
+5. Reflections, weekly reviews, DuoCycle reviews, and annual reviews, the latest first. The row says "Reflection" and "17 Jan", "Weekly review" and "Week of 11 Jan", "DuoCycle review" and "From 7 Sep", or "Annual review" and "2026". It opens the day with End of day open, the week with its review open, DuoCycle with the menu of that one open, or the annual review.
 
 These are private texts, and `lifeos search` shows lines of them too. So the README leaves it out of what an AI agent may run without asking, and `--kind` keeps it to the kinds that are needed.
 
@@ -1069,7 +1072,7 @@ The owner chose Signal.
 | A completion date on completed Goals | The app does not store one |
 | "Overdue" warnings for People | People have no contact schedule, so the chart shows the gap and does not judge it |
 | Reflections on the Week grid | They pushed the Goals off the screen. They are in the review drawer |
-| ⌘P to open a record by its name | ⌘F finds every record from any screen, and Enter opens the first |
+| ⌘P to open a record by its name | ⌘F finds nearly every record from any screen, and Enter opens the first. Section 9.13 has what it looks in |
 | **Undo** in the command palette | ⌘Z is shorter. It would be unclear whether it takes back typing or a change |
 | Matching loose letters in order, as other palettes do | In a try of 41 queries it put the wanted command first in 28, and whole words did in 41 |
 | Recently used commands first in the palette | Two or three letters may be enough. Use it for some weeks first |

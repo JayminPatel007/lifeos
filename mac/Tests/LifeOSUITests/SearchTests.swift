@@ -66,6 +66,21 @@ private let thursday = Day(iso: "2027-01-28")!
     #expect(store.place == .annualReview(2026) && !store.isReviewOpen)
 }
 
+@MainActor @Test func aFoundGoalOrProjectIsSelectedOnThePageOfItsLifeAspiration() async throws {
+    let (store, _, _) = try await openSearch()
+    let aspiration = RecordID<LifeAspiration>(), goal = RecordID<Goal>(), project = RecordID<Project>()
+    store.search = "Street party"
+    store.open(.init(item: .goal(goal, of: aspiration, .active), title: "Street party"))
+    #expect(store.place == .aspiration(aspiration) && store.node == .goal(goal))
+    #expect(store.search.isEmpty)
+    store.startSearch()
+    store.open(.init(item: .project(project, of: aspiration, .dropped), title: "Street party"))
+    #expect(store.place == .aspiration(aspiration) && store.node == .project(project))
+    store.startSearch()
+    store.open(.init(item: .lifeAspiration(aspiration, isActive: false), title: "Street party"))
+    #expect(store.place == .aspiration(aspiration) && store.node == nil)
+}
+
 @MainActor @Test func aSearchThatFailsSaysSoAndOpensNothing() async throws {
     let (store, server, _) = try await openSearch()
     store.search = "Den"

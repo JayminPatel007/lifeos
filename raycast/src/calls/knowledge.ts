@@ -60,7 +60,7 @@ const notable = z.object({
 });
 
 const SEARCH_KINDS = [
-  ...["topic", "neurobit", "person", "action", "interaction"],
+  ...["topic", "neurobit", "person", "aspiration", "goal", "project", "action", "interaction"],
   ...["reflection", "weekly-review", "duo-cycle-review", "annual-review", "other"],
 ] as const;
 
@@ -74,6 +74,10 @@ const searchHit = titled.extend({
   on: z.string().nullable(),
   /** Where an Action is, and `null` for anything else. */
   action: actionPlace.nullable().default(null),
+  /** That of a Life Aspiration, a Goal, or a Project, and `null` for anything else. */
+  status: z.string().nullable().default(null),
+  /** The Goal of a Project, and `null` for anything else. */
+  goal_id: z.string().nullable().default(null),
 });
 
 const oneNeuroBit = only("neurobit", neurobit);

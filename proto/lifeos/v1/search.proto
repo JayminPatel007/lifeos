@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package lifeos.v1;
 
+import "lifeos/v1/alignment.proto";
+
 // Finds what you half remember, across the zones. The app, the command line,
 // and Raycast all ask here, so that they find the same in the same order.
 //
@@ -12,9 +14,11 @@ service SearchService {
   // without a word fails with INVALID_ARGUMENT.
   //
   // What has every word in its title comes first. Then it goes by kind:
-  // Topics, NeuroBits, and People by title, then open Actions, the earliest
-  // Do Date first, then done and dropped Actions, interactions, reflections,
-  // weekly reviews, DuoCycle reviews, and annual reviews, the latest first.
+  // Topics, NeuroBits, and People by title, then Life Aspirations, Goals, and
+  // Projects by title, each kind with the inactive, completed, and dropped ones
+  // last, then open Actions, the earliest Do Date first, then done and dropped
+  // Actions, interactions, reflections, weekly reviews, DuoCycle reviews, and
+  // annual reviews, the latest first.
   //
   // The name of a Person finds that Person, and not each of their
   // interactions. The title of a Routine finds the Action with its latest Do
@@ -79,6 +83,9 @@ enum SearchKind {
   SEARCH_KIND_WEEKLY_REVIEW = 7;
   SEARCH_KIND_ANNUAL_REVIEW = 8;
   SEARCH_KIND_DUO_CYCLE_REVIEW = 9;
+  SEARCH_KIND_LIFE_ASPIRATION = 10;
+  SEARCH_KIND_GOAL = 11;
+  SEARCH_KIND_PROJECT = 12;
 }
 
 message SearchResponse {
@@ -108,7 +115,30 @@ message SearchHit {
     // The year whose highlights, lessons, or focus were found.
     int32 review_year = 10;
     FoundDuoCycleReview duo_cycle_review = 11;
+    FoundLifeAspiration life_aspiration = 12;
+    FoundGoal goal = 13;
+    FoundProject project = 14;
   }
+}
+
+message FoundLifeAspiration {
+  string id = 1;
+  Activity activity = 2;
+}
+
+message FoundGoal {
+  string id = 1;
+  // The one it serves, whose page shows it.
+  string aspiration_id = 2;
+  GoalStatus status = 3;
+}
+
+message FoundProject {
+  string id = 1;
+  string goal_id = 2;
+  // The one that its Goal serves, whose page shows it.
+  string aspiration_id = 3;
+  ProjectStatus status = 4;
 }
 
 // Open when it has neither `completed_on` nor `dropped_on`.

@@ -31,6 +31,10 @@ public struct SearchResult: Equatable, Sendable {
     public struct Hit: Identifiable, Equatable, Sendable {
         public enum Item: Hashable, Sendable {
             case topic(RecordID<Topic>), neuroBit(RecordID<NeuroBit>), person(RecordID<Person>), action(FoundAction)
+            case lifeAspiration(RecordID<LifeAspiration>, isActive: Bool)
+            /// `of` is the Life Aspiration that it serves, also through the Goal of a Project.
+            case goal(RecordID<Goal>, of: RecordID<LifeAspiration>, Goal.Status)
+            case project(RecordID<Project>, of: RecordID<LifeAspiration>, Project.Status)
             case interaction(RecordID<Interaction>, with: RecordID<Person>, on: Day)
             case reflection(Day), annualReview(Int)
             /// The notes of the week from this Monday.

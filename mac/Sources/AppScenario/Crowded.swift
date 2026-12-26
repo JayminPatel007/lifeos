@@ -71,7 +71,7 @@ extension Scenario {
         app.key(53)
         app.key(3, .maskCommand)
         try app.type("e", into: "Search")
-        try app.see("Found, 299")
+        try app.see("Found, 322")
         try shoot(app, "crowded-search")
         try app.type("tester 290", into: "Search")
         try app.press("Answer tester 290, Action, today")
